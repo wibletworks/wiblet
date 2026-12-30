@@ -6,12 +6,13 @@ const digest = (text: string) => createHash('sha256').update(text).digest()
 /** Compares two keys without giving away, by how long it takes, how much of one was right. */
 export const sameKey = (given: string | undefined, key: string) => timingSafeEqual(digest(given ?? ''), digest(`Bearer ${key}`))
 
+export class TooLarge extends Error { constructor() { super('That is too much to send at once.') } }
 export async function readBody(request: IncomingMessage, limit: number) {
   const chunks: Buffer[] = []
   let size = 0
   for await (const chunk of request) {
     size += chunk.length
-    if (size > limit) throw new Error('That is too much to send at once.')
+    if (size > limit) throw new TooLarge()
     chunks.push(chunk)
   }
   return Buffer.concat(chunks)

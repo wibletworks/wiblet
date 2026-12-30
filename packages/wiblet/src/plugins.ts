@@ -172,6 +172,13 @@ export function checkPlugins({ plugins = [], settings, pluginAddresses }: Pick<S
   for (const plugin of plugins) for (const { id, label } of plugin.needs ?? []) if (!from.has(id)) throw new Error(`The plugin ${plugin.title} needs ${label}. Add a plugin that does that to the site’s plugins`)
   checkAddresses(plugins, pluginAddresses)
   for (const plugin of plugins) checkTables(plugin, plugins.filter((one) => one !== plugin).map((one) => schemaOf(one.name)))
+  // Agents and the API use both names as one, so shop-gear with all and shop with gear_all would be the same.
+  const tools = new Map<string, Plugin>()
+  for (const plugin of plugins) for (const name of Object.keys(plugin.tools ?? {})) {
+    const called = `${plugin.name.replaceAll('-', '_')}_${name}`
+    if (tools.has(called)) throw new Error(`The plugins ${tools.get(called)!.title} and ${plugin.title} both have a tool that agents would know as ${called}. Give one of them another name`)
+    tools.set(called, plugin)
+  }
   const look = (plugin: Plugin, path: Plugin[]) => {
     if (path.includes(plugin)) throw new Error(`These plugins need each other in a circle: ${[...path.slice(path.indexOf(plugin)), plugin].map((one) => one.title).join(', ')}`)
     for (const { id } of [...plugin.needs ?? [], ...plugin.uses ?? []]) { const other = from.get(id); if (other) look(other, [...path, plugin]) }

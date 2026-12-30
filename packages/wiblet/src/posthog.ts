@@ -35,6 +35,10 @@ d.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest(
 function load(){var s=d.createElement('script');s.async=true;s.crossOrigin='anonymous';s.src=${inScript(script)};s.onload=ready;d.head.appendChild(s)}
 d.readyState==='complete'?load():w.addEventListener('load',load)})(window,document,navigator)`
 
+/** How far back the numbers go, unless someone asks for something else. */
+const DAYS = 30
+const DAYS_INPUT = { type: 'number', description: 'How many days back to look, from 1 to 365. Left out, it’s 30', optional: true } as const
+
 type Row = (string | number | null)[]
 
 export function posthog({ region, cookies = 'never', question = QUESTION, clicks = false, recordings = false }: PostHogOptions): Plugin {
@@ -72,23 +76,44 @@ export function posthog({ region, cookies = 'never', question = QUESTION, clicks
     if (asked.size > 200) asked.delete(asked.keys().next().value!)
     return rows
   }
-  const LATELY = `event = '$pageview' AND timestamp > now() - INTERVAL 30 DAY`
+  const since = (days: number) => `timestamp > now() - INTERVAL ${days} DAY`
+  const visitsOf = (days: number) => `event = '$pageview' AND ${since(days)}`
   /** Only this website's, if its project counts others too. */
   const here = ({ site }: PluginContext): { and: string; values: Record<string, string> } => (site.address ? { and: ' AND properties.$host = {host}', values: { host: new URL(site.address).host } } : { and: '', values: {} })
   const canRead = ({ settings }: PluginContext) => !!settings.POSTHOG_PERSONAL_KEY && !!settings.POSTHOG_PROJECT_ID
   const many = (value: string | number | null | undefined) => Number(value ?? 0).toLocaleString('en')
 
-  async function numbers(context: PluginContext) {
+  async function numbers(context: PluginContext, over = DAYS) {
+    const LATELY = visitsOf(over)
     const { and, values } = here(context)
     const [days, [all], pages, from, sent] = await Promise.all([
-      ask(context, `SELECT toDate(timestamp) AS day, count() FROM events WHERE ${LATELY}${and} GROUP BY day ORDER BY day`, values),
+      ask(context, `SELECT toDate(timestamp) AS day, count() FROM events WHERE ${LATELY}${and} GROUP BY day ORDER BY day LIMIT 400`, values),
       ask(context, `SELECT count(), uniq(person_id) FROM events WHERE ${LATELY}${and}`, values),
       ask(context, `SELECT properties.$pathname AS path, count() AS views, uniq(person_id) FROM events WHERE ${LATELY}${and} GROUP BY path ORDER BY views DESC LIMIT 15`, values),
       ask(context, `SELECT properties.$referring_domain AS source, uniq(person_id) AS people FROM events WHERE ${LATELY}${and} AND source != '$direct' AND source != properties.$host GROUP BY source ORDER BY people DESC LIMIT 10`, values),
-      ask(context, `SELECT properties.form AS form, count() FROM events WHERE event = 'form_sent' AND timestamp > now() - INTERVAL 30 DAY${and} GROUP BY form ORDER BY form`, values),
+      ask(context, `SELECT properties.form AS form, count() FROM events WHERE event = 'form_sent' AND ${since(over)}${and} GROUP BY form ORDER BY form`, values),
     ])
     return { views: Number(all?.[0] ?? 0), visitors: Number(all?.[1] ?? 0), days: days.map(([day, views]) => ({ day: String(day).slice(0, 10), views: Number(views) })), pages: pages.map(([path, views, visitors]) => ({ path: String(path), views: Number(views), visitors: Number(visitors) })), from: from.map(([source, visitors]) => ({ source: String(source), visitors: Number(visitors) })), forms: sent.map(([form, times]) => ({ form: String(form), sent: Number(times) })) }
   }
+  /** One page's path goes beside the question and never into it. */
+  const onPage = (context: PluginContext, over: number) => `${visitsOf(over)}${here(context).and} AND properties.$pathname = {path}`
+  async function countPage(context: PluginContext, path: string, over = DAYS) {
+    const [all] = await ask(context, `SELECT count(), uniq(person_id) FROM events WHERE ${onPage(context, over)}`, { ...here(context).values, path })
+    return { views: Number(all?.[0] ?? 0), visitors: Number(all?.[1] ?? 0) }
+  }
+  async function pageNumbers(context: PluginContext, path: string, over: number) {
+    const { values } = here(context)
+    const where = onPage(context, over)
+    const [all, days, from] = await Promise.all([
+      countPage(context, path, over),
+      ask(context, `SELECT toDate(timestamp) AS day, count() FROM events WHERE ${where} GROUP BY day ORDER BY day LIMIT 400`, { ...values, path }),
+      ask(context, `SELECT properties.$referring_domain AS source, uniq(person_id) AS people FROM events WHERE ${where} AND source != '$direct' AND source != properties.$host GROUP BY source ORDER BY people DESC LIMIT 10`, { ...values, path }),
+    ])
+    return { path, ...all, days: days.map(([day, views]) => ({ day: String(day).slice(0, 10), views: Number(views) })), from: from.map(([source, visitors]) => ({ source: String(source), visitors: Number(visitors) })) }
+  }
+  /** How many days someone asked for. It ends up in the question, so it can only be a whole number. */
+  const daysOf = (given: unknown) => { if (given === undefined) return DAYS; if (!Number.isInteger(given) || Number(given) < 1 || Number(given) > 365) throw new Error('days has to be a whole number from 1 to 365.'); return Number(given) }
+  const mustRead = (context: PluginContext) => { if (!canRead(context)) throw new Error('POSTHOG_PERSONAL_KEY and POSTHOG_PROJECT_ID aren’t set for the website, so the numbers can only be seen in PostHog.') }
   /** Every day of the last 30, so a quiet one shows as nothing and not as a shorter line. */
   const everyDay = (days: { day: string; views: number }[]) => Array.from({ length: 30 }, (_, index) => { const day = new Date(Date.now() - (29 - index) * 24 * 60 * 60_000).toISOString().slice(0, 10); return { at: day, value: days.find((one) => one.day === day)?.views ?? 0 } })
 
@@ -131,15 +156,20 @@ export function posthog({ region, cookies = 'never', question = QUESTION, clicks
       },
       async page(context, { path = '/' }) {
         if (!canRead(context)) return []
-        const { and, values } = here(context)
-        const [found] = await ask(context, `SELECT count(), uniq(person_id) FROM events WHERE ${LATELY}${and} AND properties.$pathname = {path}`, { ...values, path })
-        return [{ kind: 'heading', text: 'Visitors' }, { kind: 'numbers', items: [{ label: 'Opened', value: many(found?.[0]), note: 'last 30 days' }, { label: 'Visitors', value: many(found?.[1]), note: 'last 30 days' }] }]
+        const { views, visitors } = await countPage(context, path)
+        return [{ kind: 'heading', text: 'Visitors' }, { kind: 'numbers', items: [{ label: 'Opened', value: many(views), note: 'last 30 days' }, { label: 'Visitors', value: many(visitors), note: 'last 30 days' }] }]
       },
     },
     tools: {
       visits: {
-        title: 'Show how many people visit', description: 'Gives the visits of the last 30 days from PostHog: how many, by day, the most opened pages, the websites people came from, and how often each form was sent.', level: 'read',
-        run(context) { if (!canRead(context)) throw new Error('POSTHOG_PERSONAL_KEY and POSTHOG_PROJECT_ID aren’t set for the website, so the numbers can only be seen in PostHog.'); return numbers(context) },
+        title: 'Show how many people visit', description: 'Gives the live website’s visits from PostHog: how many, by day, the most opened pages, the websites people came from, and how often each form was sent. Days with no visits are left out. page_visits has one page.', level: 'read',
+        input: { days: DAYS_INPUT },
+        run(context, { days }: { days?: number }) { mustRead(context); return numbers(context, daysOf(days)) },
+      },
+      page_visits: {
+        title: 'Show how many people visit one page', description: 'Gives one page’s visits from PostHog: how many, by day, and the websites people came from. Days with no visits are left out.', level: 'read',
+        input: { path: { type: 'text', description: 'The page’s address on the website, such as /blog/first-post. It’s the path in list_pages' }, days: DAYS_INPUT },
+        run(context, { path, days }: { path: string; days?: number }) { mustRead(context); if (!path.startsWith('/')) throw new Error('Start the path with /, such as /blog.'); return pageNumbers(context, path, daysOf(days)) },
       },
     },
   })

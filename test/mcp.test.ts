@@ -24,7 +24,7 @@ test('an agent edits and publishes the same page', async (t) => {
   assert.equal(client.getServerVersion()?.name, 'wiblet-local')
   assert.match(client.getInstructions()!, /all stay on this computer/)
   const { tools } = await client.listTools()
-  assert.deepEqual(tools.map((tool) => tool.name).filter((name) => !name.startsWith('forms_')).sort(), Object.entries(operations).filter(([, one]) => !('screens' in one)).map(([name]) => name).sort(), 'everything in the admin is a tool')
+  assert.deepEqual(tools.map((tool) => tool.name).filter((name) => !name.startsWith('forms_')).sort(), Object.entries(operations).filter(([, one]) => !('screens' in one || 'onlyOwners' in one || 'onServer' in one)).map(([name]) => name).sort(), 'everything that isn’t for an owner or a server is a tool')
 
   const { pages } = (await use('list_pages')).body
   assert.equal(pages[0].id, 'home')
@@ -67,7 +67,7 @@ test('an agent sees the pages written in code, and which file each one is in', a
   const { pages } = (await use('list_pages')).body
   assert.deepEqual(pages, (await it.call('list_pages')).body.pages, 'the same list as the admin')
   const inCode = pages.filter((one: { state: string }) => one.state === 'code')
-  assert.equal(inCode.length, 13)
+  assert.equal(inCode.length, 14)
   for (const one of inCode) assert.ok(existsSync(join(import.meta.dirname, '..', one.source)), one.source)
   assert.match((await use('preview_page', { page: 'using-the-admin' })).body.html, /Using the admin/)
   const refused = await use('save_draft', { page: 'using-the-admin', revision: 0, changes: {} })
@@ -92,7 +92,7 @@ test('an agent can read the guides', async (t) => {
   const it = await install(t)
   const { client, use } = await connect(it.admin.url, keys.agent)
   const { guides } = (await use('read_guide')).body
-  assert.deepEqual(guides, ['backups', 'building-a-website', 'connecting-an-agent', 'deploying', 'moving-a-website', 'on-a-server', 'plugins', 'signing-in', 'two-servers', 'using-the-admin', 'writing-a-plugin'])
+  assert.deepEqual(guides, ['backups', 'building-a-website', 'connecting-an-agent', 'deploying', 'moving-a-website', 'on-a-server', 'plugins', 'signing-in', 'two-servers', 'using-the-admin', 'using-the-api', 'writing-a-plugin'])
   assert.match((await use('read_guide', { name: 'connecting-an-agent' })).body.markdown, /^# /)
   assert.equal((await use('read_guide', { name: '../README' })).failed, true)
   await client.close()

@@ -3,12 +3,13 @@ import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { extname, join, normalize } from 'node:path'
-import { listen, readJson, send } from 'wiblet/http'
+import { listen, readBody, readJson, send, TooLarge } from 'wiblet/http'
 import { mediaOf } from 'wiblet/content'
 import { DatabaseOff } from 'wiblet/postgres'
 import type { Keys } from 'wiblet/keys'
 import { openMedia } from 'wiblet/media'
 import { isLevel, openAccess, type AgentRow } from './access.ts'
+import { describeApi, offeredTo } from './api.ts'
 import { openAdminDatabase, type DatabasePlace } from './database.ts'
 import { openKeeping } from './keeping.ts'
 import { openSeo } from './seo.ts'
@@ -16,7 +17,7 @@ import { openDeploys } from './deploys.ts'
 import { openLive } from './live.ts'
 import { openLocal } from './local.ts'
 import { answerMcp } from './mcp.ts'
-import { everything, levelOf, openDrafted, openDrafts, operations, run, type Context } from './operations.ts'
+import { everything, openDrafted, openDrafts, run, type Context } from './operations.ts'
 import { openOAuth } from './oauth.ts'
 import { openPeople, type Details, type Me, type Provider } from './people.ts'
 import { Problem, type ProblemCode } from './problem.ts'
@@ -204,7 +205,7 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
     }
     return send(response, 200, {
       url: `${addressOf(request)}/mcp`, agents: await access.list(me), ...(token && { token }),
-      tools: Object.values(operations).map((one) => ({ title: one.title, level: levelOf(one) })),
+      tools: (await offeredTo(as(me.name, addressOf(request)), 'publish')).map(({ name, title, level, plugin }) => ({ name, title, level, ...(plugin && { plugin }) })),
     })
   }
 
@@ -236,14 +237,17 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
     // An agent brings a token. The wiblet command does too, but it asks for one operation at a time, and for pictures.
     const operation = path.startsWith('/api/') ? path.slice(5) : undefined
     const picture = /^\/media\/([^/]+\.[a-z]+)$/.exec(path)?.[1]
-    if (path === '/mcp' || (/^Bearer /i.test(request.headers.authorization ?? '') && (operation || picture))) {
+    if (path === '/mcp' || (/^Bearer /i.test(request.headers.authorization ?? '') && (operation || picture || path === '/api'))) {
       const agent = await oauth.find(request)
       if (!agent) return oauth.refuse(request, response)
       await access.used(agent)
       if (picture && request.method === 'GET') return showPicture(request, response, picture)
-      if (request.method !== 'POST') return response.writeHead(405, { allow: 'POST' }).end()
-      const given = await readJson(request, LARGEST_REQUEST)
       const context = { ...as(nameOf(agent), addressOf(request)), level: agent.level }
+      if (path === '/api' && request.method === 'GET') return send(response, 200, await describeApi(context, agent.level))
+      if (request.method !== 'POST' || path === '/api') return void response.writeHead(405, { allow: path === '/api' ? 'GET' : 'POST', 'content-type': 'application/json' }).end(JSON.stringify({ message: path === '/api' ? 'GET says what there is to do. Send each one to /api/ and its name.' : 'Send JSON with POST.' }))
+      const sent = await readBody(request, LARGEST_REQUEST)
+      // One that takes no input can be asked with nothing at all.
+      const given: unknown = sent.length || path === '/mcp' ? JSON.parse(sent.toString('utf8')) : {}
       return operation ? send(response, 200, await run(context, operation, given)) : answerMcp(context, request, response, given)
     }
 
@@ -264,6 +268,13 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
       return send(response, 200, await run(as(me.name, addressOf(request), me.owner, me.id), action, await readJson(request, LARGEST_REQUEST)))
     }
 
+    // Someone who's signed in can look too. It says what the most trusted token could do.
+    if (path === '/api' && request.method === 'GET') {
+      const me = await who(request)
+      if (!me) throw new Problem('signed_out', 'Sign in to the admin, or send a token as Authorization: Bearer.')
+      return send(response, 200, await describeApi(as(me.name, addressOf(request)), 'publish'))
+    }
+
     if (path === '/signed-in' && request.method === 'GET') return back(request, response)
     if (picture && request.method === 'GET') return await who(request) ? showPicture(request, response, picture) : response.writeHead(401).end()
 
@@ -282,6 +293,7 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
       if (response.headersSent) return response.end()
       if (error instanceof Problem) return send(response, STATUS[error.code], { code: error.code, message: error.message, problems: error.problems })
       if (error instanceof DatabaseOff) return send(response, 503, { code: 'database_off', message: error.message })
+      if (error instanceof TooLarge) return send(response, 413, { message: error.message })
       if (error instanceof SyntaxError || error instanceof URIError) return send(response, 400, { message: 'That request can’t be read.' })
       console.error(error)
       send(response, 500, { message: 'Wiblet hit a fault of its own. Its terminal shows more.' })

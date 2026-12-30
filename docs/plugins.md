@@ -22,7 +22,7 @@ export default defineSite({
 })
 ```
 
-Wiblet’s own plugins, [Forms](#forms), [Email](#email), [PostHog](#posthog) and [Google Search Console](#google-search-console), come with it, so there’s nothing else to install. If a plugin has a screen, it’s in the admin’s menu. Its tools are there for [agents](connecting-an-agent.md) too, with the plugin’s name in front, such as `forms_list_answers`.
+Wiblet’s own plugins, [Forms](#forms), [Email](#email), [PostHog](#posthog) and [Google Search Console](#google-search-console), come with it, so there’s nothing else to install. If a plugin has a screen, it’s in the admin’s menu. Its tools are there for [agents](connecting-an-agent.md) and in [the API](using-the-api.md) too, with the plugin’s name in front, such as `forms_list_answers`.
 
 If a plugin needs another one that isn’t there, the build stops and says what to add.
 
@@ -186,7 +186,7 @@ Set two more, and **Visitors** in the admin’s menu shows the last 30 days. Eac
 - `POSTHOG_PERSONAL_KEY`: a personal API key from your PostHog account, with only the permission to read queries, for only this project.
 - `POSTHOG_PROJECT_ID`: the project’s number, from its settings.
 
-The keys stay with the website. An agent can read the same numbers with `posthog_visits`.
+The keys stay with the website. An agent or [a script](using-the-api.md) can read the same numbers with `posthog_visits`, and one page’s with `posthog_page_visits`. Both can look back up to a year.
 
 ### Collect more
 
