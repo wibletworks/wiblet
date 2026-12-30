@@ -1,6 +1,8 @@
 # The website and the admin on two servers
 
-The live website and the admin don’t have to share a server. Apart, neither can take the other down: visitors keep the website while the admin is busy, updating or off, and nobody who gets into one server is in the other.
+The live website and the admin don’t have to share a server. Apart, neither can take the other down: visitors keep the website while the admin is busy, updating or off.
+
+The website’s server knows nothing that would let anyone into the admin’s. The other way round isn’t so: the admin puts code and content on the website, so whoever gets into the admin’s server can too. Look after that one the most.
 
 | | The website’s server | The admin’s server |
 | --- | --- | --- |
@@ -83,7 +85,7 @@ test.example.com {
 
 - **Leave `/_wiblet` reachable on the website.** That’s where the admin calls it. Every call needs the key.
 - **Let large files through,** up to 30 MB for a picture, and more for a build with many files in it. Caddy and Traefik do unless you change them. Nginx stops at 1 MB until you set `client_max_body_size`. Cloudflare stops at 100 MB on its free plan.
-- **Give it time.** Going live can take a minute on a website with a lot of pages, because each one is drawn first. If what’s in front stops waiting, the admin says so. Look at the Deploy screen again a moment later, because the website finishes anyway.
+- **Give it time.** Going live can take a minute on a website with a lot of pages, because each one is drawn first. If what’s in front stops waiting, the website carries on, and the admin waits up to a minute more for it. After that it says so: look at the Deploy screen again a moment later.
 
 The admin refuses to start with an `http://` address for a website on another server, because the key would travel in the open.
 
@@ -102,12 +104,12 @@ The admin refuses to start with an `http://` address for a website on another se
 The website moves, and the admin stays where it is.
 
 1. Set up the website’s server as above, up to `docker compose up`, with the same `WIBLET_SITE_KEY`. A different one couldn’t open the website’s secrets.
-2. On the old server, make a backup: `docker compose exec website-backup sh /backup.sh now`. Copy its two files into `backups` on the new one.
+2. On the old server, make a backup: `docker compose exec website-backup sh /scripts/backup.sh now`. Copy its two files into `backups` on the new one.
 3. On the new server, [put it back](backups.md#put-one-back), and start it. It has the code, the content, the answers and the secrets.
 4. Point the website’s address at the new server, and wait until it’s there.
-5. On the old server, add `COMPOSE_FILE=compose.admin.yaml` and `COMPOSE_PROJECT_NAME=wiblet-server` to `.env`. The second one keeps the admin’s data where it is. Then run `docker compose up -d --remove-orphans`, which also takes away the old website’s containers. Their data stays until you delete it.
+5. On the old server, add `COMPOSE_FILE=compose.admin.yaml` and `COMPOSE_PROJECT_NAME=wiblet-server` to `.env`. The second one keeps the admin’s data where it is. Then run `docker compose up -d --remove-orphans`, which also takes away the old website’s containers. Their data stays until you delete it, and so do the `website-` files in `backups`.
 
-What visitors send between steps 2 and 4 stays on the old server, so do it at a quiet time.
+What visitors send between steps 2 and 4 stays on the old server, and so does anything that’s published before step 5. Do it at a quiet time, and publish nothing meanwhile.
 
 ## With Coolify
 

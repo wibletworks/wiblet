@@ -1,9 +1,10 @@
 // Takes a website's code from its git repository to its visitors. Each new commit is built here and goes to the test website by itself. Putting that same build live is someone's own step.
 import { spawn } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, createReadStream } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import { Readable } from 'node:stream'
+import { setTimeout as wait } from 'node:timers/promises'
 import type { Fault } from 'wiblet'
 import { startHost, testLink, type BuildAbout, type HostState } from 'wiblet/host'
 import { startLocalDatabase } from 'wiblet/local-database'
@@ -66,8 +67,6 @@ export interface DeployOptions {
   media: ReturnType<typeof openMedia>
   /** The live website. */
   website: Website
-  /** The key that the live website was started with. */
-  siteKey: string
   /** Where the repository, the builds and the test website's content are kept. */
   data: string
   /** Where people open the test website, and where it runs. */
@@ -77,7 +76,7 @@ export interface DeployOptions {
   changed: () => void
 }
 
-export function openDeploys({ store, media, website, siteKey, data, test, here, changed }: DeployOptions) {
+export function openDeploys({ store, media, website, data, test, here, changed }: DeployOptions) {
   const limit = (name: string, otherwise: number) => Number(process.env[name]) || otherwise
   const repository = () => store.kept<Repository>('repository')
   /** The newest comes first. */
@@ -89,8 +88,11 @@ export function openDeploys({ store, media, website, siteKey, data, test, here, 
   const code = join(place, 'code')
   const packed = (id: string) => join(place, `${id}.tgz`)
   const keyFile = join(place, 'key')
-  /** The test website's own, so nothing in there learns the live one. */
-  const testKey = createHash('sha256').update(`test ${siteKey}`).digest('base64url')
+  mkdirSync(place, { recursive: true, mode: 0o700 })
+  /** The test website's own. It has nothing to do with the live one's, so whoever has that key has no way into this server. */
+  const testKeyFile = join(place, 'test-key')
+  if (!existsSync(testKeyFile)) writeFileSync(testKeyFile, randomBytes(32).toString('base64url'), { mode: 0o600 })
+  const testKey = readFileSync(testKeyFile, 'utf8').trim()
 
   /** The test website keeps these, and drafts are drawn with them too. */
   const testSecrets = openSecrets({ data: join(data, 'test'), key: testKey, env: standIns(process.env) })
@@ -292,11 +294,10 @@ export function openDeploys({ store, media, website, siteKey, data, test, here, 
     return next
   }
   const drawing = openDrawing({
-    website, live: () => store.liveVersions(), packed, data: join(data, 'drafts'), key: createHash('sha256').update(`drafts ${siteKey}`).digest('base64url'), env: { ...clean(), ...standIns(process.env) } as NodeJS.ProcessEnv, secrets: () => testSecrets.values(),
+    website, live: () => store.liveVersions(), packed, data: join(data, 'drafts'), key: randomBytes(32).toString('base64url'), env: { ...clean(), ...standIns(process.env) } as NodeJS.ProcessEnv, secrets: () => testSecrets.values(),
     limits: { page: limit('WIBLET_PREVIEW_TIMEOUT', 8000), everything: limit('WIBLET_TRY_TIMEOUT', MINUTE), memory: limit('WIBLET_PREVIEW_MEMORY', 512), quiet: limit('WIBLET_PREVIEW_IDLE', MINUTE) },
   })
   const again = () => { timer = setTimeout(() => void look().finally(() => { if (!stopped) again() }), LOOK); timer.unref() }
-  mkdirSync(place, { recursive: true, mode: 0o700 })
   void look()
   again()
 
@@ -336,7 +337,15 @@ export function openDeploys({ store, media, website, siteKey, data, test, here, 
     async putLive(id: string) {
       const one = builds().find((each) => each.id === id)
       if (one && one.state !== 'ready') throw new Problem('invalid', one.state === 'failed' ? 'That build failed, so it can’t go live.' : 'That build isn’t finished yet.')
-      await send(website, id)
+      await send(website, id).catch(async (error) => {
+        // What's in front of the website may have stopped waiting for it, while the website carries on by itself.
+        for (const until = Date.now() + MINUTE; error instanceof Problem && error.code === 'website_off' && Date.now() < until; await wait(1000, undefined, { ref: false })) {
+          const live = await website.builds().catch(() => undefined)
+          if (live?.now === id) return
+          if (!live) break
+        }
+        throw error
+      })
       await sendNeeded(website, media, (await website.describe()).needs)
       changed()
     },
