@@ -35,6 +35,7 @@ Save a file, and pages that are open show the change without loading again. You 
 - **What changed** gets an outline for a few seconds, with the name of its React component. A page goes by its title. If the change could affect the whole component, the whole component is outlined.
 - **A mistake in the code** covers the page with what’s wrong, the file and the line. Press the file’s name to open it in your editor. The page comes back when you’ve fixed it.
 - **The corner** says where the page stands, such as **Home: Published**. A page that isn’t published still shows here, with the words its code starts with, and the corner says that visitors can’t see it. After a change, press it to go to what changed.
+- **See what’s published,** beside it, shows the website the way visitors see it, with no drafts, until you press **Show drafts**. To try the finished build as well, use `npm start`.
 
 That outline shows what was changed, whoever changed it. It doesn’t know if that was you or an agent.
 

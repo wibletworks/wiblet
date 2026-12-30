@@ -182,6 +182,18 @@ test('open pages show drafts, cursors and what an agent says it’s working on',
   tab.type('heading', 'And ')
   await until('a draft again', async () => (await doing()).state === 'draft')
   assert.deepEqual((await agent('get_page', { page: 'home' })).unpublished, [{ field: 'heading', live: 'Now Written by an agent', draft: 'And Now Written by an agent' }])
+  // The corner's button shows what visitors see, and only in the browser that asked.
+  const published = async (path = '/') => { const response = await fetch(url + path, { headers: { cookie: 'a=b; wiblet_see=published' } }); const html = await response.text(); return { status: response.status, html, about: JSON.parse(/id="wiblet-page">(.*?)<\/script>/s.exec(html)![1]!) } }
+  const seen = await published()
+  assert.match(seen.html, /<h1[^>]*>Now Written by an agent</)
+  assert.ok(!seen.html.includes('data-wiblet-field'))
+  assert.deepEqual([seen.about.state, seen.about.asVisitors], ['live', true])
+  assert.match((await visit()).html, /And Now Written by an agent/)
+  assert.deepEqual([(await published('/nothing')).status, (await published('/nothing')).about.state], [404, 'missing'])
+  await it.call('take_down_page', { page: 'home' })
+  await until('it’s down', async () => (await published()).status === 404)
+  assert.deepEqual([(await published()).about.state, (await published()).about.title, (await visit()).status], ['not_published', 'Home', 200])
+
   work.close()
   await until('nobody’s there', async () => /No page of the website is open/.test((await agent('show_work', place)).message))
 })
