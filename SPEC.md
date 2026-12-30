@@ -64,6 +64,7 @@ Each step gets used on Wiblet’s own docs website before the next one starts.
    - **Done:** media from the command line, used in code by name with types
    - **Done:** many entries at once, from an agent or a JSON file with its pictures, checked before anything is saved
    - **Done:** deploying from the website’s git repository: a push to `main` updates the draft website, and going live is a separate step
+   - **Done:** agents and scripts can read the website’s code on the server, as it is in git. Only the repository changes it
    - **Done:** drafts drawn beside the admin with the live code, and every publish tried out there first
    - **Done:** the admin’s own Postgres database, apart from the website’s
    - **Done:** secrets that an owner sets in the admin, for the draft website and the live one

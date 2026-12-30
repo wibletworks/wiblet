@@ -1,8 +1,8 @@
 // From a push to visitors: each commit goes to the draft website by itself, and goes live when someone says so.
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer, request } from 'node:http'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { startHost } from 'wiblet/host'
 import { listen } from 'wiblet/http'
@@ -25,6 +25,9 @@ export const list = definePage({ title: 'Notes', path: '/notes', fields: {}, sta
   const site = join(repo.folder, 'src/site.tsx')
   writeFileSync(site, `import { list, notes } from './notes.tsx'\n${readFileSync(site, 'utf8').replace('pages: { home }', 'collections: { notes },\n  pages: { home, list }')}`)
   const sticky = (code: string) => code.replace('{content.heading}', "{content.heading === 'Never ends' ? (() => { for (;;) { /* stuck */ } })() : content.heading}")
+  for (const [name, content] of Object.entries({ '.env': 'SECRET=1', 'keys/server.pem': 'x', 'website.env': 'A=1', '.env.example': 'A=', 'secrets/stripe': 'x', 'docs/naïve “notes”.md': 'é'.repeat(40_000), 'long.txt': `${Array.from({ length: 2000 }, (_, at) => `line ${at}`).join('\n')}\n`, 'picture.bin': '\0\u0001' })) { mkdirSync(dirname(join(repo.folder, name)), { recursive: true }); writeFileSync(join(repo.folder, name), content) }
+  symlinkSync('/etc/passwd', join(repo.folder, 'a-link'))
+  writeFileSync(join(repo.folder, '.gitignore'), 'node_modules\ndist\n')
   const first = repo.commit('Say hello', (code) => sticky(code.replace('<h1>', '<h1 id="one">')))
   process.env.WIBLET_PREVIEW_TIMEOUT = '1500'
   t.after(() => { delete process.env.WIBLET_PREVIEW_TIMEOUT })
@@ -65,6 +68,25 @@ export const list = definePage({ title: 'Notes', path: '/notes', fields: {}, sta
   const onTest = async (path = '/') => (await tester.go(`http://localhost:${testPort}${path}`)).text()
   assert.match(await onTest(), /id="one"/)
   assert.equal((await fetch(`http://localhost:${testPort}`)).status, 403)
+
+  // Someone who may only look can read the code that it runs, as it is in git.
+  for (const folder of ['a/../b', 'sites/./a']) assert.equal((await me.post('connect_repository', { address: repo.folder, folder })).status, 422, folder)
+  const looker = (await me.post('agents', { name: 'Reader', level: 'read' })).body.token
+  const read = async (name: string, input: object = {}) => it.call(name, input, { authorization: `Bearer ${looker}` })
+  const listed = (await read('list_source')).body
+  assert.deepEqual([listed.website, listed.commit, listed.message, listed.sameOnBoth], ['draft', first, 'Say hello', undefined])
+  const paths = listed.files.map(({ path }: any) => path)
+  assert.ok(['src/site.tsx', 'src/pages/home.tsx', 'package.json', 'docs/naïve “notes”.md'].every((path) => paths.includes(path)), paths.join())
+  assert.deepEqual([listed.leftOut, paths.filter((path: string) => /env$|link|node_modules|\.git\//.test(path))], [['.env', 'keys/server.pem', 'secrets/stripe', 'website.env'], []])
+  assert.deepEqual((await read('list_source', { folder: './src/pages/' })).body.files.map(({ path }: any) => path), ['src/pages/home.tsx'])
+  assert.equal((await read('list_source', { folder: '/' })).body.files.length, paths.length)
+  assert.equal((await read('read_source', { path: '.env.example' })).body.content, 'A=')
+  assert.match((await read('read_source', { path: 'src/pages/home.tsx' })).body.content, /id="one"/)
+  assert.equal((await read('read_source', { path: 'docs/naïve “notes”.md' })).body.content, 'é'.repeat(40_000))
+  const long = (await read('read_source', { path: 'long.txt', from_line: 1501 })).body
+  assert.deepEqual([long.lines, long.content.split('\n')[0]], [{ from: 1501, to: 2001, of: 2001 }, 'line 1500'])
+  for (const [path, status] of [['.env', 403], ['keys/server.pem', 403], ['a-link', 404], ['../deploy/key', 404], ['../../deploy/key', 404], ['nv', 404], ['/etc/passwd', 404], ['.git/config', 404], ['node_modules/wiblet/package.json', 404], ['--help', 404], ['src/../.env', 403], ['picture.bin', 422]] as const) assert.equal((await read('read_source', { path })).status, status, path)
+  assert.equal((await read('read_source', { path: 'src/site.tsx', website: 'live' })).status, 404, 'nothing is live yet')
 
   // An agent that can only change drafts can't do it.
   const { token } = (await me.post('agents', { name: 'Drafter', level: 'edit' })).body
@@ -139,6 +161,15 @@ export const list = definePage({ title: 'Notes', path: '/notes', fields: {}, sta
   await ask('delete_entry', { entry: 'notes/a-new-note' })
   await until('/notes', /^(?!.*Changed again)/s)
 
+  // The two websites run different code now, and either can be read.
+  for (const [website, id] of [['draft', 'two'], ['live', 'one']]) { const { body } = await read('read_source', { path: 'src/pages/home.tsx', website }); assert.deepEqual([body.website, body.sameOnBoth, body.content.includes(`id="${id}"`)], [website, false, true]) }
+
+  // What's live may be a commit that the server doesn't have any more, so it gets that one again.
+  rmSync(join(repo.place, 'server/deploy/code'), { recursive: true })
+  await ask('build_now')
+  await it.admin.deploys!.idle()
+  assert.match((await read('read_source', { path: 'src/pages/home.tsx', website: 'live' })).body.content, /id="one"/)
+
   // One that doesn't build says why, and changes nothing.
   repo.commit('Break it', () => 'export default nonsense(')
   await ask('build_now')
@@ -186,7 +217,7 @@ export const list = definePage({ title: 'Notes', path: '/notes', fields: {}, sta
   it.admin = await start()
   await it.admin.deploys!.idle()
   now = await ask('deploys')
-  assert.deepEqual([now.builds.length, now.live.now, now.builds[0].state], [4, one, 'ready'], 'the newest commit isn’t built twice')
+  assert.deepEqual([now.builds.length, now.live.now, now.builds[0].state], [5, one, 'ready'], 'the newest commit isn’t built twice')
   assert.equal(now.test.now, now.builds[0].id)
 
   await ask('disconnect_repository')

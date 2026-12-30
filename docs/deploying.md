@@ -58,7 +58,7 @@ Commit `package-lock.json`, because Wiblet installs exactly what’s in it.
 2. **Open the draft website** from the Deploy screen. It shows the new code with everything that’s in the admin: what’s published, and each draft as if it were published too, a second or two after someone changes it. A label in the corner says **Draft website**, and whether the page itself has a draft. It’s private: the button lets your browser in for a week, and search engines are told to stay out. When someone is removed from Wiblet, everybody’s browser has to be let in again. If the new code fails on something that’s live, the screen says which page. It doesn’t say so for a draft.
 3. **Put this live** sends that same build to the live website. It isn’t built again, so what you looked at is what visitors get.
 
-An agent can do all of this too, except connect a repository. Putting a build live needs an agent that may publish.
+An agent can do all of this too, except connect a repository. It can also read the website’s code there, as can anyone who’s signed in to Wiblet, so keep passwords out of the repository. Putting a build live needs an agent that may publish.
 
 **To go back,** put an older build live from the list. The website keeps its last few builds. The content stays as it is now.
 

@@ -23,7 +23,7 @@ export interface HostOptions {
   env?: NodeJS.ProcessEnv
 }
 /** What a build says about itself, in its package.json. */
-export interface BuildAbout { builtAt?: string; commit?: string; message?: string; author?: string }
+export interface BuildAbout { builtAt?: string; commit?: string; message?: string; author?: string; /** Which repository and folder it's from, so that nobody looks for its code in another. */ from?: string }
 export interface HostedBuild extends BuildAbout { id: string }
 export interface HostState { now?: string; builds: HostedBuild[] }
 

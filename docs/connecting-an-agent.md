@@ -104,13 +104,15 @@ To change a page, call these in order:
 | `deploys` | Shows each build of the website’s code, and which one is on the draft website and which is live | No |
 | `build_now` | Builds the repository’s newest commit now, for the draft website | No |
 | `put_live` | Puts a build in front of visitors, or an older one back | Yes |
+| `list_source` | Lists the files of the website’s own code, in the commit that the draft website or the live one runs | No |
+| `read_source` | Reads one of them | No |
 | `show_work` | Says which component the agent is working on, in a local preview | No |
 | `list_secrets` | Lists the keys and settings that the website needs, and whether each is set for the draft website and the live one. Never what one says | No |
 | `list_people` | Lists who can sign in, and the invites | No |
 
 The website’s [plugins](plugins.md) add their own, with the plugin’s name in front, such as `forms_list_answers`.
 
-`deploys`, `build_now` and `put_live` are only there on a server. Some things stay with an owner, in the admin, so an agent has no tool for them: who can sign in, the website’s repository, and telling search engines about changes. Ask the owner to do it on the **People**, **Deploy** or **SEO** screen.
+`deploys`, `build_now`, `put_live`, `list_source` and `read_source` are only there on a server. On your own computer, an agent has the website’s folder. Some things stay with an owner, in the admin, so an agent has no tool for them: who can sign in, the website’s repository, and telling search engines about changes. Ask the owner to do it on the **People**, **Deploy** or **SEO** screen.
 
 **An agent never handles a secret.** If one is missing, ask an owner to set it on the **Secrets** screen, and don’t ask for the value. Code that needs a new one [lists it in the site’s settings](building-a-website.md#ask-for-a-key-or-a-setting).
 
@@ -122,6 +124,7 @@ The website’s [plugins](plugins.md) add their own, with the plugin’s name in
 - **Lists are replaced whole.** Send every item, including the ones you didn’t change.
 - **A day** is `"2026-12-30"`. **A number** is `25`, and not `"25"`. **A choice** is one of the names in the field’s `options`, such as `"small"` from `{ "small": "Small room" }`. An empty value means none, except for a choice that isn’t `optional`.
 - **Links** are `{ "label": "Read more", "href": "/guides" }`. The address starts with `https://`, `http://`, `/`, `#`, `mailto:` or `tel:`.
+- **To see how a page is built,** read `src/site.tsx` with `read_source`. It names the file of every page and collection. You get the code that’s in git, in the commit that the draft website runs, or the live one with `website: "live"`. Only the repository can change it, and files that may hold a password are left out.
 - **Before you change the website’s code,** check that `website.folder` in `list_pages` is the folder you’re working in. Someone can have several copies of a website. It’s only there while the website runs from its code on the same computer.
 - **Then call `show_work`** with the `code` that `get_page` gives, or another file and component. The person building the website sees an outline around it, with your name, in their local preview. `shown` is true once a page that’s open in a browser has drawn it. That doesn’t say that anyone is looking. If it’s false, `message` says why, and you can carry on.
 - **Before you publish,** look at `unpublished` in `get_page`. It lists every field that differs from what visitors see, with both values, because publishing sends other people’s changes too.
