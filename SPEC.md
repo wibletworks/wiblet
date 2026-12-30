@@ -77,6 +77,10 @@ Each step gets used on Wiblet’s own docs website before the next one starts.
     - **Done:** a small PostHog plugin, which counts visits without cookies unless the code says to ask for them
     - **Done:** Google Search Console, which adds to the SEO screens and only ever reads
 
+11. Wiblet’s own docs website:
+    - **Done:** every guide in one place, with a list, a search and feedback, built and put live from this repository like any other website
+    - On a server of its own, once there is one
+
 ## Not in the first version
 
 Approval chains and signed releases, isolating plugins from the core, bookings, contacts, visitor statistics of its own (the PostHog plugin does that), a plugin marketplace, and many websites on one install.

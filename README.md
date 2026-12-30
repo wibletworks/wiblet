@@ -42,7 +42,7 @@ npx wiblet init ~/Developer/my-website
 - [The website and the admin on two servers](docs/two-servers.md)
 - [Backups](docs/backups.md)
 
-The website in `sites/docs` shows the same guides.
+The website in `sites/docs` shows the same guides, with a search. It’s deployed like any other website: connect this repository, with `sites/docs` as the folder.
 
 ## What’s where
 

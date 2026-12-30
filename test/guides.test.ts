@@ -7,7 +7,8 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { slugFrom } from 'wiblet/content'
 import { operations } from '../apps/admin/src/operations.ts'
-import { addPackages, startAlone } from './install.ts'
+import { JSDOM } from 'jsdom'
+import { addPackages, install, startAlone } from './install.ts'
 
 const root = join(import.meta.dirname, '..')
 const read = (name: string) => readFileSync(join(root, 'docs', name), 'utf8')
@@ -52,4 +53,30 @@ test('every link from one guide to another goes somewhere', () => {
     const place = places.get(to || name)
     assert.ok(place && (!part || place.has(part)), `${name} links to ${to}#${part ?? ''}`)
   }
+})
+
+test('the docs website has every guide, every link in it goes somewhere, and it can be searched', async (t) => {
+  const it = await install(t)
+  const pages = new Map<string, Document>()
+  const open = async (path: string) => { const { status, html } = await it.visit(path); assert.equal(status, 200, path); return new JSDOM(html).window.document }
+  const queue = ['/guides/deploying']
+  while (queue.length) {
+    const path = queue.pop()!
+    if (pages.has(path) || path === '/') continue
+    pages.set(path, await open(path))
+    for (const link of pages.get(path)!.querySelectorAll('a[href^="/"]')) queue.push(link.getAttribute('href')!.split('#')[0]!)
+  }
+  for (const file of readdirSync(join(root, 'docs'))) if (file.endsWith('.md')) assert.ok(pages.has(`/guides/${file.slice(0, -3)}`), file)
+  for (const [path, page] of pages) for (const link of page.querySelectorAll('a[href*="#"]')) {
+    const [to, id] = link.getAttribute('href')!.split('#')
+    if (!to || to.startsWith('/')) assert.ok((to ? pages.get(to) : page)?.getElementById(id!), `${path} links to ${to}#${id}`)
+  }
+
+  const results = async (asked: string) => [...(await open(`/search?q=${encodeURIComponent(asked)}`)).querySelectorAll('.results li a')].map((one) => one.getAttribute('href'))
+  assert.equal((await results('put one back'))[0], '/guides/backups#put-one-back')
+  assert.ok((await results("can't sign in")).length, 'either kind of apostrophe')
+  assert.deepEqual(await results('xyzzy'), [])
+  const odd = await open(`/search?q=${encodeURIComponent('<b>a</b> .*(')}`)
+  assert.equal(odd.querySelector('h1')!.textContent, 'Results for “<b>a</b> .*(”')
+  assert.equal(odd.querySelector('meta[name=robots]')!.getAttribute('content'), 'noindex')
 })

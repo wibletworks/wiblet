@@ -64,7 +64,7 @@ test('an agent sees the pages written in code, and which file each one is in', a
   const { pages } = (await use('list_pages')).body
   assert.deepEqual(pages, (await it.call('list_pages')).body.pages, 'the same list as the admin')
   const inCode = pages.filter((one: { state: string }) => one.state === 'code')
-  assert.equal(inCode.length, 9)
+  assert.equal(inCode.length, 12)
   for (const one of inCode) assert.ok(existsSync(join(import.meta.dirname, '..', one.source)), one.source)
   assert.match((await use('preview_page', { page: 'using-the-admin' })).body.html, /Using the admin/)
   const refused = await use('save_draft', { page: 'using-the-admin', revision: 0, changes: {} })
