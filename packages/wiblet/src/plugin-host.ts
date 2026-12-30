@@ -68,15 +68,16 @@ export function openPlugins({ database, env, mode, address, pages, content, page
 
   return {
     describe: (site: Site): PluginDescription[] => (site.plugins ?? []).map((one) => ({
-      name: one.name, title: one.title, screens: Object.keys(one.screens ?? {}) as ScreenPlace[],
+      name: one.name, title: one.title, screens: Object.keys(one.screens ?? {}) as ScreenPlace[], ...(one.pages && { pages: Object.entries(one.pages).map(([name, { title }]) => ({ name, title })) }),
       tools: Object.fromEntries(Object.entries(one.tools ?? {}).map(([name, { run: _, ...tool }]) => [name, tool])),
       settings: describeSettings(one.settings, env),
       ...(one.reads?.length && { reads: one.reads }),
     })),
     /** What the admin asks a plugin for. */
-    async screen(site: Site, name: string, place: ScreenPlace, params: Params, owner = false): Promise<Block[] | undefined> {
+    async screen(site: Site, name: string, place: ScreenPlace, params: Params, owner = false, page?: string): Promise<Block[] | undefined> {
       const plugin = find(site, name)
-      return plugin?.screens?.[place]?.(contextOf(site, plugin), params, { owner })
+      const show = page === undefined ? plugin?.screens?.[place] : Object.hasOwn(plugin?.pages ?? {}, page) ? plugin!.pages![page]!.show : undefined
+      return show?.(contextOf(site, plugin!), params, { owner })
     },
     async tool(site: Site, name: string, tool: string, input: unknown, by: string, owner = false): Promise<{ answer: unknown } | undefined> {
       const plugin = find(site, name)

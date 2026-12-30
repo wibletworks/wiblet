@@ -144,7 +144,7 @@ Only `name` and `title` are needed. The name has small letters, numbers and dash
 | | What it does |
 | --- | --- |
 | `routes` | Answers visitors at `/_plugins/<name>/…`. [More](#take-something-from-visitors) |
-| `screens` | Shows something in the admin. [More](#show-something-in-the-admin) |
+| `screens`, `pages` | Shows something in the admin. [More](#show-something-in-the-admin) |
 | `tools` | Does something for people and agents. [More](#tools) |
 | `settings` | Names the [keys and other settings](plugins.md#settings-and-secrets) that it needs, with a `label` that says what each one is. The admin asks an owner for them, and says when one is missing unless it’s `optional`. If visitors may see one, such as a key for the browser, add `public: true`, or a page that shows it can’t go live. If you made a plugin like that before there was a `public`, add it before the next deploy |
 | `tables`, `reads` | Keeps things in [the website’s database](#the-database) |
@@ -317,11 +317,12 @@ curl -i http://localhost:4800/_plugins/shop/paid -H "x-shop-signature: $signatur
 
 ## Show something in the admin
 
-A screen is a function that gives a list of blocks. It’s only data, and the admin draws it. There are three places:
+A screen is a function that gives a list of blocks. It’s only data, and the admin draws it. None of your plugin’s code runs in the admin. There are four places for one:
 
 | Place | Where it shows |
 | --- | --- |
 | `menu` | A screen of its own in the admin’s menu |
+| `start` | On top of the screen that the admin opens with. It’s for what someone has to know, such as that something failed. It shows nothing when the list is empty |
 | `seo` | A tab under **SEO** |
 | `page` | Beside each page in the editor. It gets that page’s `{ page, path }`, and shows nothing when the list is empty |
 
@@ -330,7 +331,7 @@ These are the blocks:
 | `kind` | What else it has |
 | --- | --- |
 | `heading`, `text` | `text` |
-| `notice` | `title`, and optionally `text` and `tone`, which is `warning` or `stop` |
+| `notice` | `title`, and optionally `text`, `tone`, which is `warning` or `stop`, and a `link` with a `label` and what to `open` |
 | `numbers` | `items`, each with a `label`, a `value` and optionally a `note` |
 | `details` | `items`, each with a `label` and a `value` |
 | `table` | `columns`, `rows` and optionally `empty`, for when there are none. A row has `cells` and optionally `acts` |
@@ -338,14 +339,30 @@ These are the blocks:
 | `acts` | `items`, each a button |
 | `form` | `tool`, `label` for its button, and `fields`, each with a `name`, a `label` and optionally `help` and a `value`. `input` goes along with what’s typed, such as which one it’s about |
 | `chart` | `label` and `points`, each with `at` and a `value` |
+| `bars` | `label` and `items`, each with a `label`, a `value` and optionally a `note`. For how often each of a few things was chosen |
 
-- **Every value is text,** apart from a chart’s, so use `String(count)`. A whole time, such as `new Date().toISOString()`, shows as a time that people can read.
+- **Every value is text,** apart from the ones in `chart` and `bars`, so use `String(count)`. A whole time, such as `new Date().toISOString()`, shows as a time that people can read.
 - **A cell** is text, or `{ text }` with `quiet: true` for what matters less, `page: '<id>'` to open a page in the editor, or `open: { … }` to open another part of the screen.
 - **A button** is `{ label, tool, input, sure }`. It uses one of your plugin’s own tools. With `sure`, it asks that first.
 - **To have more than one part,** give a link or a cell what to `open`, such as `open: { id: '7' }`. Your function gets it as its second argument, and it’s all text: `menu: (context, { id }) => …`.
+- **What’s open is in the address,** so Back works, and people can send each other a link. So never put what’s private in `open`, only something like an id.
 - **A form** sends text, and every field has to be filled in. So its tool should only take inputs of the type `text`.
 - **Who’s looking** is the third argument: `menu: (context, params, { owner }) => …`. Show email addresses, and forms for what only owners may change, when `owner` is true.
 - **The admin asks again every 20 seconds** while a screen is open, so keep it quick. Keep what a slow service said in your database.
+
+### More than one page
+
+Once a screen has several jobs, give the plugin `pages`. They go under its place in the menu:
+
+```tsx
+  screens: { menu: overview },
+  pages: {
+    people: { title: 'People', show: async (context, { id }) => […] },
+    settings: { title: 'Settings', show: async (context, params, { owner }) => […] },
+  },
+```
+
+Each one works like a screen. Its name is the end of its address, such as `/plugins/waiting-list/people`. To lead there from another page or place, put its name in `to`, beside `open`: `{ text: 'Ana', to: 'people', open: { id: '7' } }`. The plugin’s first page is `to: 'menu'`.
 
 ## Tools
 

@@ -63,6 +63,8 @@ async function openScreens(t: TestContext, adminUrl: string, path = '/', cookies
   }
   const button = (name: string) => [...document.querySelectorAll('button')].find((one) => one.textContent?.trim() === name || one.getAttribute('aria-label') === name)
   const press = async (name: string) => { (await until(`button ${name}`, () => { const one = button(name); return one && !one.disabled && one })).click() }
+  /** Follows a link. */
+  const follow = async (name: string) => { (await until(`link ${name}`, () => [...document.querySelectorAll('a')].find((one) => one.textContent?.trim() === name))).click() }
   const sees = (text: string) => until(text, () => document.body.textContent?.includes(text))
   const box = (label: string) => until(`field ${label}`, () => {
     const found = [...document.querySelectorAll('label')].find((one) => one.textContent?.startsWith(label))
@@ -120,7 +122,7 @@ async function openScreens(t: TestContext, adminUrl: string, path = '/', cookies
       paste: (text: string) => { const event = make('Event', 'paste'); Object.assign(event, { clipboardData: { getData: () => text } }); page.activeElement!.dispatchEvent(event) },
     }
   }
-  return { fail: (how: typeof broken) => { broken = how }, database: (isOn: boolean) => { databaseOff = !isOn }, document, typeRich, upload, until, button, press, sees, box, type, choose, openPage }
+  return { fail: (how: typeof broken) => { broken = how }, database: (isOn: boolean) => { databaseOff = !isOn }, document, typeRich, upload, until, button, press, follow, sees, box, type, choose, openPage }
 }
 
 test('someone edits, publishes, works beside someone else, goes back a version and loses the website', async (t) => {
@@ -767,15 +769,24 @@ test('someone fixes what the check of the website finds, from one place', async 
 test('someone reads what visitors sent, and deletes one', async (t) => {
   const it = await install(t)
   await fetch(`${it.site.url}/_plugins/forms/send`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ _form: 'feedback', _page: '/guides/deploying', _at: '1', _more: '', words: 'It left out Podman.', email: 'ana@example.com' }) })
-  const { document, press, sees, until } = await openScreens(t, it.admin.url)
+  const { document, press, follow, sees, until } = await openScreens(t, it.admin.url)
   ;(await until('the menu', () => document.querySelector<HTMLAnchorElement>('a[href="/plugins/forms"]'))).click()
+  // The start of it says how each form is doing, and each page has an address of its own.
+  await sees('Last 30 days')
+  await follow('Feedback on the guides')
   await sees('Answers (1)')
-  await press('It left out Podman.')
+  await follow('It left out Podman.')
   await sees('From the page/guides/deploying')
   await press('Delete')
   await sees('gone for good')
   await press('Delete')
   await sees('Nobody has sent this yet.')
+  assert.equal(document.defaultView!.location.pathname, '/plugins/forms/answers')
+  await follow('Results')
+  await sees('Answers each day')
+  assert.equal(document.querySelector('nav [aria-current]')!.textContent, 'Results')
+  document.defaultView!.history.back()
+  await sees('Spam (0)')
 })
 
 test('someone sends visitors on from an address that has no page', async (t) => {
@@ -1084,22 +1095,30 @@ test('someone fills in a day, a number and a choice, beside an agent', async (t)
 
 test('an owner changes who hears about a form, and one form’s addresses never go to another', async (t) => {
   const it = await install(t, join(import.meta.dirname, 'gigs'))
-  const screen = await openScreens(t, it.admin.url, '/plugins/forms')
+  const screen = await openScreens(t, it.admin.url, '/plugins/forms/emails')
   const { document } = screen
   const box = () => document.querySelector<HTMLInputElement>('#plugin-addresses')
   const shows = (addresses: string) => screen.until(addresses, () => box()?.value === addresses)
-  const recipients = async (form: string) => JSON.stringify((await it.call('plugin_screen', { plugin: 'forms', place: 'menu', params: { form } })).body.blocks.find(({ kind }: any) => kind === 'form').fields[0].value)
+  const recipients = async (form: string) => JSON.stringify((await it.call('plugin_screen', { plugin: 'forms', place: 'menu', page: 'emails', params: { form } })).body.blocks.find(({ kind }: any) => kind === 'form').fields[0].value)
   await shows('office@gigs.example')
-  await screen.type('Email addresses', 'sam@gigs.example')
-  await screen.press('Play here (0)')
+  await screen.type('Who gets an email about each answer', 'sam@gigs.example')
+  await screen.follow('Play here')
   await shows('bookings@gigs.example')
   await screen.press('Save')
   await screen.sees('Done')
+  // Going on to another while it's still saving leaves you on that one.
+  await screen.press('Save')
+  await screen.follow('Hire the room')
+  await shows('office@gigs.example')
+  await new Promise((done) => setTimeout(done, 500))
+  await shows('office@gigs.example')
+  await screen.follow('Play here')
+  await shows('bookings@gigs.example')
   assert.deepEqual([await recipients('hire'), await recipients('play')], ['"office@gigs.example"', '"bookings@gigs.example"'])
 
-  await screen.press('Hire the room (0)')
+  await screen.follow('Hire the room')
   await shows('office@gigs.example')
-  await screen.type('Email addresses', 'sam@gigs.example, ana@gigs.example')
+  await screen.type('Who gets an email about each answer', 'sam@gigs.example, ana@gigs.example')
   await screen.press('Save')
   await screen.sees('The website’s code says office@gigs.example.')
   await shows('sam@gigs.example, ana@gigs.example')

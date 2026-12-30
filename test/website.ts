@@ -27,5 +27,5 @@ export async function openWebsite(t: TestContext, plugins: Plugin[], env: NodeJS
   t.after(async () => { await website.idle(); await website.stop(); rmSync(data, { recursive: true, force: true }) })
   const url = await serve(t, (request, response) => void website.answer(request, response))
   const ask = async (body: object) => { const response = await fetch(`${url}/_wiblet/plugin`, { method: 'POST', headers: { authorization: 'Bearer key' }, body: JSON.stringify({ bridge: BRIDGE_VERSION, ...body }) }); return { status: response.status, body: await response.json() as any } }
-  return { url, data, database, website, ask, tool: (plugin: string, tool: string, input: object = {}) => ask({ plugin, tool, input }), screen: (plugin: string, screen = 'menu', params: object = {}) => ask({ plugin, screen, params }) }
+  return { url, data, database, website, ask, tool: (plugin: string, tool: string, input: object = {}) => ask({ plugin, tool, input }), screen: (plugin: string, screen = 'menu', params: object = {}) => ask({ plugin, screen, params }), page: (plugin: string, page: string, params: object = {}, owner = false) => ask({ plugin, page, params, owner }) }
 }

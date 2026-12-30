@@ -19,25 +19,30 @@ export interface PluginEvents {
 
 /** What the admin sends along when someone opens a part of a plugin's screen. */
 export type Params = Record<string, string>
-export type Cell = string | { text: string; /** Opens another part of the screen. */ open?: Params; /** Opens a page in the editor, by its id. */ page?: string; /** Smaller, for what matters less. */ quiet?: true }
+/** Where a link leads. With only open, it's another part of the same page. */
+export interface Target { /** What that page gets along, which is in its address too. */ open?: Params; /** One of the plugin's own pages by its name, or 'menu' for its first. */ to?: string }
+export type Cell = string | Target & { text: string; /** Opens a page of the website in the editor, by its id. */ page?: string; /** Smaller, for what matters less. */ quiet?: true }
 export interface Act { label: string; tool: string; input?: Record<string, unknown>; /** Asks first. */ sure?: string }
 /** A piece of a plugin's screen. It's only data, and the admin decides how it looks. */
 export type Block =
   | { kind: 'heading' | 'text'; text: string }
-  | { kind: 'notice'; title: string; text?: string; tone?: 'warning' | 'stop' }
+  | { kind: 'notice'; title: string; text?: string; tone?: 'warning' | 'stop'; link?: Target & { label: string } }
   | { kind: 'numbers'; items: { label: string; value: string; note?: string }[] }
-  | { kind: 'links'; label: string; items: { label: string; open: Params; current?: boolean }[] }
+  | { kind: 'links'; label: string; items: (Target & { label: string; current?: boolean })[] }
   | { kind: 'table'; columns: string[]; rows: { cells: Cell[]; acts?: Act[] }[]; empty?: string }
   | { kind: 'details'; items: { label: string; value: string }[] }
   | { kind: 'acts'; items: Act[] }
   | { kind: 'form'; tool: string; /** Goes along with what's typed. */ input?: Record<string, unknown>; label: string; fields: { name: string; label: string; help?: string; value?: string }[] }
   | { kind: 'chart'; label: string; points: { at: string; value: number }[] }
+  /** How much there is of each, side by side. */
+  | { kind: 'bars'; label: string; items: { label: string; value: number; note?: string }[]; empty?: string }
 
 /** Who a screen is for. Email addresses, and whatever only owners can change, are for owners. */
 export interface Viewer { owner: boolean }
 
-/** Where a plugin can show something in the admin: its own place in the menu, a tab under SEO, or beside a page's search words in the editor, with { page, path }. */
-export type ScreenPlace = 'menu' | 'seo' | 'page'
+/** Where a plugin can show something in the admin: its own place in the menu, on top of the screen that the admin opens with, a tab under SEO, or beside a page's search words in the editor, with { page, path }. */
+export type ScreenPlace = 'menu' | 'start' | 'seo' | 'page'
+export type Screen = (context: PluginContext, params: Params, who: Viewer) => Block[] | Promise<Block[]>
 
 export interface ToolInput { type: 'text' | 'number' | 'toggle'; description: string; optional?: true }
 export interface Tool {
@@ -105,7 +110,9 @@ export interface Plugin {
   /** What it adds to every page: at the end of the head, and at the end of the page. */
   everyPage?: (context: PluginContext, page: { path: string; title: string }) => { head?: ReactNode; end?: ReactNode }
   on?: { [Name in keyof PluginEvents]?: (detail: PluginEvents[Name], context: PluginContext) => void | Promise<void> }
-  screens?: Partial<Record<ScreenPlace, (context: PluginContext, params: Params, who: Viewer) => Block[] | Promise<Block[]>>>
+  screens?: Partial<Record<ScreenPlace, Screen>>
+  /** More pages in the admin, under its place in the menu. The name is the last part of the page's address there, so keep it. */
+  pages?: Record<string, { title: string; show: Screen }>
   tools?: Record<string, Tool>
 }
 /** Types a service and what a plugin offers for it together. */
@@ -129,6 +136,7 @@ export interface PluginDescription {
   name: string
   title: string
   screens: ScreenPlace[]
+  pages?: { name: string; title: string }[]
   tools: Record<string, Omit<Tool, 'run'>>
   /** Whether each setting is there. Never what it says. */
   settings: SettingDescription[]
@@ -166,6 +174,8 @@ export function checkPlugins({ plugins = [], settings, pluginAddresses }: Pick<S
     if (!/^[a-z][a-z0-9-]*$/.test(plugin.name)) throw new Error(`The plugin name "${plugin.name}" can only have small letters, numbers and dashes`)
     if (names.has(plugin.name)) throw new Error(`The plugin "${plugin.name}" is in the site’s plugins twice`)
     names.add(plugin.name)
+    for (const name of Object.keys(plugin.pages ?? {})) if (name === 'menu' || !/^[a-z][a-z0-9-]*$/.test(name)) throw new Error(`The plugin ${plugin.title} has a page called "${name}". A name has small letters, numbers and dashes, and can’t be "menu"`)
+    if (plugin.pages && !plugin.screens?.menu) throw new Error(`The plugin ${plugin.title} has pages for the admin and no screens.menu, which is the one that they’re under`)
     for (const { service } of plugin.offers ?? []) {
       if (from.has(service.id)) throw new Error(`Both ${from.get(service.id)!.title} and ${plugin.title} are ${service.label}. Keep one of them in the site’s plugins`)
       from.set(service.id, plugin)
