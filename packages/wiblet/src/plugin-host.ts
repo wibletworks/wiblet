@@ -70,6 +70,7 @@ export function openPlugins({ database, env, mode, address, pages, content, page
     describe: (site: Site): PluginDescription[] => (site.plugins ?? []).map((one) => ({
       name: one.name, title: one.title, screens: Object.keys(one.screens ?? {}) as ScreenPlace[], ...(one.pages && { pages: Object.entries(one.pages).map(([name, { title }]) => ({ name, title })) }),
       tools: Object.fromEntries(Object.entries(one.tools ?? {}).map(([name, { run: _, ...tool }]) => [name, tool])),
+      ...(one.data && { data: Object.fromEntries(Object.entries(one.data).map(([name, { run: _, ...data }]) => [name, data])) }),
       settings: describeSettings(one.settings, env),
       ...(one.reads?.length && { reads: one.reads }),
     })),
@@ -78,6 +79,14 @@ export function openPlugins({ database, env, mode, address, pages, content, page
       const plugin = find(site, name)
       const show = page === undefined ? plugin?.screens?.[place] : Object.hasOwn(plugin?.pages ?? {}, page) ? plugin!.pages![page]!.show : undefined
       return show?.(contextOf(site, plugin!), params, { owner })
+    },
+    /** What a dashboard shows. It's a page's worth at most. */
+    async data(site: Site, name: string, wanted: string, input: unknown): Promise<{ answer: unknown } | undefined> {
+      const plugin = find(site, name)
+      const found = Object.hasOwn(plugin?.data ?? {}, wanted) ? plugin!.data![wanted]! : undefined
+      if (!found) return
+      const answer = await found.run(contextOf(site, plugin!), input)
+      return { answer: 'rows' in answer ? { ...answer, rows: answer.rows.slice(0, 100) } : 'points' in answer ? { ...answer, points: answer.points.slice(-400) } : answer }
     },
     async tool(site: Site, name: string, tool: string, input: unknown, by: string, owner = false): Promise<{ answer: unknown } | undefined> {
       const plugin = find(site, name)

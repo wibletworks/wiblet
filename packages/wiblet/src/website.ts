@@ -200,7 +200,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     if (action === 'preview' && !preview) return send(response, 404, { message: 'This website draws no drafts. Wiblet’s admin does, in a process of its own.' })
     if (request.method !== 'POST' || !['release', 'preview', 'try', 'publish', 'takedown', 'redirect', 'plugin', ...(dev ? ['work'] : []), ...(test ? ['content', 'drafts'] : [])].includes(action)) return send(response, 404, { message: 'This website doesn’t know that request. The admin and the website may be different versions of Wiblet.' })
 
-    const body = await readJson(request, test ? 100_000_000 : undefined) as Partial<Release> & Omit<Work, 'drafts'> & { page?: string; bridge?: number; published?: Published; redirects?: Redirect[]; drafts?: Record<string, { content: Content; slug?: string } | null>; all?: boolean; from?: string; to?: string | null; remove?: boolean; plugin?: string; tool?: string; everywhere?: boolean; only?: string[]; input?: unknown; screen?: ScreenPlace; params?: Params; owner?: boolean }
+    const body = await readJson(request, test ? 100_000_000 : undefined) as Partial<Release> & Omit<Work, 'drafts'> & { page?: string; bridge?: number; published?: Published; redirects?: Redirect[]; drafts?: Record<string, { content: Content; slug?: string } | null>; all?: boolean; from?: string; to?: string | null; remove?: boolean; plugin?: string; tool?: string; data?: string; everywhere?: boolean; only?: string[]; input?: unknown; screen?: ScreenPlace; params?: Params; owner?: boolean }
     if (body.bridge !== BRIDGE_VERSION) return send(response, 409, { message: 'The admin and this website are from versions of Wiblet that can’t talk to each other. The website was left as it is.' })
     if (dev && action === 'work') return send(response, 200, await dev.hear(body as Work, site))
     // A draft website gets what's live, whether or not it fits the new code. Seeing how it does is what the test is for.
@@ -215,10 +215,10 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
       return send(response, 200, {})
     }
     if (action === 'plugin') {
-      const { plugin = '', tool, input = {}, screen = 'menu', page, params = {}, by = 'Someone', owner } = body
+      const { plugin = '', tool, data: wanted, input = {}, screen = 'menu', page, params = {}, by = 'Someone', owner } = body
       try {
-        const answer = tool ? await plugins.tool(site, plugin, tool, input, by, owner === true) : await plugins.screen(site, plugin, screen, params, owner === true, page)
-        return answer ? send(response, 200, clean(tool ? answer : { blocks: answer })) : send(response, 404, { message: 'This website’s plugins don’t have that.' })
+        const answer = wanted ? await plugins.data(site, plugin, wanted, input) : tool ? await plugins.tool(site, plugin, tool, input, by, owner === true) : await plugins.screen(site, plugin, screen, params, owner === true, page)
+        return answer ? send(response, 200, clean(tool || wanted ? answer : { blocks: answer })) : send(response, 404, { message: 'This website’s plugins don’t have that.' })
       } catch (error) {
         // The admin asks again and again while a screen is open, so the log only says it when it's news.
         const message = said(error)

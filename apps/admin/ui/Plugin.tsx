@@ -82,12 +82,12 @@ function save({ name, text }: { name: string; text: string }) {
   setTimeout(() => URL.revokeObjectURL(link.href), 10_000)
 }
 
-type Lead = (target: Target) => { href: string } | { onClick: () => void }
+export type Lead = (target: Target) => { href: string } | { onClick: () => void }
 /** A link, or a button where there's no address to go to. */
 const Leading = ({ href, onClick, current, ...rest }: { href?: string; onClick?: () => void; current?: boolean; className?: string; children: ReactNode }) => (href ? <a href={href} aria-current={current ? 'page' : undefined} {...rest} /> : <button type="button" aria-pressed={current} onClick={onClick} {...rest} />)
 
-interface PieceProps { lead: Lead; use: (tool: string, input?: Record<string, unknown>) => Promise<boolean>; busy: boolean }
-function Piece({ block, lead, use, busy }: PieceProps & { block: Block }) {
+export interface PieceProps { lead: Lead; use: (tool: string, input?: Record<string, unknown>) => Promise<boolean>; busy: boolean }
+export function Piece({ block, lead, use, busy }: PieceProps & { block: Block }) {
   if (block.kind === 'heading') return <h2>{block.text}</h2>
   if (block.kind === 'text') return <p>{said(block.text)}</p>
   if (block.kind === 'notice') return <Notice tone={block.tone ?? 'warning'} title={block.title}>{block.text && <p>{block.text}</p>}{block.link && <Leading className="button" {...lead(block.link)}>{block.link.label}</Leading>}</Notice>

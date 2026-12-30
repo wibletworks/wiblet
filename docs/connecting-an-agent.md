@@ -99,6 +99,13 @@ To change a page, call these in order:
 | `add_media` | Adds a picture to the library | No |
 | `delete_media` | Deletes a picture that nothing uses | No |
 | `undelete_media` | Brings a deleted picture back | No |
+| `list_dashboards` | Lists the [dashboards](using-the-admin.md#build-a-dashboard) | No |
+| `get_dashboard` | Gives a dashboard, with what each part of it says now | No |
+| `list_data` | Lists every number, chart and list that a dashboard can show | No |
+| `get_data` | Gives what one of those says now | No |
+| `save_dashboard` | Makes a dashboard or changes one, while people watch | No |
+| `delete_dashboard` | Takes a dashboard away | No |
+| `restore_dashboard` | Brings back a deleted dashboard, or what one was before | No |
 | `read_guide` | Gives these guides | No |
 | `live_content` | Gives what visitors see of every page and entry at once | No |
 | `deploys` | Shows each build of the website’s code, and which one is on the draft website and which is live | No |

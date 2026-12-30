@@ -6,6 +6,7 @@ import { whenChanged } from './live.ts'
 const ICONS = {
   pages: ['M8 3h7l4 4v11H8zM5 7v14h11', 'M11 10h5v3h-5z'],
   media: ['M3 5h18v14H3z', 'M5.5 16.5l4.5-6 3.5 4 2-2 3 4z'],
+  dashboard: ['M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-3H4zM14 7h6V4h-6z'],
   agent: ['M3 5h18v14H3zM7 9.5l2.5 2.5L7 14.5', 'M12 13h5v2.5h-5z'],
   history: ['M4 12a8 8 0 1 1 2.5 5.8M12 8v4.5l3 1.8', 'M1.5 10.5H7L4.2 14.5z'],
   external: ['M10 5H5v14h14v-5M19 5l-8 8', 'M13 3.5h7.5V11z'],

@@ -242,7 +242,7 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
       if (!agent) return oauth.refuse(request, response)
       await access.used(agent)
       if (picture && request.method === 'GET') return showPicture(request, response, picture)
-      const context = { ...as(nameOf(agent), addressOf(request)), level: agent.level }
+      const context = { ...as(nameOf(agent), addressOf(request)), level: agent.level, worksFor: agent.person?.id }
       if (path === '/api' && request.method === 'GET') return send(response, 200, await describeApi(context, agent.level))
       if (request.method !== 'POST' || path === '/api') return void response.writeHead(405, { allow: path === '/api' ? 'GET' : 'POST', 'content-type': 'application/json' }).end(JSON.stringify({ message: path === '/api' ? 'GET says what there is to do. Send each one to /api/ and its name.' : 'Send JSON with POST.' }))
       const sent = await readBody(request, LARGEST_REQUEST)

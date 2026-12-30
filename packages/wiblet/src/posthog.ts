@@ -37,6 +37,8 @@ d.readyState==='complete'?load():w.addEventListener('load',load)})(window,docume
 
 /** How far back the numbers go, unless someone asks for something else. */
 const DAYS = 30
+const PATH_INPUT = { type: 'text', description: 'Only this page, by its address on the website, such as /hire. Left out, it’s all of them', optional: true } as const
+const lastDays = (days: number) => (days === 1 ? 'last day' : `last ${days} days`)
 const DAYS_INPUT = { type: 'number', description: 'How many days back to look, from 1 to 365. Left out, it’s 30', optional: true } as const
 
 type Row = (string | number | null)[]
@@ -114,8 +116,8 @@ export function posthog({ region, cookies = 'never', question = QUESTION, clicks
   /** How many days someone asked for. It ends up in the question, so it can only be a whole number. */
   const daysOf = (given: unknown) => { if (given === undefined) return DAYS; if (!Number.isInteger(given) || Number(given) < 1 || Number(given) > 365) throw new Error('days has to be a whole number from 1 to 365.'); return Number(given) }
   const mustRead = (context: PluginContext) => { if (!canRead(context)) throw new Error('POSTHOG_PERSONAL_KEY and POSTHOG_PROJECT_ID aren’t set for the website, so the numbers can only be seen in PostHog.') }
-  /** Every day of the last 30, so a quiet one shows as nothing and not as a shorter line. */
-  const everyDay = (days: { day: string; views: number }[]) => Array.from({ length: 30 }, (_, index) => { const day = new Date(Date.now() - (29 - index) * 24 * 60 * 60_000).toISOString().slice(0, 10); return { at: day, value: days.find((one) => one.day === day)?.views ?? 0 } })
+  /** Every one of the last days, so a quiet one shows as nothing and not as a shorter line. */
+  const everyDay = (days: { day: string; views: number }[], over = DAYS) => Array.from({ length: over }, (_, index) => { const day = new Date(Date.now() - (over - 1 - index) * 24 * 60 * 60_000).toISOString().slice(0, 10); return { at: day, value: days.find((one) => one.day === day)?.views ?? 0 } })
 
   const about: Block = { kind: 'details', items: [
     { label: 'Sends to', value: cloud ? `PostHog’s cloud in the ${region.toUpperCase()}` : region },
@@ -159,6 +161,13 @@ export function posthog({ region, cookies = 'never', question = QUESTION, clicks
         const { views, visitors } = await countPage(context, path)
         return [{ kind: 'heading', text: 'Visitors' }, { kind: 'numbers', items: [{ label: 'Opened', value: many(views), note: 'last 30 days' }, { label: 'Visitors', value: many(visitors), note: 'last 30 days' }] }]
       },
+    },
+    data: {
+      visitors: { title: 'Visitors', description: 'How many people visited the website.', gives: 'number', input: { days: DAYS_INPUT }, run: async (context, { days }) => { mustRead(context); return { value: (await numbers(context, daysOf(days))).visitors, note: lastDays(daysOf(days)) } } },
+      pages_opened: { title: 'Pages opened', description: 'How many times people opened a page, on the whole website or only one page of it.', gives: 'number', input: { path: PATH_INPUT, days: DAYS_INPUT }, run: async (context, { path, days }) => { mustRead(context); return { value: (path ? await countPage(context, path, daysOf(days)) : await numbers(context, daysOf(days))).views, note: lastDays(daysOf(days)) } } },
+      opened_each_day: { title: 'Pages opened each day', description: 'How many times people opened a page on each day, on the whole website or only one page of it.', gives: 'days', input: { path: PATH_INPUT, days: DAYS_INPUT }, run: async (context, { path, days }) => { mustRead(context); return { points: everyDay((path ? await pageNumbers(context, path, daysOf(days)) : await numbers(context, daysOf(days))).days, daysOf(days)) } } },
+      top_pages: { title: 'Most opened pages', description: 'The pages that people opened most, with how often and by how many people.', gives: 'rows', input: { days: DAYS_INPUT }, run: async (context, { days }) => { mustRead(context); return { columns: ['Page', 'Opened', 'Visitors'], rows: (await numbers(context, daysOf(days))).pages.map((one) => [one.path, one.views, one.visitors]) } } },
+      came_from: { title: 'Where people come from', description: 'The websites that people came from, with how many each one brought.', gives: 'rows', input: { path: PATH_INPUT, days: DAYS_INPUT }, run: async (context, { path, days }) => { mustRead(context); return { columns: ['Website', 'Visitors'], rows: (path ? await pageNumbers(context, path, daysOf(days)) : await numbers(context, daysOf(days))).from.map((one) => [one.source, one.visitors]) } } },
     },
     tools: {
       visits: {

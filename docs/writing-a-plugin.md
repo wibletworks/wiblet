@@ -146,6 +146,7 @@ Only `name` and `title` are needed. The name has small letters, numbers and dash
 | `routes` | Answers visitors at `/_plugins/<name>/…`. [More](#take-something-from-visitors) |
 | `screens`, `pages` | Shows something in the admin. [More](#show-something-in-the-admin) |
 | `tools` | Does something for people and agents. [More](#tools) |
+| `data` | Gives numbers, charts and lists for people’s dashboards. [More](#data-for-dashboards) |
 | `settings` | Names the [keys and other settings](plugins.md#settings-and-secrets) that it needs, with a `label` that says what each one is. The admin asks an owner for them, and says when one is missing unless it’s `optional`. If visitors may see one, such as a key for the browser, add `public: true`, or a page that shows it can’t go live. If you made a plugin like that before there was a `public`, add it before the next deploy |
 | `tables`, `reads` | Keeps things in [the website’s database](#the-database) |
 | `offers`, `uses`, `needs` | Lets plugins [work together](#work-with-other-plugins) |
@@ -363,6 +364,31 @@ Once a screen has several jobs, give the plugin `pages`. They go under its place
 ```
 
 Each one works like a screen. Its name is the end of its address, such as `/plugins/waiting-list/people`. To lead there from another page or place, put its name in `to`, beside `open`: `{ text: 'Ana', to: 'people', open: { id: '7' } }`. The plugin’s first page is `to: 'menu'`.
+
+## Data for dashboards
+
+People and agents build [dashboards](using-the-admin.md#build-a-dashboard) from what plugins offer. Each thing in `data` is one that they can pick:
+
+```tsx
+  data: {
+    waiting: {
+      title: 'People waiting',
+      description: 'How many people are on the waiting list.',
+      gives: 'number',
+      run: async (context) => ({ value: (await people(context).all()).length }),
+    },
+  },
+```
+
+| `gives` | What `run` gives back | How it shows |
+| --- | --- | --- |
+| `number` | `{ value }`, and optionally a `note`, such as “last 30 days” | A number |
+| `days` | `{ points: [{ at: '2026-12-31', value: 4 }] }`, oldest first | A line chart |
+| `rows` | `{ columns: ['Page', 'Visitors'], rows: [['/hire', 12]] }`, 100 rows at most | A table, or bars |
+
+- **`input`** works as it does for a tool, such as how many days to look back.
+- **Everyone who can look at the admin sees it,** and so does any agent. So give counts, and never what a visitor wrote or who they are.
+- **An open dashboard asks again every minute,** so keep what a slow service said for a while.
 
 ## Tools
 

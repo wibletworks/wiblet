@@ -59,6 +59,7 @@ export async function openStore(keeping: Keeping) {
       kept.set(name, JSON.parse(says))
       save(`kept ${name}`, 'INSERT INTO kept VALUES ($1, $2) ON CONFLICT (name) DO UPDATE SET says = excluded.says', [name, says])
     },
+    keptNames: (start: string) => [...kept.keys()].filter((name) => name.startsWith(start)),
     website: () => kept.get('website') as SiteDescription | undefined,
     saveWebsite: (site: SiteDescription) => store.keep('website', site),
 

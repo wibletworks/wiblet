@@ -74,6 +74,21 @@ They change with the page, when you publish it. Search engines take days or week
 
 It has no score, because search engines don’t use one.
 
+## Build a dashboard
+
+A dashboard is a page of the admin with numbers, charts and lists about the website. Wiblet has some of its own, such as what isn’t published yet, and each [plugin](plugins.md) can bring more, such as visitors from PostHog.
+
+The quickest way is to ask an agent that’s [connected](connecting-an-agent.md):
+
+> Build a dashboard in Wiblet that shows how our website is doing.
+
+It appears under **Dashboards**, and you see each change as the agent makes it. To do it yourself, press **New dashboard**, then **Change** and **Add something**.
+
+- **It’s always up to date.** A dashboard only says where each thing comes from. What it shows is looked up when you open it, and again every minute.
+- **It changes nothing.** It only shows things, so nobody can break the website with one.
+- **Going back:** under **Change**, **What it was before** has the last 30 changes. A dashboard that’s deleted stays in the list under **Deleted**.
+- **Private or shared:** everyone who can open the admin sees a dashboard, unless whoever made it presses **Make it private**. Then only they and their agents do.
+
 ## Add a post
 
 The website’s code can have collections, such as blog posts. Each one has its own place in the menu.
