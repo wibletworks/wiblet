@@ -1,10 +1,10 @@
-import { defineCollection, definePage, field, useEntries, type Entry, type ContentOf } from 'wiblet'
+import { defineCollection, definePage, field, RichText, useEntries, type Entry, type ContentOf } from 'wiblet'
 
 const fields = {
   title: field.text({ label: 'Title', max: 80 }),
   summary: field.longText({ label: 'Summary', help: 'Shown wherever the post is listed.', max: 200 }),
   picture: field.media({ label: 'Picture', help: 'Shown above the post.', optional: true }),
-  body: field.longText({ label: 'Post', help: 'Leave an empty line between paragraphs.' }),
+  body: field.richText({ label: 'Post' }),
 }
 
 const day = (time: string) => new Date(time).toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Australia/Sydney' })
@@ -21,7 +21,7 @@ export const posts = defineCollection({
       <p className="date">{entry.firstPublishedAt ? day(entry.firstPublishedAt) : 'Not published'}</p>
       <p className="summary">{content.summary}</p>
       {content.picture && <img {...content.picture} />}
-      {content.body.split(/\n\s*\n/).map((paragraph, index) => <p key={index}>{paragraph}</p>)}
+      <RichText content={content.body} className="prose" />
     </article>
   ),
 })

@@ -69,6 +69,7 @@ To change a page, call these in order:
 | `take_down_page` | Removes a page or entry from the website | Yes |
 | `move_entry` | Changes an entry’s address, and the old one leads to the new one | Yes |
 | `seo_report` | Lists what’s worth fixing on the live website, links worth adding, and what search engines get from each page | No |
+| `link_words` | Makes some words in a page’s rich text a link, such as for an idea from `seo_report` | No |
 | `check_site` | Checks the live website again now | No |
 | `save_seo` | Changes several pages’ titles and descriptions for search, in their drafts | No |
 | `ignore_problem` | Leaves a problem out of the report | No |
@@ -111,6 +112,7 @@ These are in the list too, but only an owner can use them, in the admin. An agen
 - **Then call `show_work`** with the `code` that `get_page` gives, or another file and component. The person building the website sees an outline around it, with your name, in their local preview. `shown` is true once a page that’s open in a browser has drawn it. That doesn’t say that anyone is looking. If it’s false, `message` says why, and you can carry on.
 - **Before you publish,** look at `unpublished` in `get_page`. It lists every field that differs from what visitors see, with both values, because publishing sends other people’s changes too.
 - **People see your changes at once.** If someone has the page open, a saved draft shows up in front of them, with your name where you made the change.
+- **Rich text is Markdown.** Send all of a `richText` field, with what you’re keeping as it was. Only what’s different changes, so someone typing in another paragraph isn’t disturbed. The exception is a paragraph that you turn into something else, such as a heading or a list, or take out: what someone types in it at that moment goes too. A picture is `![what it shows](/media/its-id "words under it")`, with an id from `list_media`. HTML, tables and pictures from elsewhere are refused, with what to do instead.
 - **`save_draft` merges.** If someone typed after you read the page, only the words you changed are put in, and theirs stay. The draft it gives back has both, so read it before you publish.
 - **To read the whole website at once,** call `live_content`. It gives what visitors see of every page and entry, and can be long.
 - **`changed_since`** means the draft has changed since your `revision`. Publishing, discarding and restoring always need the newest one, and `save_draft` only refuses one that’s very old. Call `get_page`, look at what changed, and try again.

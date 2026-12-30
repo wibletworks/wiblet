@@ -13,7 +13,7 @@ const shape = (id: string) => { const { width, height } = mediaSize(id); return 
 /** The narrowest copy, which is plenty for a small square. */
 const small = (id: string) => `/media/${mediaFiles(id)[1] ?? id}`
 
-async function add(file: File) {
+export async function add(file: File) {
   if (file.size > LARGEST) throw new Error(`That file is ${Math.ceil(file.size / 1_000_000)} MB. The most is ${LARGEST / 1_000_000} MB.`)
   const data = await new Promise<string>((done, failed) => {
     const reader = new FileReader()

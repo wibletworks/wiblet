@@ -2,6 +2,7 @@
 
 - It’s built with Wiblet: React pages, whose words and pictures people edit in Wiblet’s admin. Read `node_modules/wiblet/docs/building-a-website.md` before you add a page, a field or a collection.
 - Design and layout go in the code. Anything a person may want to change gets a field, with a `label` they’d understand.
+- For an article or anything with headings, use `field.richText` and draw it with `<RichText content={content.body} />`. Style its parts with CSS or `components`, never with HTML in the content.
 - Keep the names in `pages` and `collections` in `src/site.tsx`. They tie each page to what was published.
 - Pages are drawn on the server and send no JavaScript, so state, effects and click handlers don’t work in them.
 - `npx wiblet pull` brings the real website’s content here, if `package.json` says which Wiblet it belongs to. Nothing goes back. If it asks someone to open a link, give them the link.

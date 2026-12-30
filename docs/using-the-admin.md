@@ -24,6 +24,20 @@ Visitors see none of this until you publish. A page that has never been publishe
 
 To change a list, use **Add**, the arrows and the bin on each item. If a field shows a limit, such as **47 of 70**, you can go over it in a draft but not publish it.
 
+## Write with headings, lists and pictures
+
+Some fields, such as the text of a post, hold rich text. Click in one on the page and type.
+
+- **Select some words** and a bar shows over them, for bold, italic, links, headings, lists and quotes.
+- **On an empty line** the bar shows beside the cursor, and it can add a picture, a block of code or a line across the page.
+- **Or type the marks yourself:** `## ` starts a heading, `- ` or `1. ` a list and `> ` a quote. `**bold**`, `*italic*` and `[words](/a-page)` work as you type them.
+- **Keys:** **⌘B**, **⌘I**, **⌘E** for code and **⌘K** for a link, with **Ctrl** instead of **⌘** on Windows and Linux. **Shift+Enter** starts a new line in the same paragraph. In a list, **Tab** puts an item inside the one above. **Esc** leaves the text.
+- **Paste** from Google Docs, Word or a web page, and headings, lists, links and bold come along. Fonts, colours and sizes don’t, because the website decides those. Pictures don’t either, so add each one here.
+- **Paste an address over some words** to make them a link.
+- **Click a picture** to describe it, put words under it, or change it. You can also drop a picture from your computer where you want it.
+
+The form has the same text, for when the website is off.
+
 ## Publish
 
 Press **Publish**. The page is live straight away. If something still needs fixing, nothing is published, and Wiblet takes you to the first field to fix. On a server, Wiblet also tries it out on every page first, so nothing goes live that would break the website.
@@ -52,7 +66,7 @@ They change with the page, when you publish it. Search engines take days or week
 **SEO** in the menu looks at the live website as a search engine would. It checks again by itself after anything is published.
 
 - **Check** lists what’s worth fixing, with what’s new since the last change first: links to pages that aren’t there, links that send people the long way round, titles and descriptions that are missing or the same as another page’s, pages that say almost the same, and pages that nothing links to. Open the page to fix it. Press **Ignore** if you don’t mind it, and it stays out of the way.
-- **Links worth adding** are pages that name another page without linking to it. Wiblet never adds one by itself.
+- **Links worth adding** are pages that name another page without linking to it. Where the words are in rich text, **Link it in the draft** adds the link for you to publish. Wiblet never adds one by itself.
 - **Not changed for a year** lists old pages to read again.
 - **Tell search engines** sends each address that changes to Bing and the others that use IndexNow, so they look sooner. Google isn’t one of them. It’s off until an owner turns it on, and only shows when the website has a public `https://` address.
 - **Titles and descriptions** has every page’s in one place, with what search engines get now in grey. They save as you leave each box. **Publish** sends only the pages where nothing else has changed.

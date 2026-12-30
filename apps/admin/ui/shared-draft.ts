@@ -6,7 +6,9 @@ import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate } from 'y-protoc
 import * as Y from 'yjs'
 import type { PageDetails } from '../src/operations.ts'
 import type { Me } from '../src/people.ts'
-import { addItem, contentOf, cursorAt, cursorIn, moveItem, read, SAY, type, write, writeField, type Here, type Splice, type View } from '../src/shared.ts'
+import { ySyncPluginKey } from 'y-prosemirror'
+import { richChanged } from '../src/rich.ts'
+import { addItem, contentOf, cursorAt, emptyView, moveItem, placeOfCursor, read, SAY, type, write, writeField, type Here, type Splice, type View } from '../src/shared.ts'
 import type { ApiError, call as Call } from './api.ts'
 import type { join as Join, say as Say } from './live.ts'
 
@@ -17,14 +19,14 @@ const SERVER = 'server'
 /** How many colours there are to tell people apart. */
 const COLOURS = 4
 
-export interface Other extends Here { id: number; cursor: { text: Y.Text; path: string; index: number; /** Where what they've highlighted starts. It's the cursor itself if they haven't. */ from: number } | undefined }
+export interface Other extends Here { id: number; cursor: { /** The words that it's in. Rich text has a tree of them instead, and there "at" and "from" say where. */ text?: Y.Text; rich?: Y.XmlFragment; path: string; index: number; /** Where what they've highlighted starts. It's the cursor itself if they haven't. */ from: number } | undefined }
 /** Hears each change to some words. It's undoing when it was made by undo or redo on this screen. */
 export type Heard = (text: Y.Text, change: Splice, undoing: boolean) => void
 
 export class SharedDraft {
   /** What the admin says about the page. */
   page: PageDetails | undefined
-  view: View = { content: {}, texts: new Map(), slots: new Map(), lists: new Map() }
+  view = emptyView()
   /** The admin's number for what's in the draft now. */
   revision = -1
   /** Whether the draft has arrived. */
@@ -46,7 +48,7 @@ export class SharedDraft {
   /** Who else is here. */
   #awareness: Awareness | undefined
   #here: Here
-  readonly #undo = new Y.UndoManager(contentOf(this.doc), { trackedOrigins: new Set([MINE]), captureTimeout: 700 })
+  readonly #undo = new Y.UndoManager(contentOf(this.doc), { trackedOrigins: new Set<unknown>([MINE, ySyncPluginKey]), captureTimeout: 700 })
   readonly #id: string
   readonly #call: typeof Call
   readonly #say: typeof Say
@@ -60,6 +62,8 @@ export class SharedDraft {
     this.#changed = changed
     this.doc.on('update', (update: Uint8Array, from: unknown) => { if (from !== SERVER) this.#send(update) })
     contentOf(this.doc).observeDeep((events, { origin }) => {
+      if (origin === ySyncPluginKey) this.#started()
+      richChanged(events)
       for (const { target, delta } of events) if (target instanceof Y.Text) this.#tell(target, delta, origin === this.#undo)
       this.#read()
       this.#later()
@@ -139,10 +143,14 @@ export class SharedDraft {
     }
   }
 
-  #mine(work: () => void) {
+  /** Someone does something new here. */
+  #started() {
     this.undone = undefined
     // What to fix stays on the screen while it's being fixed.
     if (this.failure?.code !== 'invalid') this.failure = undefined
+  }
+  #mine(work: () => void) {
+    this.#started()
     this.doc.transact(work, MINE)
   }
   /** Puts words in place of others. */
@@ -166,6 +174,11 @@ export class SharedDraft {
     const { name, person, colour } = this.#here
     this.#tellHere({ name, person: person!, ...(colour !== undefined && { colour }), ...(text && { at: cursorAt(text, index, index > from) }), ...(text && from !== index && { from: cursorAt(text, from, from > index) }) })
   }
+  /** The same in rich text, where the editor says where. */
+  atRich(at: unknown, from: unknown) {
+    const { name, person, colour } = this.#here
+    this.#tellHere({ name, person: person!, ...(colour !== undefined && { colour }), at, ...(JSON.stringify(from) !== JSON.stringify(at) && { from }) })
+  }
   #tellHere(here: Here) {
     if (JSON.stringify(here) === JSON.stringify(this.#here)) return
     this.#here = here
@@ -173,13 +186,11 @@ export class SharedDraft {
   }
   /** Everyone else on the page. */
   get others(): Other[] {
-    const paths = new Map([...this.view.texts].map(([path, text]) => [text, path]))
     return [...this.#awareness?.getStates() ?? []].filter(([id]) => id !== this.doc.clientID).map(([id, state]) => {
       const here = state as Here
-      const found = cursorIn(this.doc, here.at)
-      const path = found && paths.get(found.text)
-      const from = cursorIn(this.doc, here.from)
-      return { ...here, ...(here.person === this.#here.person && { name: 'Another tab' }), id, cursor: found && path !== undefined ? { ...found, path, from: from?.text === found.text ? from.index : found.index } : undefined }
+      const cursor = placeOfCursor(this.doc, this.view, here.at)
+      const from = placeOfCursor(this.doc, this.view, here.from)
+      return { ...here, ...(here.person === this.#here.person && { name: 'Another tab' }), id, cursor: cursor && { ...cursor, from: from?.path === cursor.path ? from.index : cursor.index } }
     })
   }
 
@@ -239,7 +250,7 @@ export class SharedDraft {
   }
   undoLast() {
     const { undone, page } = this
-    if (undone && page) this.#mine(() => write(contentOf(this.doc), page.fields, undone.content))
+    if (undone && page) this.#mine(() => write(contentOf(this.doc), page.fields, undone.content, true))
   }
 
   end() { clearTimeout(this.#soon); this.#soon = undefined }

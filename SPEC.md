@@ -76,6 +76,9 @@ Each step gets used on Wiblet’s own docs website before the next one starts.
     - **Done:** a Postgres database for what plugins keep, with tables of its own for each
     - **Done:** a small PostHog plugin, which counts visits without cookies unless the code says to ask for them
     - **Done:** Google Search Console, which adds to the SEO screens and only ever reads
+11. Writing and media:
+    - **Done:** rich text, typed on the page and drawn by the website’s own React code. It’s saved as Markdown
+    - More kinds of media: video, PDF, SVG and photos straight from an iPhone
 
 11. Wiblet’s own docs website:
     - **Done:** every guide in one place, with a list, a search and feedback, built and put live from this repository like any other website

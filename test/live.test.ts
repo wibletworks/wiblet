@@ -96,7 +96,7 @@ test('a build that fails leaves the last one as it was', async (t) => {
   writeFileSync(join(website, 'src/site.tsx'), code('Good'))
   mkdirSync(join(place, 'node_modules'))
   cpSync(join(root, 'packages/wiblet'), join(place, 'node_modules/wiblet'), { recursive: true })
-  for (const name of ['react', 'react-dom', 'scheduler', ...readdirSync(join(root, 'node_modules')).filter((one) => /^(pg|postgres|split2|xtend)/.test(one))]) cpSync(join(root, 'node_modules', name), join(place, 'node_modules', name), { recursive: true })
+  for (const name of readdirSync(join(root, 'node_modules'))) if (!/^(\.|@wiblet$|wiblet$)/.test(name)) symlinkSync(join(root, 'node_modules', name), join(place, 'node_modules', name))
   writeFileSync(join(place, 'tsconfig.json'), '{ "compilerOptions": { "jsx": "react-jsx" } }')
 
   const out = await buildSite({ root: website })

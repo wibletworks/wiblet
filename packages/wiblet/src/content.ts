@@ -1,5 +1,6 @@
 // The rules for content. The admin and the website both use these, so they always agree.
-import type { Content, Field, Fields, Link, Media, StartPicture } from './index.ts'
+import type { Content, Field, Fields, Link, Media, RichContent, StartPicture } from './index.ts'
+import { everyBlock, linksOf, picturesOf, richOf, wordsOf, type Block } from './rich.ts'
 
 export interface ContentProblem {
   /** Where it is, such as "heading" or "guides.0.title". */
@@ -39,6 +40,8 @@ export function mediaOf(file: string) {
 }
 /** Every picture some content uses. */
 export function mediaIn(content: unknown): string[] {
+  // Rich text names its pictures by their address.
+  if (typeof content === 'string') return [...content.matchAll(/\/media\/([a-z0-9-]+\.[a-z]+)/g)].flatMap(([, id]) => (isMediaId(id!) ? [id!] : []))
   if (Array.isArray(content)) return content.flatMap(mediaIn)
   if (!isObject(content)) return []
   return isMediaChoice(content) && isMediaId(content.id) ? [content.id] : Object.values(content).flatMap(mediaIn)
@@ -62,16 +65,19 @@ const isNothing = (value: unknown) => value === '' || value === null
 
 const empty = (field: Field): unknown => (field.kind === 'toggle' ? false : field.kind === 'choice' && !field.optional ? Object.keys(field.options)[0] : field.kind === 'list' ? [] : field.kind === 'link' ? { label: '', href: '' } : field.kind === 'media' ? { id: '', alt: '' } : '')
 
-function tidyValue(field: Field, value: unknown): unknown {
+function tidyValue(field: Field, value: unknown, asIs: boolean): unknown {
   if (field.kind === 'link') return isLink(value) ? { label: value.label, href: value.href } : undefined
   if (field.kind === 'media') return isMediaChoice(value) ? { id: value.id, alt: value.alt } : isStartPicture(value) ? value : undefined
-  if (field.kind === 'list') return Array.isArray(value) ? value.filter(isObject).map((item) => tidy(field.fields, item)) : undefined
+  if (field.kind === 'list') return Array.isArray(value) ? value.filter(isObject).map((item) => tidy(field.fields, item, {}, asIs)) : undefined
   if (field.kind === 'toggle') return typeof value === 'boolean' ? value : undefined
   if (field.kind === 'choice') return typeof value === 'string' && Object.hasOwn(field.options, value) ? value : field.optional && isNothing(value) ? '' : undefined
   // Words that are a day or a number stay, so a text field can change to one of these.
   if (field.kind === 'date') return isNothing(value) ? '' : typeof value === 'string' && isDay(value.trim()) ? value.trim() : undefined
   if (field.kind === 'number') return isNothing(value) ? '' : typeof value === 'string' ? numberIn(value) : Number.isFinite(value) ? value : undefined
-  return typeof value === 'string' ? value : typeof value === 'number' ? String(value) : undefined
+  if (typeof value === 'number' && field.kind !== 'richText') return String(value)
+  if (typeof value !== 'string') return
+  // Words from a longer text become rich text as they are, so a field can change from one to the other.
+  return field.kind === 'richText' && !asIs ? richOf(value).tidy : value
 }
 
 /** The number that someone typed, such as -4.5 or 1,200. */
@@ -81,12 +87,12 @@ export function numberIn(text: string) {
 }
 
 /** One value, fitted to the field that the code has now. */
-export const fit = (field: Field, value: unknown) => tidyValue(field, value) ?? empty(field)
+export const fit = (field: Field, value: unknown) => tidyValue(field, value, true) ?? empty(field)
 
 /** Fits saved content to the fields the code has now: new fields get their starting value, removed ones go. */
-export function tidy(fields: Fields, content: Content, start: Content = {}): Content {
+export function tidy(fields: Fields, content: Content, start: Content = {}, /** Leaves rich text as it's written. A page reads it the same either way, and there may be hundreds of posts. */ asIs = false): Content {
   return Object.fromEntries(Object.entries(fields).map(([name, field]) => [
-    name, tidyValue(field, content[name]) ?? tidyValue(field, start[name]) ?? empty(field),
+    name, tidyValue(field, content[name], asIs) ?? tidyValue(field, start[name], asIs) ?? empty(field),
   ]))
 }
 
@@ -99,10 +105,26 @@ export function mediaSource(id: string, alt: string): Media {
 /** The picture from the library that a page's code starts with, if it's one of those and not a file. */
 export const mediaAt = (src: string) => { const id = src.startsWith('/media/') ? src.slice(7) : ''; return isMediaId(id) ? id : undefined }
 
+/** Rich text as the page's code gets it. Nothing is read until the code asks for it, because a list of posts seldom shows what's in them. */
+function richForPage(markdown: string): RichContent {
+  const ready = (blocks: Block[]): Block<Media>[] => blocks.map((one) => (one.kind === 'picture' ? { ...one, picture: mediaSource(one.picture.id, one.picture.alt) }
+    : one.kind === 'list' ? { ...one, items: one.items.map(ready) } : one.kind === 'quote' ? { ...one, blocks: ready(one.blocks) } : one))
+  let blocks: Block<Media>[] | undefined
+  return { get blocks() { return (blocks ??= ready(richOf(markdown).blocks)) }, get text() { return wordsOf(richOf(markdown).blocks) } }
+}
+/** The first words and the first picture of some rich text, for search engines. */
+export function richStart(markdown: string) {
+  const all = everyBlock(richOf(markdown).blocks)
+  const words = all.flatMap((one) => (one.kind === 'paragraph' ? [one.words.map(({ text }) => text).join('')] : [])).join(' ')
+  const [picture] = picturesOf(all)
+  return { words, picture: picture && mediaSource(picture.id, picture.alt) }
+}
+
 /** The content as the page's code gets it, with each picture ready for an <img>. */
 export function forPage(fields: Fields, content: Content): Content {
   return Object.fromEntries(Object.entries(fields).map(([name, field]) => {
     if (field.kind === 'list') return [name, (content[name] as Content[]).map((item) => forPage(field.fields, item))]
+    if (field.kind === 'richText') return [name, richForPage(content[name] as string)]
     if (field.kind === 'date' || field.kind === 'number' || field.kind === 'choice') return [name, content[name] === '' ? undefined : content[name]]
     if (field.kind !== 'media') return [name, content[name]]
     const picture = content[name] as MediaChoice | StartPicture
@@ -144,7 +166,7 @@ export function shapeProblems(fields: Fields, content: Content, whole = false, a
       if (!isNothing(value) && !(typeof value === 'string' && isDay(value))) problems.push({ field: path, message: 'This has to be a day such as 2026-12-30, or an empty value for none.' })
     } else if (field.kind === 'number') {
       if (!isNothing(value) && !Number.isFinite(value)) problems.push({ field: path, message: 'This has to be a number such as 12 or 4.5, not text, or an empty value for none.' })
-    } else if (typeof value !== 'string') problems.push({ field: path, message: 'This has to be text.' })
+    } else if (typeof value !== 'string') problems.push({ field: path, message: field.kind === 'richText' ? 'This has to be text, written as Markdown.' : 'This has to be text.' })
     else if (tooLong(value)) problems.push({ field: path, message: TOO_LONG })
   }
   if (whole) for (const name of Object.keys(fields)) if (!Object.hasOwn(content, name)) problems.push({ field: at + name, message: 'This is missing. Send an empty value to leave it blank.' })
@@ -174,6 +196,13 @@ export function publishProblems(fields: Fields, content: Content, has: { entry: 
       if (!id) { if (!field.optional) blank(name, 'Choose a picture.') }
       else if (!has.media(id)) add(name, 'This picture isn’t in the media library any more. Choose another.')
       else if (!alt.trim() && !field.decorative) blank(name, 'Say what the picture shows, for people who can’t see it.')
+    } else if (field.kind === 'richText') {
+      const { blocks } = richOf(value as string)
+      if (!blocks.length && !field.optional) blank(name, 'Fill this in.')
+      for (const href of linksOf(blocks)) if (!isSafeHref(href)) add(name, `A link goes to “${href}”. Start the address with https://, or with / for a page on this website.`)
+      const pictures = picturesOf(blocks)
+      if (pictures.some(({ id }) => !has.media(id))) add(name, 'One of its pictures isn’t in the media library any more. Choose another.')
+      else if (pictures.some(({ alt }) => !alt.trim())) blank(name, 'Say what each picture shows, for people who can’t see it.')
     } else if (field.kind === 'toggle') {
       // Both ways are an answer.
     } else if (field.kind === 'date' || field.kind === 'choice') {
@@ -195,6 +224,10 @@ export function publishProblems(fields: Fields, content: Content, has: { entry: 
   }
   return problems
 }
+
+/** Every rich text in some content, by its path. */
+export const richIn = (fields: Fields, content: Content, at = ''): Record<string, string> => Object.assign({}, ...Object.entries(fields).map(([name, field]) => (
+  field.kind === 'richText' ? { [at + name]: content[name] } : field.kind === 'list' ? Object.assign({}, ...((content[name] ?? []) as Content[]).map((item, index) => richIn(field.fields, item, `${at}${name}.${index}.`))) : {})))
 
 export const sameContent = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 

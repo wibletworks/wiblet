@@ -5,7 +5,8 @@ import type { Content, Fields, Person } from 'wiblet'
 import { sameContent } from 'wiblet/content'
 import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness'
 import * as Y from 'yjs'
-import { begin, contentOf, cursorAt, cursorIn, read, SAY, write, type Here } from './shared.ts'
+import { lastWords } from './rich.ts'
+import { begin, contentOf, cursorAt, placeOfCursor, read, SAY, write, type Here } from './shared.ts'
 import type { Me } from './people.ts'
 import type { Store } from './store.ts'
 
@@ -63,7 +64,8 @@ export function openTogether(store: Store, changed: () => void, moved = () => {}
     const content = says()
     // It may have been open before, and the admin stopped before the database had it.
     if (isNew) begin(one.doc, fields, content)
-    if (!sameContent(read(contentOf(one.doc), fields).content, content)) one.doc.transact(() => write(contentOf(one!.doc), fields, content))
+    const now = read(contentOf(one.doc), fields)
+    if (now.missing.length || !sameContent(now.content, content)) one.doc.transact(() => write(contentOf(one!.doc), fields, content))
     return one
   }
 
@@ -97,10 +99,15 @@ export function openTogether(store: Store, changed: () => void, moved = () => {}
       let place: { text: Y.Text; index: number } | undefined
       contentOf(copy).observeDeep((events) => {
         for (const { target, delta } of events) {
-          if (!(target instanceof Y.Text)) continue
-          let index = 0
-          for (const step of delta) index += step.retain ?? (typeof step.insert === 'string' ? step.insert.length : 0)
-          place = { text: target, index }
+          if (target instanceof Y.Text) {
+            // Taking bold off changes nothing in the words, but it's still where the agent was.
+            let index = 0
+            for (const step of delta) index += step.retain ?? (typeof step.insert === 'string' ? step.insert.length : 0)
+            place = { text: target, index }
+          } else if (target instanceof Y.XmlFragment) {
+            const added = delta.flatMap(({ insert }) => (Array.isArray(insert) ? insert as unknown[] : []))
+            place = lastWords(added.at(-1)) ?? place
+          }
         }
       })
       copy.transact(() => write(contentOf(copy), fields, changes))
@@ -116,7 +123,7 @@ export function openTogether(store: Store, changed: () => void, moved = () => {}
     replace(page: string, fields: Fields, says: () => Content, next: Content, by: string) {
       const { doc, screens } = open(page, fields, says)
       const before = revisionOf(page)
-      doc.transact(() => write(contentOf(doc), fields, next), { by } satisfies Who)
+      doc.transact(() => write(contentOf(doc), fields, next, true), { by } satisfies Who)
       if (revisionOf(page) !== before) return
       // Nothing in it changed, but from now on it's a draft of its own.
       store.saveDraft(page, { content: next, revision: before + 1, editedBy: by, editedAt: new Date().toISOString() })
@@ -136,11 +143,11 @@ export function openTogether(store: Store, changed: () => void, moved = () => {}
     people: (): Person[] => [...drafts].flatMap(([page, { doc, fields, awareness }]) => {
       const states = [...awareness.getStates().values()] as Here[]
       if (!states.length) return []
-      const paths = new Map([...read(contentOf(doc), fields).texts].map(([path, text]) => [text, path]))
+      const view = read(contentOf(doc), fields)
       return states.map(({ name, colour, at, from }) => {
-        const cursor = cursorIn(doc, at)
-        const start = cursorIn(doc, from)
-        return { page, name: name === 'You' ? 'Someone in Wiblet' : name, ...(colour !== undefined && { colour }), ...(cursor && paths.has(cursor.text) && { path: paths.get(cursor.text)!, index: cursor.index, from: start?.text === cursor.text ? start.index : cursor.index }) }
+        const cursor = placeOfCursor(doc, view, at)
+        const start = placeOfCursor(doc, view, from)
+        return { page, name: name === 'You' ? 'Someone in Wiblet' : name, ...(colour !== undefined && { colour }), ...(cursor && { path: cursor.path, index: cursor.index, from: start?.path === cursor.path ? start.index : cursor.index }) }
       })
     }),
     /** Listens to one screen. It asks for each page that it wants to work on. */

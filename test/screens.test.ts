@@ -1,12 +1,14 @@
 // Uses the admin's real screens, in a pretend browser, against a real admin and website.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { JSDOM } from 'jsdom'
 import sharp from 'sharp'
 import { createServer } from 'vite'
+import * as Y from 'yjs'
 import { startHost } from 'wiblet/host'
 import { connectWebsite } from '../apps/admin/src/website.ts'
 import { startSite } from '../packages/wiblet/src/site.ts'
@@ -14,13 +16,21 @@ import { freePort, install, keys } from './install.ts'
 import { packShop } from './repository.ts'
 import { openTab } from './tab.ts'
 
+const root = join(import.meta.dirname, '..')
+
 async function openScreens(t: TestContext, adminUrl: string, path = '/', cookies: string[] = []) {
   const { window, cookieJar } = new JSDOM('<!doctype html><div id="app"></div>', { url: adminUrl + path, pretendToBeVisual: true })
   const real = globalThis.fetch
   const add = (name: string, value: unknown) => Object.defineProperty(globalThis, name, { value, configurable: true, writable: true })
-  for (const name of ['window', 'document', 'location', 'history', 'navigator', 'Element', 'HTMLElement', 'HTMLIFrameElement', 'Node', 'FileReader', 'WebSocket', 'DOMParser', 'AbortController'] as const) add(name, name === 'window' ? window : window[name as keyof typeof window])
+  for (const name of ['window', 'document', 'location', 'history', 'navigator', 'Element', 'HTMLElement', 'HTMLIFrameElement', 'Node', 'FileReader', 'WebSocket', 'DOMParser', 'AbortController', 'DOMRect'] as const) add(name, name === 'window' ? window : window[name as keyof typeof window])
   add('matchMedia', () => ({ matches: true }))
-  window.Element.prototype.scrollIntoView = () => {}
+  /** Nothing has a size or a place here, so everything is at the top left. */
+  const flat = (one: { Element: typeof Element; Range: typeof Range; DOMRect: typeof DOMRect }) => {
+    one.Element.prototype.scrollIntoView = () => {}
+    one.Range.prototype.getClientRects = () => [new one.DOMRect(0, 0, 1, 1)] as unknown as DOMRectList
+    one.Range.prototype.getBoundingClientRect = () => new one.DOMRect(0, 0, 1, 1)
+  }
+  flat(window as never)
   add('requestAnimationFrame', window.requestAnimationFrame.bind(window))
   add('getComputedStyle', window.getComputedStyle.bind(window))
   add('addEventListener', window.addEventListener.bind(window))
@@ -64,6 +74,13 @@ async function openScreens(t: TestContext, adminUrl: string, path = '/', cookies
     Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(input, value)
     input.dispatchEvent(new window.Event('input', { bubbles: true }))
   }
+  /** Puts some Markdown in rich text, the way pasting it does. */
+  const typeRich = async (label: string, words: string) => {
+    const place = await until(`rich text ${label}`, () => document.querySelector<HTMLElement>(`.rich [aria-label="${label}"]`))
+    place.focus()
+    const event = Object.assign(new window.Event('paste', { bubbles: true, cancelable: true }), { clipboardData: { getData: (kind: string) => (kind === 'text/plain' ? words : ''), files: [] } })
+    place.dispatchEvent(event)
+  }
   const choose = (select: HTMLSelectElement, value: string) => {
     Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value')!.set!.call(select, value)
     select.dispatchEvent(new window.Event('change', { bubbles: true }))
@@ -80,7 +97,7 @@ async function openScreens(t: TestContext, adminUrl: string, path = '/', cookies
     page.open()
     page.write(frame.getAttribute('srcdoc')!.replace(/<script[\s\S]*?<\/script>|<link[^>]*>/g, ''))
     page.close()
-    ;(page.defaultView as unknown as typeof window).Element.prototype.scrollIntoView = () => {}
+    flat(page.defaultView as never)
     frame.dispatchEvent(new window.Event('load'))
     // It says so itself a moment later.
     await new Promise((done) => setTimeout(done, 100))
@@ -103,7 +120,7 @@ async function openScreens(t: TestContext, adminUrl: string, path = '/', cookies
       paste: (text: string) => { const event = make('Event', 'paste'); Object.assign(event, { clipboardData: { getData: () => text } }); page.activeElement!.dispatchEvent(event) },
     }
   }
-  return { fail: (how: typeof broken) => { broken = how }, database: (isOn: boolean) => { databaseOff = !isOn }, document, upload, until, button, press, sees, box, type, choose, openPage }
+  return { fail: (how: typeof broken) => { broken = how }, database: (isOn: boolean) => { databaseOff = !isOn }, document, typeRich, upload, until, button, press, sees, box, type, choose, openPage }
 }
 
 test('someone edits, publishes, works beside someone else, goes back a version and loses the website', async (t) => {
@@ -328,6 +345,59 @@ test('a page that can’t be drawn for a while stays, and what’s typed lands w
   await screen.until('in its place', async () => /^Quick! Yes\. Still typing here\. My/.test((await said()).heading!))
 })
 
+test('rich text can be typed in while the page can’t be drawn, and after', async (t) => {
+  const it = await install(t)
+  const { body: made } = await it.call('create_entry', { collection: 'posts', title: 'Rich' })
+  await it.call('save_draft', { page: made.id, revision: made.revision, changes: { summary: 'S', body: 'One\n\n- Two' } })
+  const screen = await openScreens(t, it.admin.url, '/pages/posts%2Frich')
+  let on = await screen.openPage()
+  const says = async () => (await it.call('get_page', { page: 'posts/rich' })).body.draft.body as string
+  const editor = () => screen.until('somewhere to type', () => on.page.querySelector<HTMLElement>('.prose[contenteditable=true]'))
+  const add = async (words: string, after: string) => {
+    const place = await editor()
+    const walk = on.page.createTreeWalker(place, 4)
+    let node = walk.nextNode()
+    while (node && !node.nodeValue!.includes(after)) node = walk.nextNode()
+    place.focus()
+    on.page.getSelection()!.collapse(node!, node!.nodeValue!.indexOf(after) + after.length)
+    on.page.dispatchEvent(new (on.page.defaultView as any).Event('selectionchange'))
+    await new Promise((done) => setTimeout(done, 60))
+    place.dispatchEvent(Object.assign(new (on.page.defaultView as any).Event('paste', { bubbles: true, cancelable: true }), { clipboardData: { getData: (kind: string) => (kind === 'text/html' ? '' : words), files: [] } }))
+  }
+  const other = await openTab(t, it, 'posts/rich')
+  const theirs = (words: string) => { const item = (other.draft.view.rich.get('body')!.get(1) as Y.XmlElement).get(0) as Y.XmlElement; const text = (item.get(0) as Y.XmlElement).get(0) as Y.XmlText; other.draft.doc.transact(() => text.insert(text.length, words), 'mine') }
+  const first = screen.document.querySelector('iframe')
+
+  screen.fail({ code: 'website_refused', message: 'The page’s own code failed.' })
+  await add(' mine', 'One')
+  await screen.until('why not', () => screen.document.querySelector('.preview .notice'))
+  theirs(' theirs')
+  await screen.until('both', async () => await says() === 'One mine\n\n- Two theirs')
+  const { revision } = (await it.call('get_page', { page: 'posts/rich' })).body
+  await it.call('save_draft', { page: 'posts/rich', revision, changes: { body: 'One mine\n\n- Two theirs\n\nAn agent’s' } })
+  await on.see('.prose > p:last-child', 'An agent’s')
+  await add(' again', 'mine')
+  screen.fail(undefined)
+  await screen.press('Try again')
+  await screen.until('it’s drawn', () => !screen.document.querySelector('.preview .notice'))
+  assert.equal(screen.document.querySelector('iframe'), first)
+  await add('!', 'Two theirs')
+  await screen.until('each in its place', async () => await says() === 'One mine again\n\n- Two theirs!\n\nAn agent’s')
+
+  await it.site.stop()
+  await screen.sees('Website is off')
+  await add(' Off.', 'agent’s')
+  await it.restartSite()
+  await screen.sees('Website is on')
+  await new Promise((done) => setTimeout(done, 700))
+  assert.equal(screen.document.querySelector('iframe'), first, 'it waits until the cursor leaves')
+  ;(await editor()).blur()
+  await screen.until('the new page', () => screen.document.querySelector('iframe') !== first)
+  on = await screen.openPage()
+  await add(' On.', 'Off.')
+  await screen.until('in its place', async () => await says() === 'One mine again\n\n- Two theirs!\n\nAn agent’s Off. On.')
+})
+
 test('a cursor and a highlight show to everyone else, and stay while someone looks at another tab', async (t) => {
   const it = await install(t)
   const screen = await openScreens(t, it.admin.url)
@@ -380,7 +450,15 @@ test('a cursor and a highlight show to everyone else, and stay while someone loo
 })
 
 test('paragraphs can be started, joined and pasted on the page', async (t) => {
-  const it = await install(t)
+  // A website whose code splits a longer text into paragraphs by itself.
+  const place = mkdtempSync(join(tmpdir(), 'wiblet-site-'))
+  t.after(() => rmSync(place, { recursive: true, force: true }))
+  const website = join(place, 'sites/docs')
+  cpSync(join(root, 'sites/docs'), website, { recursive: true, filter: (from) => !/node_modules|dist|\.wiblet/.test(from.slice(root.length)) })
+  for (const name of ['node_modules', 'docs']) symlinkSync(join(root, name), join(place, name))
+  const posts = join(website, 'src/posts.tsx')
+  writeFileSync(posts, readFileSync(posts, 'utf8').replace('field.richText', 'field.longText').replace(/<RichText [^>]+>/, '{content.body.split(/\\n\\s*\\n/).map((one, index) => <p key={index}>{one}</p>)}'))
+  const it = await install(t, website)
   const screen = await openScreens(t, it.admin.url)
   assert.equal((await it.call('create_entry', { collection: 'posts', title: 'Paragraphs' })).status, 200)
   assert.equal((await it.call('save_draft', { page: 'posts/paragraphs', revision: 1, changes: { summary: 'S', body: 'One two\n\nThree' } })).status, 200)
@@ -436,6 +514,114 @@ test('paragraphs can be started, joined and pasted on the page', async (t) => {
   assert.deepEqual(on.at(), ['S more', 6])
 })
 
+const png = (color: string) => sharp({ create: { width: 60, height: 40, channels: 3, background: color } }).png().toBuffer()
+
+test('someone writes rich text on the page, with an agent and someone else in it', async (t) => {
+  const it = await install(t)
+  const { body: made } = await it.call('create_entry', { collection: 'posts', title: 'Rich' })
+  await it.call('save_draft', { page: made.id, revision: made.revision, changes: { summary: 'S', body: 'One two\n\n- Three' } })
+  const screen = await openScreens(t, it.admin.url, '/pages/posts%2Frich')
+  const on = await screen.openPage()
+  const says = async () => (await it.call('get_page', { page: 'posts/rich' })).body.draft.body as string
+  const saved = (words: string) => screen.until(JSON.stringify(words), async () => await says() === words)
+  const page = await screen.until('somewhere to type', () => on.page.querySelector<HTMLElement>('.prose[contenteditable=true]'))
+  assert.equal(page.innerHTML, '<p>One two</p><ul><li><span style="display: block;">Three</span></li></ul>')
+  assert.equal(page.getAttribute('aria-label'), 'Post')
+  const paste = (words: string, html = '') => page.dispatchEvent(Object.assign(new (on.page.defaultView as any).Event('paste', { bubbles: true, cancelable: true }), { clipboardData: { getData: (kind: string) => (kind === 'text/html' ? html : words), files: [] } }))
+  const select = async (words: string, from = 0, to = words.length) => {
+    const walk = on.page.createTreeWalker(page, 4)
+    let node = walk.nextNode()
+    while (node && !node.nodeValue!.includes(words)) node = walk.nextNode()
+    const start = node!.nodeValue!.indexOf(words)
+    page.focus()
+    on.page.getSelection()!.setBaseAndExtent(node!, start + from, node!, start + to)
+    on.page.dispatchEvent(new (on.page.defaultView as any).Event('selectionchange'))
+    await new Promise((done) => setTimeout(done, 60))
+  }
+
+  // The bar shows for what's selected, and the words change on the page, in the form and in the draft.
+  await select('two')
+  assert.ok(await screen.until('the bar', () => screen.document.querySelector('.bar [role=toolbar]')))
+  const bar = (label: string) => screen.until(label, () => screen.document.querySelector<HTMLButtonElement>(`.bar button[aria-label^="${label}"]`))
+  ;(await bar('Bold')).click()
+  await saved('One **two**\n\n- Three')
+  await screen.until('pressed', async () => (await bar('Bold')).getAttribute('aria-pressed') === 'true')
+  ;(await bar('Link')).click()
+  await screen.until('where to', () => screen.document.querySelector<HTMLInputElement>('.bar input'))
+  const link = screen.document.querySelector<HTMLInputElement>('.bar input')!
+  Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!.call(link, 'example.org')
+  link.dispatchEvent(new window.Event('input', { bubbles: true }))
+  await new Promise((done) => setTimeout(done, 50))
+  link.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+  await saved('One [**two**](https://example.org)\n\n- Three')
+  assert.equal(screen.document.querySelector('.rich a')?.getAttribute('href'), 'https://example.org', 'the form has it too')
+  on.press('z', { ctrlKey: true })
+  await screen.until('no link', async () => !(await says()).includes('example.org'))
+
+  // An agent writes above, and the cursor stays where it was.
+  await select('Three', 5)
+  const { revision } = (await it.call('get_page', { page: 'posts/rich' })).body
+  await it.call('save_draft', { page: 'posts/rich', revision, changes: { body: `## From an agent\n\n${await says()}` } })
+  await on.see('.prose h2', 'From an agent')
+  paste(' and more')
+  await screen.until('both', async () => /^## From an agent\n\nOne[^]*- Three and more$/.test(await says()))
+
+  // Pasted from Google Docs, which wraps everything in a <b>, and from Word, which says lists in its own way.
+  await select('more', 4)
+  on.press('Enter')
+  on.press('Enter')
+  paste('', '<meta charset="utf-8"><b style="font-weight:normal;" id="docs-internal-guid-1"><h1><span style="font-weight:400">Title</span></h1><p><span style="font-weight:700">Heavy</span><span style="font-style:italic"> slanted</span> <a href="https://a.example/"><span>there</span></a></p><br><p>Next</p></b>')
+  await screen.until('Google’s', async () => /## Title\n\n\*\*Heavy\*\* \*slanted\* \[there\]\(https:\/\/a\.example\/\)\n\nNext$/.test(await says()))
+  await select('Next', 4)
+  on.press('Enter')
+  const item = (level: number, mark: string, words: string) => `<p class=MsoListParagraph style='mso-list:l0 level${level} lfo1'><!--[if !supportLists]--><span style='mso-list:Ignore'>${mark}<span>&nbsp; </span></span><!--[endif]-->${words}<o:p></o:p></p>`
+  paste('', `<html xmlns:o="x"><body>${item(1, '1.', 'First')}${item(2, '·', 'Inside')}${item(1, '2.', 'Second')}</body></html>`)
+  await screen.until('Word’s', async () => (await says()).endsWith('Next\n\n1. First\n   - Inside\n2. Second'))
+
+  // Lines and tables keep their words apart.
+  const last = async () => (await says()).split('\n\n').at(-1)
+  await select('Second', 6)
+  on.press('Enter')
+  on.press('Enter')
+  paste('', 'One<br>Two<p>Three</p><table><tr><td>Mon</td><td>9am</td></tr><tr><td>Tue</td><td>10am</td></tr></table>')
+  await screen.until('each row', async () => /One\nTwo\n\nThree\n\nMon 9am\n\nTue 10am$/.test(await says()))
+
+  // Two lines that become a heading keep a space between them.
+  await select('Two', 1)
+  ;(await bar('Heading')).click()
+  await screen.until('one heading', async () => (await says()).includes('## One Two\n'))
+  assert.equal(page.querySelector('h2:last-of-type')!.innerHTML, 'One Two')
+
+  // A picture at the very end can be undone, by someone or by an agent, while it's selected.
+  await select('10am', 4)
+  const file = new window.File([new Uint8Array(await png('#0f0'))], 'Boats.png', { type: 'image/png' })
+  // Undo takes back what was done in one go, and this is something new.
+  await new Promise((done) => setTimeout(done, 700))
+  page.dispatchEvent(Object.assign(new (on.page.defaultView as any).Event('paste', { bubbles: true, cancelable: true }), { clipboardData: { getData: () => '', files: [file] } }))
+  await screen.until('the picture', async () => /!\[\]\(\/media\/boats-/.test(await says()))
+  on.press('z', { ctrlKey: true })
+  await screen.until('no picture', async () => !(await says()).includes('/media/'))
+  assert.equal(page.querySelector('img'), null)
+  paste(' after')
+  await screen.until('only words', async () => /10am after$/.test(await says()))
+  on.press('Enter')
+  paste('-')
+  await screen.until('a dash', async () => await last() === '\\-')
+
+  // Someone else's cursor shows on the page and in the form.
+  const tab = await openTab(t, it, 'posts/rich', { me: { id: 'ana', name: 'Ana Ruiz' } as never })
+  const shared = tab.draft.view.rich.get('body')!
+  const at = JSON.parse(JSON.stringify(Y.relativePositionToJSON(Y.createRelativePositionFromTypeIndex((shared.get(0) as Y.XmlElement).get(0) as Y.XmlText, 4))))
+  tab.draft.atRich(at, at)
+  await screen.until('Ana on the page', () => screen.document.querySelector('.preview .cursor')?.textContent === 'Ana Ruiz')
+  await screen.until('Ana in the form', () => screen.document.querySelector('.rich .theirs-cursor[title="Ana Ruiz"]'))
+
+  const drawn = await screen.until('the website’s own drawing', async () => { const html = (await it.call('preview_page', { page: 'posts/rich' })).body.html as string; return html.includes('<li>First<ul>') && html })
+  assert.match(drawn, /<ol><li>First<ul><li>Inside<\/li><\/ul><\/li><li>Second<\/li><\/ol>/)
+  await screen.press('Publish')
+  await screen.sees('Published. See it live')
+})
+
 test('someone sees what search engines would get, and changes it', async (t) => {
   const it = await install(t)
   const { document, press, sees, box, type, until } = await openScreens(t, it.admin.url, '/pages/home')
@@ -476,7 +662,7 @@ test('someone adds a post, features it, takes it down and deletes it', async (t)
   assert.equal((await screen.box('Address')).value, 'my-first-post')
   await screen.press('Create post')
   await screen.type('Summary', 'What it’s about')
-  await screen.type('Post', 'Hello')
+  await screen.typeRich('Post', 'Hello')
   await screen.sees('Draft saved')
   assert.equal((await it.visit('/blog/my-first-post')).status, 404)
   await screen.press('Publish')
@@ -562,7 +748,6 @@ test('someone sends visitors on from an address that has no page', async (t) => 
 test('someone adds pictures, uses one on a post and tidies up', async (t) => {
   const it = await install(t)
   const screen = await openScreens(t, it.admin.url)
-  const png = (color: string) => sharp({ create: { width: 60, height: 40, channels: 3, background: color } }).png().toBuffer()
   const open = async (href: string) => (await screen.until(href, () => screen.document.querySelector<HTMLAnchorElement>(`a[href="${href}"]`))).click()
   await open('/media')
   await screen.sees('On Home')
@@ -576,7 +761,7 @@ test('someone adds pictures, uses one on a post and tidies up', async (t) => {
   await screen.type('Title', 'With a picture')
   await screen.press('Create post')
   await screen.type('Summary', 'S')
-  await screen.type('Post', 'B')
+  await screen.typeRich('Post', 'B')
   await screen.press('Choose from media')
   await screen.press('First')
   await screen.sees('What it shows')
