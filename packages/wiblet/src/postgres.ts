@@ -24,7 +24,7 @@ export function clean(value: unknown): unknown {
 }
 /** Longer than Postgres itself lets a question take, so this is only for a connection that has gone quiet. */
 const QUIET = 40_000
-const ask = <Row extends pg.QueryResultRow>(one: pg.ClientBase, text: string, values: unknown[] = []) => one.query<Row>({ text, values, query_timeout: QUIET } as pg.QueryConfig)
+export const ask = <Row extends pg.QueryResultRow>(one: pg.ClientBase, text: string, values: unknown[] = []) => one.query<Row>({ text, values, query_timeout: QUIET } as pg.QueryConfig)
 
 export interface Whose { /** Such as "website". */ who: string; /** The setting that has its address. */ setting: string }
 export function openPool(url: string | undefined, { who, setting }: Whose) {
@@ -46,7 +46,7 @@ export function openPool(url: string | undefined, { who, setting }: Whose) {
   function off(error: unknown) {
     if (error instanceof DatabaseOff) return error
     // It may have the password in it.
-    const { code, message } = error as { code?: string; message: string }
+    const { message, code = message === 'timeout expired' ? 'ETIMEDOUT' : undefined } = error as { code?: string; message: string }
     return Object.assign(new DatabaseOff(`The ${who} can’t reach its database${code === '28P01' || code === '28000' ? `, because it didn’t take the user or password in ${setting}` : code === '3D000' ? `, because there’s no database with the name in ${setting}` : ` right now (${code ?? message.split('\n')[0]})`}.`), { code })
   }
   async function hold<Result>(first: string, work: (one: pg.ClientBase) => Promise<Result>, own?: pg.Client) {

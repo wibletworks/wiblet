@@ -780,6 +780,8 @@ export async function run(context: Context, name: string, input: unknown): Promi
   if (context.level && !reaches(context.level, levelOf(chosen))) throw new Problem('not_allowed', `Whoever connected you didn’t let you do this. You can ${context.level === 'read' ? 'only look' : 'change drafts, but not what visitors see'}.`)
   const parsed = z.object(chosen.input as z.ZodRawShape).strict().safeParse(input ?? {})
   if (!parsed.success) throw new Problem('invalid', parsed.error.issues.map((issue) => `${issue.path.join('.') || 'input'}: ${issue.message}`).join('. '))
+  // It has to be able to remember what it changes for visitors.
+  if ('goesLive' in chosen) await context.store.sure()
   const answer = await (chosen.run as (context: Context, input: unknown) => Promise<unknown>)(context, parsed.data)
   if (!('reads' in chosen)) { context.changed?.(); await context.store.saved() }
   const { page: on } = parsed.data as { page?: string }

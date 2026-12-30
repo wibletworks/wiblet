@@ -103,6 +103,17 @@ test('an agent signs in, does what it was let in for, and is gone once it’s re
   assert.deepEqual([refresh.status, (await refresh.json() as any).error], [400, 'invalid_grant'])
 })
 
+test('what an agent can use once works once, even many times at the same moment', async (t) => {
+  const it = await install(t)
+  const me = browser(it)
+  const one = agent(it)
+  const screen = await one.ask(me)
+  await one.finish(me, (await answer(it, me, screen, { answer: 'yes', name: 'Codex', level: 'read' })).body.url)
+  const again = () => fetch(`${it.admin.url}/oauth/token`, { method: 'POST', body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: one.kept.tokens!.refresh_token!, client_id: one.kept.client!.client_id }) }).then(({ status }) => status)
+  const all = await Promise.all(Array.from({ length: 10 }, again))
+  assert.deepEqual([all.filter((status) => status === 200).length, all.filter((status) => status === 400).length], [1, 9])
+})
+
 test('an agent that describes itself at a web address is let in from any port, and no goes back to it', async (t) => {
   const it = await install(t)
   const url = 'https://agent.example/oauth/client.json'

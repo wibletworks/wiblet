@@ -33,8 +33,8 @@ export interface DatabasePlace {
   old?: Before | undefined
 }
 
-/** What was changed says something that this Wiblet doesn't know. */
-export class NewerDatabase extends Error {}
+/** Something about the database that waiting won't change. */
+export class DatabaseProblem extends Error {}
 
 export function openAdminDatabase({ url, schema = 'wiblet_admin', old }: DatabasePlace) {
   const pool = openPool(url, { who: 'admin', setting: 'WIBLET_ADMIN_DATABASE_URL' })
@@ -47,10 +47,10 @@ export function openAdminDatabase({ url, schema = 'wiblet_admin', old }: Databas
   const prepare = () => run(async (one) => {
     await one.query('SELECT pg_advisory_xact_lock(728195, $1)', [number])
     const { rows: [about] } = await one.query<{ version: number }>("SELECT current_setting('server_version_num')::int AS version")
-    if (about!.version < 150_000) throw new NewerDatabase('Wiblet needs Postgres 15 or newer.')
+    if (about!.version < 150_000) throw new DatabaseProblem('Wiblet needs Postgres 15 or newer.')
     await one.query(`CREATE SCHEMA IF NOT EXISTS ${quote(schema)}; CREATE TABLE IF NOT EXISTS changes (number int PRIMARY KEY, at timestamptz NOT NULL DEFAULT now())`)
     const { rows: [{ done } = { done: 0 }] } = await one.query<{ done: number }>('SELECT count(*)::int AS done FROM changes')
-    if (done > CHANGES.length) throw new NewerDatabase('A newer Wiblet has changed the admin’s database, and this one doesn’t know how to use it. Start the newer one, or put back a backup from before.')
+    if (done > CHANGES.length) throw new DatabaseProblem('A newer Wiblet has changed the admin’s database, and this one doesn’t know how to use it. Start the newer one, or put back a backup from before.')
     for (const [index, change] of [...CHANGES.entries()].slice(done)) {
       await one.query(change)
       await one.query('INSERT INTO changes (number) VALUES ($1)', [index + 1])
@@ -61,7 +61,7 @@ export function openAdminDatabase({ url, schema = 'wiblet_admin', old }: Databas
       const names = Object.keys(row)
       try { await one.query(`INSERT INTO ${quote(table)} (${names.map(quote).join(', ')}) VALUES (${names.map((_, index) => `$${index + 1}`).join(', ')})`, Object.values(row).map(clean)) } catch (error) {
         // All of it comes, or none does. Nobody should find out later that a page didn't.
-        throw new Error(`Wiblet couldn’t bring what’s in ${old.where} to its new database, so it hasn’t started and nothing has changed. It stopped at something in ${table}: ${plainly(error).message}`)
+        throw new DatabaseProblem(`Wiblet couldn’t bring what’s in ${old.where} to its new database, so it hasn’t started and nothing has changed. It stopped at something in ${table}: ${plainly(error).message}`)
       }
       come++
     }

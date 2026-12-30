@@ -26,8 +26,10 @@ export function openLive(server: Server, allowed: (request: IncomingMessage) => 
       whose.set(open, me.id)
       const screen = together().join((message) => open.send(message), openPage, me)
       // One at a time and in order, because opening a page has to wait for the website.
-      let last: Promise<unknown> = Promise.resolve()
-      open.on('message', (given: Buffer, binary) => { if (binary) last = last.then(() => screen.hear(new Uint8Array(given))).catch(() => undefined) })
+      // They may have been removed while they were coming in, and then nobody closed this one.
+      let isIn = false
+      let last: Promise<unknown> = allowed(request).catch(() => undefined).then((still) => { isIn = still?.id === me.id; if (!isIn) open.terminate() })
+      open.on('message', (given: Buffer, binary) => { if (binary) last = last.then(() => (isIn ? screen.hear(new Uint8Array(given)) : undefined)).catch(() => undefined) })
       open.on('close', () => { void last.then(() => screen.leave()) })
       open.on('pong', () => { asked.delete(open) })
       open.on('error', () => open.terminate())

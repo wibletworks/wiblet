@@ -45,7 +45,9 @@ export async function openStore(keeping: Keeping) {
   const store = {
     /** Once everything so far is in the database. It complains if that takes too long. */
     saved: () => keeping.saved(),
-    /** The same, however long it takes. */
+    /** That this admin still has the database, before something changes elsewhere. */
+    sure: () => keeping.sure(),
+    /** Once it's saved, however long that takes. */
     settled: () => keeping.settled(),
 
     /** Something there's one of. */

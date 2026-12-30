@@ -6,6 +6,7 @@ import { connect, createServer, type Socket } from 'node:net'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { test, type TestContext } from 'node:test'
+import { WebSocket } from 'ws'
 import { openAccess } from '../apps/admin/src/access.ts'
 import { before as findBefore } from '../apps/admin/src/before.ts'
 import { openAdminDatabase } from '../apps/admin/src/database.ts'
@@ -194,14 +195,34 @@ test('what was in the middle of being saved goes again', async (t) => {
   assert.equal((await store.versions('home')).length, 1)
   assert.equal(lost, 0)
 
-  // Another one had the database while this one was cut off.
-  await askDatabase(await sharedDatabase(), `UPDATE ${schema}.kept SET says = '"somebody else"' WHERE name = 'holder'`)
+  // Another one gets the database while this one is cut off, and is still running when it's back.
   cable.cut()
+  const other = await openRemembering(t, schema)
   store.saveDraft('home', draft('Too late', 52))
   cable.mend()
   await until('it stops', () => lost === 1)
+  assert.equal(other.store.draft('home')!.content.words, 'Typed last')
   assert.equal((await askDatabase<{ content: { words: string } }>(await sharedDatabase(), `SELECT content FROM ${schema}.drafts WHERE page = 'home'`))[0]!.content.words, 'Typed last')
   await keeping.stop()
+})
+
+test('a database that won’t take anything for a while gets it all later', async (t) => {
+  const { store, ask } = await openRemembering(t)
+  await ask`CREATE TABLE mood (closed boolean)`
+  await ask`INSERT INTO mood VALUES (true)`
+  // What a full disk or a standby says.
+  await ask.query(`CREATE FUNCTION closed() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF (SELECT closed FROM mood) THEN RAISE EXCEPTION 'cannot execute INSERT in a read-only transaction' USING ERRCODE = '25006'; END IF; RETURN new; END $$`)
+  await ask`CREATE TRIGGER closed BEFORE INSERT OR UPDATE ON drafts FOR EACH ROW EXECUTE FUNCTION closed()`
+  const draft = (words: string) => ({ content: { words }, revision: 1, editedBy: 'Sam', editedAt: new Date().toISOString() })
+  store.saveDraft('home', draft('One'))
+  await assert.rejects(store.saved(), /isn’t saved yet/)
+  await ask`UPDATE mood SET closed = false`
+  await store.settled()
+  assert.equal((await ask<{ content: { words: string } }>`SELECT content FROM drafts`)[0]!.content.words, 'One')
+  // One that comes in the moment that everything is saved is saved too.
+  store.saveDraft('home', draft('Two'))
+  await store.saved()
+  assert.equal((await ask<{ content: { words: string } }>`SELECT content FROM drafts`)[0]!.content.words, 'Two')
 })
 
 test('one thing that Postgres won’t have doesn’t hold up the rest', async (t) => {
@@ -209,9 +230,10 @@ test('one thing that Postgres won’t have doesn’t hold up the rest', async (t
   const said = t.mock.method(console, 'error', () => {})
   keeping.save('odd', 'INSERT INTO live VALUES ($1, $2)', ['home', 'no such version'])
   store.addEntry('posts/a', 'Sam')
-  await assert.rejects(store.settled(), /live_version_fkey|foreign key/)
-  store.addEntry('posts/b', 'Sam')
   await store.settled()
+  await assert.rejects(store.saved(), /foreign key/, 'even when it’s asked afterwards')
+  store.addEntry('posts/b', 'Sam')
+  await store.saved()
   assert.equal((await ask`SELECT FROM entries`).length, 2)
   assert.equal(said.mock.callCount(), 1)
 })
@@ -257,4 +279,25 @@ test('a second admin waits until the first has stopped', { skip: !process.env.TE
   await it.admin.stop()
   it.admin = await second
   assert.equal((await it.call('get_page', { page: 'home' })).body.draft.heading, 'The last words')
+})
+
+test('someone who’s removed while they’re coming in doesn’t stay', async (t) => {
+  const it = await install(t)
+  const password = 'correct horse battery'
+  const { cookie: sam } = await it.call('start', { name: 'Sam', email: 'sam@example.com', password })
+  for (let round = 0; round < 4; round++) {
+    const { body: { link } } = await it.call('invite_person', { name: 'Kim' }, { cookie: sam })
+    const { cookie, body } = await it.call('join', { token: link.split('#')[1], name: 'Kim', email: 'kim@example.com', password })
+    // It's noted now and then that they were here, which takes a moment longer.
+    const { url, schema } = await it.placeOf('admin')
+    await askDatabase(url!, `UPDATE ${schema}.sessions SET last_seen = now() - interval '2 minutes'`)
+    const sockets = Array.from({ length: 30 }, () => {
+      const one = new WebSocket(`${it.admin.url.replace('http', 'ws')}/live`, { headers: { cookie } })
+      one.on('error', () => undefined)
+      return one
+    })
+    await new Promise((done) => setTimeout(done, round * 3))
+    assert.equal((await it.call('remove_person', { person: body.me.id }, { cookie: sam })).status, 200)
+    await until('nobody is left', () => sockets.every((one) => one.readyState === 3))
+  }
 })

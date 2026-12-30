@@ -38,7 +38,11 @@ function openStorage(ask: Database) {
       find,
       findByUserCode: async () => undefined,
       findByUid: async (uid) => { const [row] = await ask<{ id: string }>`SELECT id FROM oauth WHERE model = ${model} AND says ->> 'uid' = ${uid}`; return row && find(row.id) },
-      consume: async (id) => { const { jti: _, ...says } = await find(id) ?? {}; await ask`UPDATE oauth SET says = ${JSON.stringify({ ...says, consumed: now() })} WHERE model = ${model} AND id = ${key(id)}` },
+      consume: async (id) => {
+        // In one step, because the same one can come many times at once.
+        const first = await ask`UPDATE oauth SET says = (says::jsonb || jsonb_build_object('consumed', ${now()}::bigint))::json WHERE model = ${model} AND id = ${key(id)} AND says ->> 'consumed' IS NULL RETURNING id`
+        if (!first.length) throw new errors.InvalidGrant('it was used already')
+      },
       destroy: async (id) => { await ask`DELETE FROM oauth WHERE model = ${model} AND id = ${key(id)}` },
       revokeByGrantId: async (id) => { await ask`DELETE FROM oauth WHERE granted = ${id}` },
     }

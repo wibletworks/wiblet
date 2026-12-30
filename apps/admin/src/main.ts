@@ -3,9 +3,10 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { localKeys } from 'wiblet/keys'
 import { startLocalDatabase } from 'wiblet/local-database'
+import { DatabaseOff } from 'wiblet/postgres'
 import { startOrExplain } from 'wiblet/terminal'
 import { before } from './before.ts'
-import { openAdminDatabase } from './database.ts'
+import { DatabaseProblem, openAdminDatabase } from './database.ts'
 import { openPeople } from './people.ts'
 import { startAdmin } from './server.ts'
 
@@ -100,11 +101,14 @@ await startOrExplain('Admin', 'WIBLET_ADMIN_PORT', async () => {
     guides: join(root, 'docs'),
     screens: join(root, 'apps/admin/dist'),
     owner: owner(),
-  })
+  }).catch((error: unknown) => { if (error instanceof DatabaseOff || error instanceof DatabaseProblem) return stop(error.message); throw error })
   if (admin.firstLink) sayFirst(admin.firstLink)
   if (!env.WIBLET_ADMIN_DATABASE_URL) writeFileSync(running, database.url, { mode: 0o600 })
-  // Whatever stops it gives it a moment to put things away.
-  for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => {
+  // Ctrl+C can arrive twice, from the terminal and from what started this. Whatever stops it gives it a moment to put things away.
+  let stopping = false
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => {
+    if (stopping) return
+    stopping = true
     setTimeout(() => process.exit(0), 8000).unref()
     rmSync(running, { force: true })
     void admin.stop().then(closeDatabase).finally(() => process.exit(0))
