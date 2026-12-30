@@ -261,5 +261,5 @@ export function searchConsole({ property, api }: {
     },
   })
 
-  function use(context: PluginContext) { if (!ready(context)) throw new Error('GOOGLE_SEARCH_KEY isn’t set in the website’s environment.'); return context }
+  function use(context: PluginContext) { if (!ready(context)) throw new Error('GOOGLE_SEARCH_KEY isn’t set for the website.'); return context }
 }

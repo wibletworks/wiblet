@@ -4,6 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { CollectionDescription, Content, Fields, Local, PageDescription, Release, SiteDescription, Tool } from 'wiblet'
 import { isSafeHref, isSeo, isSlug, isStartPicture, mediaAt, mediaIn, mediaSize, publishProblems, richIn, sameContent, shapeProblems, slugFrom, tidy, type ContentProblem } from 'wiblet/content'
+import type { SecretState } from 'wiblet/secrets'
 import { mediaCheck, type openMedia } from 'wiblet/media'
 import { linkWords, richTrouble } from 'wiblet/rich'
 import { readHead, seoAdvice } from 'wiblet/seo'
@@ -283,6 +284,45 @@ export const toolInput = ({ input = {} }: Omit<Tool, 'run'>) => Object.fromEntri
 }))
 
 const deploysOf = ({ deploys }: Context) => { if (!deploys) throw new Problem('invalid', 'Deploying is for an admin that runs on a server. On your own computer, the website follows its code by itself.'); return deploys }
+
+export interface SecretRow { name: string; label: string; /** What needs it, by title. Nothing does if it's left over. */ for: string[]; optional?: true; test?: SecretState; live: SecretState }
+/** What the live website and the test website need set, and where each one stands. Nobody can ask what one says, because neither website ever tells. */
+async function secrets({ store, website, deploys }: Context) {
+  const rows = new Map<string, SecretRow>()
+  // It can keep some before any code is live there, and while its code won't start, which may be because one is missing.
+  const live = await website.describe().catch((error: unknown) => { if (error instanceof Problem && error.code === 'website_refused') return; throw error })
+  const testing = deploys?.test()
+  const test = await testing?.describe().catch(() => undefined)
+  const all = [live?.site ?? store.website(), test?.site].map((site) => (site ? [{ title: 'The website’s code', settings: site.settings ?? [] }, ...site.plugins ?? []] : []))
+  const wanted = all.flat().flatMap(({ title, settings }) => settings.map((one) => ({ title, ...one })))
+  const names = [...new Set(wanted.map(({ name }) => name))]
+  const [onLive, onTest] = await Promise.all([website.secrets(names), test && testing!.secrets(names)])
+  for (const { name, title, label, optional } of wanted) {
+    const row = rows.get(name) ?? rows.set(name, { name, label, for: [], live: {}, ...(optional && { optional }) }).get(name)!
+    if (!row.for.includes(title)) row.for.push(title)
+    // It's only optional if everything that uses it can do without.
+    if (!optional) delete row.optional
+  }
+  for (const name of [...Object.keys(onLive ?? {}), ...Object.keys(onTest ?? {})]) if (!rows.has(name)) rows.set(name, { name, label: 'Nothing uses this any more', for: [], live: {} })
+  const isSet = (name: string) => !!live && all[0]!.some(({ settings }) => settings.some((one) => one.name === name && one.set))
+  for (const row of rows.values()) {
+    // A website that can't be sent any still says which it found.
+    row.live = onLive?.[row.name] ?? (isSet(row.name) ? { from: 'server' } : {})
+    if (onTest) row.test = onTest[row.name] ?? {}
+  }
+  return { canSet: !!onLive, hasTest: !!onTest, ...(live?.local && { folder: live.local.folder }), secrets: [...rows.values()] }
+}
+async function changeSecret(context: Context, { name, where }: { name: string; where: 'test' | 'live' }, value: string | null) {
+  if (!context.owner) throw new Problem('not_allowed', 'Only an owner can do that, on the admin’s Secrets screen.')
+  const { canSet, secrets: all } = await secrets(context)
+  const row = all.find((one) => one.name === name)
+  if (!row || value !== null && !row.for.length && !row[where]?.from) throw new Problem('not_found', `Nothing on the website asks for ${name}. Its code or a plugin has to list it in settings first.`)
+  if (where === 'live' && !canSet) throw new Problem('invalid', 'This website can’t be sent secrets. Set them where it runs.')
+  const problems = await (where === 'test' ? deploysOf(context).setTestSecret(name, value, context.by) : context.website.setSecret(name, value, context.by))
+  return { ...await secrets(context), problems }
+}
+const secretName = z.string().describe('Its name, from list_secrets')
+const place = z.enum(['test', 'live']).describe('Which website')
 const onlyOwner = ({ owner }: Context) => { if (!owner) throw new Problem('not_allowed', 'Only an owner can do that, on the admin’s People screen.') }
 
 /** Makes the whole draft say something else. The check and the save happen together, with nothing able to come between them. */
@@ -319,6 +359,7 @@ export const operations = {
         website: { ...status, name: site?.name },
         pages: site?.pages.map((one) => describe(context, one).summary) ?? [],
         collections: site?.collections?.map((one) => ({ id: one.id, title: one.title, item: one.item, path: one.path, entries: entriesOf(context, one).length })) ?? [],
+        settings: site?.settings ?? [],
         plugins: site?.plugins?.map(({ name, title, screens, settings, reads }) => ({ name, title, screens, settings, ...(reads && { reads }) })) ?? [],
       }
     },
@@ -733,6 +774,29 @@ export const operations = {
     input: { build: z.string().describe('The id of a build, from deploys') },
     goesLive: true,
     run: async (context, input) => { const deploys = deploysOf(context); await deploys.putLive(input.build); context.seo.soon(); return deploys.state(!!context.owner) },
+  }),
+  list_secrets: operation({
+    title: 'List the website’s secrets',
+    description: 'Lists the keys and other settings that the website’s code and its plugins need, such as a key for sending email, and whether each one is set on the test website and on the live one. Nobody can read what one says, and an agent can’t set one. If one is missing, ask an owner to set it on the admin’s Secrets screen. Never ask anyone to give you the value, and never put one in the code or in the content.',
+    input: {},
+    reads: true,
+    run: secrets,
+  }),
+  set_secret: operation({
+    title: 'Set a secret',
+    description: 'Gives the test website or the live one a secret.',
+    input: { name: secretName, where: place, value: z.string() },
+    goesLive: true,
+    screens: true,
+    run: (context, input) => changeSecret(context, input, input.value),
+  }),
+  remove_secret: operation({
+    title: 'Remove a secret',
+    description: 'Takes a secret away from the test website or the live one.',
+    input: { name: secretName, where: place },
+    goesLive: true,
+    screens: true,
+    run: (context, input) => changeSecret(context, input, null),
   }),
   plugin_screen: operation({
     title: 'Show a part of a plugin’s screen',

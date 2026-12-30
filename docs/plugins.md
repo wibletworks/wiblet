@@ -36,18 +36,33 @@ Each plugin only gets its own tables there. One that reads another’s says so i
 
 ### Settings and secrets
 
-A plugin that needs a secret, such as a key for sending email, reads it from the website’s environment. **Never put one in the code or in the content.**
+A plugin that needs a secret, such as a key for sending email, says so in its code, and the admin asks for it. The website’s own code [can do the same](building-a-website.md#ask-for-a-key-or-a-setting). **Never put one in the code or in the content.**
 
-| Where the website runs | Where the setting goes |
+On a server, an owner opens **Secrets** in the admin and pastes the value. The website starts again with it by itself, and draws every page first. If that breaks a page, nothing changes and the screen says why. Visitors notice nothing.
+
+- **Test and live each have their own.** Use a test key or a made-up value for test, because code that nobody has looked at yet runs there. Drafts are drawn with the test value too.
+- **Nobody can read it again.** The admin only shows whether it’s set, who set it and when, and it keeps no copy. An agent can see which ones are missing, and can’t set one.
+- **To change or stop one,** press **Replace** or **Remove**. It works at once, with no deploy. [Going back to an older build](deploying.md#push-look-put-it-live) keeps what’s set now.
+
+Everywhere else, you set it where the website runs, on a line of its own such as `RESEND_API_KEY=…`, and start the website again:
+
+| Where the website runs | Where it goes |
 | --- | --- |
 | On your computer, with `npm run dev` | A file called `.env` in the website’s folder, which git leaves out |
-| On your computer, with `npm start`, or `npm run server` in Wiblet’s folder | The terminal that you start it from, such as `RESEND_API_KEY=… npm start`. These don’t read `.env` |
-| With Wiblet’s `compose.yaml` | A file called `website.env` beside it, which git leaves out too |
-| Anywhere else | The environment of the website, not the admin’s |
+| On your computer, with `npm start` | The terminal that you start it from, such as `RESEND_API_KEY=… npm start`. This doesn’t read `.env` |
+| On a server, if you’d rather not use the admin | The settings of the website’s own server, not the admin’s. With Wiblet’s `compose.yaml`, that’s a file called `website.env` beside it, which git leaves out too |
 
-Write each on a line of its own, such as `RESEND_API_KEY=…`, and start the website again. The admin says which settings are missing, and never what they are.
+What’s set on the server always wins. The admin then says **Set on the server**, and can’t change it.
 
-**The test website gets none of them.** So it can’t email anyone or count its visits as real ones.
+### Where secrets are kept
+
+They’re in a file called `secrets.json` in the website’s data folder, encrypted. The key for them is worked out from `WIBLET_SITE_KEY`, which is only in the server’s settings.
+
+- **A stolen copy of that folder or of a database** gives nothing away, as long as `WIBLET_SITE_KEY` isn’t stored with it. The database has none of them in it.
+- **If you change `WIBLET_SITE_KEY`,** each one has to be set again. The website runs without them until then, and the Secrets screen says so.
+- **On the way there,** they only travel over HTTPS, or inside one server. The admin refuses to send one to an `http://` address that others could listen in on.
+- **Messages and logs** leave out any that has 8 letters or more, and a page that would show one of those to visitors can’t go live. A shorter one would match too many ordinary words, so don’t use one that short.
+- **The website’s code can read them, because it uses them.** So can code that anyone puts live, plugins included. Only connect a repository whose authors you trust, and only let an agent publish if you’d trust it with that. A plugin is given only the ones it names, but nothing stops it from looking for others, so only add plugins you trust.
 
 ## Forms
 
@@ -84,7 +99,7 @@ import { Form } from 'wiblet/forms'
 
 ### What visitors send
 
-It’s kept in [the website’s database](deploying.md#the-websites-database). It stays through new builds, and through going back to an older one. **[Back it up](deploying.md#back-it-up).** It’s the only place these are.
+It’s kept in [the website’s database](deploying.md#the-websites-database). It stays through new builds, and through going back to an older one. **[Back it up](backups.md).** It’s the only place these are.
 
 In the admin, **Forms** lists the answers. Open one to read all of it, delete it, or say whether it’s spam. **Download as a spreadsheet** gives a CSV file.
 
@@ -114,7 +129,7 @@ This sends email for other plugins, through [Resend](https://resend.com).
 
 1. In Resend, add the domain that you’ll send from, and add the DNS records that it shows to your domain. Wait until Resend says it’s **verified**. Until then it only sends to your own address.
 2. Make an API key there that can only send, and only for that domain.
-3. Set `RESEND_API_KEY` to it, [where the website finds its settings](#settings-and-secrets).
+3. Set `RESEND_API_KEY` to it, [under Secrets](#settings-and-secrets).
 4. Add the plugin:
 
 ```tsx
@@ -133,7 +148,7 @@ plugins: [forms({ forms: { contact } }), email({ from: 'The Harbour <hello@examp
 This counts visits to the live website with [PostHog](https://posthog.com). It uses no cookies, and collects only which pages people open and which forms they send, never what they write.
 
 1. In PostHog, open the project’s settings. Under **Web analytics**, turn on **cookieless tracking**. Until that’s on, PostHog drops every visit.
-2. Set `POSTHOG_PROJECT_KEY` in [the website’s environment](#settings-and-secrets) to the project’s API key, which starts with `phc_`.
+2. Set `POSTHOG_PROJECT_KEY` [under Secrets](#settings-and-secrets) to the project’s API key, which starts with `phc_`.
 3. Add the plugin, with where your project is: `'eu'`, `'us'`, or the address of a PostHog that you run yourself.
 
 ```ts
@@ -177,7 +192,9 @@ Search Console is free. Wiblet’s other SEO tools work the same without it. It 
 2. In [Google Cloud](https://console.cloud.google.com), make a project, find **Google Search Console API** and turn it on.
 3. In that project, make a **service account**. It needs no roles. Under its **Keys**, add a new key of the kind **JSON**. A file downloads.
 4. In Search Console, open the website’s property, then **Settings** and **Users and permissions**. Add the service account’s address, which ends in `iam.gserviceaccount.com`, as a **Restricted** user. If **In Google** later says that the key isn’t allowed, change it to **Full**.
-5. Turn the file into one line, and put that in [the website’s environment](#settings-and-secrets) as `GOOGLE_SEARCH_KEY`. Then delete the file, because anyone who has it can read your numbers.
+5. Set `GOOGLE_SEARCH_KEY` [under Secrets](#settings-and-secrets) to everything that’s in the file. Then delete the file, because anyone who has it can read your numbers.
+
+For `.env`, which takes one line for each setting, this gives the same as one line:
 
 ```sh
 base64 < the-key-file.json | tr -d '\n'

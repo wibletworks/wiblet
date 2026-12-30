@@ -1,38 +1,17 @@
 // From a push to visitors: each commit goes to the test website by itself, and goes live when someone says so.
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, rmSync } from 'node:fs'
+import { createServer, request } from 'node:http'
 import { join } from 'node:path'
-import { test, type TestContext } from 'node:test'
+import { test } from 'node:test'
 import { startHost } from 'wiblet/host'
+import { listen } from 'wiblet/http'
 import { overSsh, repositoryAddress } from '../apps/admin/src/deploys.ts'
 import { browser } from './browser.ts'
-import { addPackages, freePort, install } from './install.ts'
+import { freePort, install } from './install.ts'
+import { repository } from './repository.ts'
 
-const root = join(import.meta.dirname, '..')
 const key = 'a-key-that-is-long-enough'
-
-/** A website's repository, and a folder for a server that can build it without the network. */
-function repository(t: TestContext) {
-  const place = realpathSync(mkdtempSync(join(tmpdir(), 'wiblet-deploy-')))
-  t.after(() => rmSync(place, { recursive: true, force: true, maxRetries: 5 }))
-  const folder = join(place, 'website')
-  execFileSync(process.execPath, [join(root, 'packages/wiblet/src/cli.ts'), 'init', folder])
-  // The packages are above both the repository and where it's built, so npm has none to get.
-  addPackages(folder)
-  renameSync(join(folder, 'node_modules'), join(place, 'node_modules'))
-  const about = JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8'))
-  writeFileSync(join(folder, 'package.json'), JSON.stringify({ name: 'website', version: '1.0.0', private: true, type: 'module', scripts: { build: `node ${join(place, 'node_modules/wiblet/src/cli.js')} build` } }))
-  writeFileSync(join(folder, 'package-lock.json'), JSON.stringify({ name: 'website', version: '1.0.0', lockfileVersion: 3, requires: true, packages: { '': { name: 'website', version: '1.0.0' } } }))
-  assert.ok(about.dependencies.wiblet)
-  rmSync(join(folder, 'wiblet.tgz'))
-  const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=Sam', '-c', 'user.email=sam@example.com', ...args], { cwd: folder, encoding: 'utf8' }).trim()
-  git('init', '-q', '-b', 'main')
-  const home = join(folder, 'src/pages/home.tsx')
-  const code = readFileSync(home, 'utf8')
-  return { place, folder, git, code, commit(message: string, change = (one: string) => one) { writeFileSync(home, change(code)); git('add', '-A'); git('commit', '-q', '--allow-empty', '-m', message); return git('rev-parse', 'HEAD') } }
-}
 
 test('a push goes to test, and live is its own step', async (t) => {
   const it = await install(t)
@@ -42,9 +21,19 @@ test('a push goes to test, and live is its own step', async (t) => {
   t.after(() => { delete process.env.WIBLET_PREVIEW_TIMEOUT })
   const live = await startHost({ key, data: join(repo.place, 'live'), port: 0 })
   t.after(() => live.stop())
+  // What's in front of the website on a server of its own, which can stop waiting for it.
+  let impatient = false
+  const front = createServer((from, back) => {
+    const { hostname, port } = new URL(live.url)
+    const on = request({ hostname, port, path: from.url, method: from.method, headers: from.headers }, (answer) => { if (!back.headersSent) answer.pipe(back.writeHead(answer.statusCode!, answer.headers)) })
+    from.pipe(on)
+    if (impatient && from.url!.startsWith('/_wiblet/build/')) from.once('end', () => back.writeHead(504).end('<h1>Gateway timeout</h1>'))
+  })
+  const frontUrl = await listen(front, 0)
+  t.after(() => { front.closeAllConnections(); front.close() })
   const [port, testPort] = [await freePort(), await freePort()]
   await it.admin.stop()
-  const start = () => it.openAdmin(live.url, undefined, key, undefined, { port, address: `http://localhost:${port}`, deploys: { data: join(repo.place, 'server'), test: { address: `http://localhost:${testPort}`, port: testPort } } })
+  const start = () => it.openAdmin(frontUrl, undefined, key, undefined, { port, address: `http://localhost:${port}`, deploys: { data: join(repo.place, 'server'), test: { address: `http://localhost:${testPort}`, port: testPort } } })
   it.admin = await start()
   const me = browser(it)
   assert.equal((await me.post('join', { token: it.admin.firstLink!.split('#')[1], name: 'Jo', email: 'jo@example.com', password: 'correct horse battery' })).status, 200)
@@ -113,7 +102,9 @@ test('a push goes to test, and live is its own step', async (t) => {
 
   // Going on to a good one, and back again. The words stay as they are.
   const two = now.builds.find(({ message }: any) => message === 'Say it louder').id
-  assert.equal((await ask('put_live', { build: two })).live.now, two)
+  impatient = true
+  assert.equal((await ask('put_live', { build: two })).live.now, two, 'the website carries on when what’s in front of it doesn’t wait')
+  impatient = false
   assert.match(await (await fetch(live.url)).text(), /id="two"[^>]*>Published words/)
   assert.equal((await ask('put_live', { build: one })).live.now, one)
   assert.match(await (await fetch(live.url)).text(), /id="one"[^>]*>Published words/)
@@ -132,10 +123,13 @@ test('a push goes to test, and live is its own step', async (t) => {
   // Everything is still there after the admin starts again, and visitors never noticed.
   await it.admin.stop()
   assert.equal((await fetch(live.url)).status, 200)
+  // A backup leaves out what the test website runs, because Wiblet still has the build.
+  rmSync(join(repo.place, 'server/test/builds'), { recursive: true })
   it.admin = await start()
   await it.admin.deploys!.idle()
   now = await ask('deploys')
   assert.deepEqual([now.builds.length, now.live.now, now.builds[0].state], [4, one, 'ready'], 'the newest commit isn’t built twice')
+  assert.equal(now.test.now, now.builds[0].id)
 
   await ask('disconnect_repository')
   assert.equal((await ask('deploys')).repository, undefined)

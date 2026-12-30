@@ -16,7 +16,9 @@ You need a server with Docker, and three addresses with something in front that 
 | The admin | Port 4700 | `admin.example.com` |
 | The test website | Port 4801, on the admin | `test.example.com` |
 
-Wiblet’s folder has a `compose.yaml` that runs all of it. Put the settings in a file called `.env` beside it:
+This puts everything on one server. [The website and the admin can also have one each](two-servers.md).
+
+Wiblet’s folder has a `compose.yaml` that runs all of it, and backs it up every day. Put the settings in a file called `.env` beside it:
 
 ```sh
 WIBLET_SITE_KEY=…                                # From: openssl rand -base64 32
@@ -34,7 +36,7 @@ docker compose up -d --build
 docker compose logs admin
 ```
 
-[The admin on a server](on-a-server.md) has the rest of its settings.
+[The admin on a server](on-a-server.md) has the rest of its settings. Before you count on it, [copy the backups somewhere else](backups.md#copy-them-somewhere-else).
 
 To try it on your own computer first, run `npm run server` in Wiblet’s folder. That needs git but not Docker, and it keeps everything in `.wiblet/server`. The addresses are `http://localhost:4700`, `4800` and `4801`.
 
@@ -68,16 +70,15 @@ The admin’s server draws the drafts, with the code that’s live and a copy of
 
 When someone presses **Publish**, Wiblet tries it out there first. It draws the page as visitors would get it, and then every other page, because others may show it too. If any of them fails, never finishes or runs out of memory, nothing is published, and the message says which page and why. A page that was broken already doesn’t stop you from publishing others.
 
-That happens in a process of its own, with limits on its time and memory. The code there can only open its own files, and it gets none of Wiblet’s settings, nor the website’s own.
+That happens in a process of its own, with limits on its time and memory. The code there can only open its own files, and it gets none of Wiblet’s settings, nor the live website’s.
 
 ### Pages that need one of the website’s settings
 
-Some code can’t draw a page without a setting that only the live website has, such as a shop’s address. Wiblet never copies those to the admin’s server.
+Some code can’t draw a page without a setting, such as a shop’s address. Wiblet never copies the live website’s to the admin’s server, so give each one a test value on [the Secrets screen](plugins.md#settings-and-secrets). Drafts are drawn with it, publishes are tried with it, and the test website runs with it.
 
-- **You can still publish the page.** The live website draws just that page itself first, with its own settings. If that fails, nothing is published. This finds errors, but not a page that never finishes, because the live website can’t stop itself.
-- **You can’t see its drafts** until you give the admin’s server a stand-in. Put `WIBLET_STAND_IN_` in front of the setting’s name, such as `WIBLET_STAND_IN_SHOP_URL=https://shop.example`. With Docker, `admin.env` beside `compose.yaml` is a place for it.
+**Without a test value, you can still publish the page.** The live website draws just that page itself first, with its own settings. If that fails, nothing is published. This finds errors, but not a page that never finishes, because the live website can’t stop itself. You can’t see drafts of it until it has one.
 
-With a stand-in, the page is also tried beside the admin like any other. The test website gets the same stand-ins. Make one up, or use a test key. Don’t use the real one, because code that nobody has looked at yet runs on the test website.
+A test value can also be in the settings that the admin is started with, with `WIBLET_STAND_IN_` in front of its name, such as `WIBLET_STAND_IN_SHOP_URL=https://shop.example`. That one wins. With Docker, `admin.env` beside `compose.yaml` is a place for it.
 
 Wiblet needs its own copy of the live code for this, which it keeps from when it built it. If that’s ever lost, it says so, and putting a build live brings it back.
 
@@ -97,31 +98,12 @@ Plugins such as [Forms](plugins.md#forms) keep things in a Postgres database, ve
 WIBLET_DATABASE_URL=postgres://website:password@db.example.com/website?sslmode=verify-full
 ```
 
+- **Back that one up where it runs.** `website-backup` keeps saving the one from `compose.yaml`, unless you change its `PG…` settings too.
 - **Give the website a database of its own,** not one that something else uses. Its user has to be able to make roles, because each plugin gets one that keeps it to its own tables: `CREATE ROLE website LOGIN PASSWORD '…' CREATEROLE`, then `CREATE DATABASE website OWNER website`.
 - **A new build makes its tables before it goes live.** If it can’t, or there’s no database, it doesn’t go live and Wiblet says why.
 - **Going back to an older build keeps every answer.** Tables only ever get more in them, and an older build doesn’t mind. If a plugin had to change them in a way that an older build can’t work with, that build says so and the one that’s running stays.
+- **[Back it up](backups.md).** What visitors sent is only here, and neither git nor the admin has a copy.
 - **The test website has its own,** in the admin’s data folder. It takes a few hundred MB of memory once a plugin uses it. To run it on a server too, set `WIBLET_TEST_DATABASE_URL` for the admin, and never to the live one’s address.
-
-### Back it up
-
-What visitors sent is only here, and neither git nor the admin has a copy. With `compose.yaml`, this puts all of it in one file:
-
-```sh
-docker compose exec -T database pg_dump -U website -Fc website > website-$(date +%F).dump
-```
-
-Do that every day from the server’s own scheduler, and keep the files on another machine. They hold what people wrote, so keep them as safe as the server.
-
-To put one back, on this server or a new one, stop the website and put it into an empty database. **This deletes what’s there now,** so make a backup of that first:
-
-```sh
-docker compose stop website
-docker compose exec -T database psql -U website -d postgres -c 'DROP DATABASE website WITH (FORCE)' -c 'CREATE DATABASE website'
-docker compose exec -T database pg_restore -U website -d website --no-owner --no-privileges < website-2026-12-30.dump
-docker compose start website
-```
-
-The website then gives each plugin its own tables again by itself.
 
 ### From before there was one
 
@@ -131,7 +113,7 @@ The files stay where they are, so an answer that’s deleted later is still in t
 
 ## Settings
 
-The website’s container takes `WIBLET_SITE_KEY`, `WIBLET_SITE_ADDRESS`, `WIBLET_DATABASE_URL`, `WIBLET_DATA`, `HOST` and `PORT`. Your own code and [plugins](plugins.md#settings-and-secrets) can read any other setting that you give that container, and `website.env` beside `compose.yaml` is a place for them. The test website only gets [stand-ins](#pages-that-need-one-of-the-websites-settings).
+The website’s container takes `WIBLET_SITE_KEY`, `WIBLET_SITE_ADDRESS`, `WIBLET_DATABASE_URL`, `WIBLET_DATA`, `HOST` and `PORT`. What your own code and plugins need goes [under Secrets in the admin](plugins.md#settings-and-secrets), or in `website.env` beside `compose.yaml`. The test website only gets [its test values](#pages-that-need-one-of-the-websites-settings).
 
 `WIBLET_SITE_ADDRESS` is the address the sitemap and each page’s canonical link point at. Give it before the website goes live: until it has one, the website leaves those out rather than taking the address from the `Host` a request carries, so no one can point your pages at another domain.
 

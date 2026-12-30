@@ -23,7 +23,7 @@ export function PluginScreen({ plugin }: { plugin: Described }) {
 /** Says which settings a plugin still needs. */
 export function Setup({ plugin: { title, settings } }: { plugin: Described }) {
   const missing = settings.filter((one) => !one.set && !one.optional)
-  return missing.length > 0 && <Notice title={`${title} isn’t set up yet`}><p>Set {missing.map(({ name, label }, index) => <span key={name}>{index > 0 && ', and '}<code>{name}</code>, {label}</span>)}, in the website’s environment. Then start the website again.</p></Notice>
+  return missing.length > 0 && <Notice title={`${title} isn’t set up yet`}><p>It needs {missing.map(({ name, label }, index) => <span key={name}>{index > 0 && ', and '}<code>{name}</code>, {label}</span>)}. Set {missing.length > 1 ? 'them' : 'it'} under <a href="/secrets">Secrets</a>.</p></Notice>
 }
 
 export function PluginPart({ plugin, place, params: first = {}, quiet }: { plugin: string; place: ScreenPlace; params?: Params; /** Shows nothing until there's something to show. */ quiet?: boolean }) {

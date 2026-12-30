@@ -39,6 +39,8 @@ npx wiblet init ~/Developer/my-website
 - [Connecting an agent](docs/connecting-an-agent.md)
 - [The admin on a server](docs/on-a-server.md)
 - [Deploying a website](docs/deploying.md)
+- [The website and the admin on two servers](docs/two-servers.md)
+- [Backups](docs/backups.md)
 
 The website in `sites/docs` shows the same guides.
 

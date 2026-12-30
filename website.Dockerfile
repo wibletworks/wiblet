@@ -3,7 +3,7 @@ FROM node:24-slim
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=4800 WIBLET_DATA=/data
 RUN mkdir /data && chown node:node /data
 COPY packages/wiblet/package.json /wiblet/
-COPY packages/wiblet/src/host.ts packages/wiblet/src/http.ts /wiblet/src/
+COPY packages/wiblet/src/host.ts packages/wiblet/src/http.ts packages/wiblet/src/secrets.ts /wiblet/src/
 USER node
 VOLUME /data
 EXPOSE 4800

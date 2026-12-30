@@ -102,7 +102,7 @@ export function posthog({ region, cookies = 'never', question = QUESTION, clicks
     name: 'posthog',
     title: 'Visitors',
     settings: {
-      POSTHOG_PROJECT_KEY: { label: 'the project’s API key from PostHog, which starts with phc_' },
+      POSTHOG_PROJECT_KEY: { label: 'the project’s API key from PostHog, which starts with phc_', public: true },
       POSTHOG_PERSONAL_KEY: { label: 'a personal API key that can read queries, to show the numbers here', optional: true },
       POSTHOG_PROJECT_ID: { label: 'the project’s number, to show the numbers here', optional: true },
     },
@@ -117,7 +117,7 @@ export function posthog({ region, cookies = 'never', question = QUESTION, clicks
     },
     screens: {
       async menu(context) {
-        if (!canRead(context)) return [...(context.settings.POSTHOG_PROJECT_KEY ? [{ kind: 'text' as const, text: 'Visits are counted in PostHog. To see the numbers here too, set POSTHOG_PERSONAL_KEY and POSTHOG_PROJECT_ID in the website’s environment.' }] : []), about]
+        if (!canRead(context)) return [...(context.settings.POSTHOG_PROJECT_KEY ? [{ kind: 'text' as const, text: 'Visits are counted in PostHog. To see the numbers here too, set POSTHOG_PERSONAL_KEY and POSTHOG_PROJECT_ID for the website.' }] : []), about]
         const { views, visitors, days, pages, from, forms } = await numbers(context)
         return [
           ...(views ? [] : [{ kind: 'notice' as const, title: 'PostHog has no visits in the last 30 days', text: cookies === 'never' ? 'If people have been here, turn on cookieless tracking in the PostHog project’s settings, under Web analytics. PostHog leaves these visits out until then.' : 'It can take a few minutes for the first ones to show.' }]),
@@ -139,7 +139,7 @@ export function posthog({ region, cookies = 'never', question = QUESTION, clicks
     tools: {
       visits: {
         title: 'Show how many people visit', description: 'Gives the visits of the last 30 days from PostHog: how many, by day, the most opened pages, the websites people came from, and how often each form was sent.', level: 'read',
-        run(context) { if (!canRead(context)) throw new Error('POSTHOG_PERSONAL_KEY and POSTHOG_PROJECT_ID aren’t set in the website’s environment, so the numbers can only be seen in PostHog.'); return numbers(context) },
+        run(context) { if (!canRead(context)) throw new Error('POSTHOG_PERSONAL_KEY and POSTHOG_PROJECT_ID aren’t set for the website, so the numbers can only be seen in PostHog.'); return numbers(context) },
       },
     },
   })

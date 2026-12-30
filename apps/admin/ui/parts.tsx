@@ -27,6 +27,7 @@ const ICONS = {
   code: ['M8 7l-5 5 5 5M16 7l5 5-5 5'],
   code_block: ['M3 4h18v16H3zM7 9l3 3-3 3', 'M12 14h5v2h-5z'],
   rule: ['M4 12h16', 'M4 5h16v2H4zM4 17h16v2H4z'],
+  secret: ['M8 13a4.5 4.5 0 1 1 .01 0zM11.5 9.5H21v4M17 9.5V13', 'M7.9 6.5a2 2 0 1 0 .01 0z'],
   people: ['M4.5 20c0-4 3-6.5 7.5-6.5s7.5 2.5 7.5 6.5z', 'M12 3.5a4 4 0 1 0 .01 0z'],
 } as const
 

@@ -1,6 +1,6 @@
 // What a website's code imports: fields, pages, collections and the site itself.
 import { createContext, useContext, type ComponentType, type ReactNode } from 'react'
-import { checkPlugins, type Plugin, type PluginDescription } from './plugins.ts'
+import { checkPlugins, type Plugin, type PluginDescription, type SettingDescription, type Settings } from './plugins.ts'
 
 export * from './plugins.ts'
 export { RichText, type RichParts } from './rich-text.ts'
@@ -234,6 +234,8 @@ export interface Site {
   notFound?: ComponentType
   /** Code that adds something to the website, such as forms(). It runs with the website, so only add what you trust. */
   plugins?: Plugin[]
+  /** What the website's own code reads from process.env, such as a shop's key, so the admin can ask an owner for it. */
+  settings?: Settings
 }
 
 /** The fields that Wiblet gives every page and entry. They work empty. */
@@ -281,7 +283,7 @@ export interface CollectionDescription extends PageDescription { item: string; t
  * A live website keeps the version it was built with, so the admin checks this first and leaves the website alone if they don't match.
  */
 export const BRIDGE_VERSION = 1
-export interface SiteDescription { name: string; pages: PageDescription[]; collections: CollectionDescription[]; /** The pictures from the library that its code uses. */ media?: string[]; plugins?: PluginDescription[] }
+export interface SiteDescription { name: string; pages: PageDescription[]; collections: CollectionDescription[]; /** The pictures from the library that its code uses. */ media?: string[]; plugins?: PluginDescription[]; /** What its own code needs set. */ settings?: SettingDescription[] }
 export interface Release { version: string; publishedAt: string; by: string; content: Content; /** The last part of an entry's address, once it isn't the one in its id. */ slug?: string }
 
 /** Someone in the admin, and where they are: which page, and in which field's words. What they've highlighted goes from one letter to the other. */

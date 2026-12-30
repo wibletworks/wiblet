@@ -8,6 +8,7 @@ import { startOrExplain } from 'wiblet/terminal'
 import { before } from './before.ts'
 import { DatabaseProblem, openAdminDatabase } from './database.ts'
 import { openPeople } from './people.ts'
+import { isPrivate } from './website.ts'
 import { startAdmin } from './server.ts'
 
 const root = join(import.meta.dirname, '../../..')
@@ -24,6 +25,9 @@ function serverAddress(given: string) {
   if (missing.length) return stop(`On a server, Wiblet also needs:\n${missing.map(([name, what]) => `  ${name}  ${what}`).join('\n')}`)
   return url.origin
 }
+/** Where the admin reaches the website. The key goes with everything it sends there. */
+const websiteUrl = (env.WIBLET_SITE_URL || `http://localhost:${env.WIBLET_SITE_PORT ?? 4800}`).replace(/\/$/, '')
+if (!URL.canParse(websiteUrl) || !isPrivate(websiteUrl)) stop(`WIBLET_SITE_URL has to start with https://, or others on the way could read the key that publishes to the website. "${websiteUrl}" doesn’t. Something in front of the website has to do the HTTPS.`)
 const testPort = Number(env.WIBLET_TEST_PORT ?? 4801)
 /** Where people open the test website. Only on this computer does it have an address of its own accord. */
 const testAddress = env.WIBLET_TEST_ADDRESS ? otherAddress(env.WIBLET_TEST_ADDRESS) : address && new URL(address).hostname === 'localhost' ? `http://localhost:${testPort}` : undefined
@@ -91,8 +95,8 @@ await startOrExplain('Admin', 'WIBLET_ADMIN_PORT', async () => {
     port,
     host,
     address,
-    websiteUrl: (env.WIBLET_SITE_URL ?? `http://localhost:${env.WIBLET_SITE_PORT ?? 4800}`).replace(/\/$/, ''),
-    websiteAddress: env.WIBLET_SITE_ADDRESS?.replace(/\/$/, ''),
+    websiteUrl,
+    websiteAddress: env.WIBLET_SITE_ADDRESS?.replace(/\/$/, '') || undefined,
     deploys: address ? { data, test: testAddress ? { address: testAddress, port: testPort } : undefined } : undefined,
     keys: localKeys(data),
     database,

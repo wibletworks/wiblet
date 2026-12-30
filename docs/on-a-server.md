@@ -17,7 +17,7 @@ The website doesn’t need it. If the admin is off, being updated or gone, the w
 | Setting | What it’s for |
 | --- | --- |
 | `WIBLET_ADDRESS` | Needed. Where people open the admin, such as `https://admin.example.com` |
-| `WIBLET_SITE_URL` | Needed. Where the admin reaches the website. It can be a private address, such as `http://website:4800` |
+| `WIBLET_SITE_URL` | Needed. Where the admin reaches the website, over `https://`. Inside one server it can be a name such as `http://website:4800` |
 | `WIBLET_SITE_KEY` | Needed. The same key that the website was started with |
 | `WIBLET_ADMIN_DATABASE_URL` | Needed. The admin’s own database, such as `postgres://admin:password@db.example.com/admin?sslmode=verify-full` |
 | `WIBLET_DATA` | Needed. A folder for the media library and the builds. The image has `/data` |
@@ -48,7 +48,7 @@ The file stays where it is, as it was. Stop the old admin before you start the n
 
 ## Run it in a container
 
-[Deploying a website](deploying.md) has the quickest way: one file that runs the admin, a test website and the live website.
+[Deploying a website](deploying.md) has the quickest way: one file that runs the admin, a test website and the live website. [They can also be on two servers](two-servers.md).
 
 For the admin alone, Wiblet’s folder has a `Dockerfile`. It needs the settings above, storage at `/data`, and port 4700. In Coolify, make an application from Wiblet’s repository with the **Dockerfile** build pack, set its port to 4700, add the settings, and add storage at `/data`.
 
@@ -77,20 +77,7 @@ Then [invite people, or use the accounts you already have](signing-in.md), and [
 
 ## Look after it
 
-- **Back up** the admin’s database and its folder, the website’s folder and [the website’s database](deploying.md#back-it-up). Git has none of them. With `compose.yaml`, this puts the admin’s database in one file:
-
-  ```sh
-  docker compose exec -T admin-database pg_dump -U admin -Fc admin > admin-$(date +%F).dump
-  ```
-
-  To put it back, stop the admin and put it into an empty database. **This deletes what’s there now,** so make a backup of that first:
-
-  ```sh
-  docker compose stop admin
-  docker compose exec -T admin-database psql -U admin -d postgres -c 'DROP DATABASE admin WITH (FORCE)' -c 'CREATE DATABASE admin'
-  docker compose exec -T admin-database pg_restore -U admin -d admin --no-owner --no-privileges < admin-2026-12-30.dump
-  docker compose start admin
-  ```
+- **[Back it up](backups.md),** with the website. Git has neither the drafts, the people and the media library, nor what visitors sent.
 - **To update,** build the new version and start it with the same database and folder. The live website isn’t touched. An older Wiblet refuses a database that a newer one has changed, so keep a backup from before if you may want to go back.
 - **To bring what you have on your own computer,** stop Wiblet there and copy its admin folder to the server’s, before the admin first starts there. For a website in its own folder that’s `.wiblet/admin`, and for the docs website it’s `.wiblet` in Wiblet’s folder. When the server’s database has nothing in it yet, the admin copies everything from that folder into it, with the accounts and agents. Then delete `admin-database` from the folder.
 - **To work on the website with its real content,** [copy what’s live to your computer](building-a-website.md#run-the-whole-site-with-its-real-content).
