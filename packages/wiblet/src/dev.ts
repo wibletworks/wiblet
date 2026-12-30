@@ -8,7 +8,7 @@ import type { Content, Local, Person, Shown, Site, Work } from './index.ts'
 import { placeById } from './render.ts'
 
 /** Where a page stands, for the corner of the preview. */
-export interface PageInfo { id: string; title: string; state: 'live' | 'draft' | 'not_published' | 'code' | 'missing' }
+export interface PageInfo { id: string; title: string; state: 'live' | 'draft' | 'not_published' | 'code' | 'missing'; /** Whether it's shown as visitors see it, with no drafts. */ asVisitors: boolean }
 /** Who's working on the website now, and on what. */
 export interface Doing { /** A higher number is newer. */ at: number; people: (Person & { title: string; address: string })[]; code?: CodeChange & { by: string } }
 /** Something wrong in the website's code, in the form that Vite's error screen takes. */

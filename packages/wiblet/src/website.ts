@@ -283,7 +283,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     async page(site, { headers, url }, path, state, status = 200) {
       const seen: { status: number; headers: Record<string, string>; body: string } = { status: 200, headers: {}, body: '' }
       const response = { writeHead(status: number, headers: Record<string, string>) { Object.assign(seen, { status, headers }); return response }, end(body = '') { seen.body = body } }
-      await show({ method: 'GET', url: path + new URL(url).search, headers: { host: headers.get('host') ?? undefined, 'x-forwarded-proto': headers.get('x-forwarded-proto') ?? undefined } } as unknown as IncomingMessage, response as unknown as ServerResponse, site, { state, status })
+      await show({ method: 'GET', url: path + new URL(url).search, headers: { host: headers.get('host') ?? undefined, 'x-forwarded-proto': headers.get('x-forwarded-proto') ?? undefined, cookie: headers.get('cookie') ?? undefined } } as unknown as IncomingMessage, response as unknown as ServerResponse, site, { state, status })
       return new Response(seen.body, { status: seen.status, headers: { ...seen.headers, 'cache-control': 'no-store' } })
     },
   })
@@ -314,20 +314,24 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     const visible = place && (release || isWrittenInCode(place))
     const missing: Place = { id: '', path, fields: {}, start: {}, title: () => 'Page not found', component: site.notFound ?? (() => createElement('p', null, 'There is no page here.')) }
     // A visitor can't tell a page that isn't published from an address that never existed. The person building the site sees it, and every draft.
-    const draft = place && dev?.draft(place.id)
-    const early = (dev || test) && place && (draft || !place.slug) && !visible
+    // The corner of the local preview has a button for this.
+    const asVisitors = !!dev && /(?:^|; )wiblet_see=published(?:;|$)/.test(request.headers.cookie ?? '')
+    const draft = place && !asVisitors ? dev?.draft(place.id) : undefined
+    const early = (dev && !asVisitors || test) && place && (draft || !place.slug) && !visible
     const lead = visible || early ? undefined : addresses.find(path)
     if (lead?.to) return void response.writeHead(301, { location: inHeader(url.search && !/[?#]/.test(lead.to) ? lead.to + url.search : lead.to), 'cache-control': 'no-cache' }).end()
     if (!visible && !early && !lead && !dev && request.method === 'GET') addresses.notFound(path, linkedFrom(request))
     const [what, content] = visible || early ? [place, draft ?? release?.content ?? {}] : [missing, {}]
     const visit = { origin: what.id ? origin : undefined, query: url.search, ...(state && { state }) }
-    const drawn = dev ? drawWithFields(what.fields, (change) => draw(site, what, content, published, change, visit)) : draw(site, what, content, published, undefined, visit)
+    const drawn = dev && !asVisitors ? drawWithFields(what.fields, (change) => draw(site, what, content, published, change, visit)) : draw(site, what, content, published, undefined, visit)
     const html = plugins.finish(site, drawn, { path, title: what.title(content) })
     // By default no other site may show this one in a frame, which stops click-through tricks. A site that wants to be embedded lists the origins that may in its `embed`.
     const frame = site.embed?.length ? { 'content-security-policy': `frame-ancestors ${site.embed.join(' ')}` } : { 'content-security-policy': "frame-ancestors 'none'", 'x-frame-options': 'DENY' }
     response.writeHead(status ?? (visible || early) ? status ?? 200 : lead ? 410 : 404, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', ...frame })
     if (request.method === 'HEAD') return void response.end()
-    response.end(dev ? await dev.page(path, html, { id: what.id, title: place ? what.title(content) : 'Nothing', state: early ? 'not_published' : !visible ? 'missing' : draft ? 'draft' : release ? 'live' : 'code' }) : html)
+    // There's a page, or a draft of one, and only visitors don't see it.
+    const hidden = asVisitors && place && !visible && (!place.slug || !!dev?.draft(place.id))
+    response.end(dev ? await dev.page(path, html, { id: what.id, title: what === place ? what.title(content) : hidden ? place.title(dev.draft(place.id) ?? place.start) : place ? what.title(content) : 'Nothing', asVisitors, state: early || hidden && !lead ? 'not_published' : !visible ? 'missing' : draft ? 'draft' : release ? 'live' : 'code' }) : html)
   }
 
   return {
