@@ -123,5 +123,11 @@ test('a build whose code can’t start says why, and leaves the last one', async
   const before = readFileSync(join(out, 'server.js'), 'utf8')
   write(`definePlugin({ name: 'news', title: 'News', needs: [sendsEmail] })`)
   await assert.rejects(buildSite({ root: folder }), /The website’s code doesn’t start\. The plugin News needs something that sends email\. Add a plugin that does that/)
+  // A file would be served in front of the plugin, so that's found here and not by a visitor.
+  mkdirSync(join(folder, 'public'))
+  writeFileSync(join(folder, 'public/feed.xml'), '')
+  write(`definePlugin({ name: 'news', title: 'News', routes: { feed: () => new Response('') } })`)
+  writeFileSync(join(folder, 'src/site.tsx'), readFileSync(join(folder, 'src/site.tsx'), 'utf8').replace('pages: {},', "pages: {}, pluginAddresses: { '/feed.xml': 'news/feed' },"))
+  await assert.rejects(buildSite({ root: folder }), /\/feed\.xml in pluginAddresses is a file in the public folder too/)
   assert.equal(readFileSync(join(out, 'server.js'), 'utf8'), before)
 })

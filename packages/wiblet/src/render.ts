@@ -67,6 +67,6 @@ export function draw(site: Site, place: Place, given: Content, published: Publis
 
   const content = tidy(place.fields, given, place.start, true)
   const page = createElement(place.component, { content: own(change(forPage(place.fields, content))), ...(place.slug && { entry: info(place) }) })
-  const html = '<!doctype html>' + renderToStaticMarkup(createElement(VisitContext.Provider, { value: { path: place.path, query, state } }, createElement(PublishedEntries.Provider, { value: entries }, createElement(site.layout, { title: place.title(content), path: place.path, children: page }))))
+  const html = '<!doctype html>' + renderToStaticMarkup(createElement(VisitContext.Provider, { value: { path: place.path, query, state, addresses: site.pluginAddresses } }, createElement(PublishedEntries.Provider, { value: entries }, createElement(site.layout, { title: place.title(content), path: place.path, children: page }))))
   return origin === undefined ? html : withHead(html, site, place, content, origin, published)
 }

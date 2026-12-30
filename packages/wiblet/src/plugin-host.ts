@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import type { WebsiteDatabase } from './database.ts'
 import { readBody } from './http.ts'
 import type { Site } from './index.ts'
+import { routeAddress } from './plugins.ts'
 import type { Block, Params, Plugin, PluginContext, PluginDescription, PluginEvents, PublishedContent, ScreenPlace, Service, SettingDescription, Settings } from './plugins.ts'
 
 export interface PluginHostOptions {
@@ -52,6 +53,7 @@ export function openPlugins({ database, env, mode, address, pages, content, page
       emit(name, detail) { for (const one of site.plugins ?? []) { const hear = one.on?.[name] as ((detail: PluginEvents[typeof name], context: PluginContext) => void | Promise<void>) | undefined; if (hear) context.later(() => hear(detail, contextOf(site, one))) } },
       site: { name: site.name, address: address(site), pages: () => pages(site) },
       mode,
+      addressOf: (route) => routeAddress(site.pluginAddresses, plugin.name, route),
       page: (request, path, state, status) => page(site, request, path, { [plugin.name]: state }, status),
       later(work) {
         const done = new Promise<void>((next) => setImmediate(next)).then(work).catch((error: unknown) => console.error(`The plugin ${plugin.title} failed.`, error))
@@ -93,10 +95,13 @@ export function openPlugins({ database, env, mode, address, pages, content, page
       if (head) { const at = html.indexOf('</head>'); if (at >= 0) html = html.slice(0, at) + head + html.slice(at) }
       return html
     },
-    /** Something sent to a plugin's own address. */
-    async answer(site: Site, request: IncomingMessage, response: ServerResponse, origin: string) {
-      const url = new URL(request.url ?? '/', origin)
-      const [, name = '', route = ''] = /^\/_plugins\/([a-z0-9-]+)\/([\w./-]+)$/.exec(url.pathname) ?? []
+    /** Something sent to a plugin's own address, or to the one that the website's code gave it. */
+    async answer(site: Site, request: IncomingMessage, response: ServerResponse, origin: string, to?: string) {
+      // What's asked for can name another host, and only the website says which one it is.
+      const asked = new URL(request.url ?? '/', 'http://website')
+      const url = new URL(origin)
+      Object.assign(url, { pathname: asked.pathname, search: asked.search })
+      const [, name = '', route = ''] = /^([a-z0-9-]+)\/([\w./-]+)$/.exec(to ?? url.pathname.replace(/^\/_plugins\//, '')) ?? []
       const plugin = find(site, name)
       const found = plugin && Object.hasOwn(plugin.routes ?? {}, route) ? plugin.routes![route]! : undefined
       if (!found) return void response.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('There’s nothing here.')
@@ -106,7 +111,9 @@ export function openPlugins({ database, env, mode, address, pages, content, page
       let body: Buffer | undefined
       try { body = hasBody ? await readBody(request, 1_000_000) : undefined } catch { return void response.writeHead(413, { 'content-type': 'text/plain; charset=utf-8', connection: 'close' }).end('That’s too much to send at once.') }
       const headers = new Headers(Object.entries(request.headers).flatMap(([key, value]): [string, string][] => (value === undefined || key.startsWith(':') ? [] : [[key, Array.isArray(value) ? value.join(', ') : value]])))
-      const answer = await run(new Request(url, { method: request.method!, headers, ...(body && { body: new Uint8Array(body) }) }), contextOf(site, plugin!))
+      const answer = await run(new Request(url, { method: request.method === 'HEAD' ? 'GET' : request.method!, headers, ...(body && { body: new Uint8Array(body) }) }), contextOf(site, plugin!))
+      // Everything under /_plugins/ is kept out of search by robots.txt.
+      if (to && !answer.headers.has('x-robots-tag')) response.setHeader('x-robots-tag', 'noindex')
       response.writeHead(answer.status, [...answer.headers].flat())
       response.end(Buffer.from(await answer.arrayBuffer()))
     },

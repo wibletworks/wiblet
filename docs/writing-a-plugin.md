@@ -31,7 +31,7 @@ export const waitingList = () => definePlugin({
   tables: ['CREATE TABLE people (id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY, email text NOT NULL UNIQUE, at timestamptz NOT NULL DEFAULT now())'],
 
   routes: {
-    // Visitors send the form to /_plugins/waiting-list/join
+    // Visitors send the form to /_plugins/waiting-list/join, or the address that the website gives it.
     async join(request, context) {
       if (request.method !== 'POST') return new Response('Send the form.', { status: 405, headers: { allow: 'POST' } })
       const form = await request.formData().catch(() => undefined)
@@ -89,10 +89,10 @@ interface Shown { joined?: true; problem?: string }
 
 /** The form. It goes on any page, and works without JavaScript. */
 export function JoinList() {
-  const { path, state } = useVisit<Shown>('waiting-list')
+  const { path, state, addressOf } = useVisit<Shown>('waiting-list')
   if (state?.joined) return <p role="status">You’re on the list.</p>
   return (
-    <form method="post" action="/_plugins/waiting-list/join">
+    <form method="post" action={addressOf('join')}>
       <input type="hidden" name="page" value={path} />
       {state?.problem && <p role="alert">{state.problem}</p>}
       <label>Your email address <input type="email" name="email" required /></label>
@@ -165,6 +165,7 @@ Your code gets a `context` each time it runs:
 | `settings` | The settings that it named, and no others. One that isn’t set is `undefined` |
 | `use(service)` | What another plugin offers, or `undefined` |
 | `page(request, path, state, status)` | Draws a page of the website again as the answer. Components on it read `state` with `useVisit('<name>')`. The status is 200 unless you say. If there’s no such page, visitors see the website’s “not found” page with that same status |
+| `addressOf(route)` | Where visitors open one of the plugin’s routes, for a link or a redirect. [The website may have given it an address](plugins.md#give-a-plugins-page-a-tidy-address) of its own, so ask for it each time. In a component, `useVisit('<name>')` gives the same `addressOf` |
 | `later(work)` | Does something once the visitor has their answer, such as sending an email. If it fails, the website’s log says why |
 | `site` | The website’s `name`, its `address` if someone has set it, and `pages()`, with the `id` and `path` of the pages that visitors can open and search engines may show |
 | `mode` | `live`, `test` on [the test website](deploying.md), or `local` on someone’s own computer |
@@ -237,12 +238,12 @@ If the database can’t be reached, the website’s pages still work, and `datab
 
 ## Take something from visitors
 
-Each name in `routes` is an address: `join` is `/_plugins/waiting-list/join`. It gets a standard [`Request`](https://developer.mozilla.org/en-US/docs/Web/API/Request) and gives back a `Response`. A request can hold up to 1 MB.
+Each name in `routes` is an address: `join` is `/_plugins/waiting-list/join`, unless the website gives it [a tidier one](plugins.md#give-a-plugins-page-a-tidy-address). It gets a standard [`Request`](https://developer.mozilla.org/en-US/docs/Web/API/Request) and gives back a `Response`. A request can hold up to 1 MB.
 
 - **Pages send no JavaScript,** so use a plain form with `method="post"`. Answer with `context.page` to show the same page again with a message on it.
 - **If sending something twice matters,** such as a vote, answer with a redirect in place of `context.page`. Otherwise it’s sent again when someone loads the page again. Use `new Response(null, { status: 303, headers: { location: `${page}?joined=1` } })`, and have the component read `query.get('joined')`, which `useVisit` gives as well. Check first that `page` starts with one `/` and not two, as above, or it could lead to another website.
 - **Check everything that comes.** Anyone can send anything to a public address, without using your form. Check each value and how long it is.
-- **Only change something on a POST.** A GET is for looking, because any website can link to it.
+- **Only change something on a POST.** A GET is for looking, because any website can link to it. A HEAD, which only asks whether something is there, comes to your code as a GET too.
 - **What people send about themselves is personal.** Give the tools that show it the level `edit`, not `read`. Don’t write it to the log.
 
 ### Remember something about a visitor
@@ -254,7 +255,7 @@ async add(request, context) {
   const known = /(?:^|; )basket=([\w-]{36})(?:;|$)/.exec(request.headers.get('cookie') ?? '')?.[1]
   const basket = known ?? crypto.randomUUID()
   // … put it in the basket …
-  const answer = new Response(null, { status: 303, headers: { location: '/_plugins/shop/basket' } })
+  const answer = new Response(null, { status: 303, headers: { location: context.addressOf('basket') } })
   if (!known) answer.headers.append('set-cookie', `basket=${basket}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000${request.url.startsWith('https:') ? '; Secure' : ''}`)
   return answer
 }

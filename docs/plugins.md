@@ -64,6 +64,24 @@ They’re in a file called `secrets.json` in the website’s data folder, encryp
 - **Messages and logs** leave out any that has 8 letters or more, and a page that would show one of those to visitors can’t go live. A shorter one would match too many ordinary words, so don’t use one that short.
 - **The website’s code can read them, because it uses them.** So can code that anyone puts live, plugins included. Only connect a repository whose authors you trust, and only let an agent publish if you’d trust it with that. A plugin is given only the ones it names, but nothing stops it from looking for others, so only add plugins you trust.
 
+### Give a plugin’s page a tidy address
+
+What a plugin shows visitors is at an address like `/_plugins/shop/basket`. To put it somewhere better, name the plugin and its route in `src/site.tsx`:
+
+```tsx
+export default defineSite({
+  // …
+  plugins: [shop()],
+  pluginAddresses: { '/basket': 'shop/basket' },
+})
+```
+
+- **If something else is at that address,** or the plugin has no such route, the website doesn’t build, and your local preview says what’s wrong.
+- **The plugin’s own links and forms** use the new address, if the plugin asks for it.
+- **The one under `/_plugins/` keeps working,** and never changes. Give that one to other services, such as one that sends you payments.
+- **If you change it later,** people who open `/basket` go to the new address by themselves.
+- **Search engines leave it out,** unless the plugin says otherwise with an `x-robots-tag` header.
+
 ## Forms
 
 Write a form in the code, and put it on a page:

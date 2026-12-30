@@ -118,7 +118,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
   const addresses = openAddresses(data)
   let looked: { site: Site; published: Published } | undefined
   /** After a new build or anything published, pages may have moved. */
-  const lookForMoves = (site: Site) => { if (looked?.site !== site || looked.published !== published) { addresses.look(visiblePlaces(site)); looked = { site, published } } }
+  const lookForMoves = (site: Site) => { if (looked?.site !== site || looked.published !== published) { addresses.look([...visiblePlaces(site), ...Object.entries(site.pluginAddresses ?? {}).map(([path, to]) => ({ id: `/_plugins/${to}`, path }))]); looked = { site, published } } }
 
   /** Draws a page with all that a visitor gets, to see whether the code can. */
   class Shows extends Error {}
@@ -198,6 +198,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
       if (!/^\/[^/?#\s][^?#\s]*$/.test(from) || from.endsWith('/')) return send(response, 422, { message: 'The old address has to be one on this website, such as /old-page, with nothing after a ? or #.' })
       if (to !== null && !/^(\/|https?:)/i.test(to) || to && !isSafeHref(to)) return send(response, 422, { message: 'Start the new address with /, for a page on this website, or with https://.' })
       const at = placeByPath(site, from, published)
+      if (Object.hasOwn(site.pluginAddresses ?? {}, from)) return send(response, 422, { message: `A plugin has a page at ${from}, so nobody would be sent on from it. Change its address in the website’s code first.` })
       if (at && (published[at.id] || isWrittenInCode(at))) return send(response, 422, { message: `There’s a page at ${from}, so nobody would be sent on from it. Take it down or move it first.` })
       if (!addresses.set(from, to, by)) return send(response, 422, { message: 'That would send visitors round in a circle.' })
       return send(response, 200, addresses.list())
@@ -295,9 +296,11 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     }
   }
 
+  const pathOf = (request: IncomingMessage) => readablePath(new URL(request.url ?? '/', 'http://website').pathname).replace(/(.)\/+$/, '$1')
+
   async function show(request: IncomingMessage, response: ServerResponse, site: Site, { state, status }: { state?: Record<string, unknown>; status?: number } = {}) {
     const url = new URL(request.url ?? '/', 'http://website')
-    const path = readablePath(url.pathname).replace(/(.)\/+$/, '$1')
+    const path = pathOf(request)
     const origin = originFor(site, request)
     if (path === `/${searchKey(key)}.txt`) return void response.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }).end(searchKey(key))
     if (path === '/robots.txt' || path === '/sitemap.xml') {
@@ -336,10 +339,14 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
         if (own) return await bridgeMedia(request, response, picture!)
         if (action) return await bridge(request, response, action)
         if (request.url?.startsWith('/_plugins/')) { const site = await known(); return await plugins.answer(site, request, response, originFor(site, request) ?? requestOrigin(request)) }
+        const site = await known()
+        const path = pathOf(request)
+        const to = /^\/(?![/\\])/.test(request.url ?? '') && Object.hasOwn(site.pluginAddresses ?? {}, path) ? site.pluginAddresses![path] : undefined
+        if (to) { lookForMoves(site); return await plugins.answer(site, request, response, originFor(site, request) ?? requestOrigin(request), to) }
         if (request.method !== 'GET' && request.method !== 'HEAD') return void response.writeHead(405, { allow: 'GET, HEAD' }).end()
         const full = picture && mediaOf(picture)
         if (full && canShow(full) && media.has(full)) return media.send(request, response, picture)
-        await show(request, response, await known())
+        await show(request, response, site)
       } catch (error) {
         // The preview says it in fewer words, with the place in the code, and only once.
         if (!dev && !action && !own) note((request.url ?? '/').split('?')[0]!.slice(0, 200), error)

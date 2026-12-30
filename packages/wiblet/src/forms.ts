@@ -30,7 +30,7 @@ const MOST = { text: 300, email: 254, phone: 60, longText: 10_000 }
 
 /** Everything a form needs, for drawing it your own way. <Form> uses this too. */
 export function useForm<Names extends string>(form: FormDefinition<Names>) {
-  const { path, query, state } = useVisit<FormState>('forms')
+  const { path, query, state, addressOf } = useVisit<FormState>('forms')
   if (!form.id) throw new Error(`The form “${form.title}” isn’t in the website’s plugins yet. Add it with plugins: [forms({ forms: { … } })] in src/site.tsx`)
   const mine = state?.form === form.id ? state : undefined
   const at = `form-${form.id}`
@@ -40,7 +40,7 @@ export function useForm<Names extends string>(form: FormDefinition<Names>) {
     sent: !mine && query.get('sent') === form.id,
     /** What's wrong with all of it, if anything is. */
     trouble: mine && (mine.trouble ?? 'Look at the parts that are marked, then send it again.'),
-    form: { id: at, method: 'post', action: `/_plugins/forms/send#${at}` } as const,
+    form: { id: at, method: 'post', action: `${addressOf('send')}#${at}` } as const,
     /** Has to be inside the form. */
     hidden: h('div', { style: away, 'aria-hidden': true },
       h('input', { type: 'hidden', name: '_form', value: form.id }), h('input', { type: 'hidden', name: '_page', value: path }), h('input', { type: 'hidden', name: '_at', value: Date.now() }),
