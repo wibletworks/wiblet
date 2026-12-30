@@ -30,6 +30,9 @@ export function Editor({ id, go, me, plugins = [] }: { id: string; go: (path: st
   const [checked, setChecked] = useState(false)
   const [publishing, setPublishing] = useState(false)
   const [published, setPublished] = useState(-1)
+  /** Publish was pressed while the admin couldn't reach its database. */
+  const [held, setHeld] = useState(false)
+  useEffect(() => { if (draft.failure?.code !== 'database_off') setHeld(false) }, [draft.failure?.code])
   const form = useRef<HTMLFormElement>(null)
   const [current, setCurrent] = useState<Spot>()
   const [hint, setHint] = useState('')
@@ -58,6 +61,7 @@ export function Editor({ id, go, me, plugins = [] }: { id: string; go: (path: st
     const done = await draft.publish()
     setPublishing(false)
     setPublished(done ? draft.revision : -1)
+    setHeld(!done && draft.failure?.code === 'database_off')
     setChecked(!done)
     if (!done && draft.failure?.code === 'invalid') { setView('edit'); showFirstProblem() }
   }
@@ -135,7 +139,7 @@ export function Editor({ id, go, me, plugins = [] }: { id: string; go: (path: st
       <div className="messages">
         {!page.website.on && <Notice title={websiteTrouble(page.website)}><p>{page.website.message} You can keep editing, and your draft is saved.</p></Notice>}
         {!draft.connected && <Notice tone={draft.busy ? 'stop' : 'warning'} title="The admin isn’t answering"><p>Check that it’s still running, and that you’re online. {draft.busy ? 'What you just typed is only in this tab, so keep it open. It’s sent as soon as the admin is back.' : 'You can keep typing here, and it’s sent as soon as the admin is back.'}</p></Notice>}
-        {failure?.code === 'database_off' && draft.connected && <Notice tone={draft.busy ? 'stop' : 'warning'} title="The admin can’t reach its database"><p>{draft.busy ? 'What you just typed isn’t saved yet. Keep this tab open and the admin running, and it’s saved as soon as the database is back.' : 'You can keep typing here, and it’s saved as soon as the database is back.'} Visitors don’t notice any of this.</p></Notice>}
+        {failure?.code === 'database_off' && draft.connected && <Notice tone={draft.busy ? 'stop' : 'warning'} title="The admin can’t reach its database"><p>{draft.busy ? 'What you just typed isn’t saved yet. Keep this tab open and the admin running, and it’s saved as soon as the database is back.' : 'You can keep typing here, and it’s saved as soon as the database is back.'} Visitors don’t notice any of this.</p>{held && <p>Nothing was published. Press Publish again once the database is back.</p>}</Notice>}
         {failure && failure.code !== 'website_off' && failure.code !== 'database_off' && draft.connected && <Notice tone="stop" title={failure.code === 'invalid' ? 'Not published' : 'That didn’t work'}><p>{failure.message}</p></Notice>}
         {failure?.code === 'website_off' && page.website.on && <Notice tone="stop" title="That needs the website"><p>{failure.message}</p></Notice>}
         {undone && <div className="undo" role="status">{undone.said} <button type="button" className="plain" onClick={() => draft.undoLast()}>Undo</button></div>}

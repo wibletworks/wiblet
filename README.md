@@ -19,7 +19,7 @@ npm install
 npm run dev
 ```
 
-Then open the admin at <http://localhost:4700> and the website at <http://localhost:4800>. Home isn’t there until you publish it in the admin.
+Then open the admin at <http://localhost:4700> and the website at <http://localhost:4800>. Home shows the words that its code starts with. Visitors to a live website would only see it once you publish it in the admin.
 
 To build a website of your own, in its own folder:
 
@@ -42,7 +42,7 @@ npx wiblet init ~/Developer/my-website
 - [The website and the admin on two servers](docs/two-servers.md)
 - [Backups](docs/backups.md)
 
-The website in `sites/docs` shows the same guides.
+The website in `sites/docs` shows the same guides, with a search. It’s deployed like any other website: connect this repository, with `sites/docs` as the folder.
 
 ## What’s where
 

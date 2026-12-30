@@ -80,7 +80,7 @@ export function OneField({ field, value, at, shelf, editing }: OneProps<Field, u
     <div className="field short" data-field={at}>
       <label htmlFor={id}>{label}</label>
       {help}
-      {field.kind === 'date' ? <DayBox id={id} value={value as string} about={about} onChange={(next) => draft.set(view, at, next)} />
+      {field.kind === 'date' ? <DayBox key={at} id={id} value={value as string} about={about} problem={problem} onChange={(next) => draft.set(view, at, next)} />
         : field.kind === 'number' ? <NumberBox key={at} id={id} field={field} value={value as number | ''} about={about} problem={problem} onChange={(next) => draft.set(view, at, next)} />
           : (
             <select id={id} value={value as string} {...about} onChange={(event) => draft.set(view, at, event.target.value)}>
@@ -88,7 +88,7 @@ export function OneField({ field, value, at, shelf, editing }: OneProps<Field, u
               {Object.entries(field.options).map(([name, words]) => <option key={name} value={name}>{words}</option>)}
             </select>
           )}
-      {field.kind !== 'number' && <Trouble id={`${id}-problem`}>{problem}</Trouble>}
+      {field.kind === 'choice' && <Trouble id={`${id}-problem`}>{problem}</Trouble>}
     </div>
   )
   const text = value as string
@@ -182,16 +182,23 @@ function useBox(shows: string) {
   return { box, last }
 }
 
-/** The browser's own calendar. A day only counts once all of it is there. */
-function DayBox({ id, value, about, onChange }: PickedProps<string>) {
+/** The browser's own calendar. A day only counts once all of it is there, and what isn't one yet stays in the box to be put right. */
+function DayBox({ id, value, about, problem, onChange }: PickedProps<string> & { problem: string | undefined }) {
   const { box, last } = useBox(value)
+  const [wrong, setWrong] = useState(false)
+  const isOne = () => { const { value: day, validity } = box.current!; return day ? isDay(day) : !validity.badInput }
+  useEffect(() => { if (isOne()) setWrong(false) }, [value])
   const change = () => {
-    const { value: day, validity } = box.current!
-    if (day ? !isDay(day) : validity.badInput) return
-    last.current = day
-    onChange(day)
+    if (!isOne()) return
+    setWrong(false)
+    last.current = box.current!.value
+    onChange(last.current)
   }
-  return <input ref={box} id={id} type="date" max="9999-12-31" defaultValue={value} {...about} onChange={change} onBlur={() => { if (box.current!.value !== last.current || box.current!.validity.badInput) box.current!.value = last.current }} />
+  const says = wrong ? `Fill in the whole day, with all four numbers of the year, such as 2026. ${value ? `What’s saved is ${new Date(`${value}T00:00`).toLocaleDateString(undefined, { dateStyle: 'long' })}.` : 'Nothing is saved yet.'}` : problem
+  return <>
+    <input ref={box} id={id} type="date" max="9999-12-31" defaultValue={value} {...about} aria-invalid={says ? true : undefined} onChange={change} onBlur={() => setWrong(!isOne())} />
+    <Trouble id={`${id}-problem`}>{says}</Trouble>
+  </>
 }
 
 /** Something that isn't a number stays in the box to be put right, and isn't saved. */

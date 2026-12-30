@@ -11,6 +11,7 @@ import { cleanBlocks, linkWords, readRich, richOf, richTrouble, wordsOf, writeRi
 import { seoOf } from 'wiblet/seo'
 import * as Y from 'yjs'
 import { markdownIn, rewriteRich } from '../apps/admin/src/rich.ts'
+import { begin, contentOf, read } from '../apps/admin/src/shared.ts'
 import { install, keys, openRemembering } from './install.ts'
 import { openTab, until } from './tab.ts'
 
@@ -268,4 +269,16 @@ test('a draft from before a field was added to the code can be typed in there', 
   Y.applyUpdate(doc, store.document('p')!)
   const view = read(contentOf(doc), next)
   assert.deepEqual([view.content, view.missing, [...view.rich.keys()], [...view.texts.keys()]], [{ title: 'T', body: 'One\n\n**Two**', extra: '', note: '' }, [], ['body', 'extra'], ['title', 'note']])
+})
+
+test('a draft with rich text that’s opened again from the same content is the very same draft', () => {
+  const both = { ...fields, points: field.list({ label: 'Points', item: 'point', fields }) }
+  const content = { body: WHOLE, points: [{ body: 'One **bold**' }, { body: 'Two' }] }
+  const [one, two] = [new Y.Doc(), new Y.Doc()]
+  begin(one, both, content)
+  begin(two, both, content)
+  const says = read(contentOf(one), both).content
+  Y.applyUpdate(one, Y.encodeStateAsUpdate(two))
+  assert.deepEqual(read(contentOf(one), both).content, says, 'nothing is there twice')
+  assert.match(says.body as string, /At sunrise/)
 })

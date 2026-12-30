@@ -11,7 +11,8 @@ import { createServer } from 'vite'
 import * as Y from 'yjs'
 import { startHost } from 'wiblet/host'
 import { connectWebsite } from '../apps/admin/src/website.ts'
-import { freePort, install } from './install.ts'
+import { startSite } from '../packages/wiblet/src/site.ts'
+import { freePort, install, keys } from './install.ts'
 import { packShop } from './repository.ts'
 import { openTab } from './tab.ts'
 
@@ -643,7 +644,7 @@ test('every page is in one list, and one written in code opens as a preview that
   await screen.sees('In code')
   const { pages } = (await it.call('list_pages')).body
   assert.deepEqual([...screen.document.querySelectorAll('.pages a strong')].map((one) => one.textContent), pages.map((one: { title: string }) => one.title))
-  assert.equal(pages.length, 10)
+  assert.equal(pages.length, 13)
   ;(await screen.until('a guide', () => screen.document.querySelector<HTMLAnchorElement>('a[href="/pages/using-the-admin"]'))).click()
   await screen.sees('Change it in docs/using-the-admin.md.')
   await screen.until('a preview of the guide', () => screen.document.querySelector('iframe')?.getAttribute('srcdoc')?.includes('Open it at'))
@@ -937,6 +938,15 @@ test('a first start without a website says what to do', async (t) => {
   assert.deepEqual([answer.status, answer.body.pages, answer.body.website.on], [200, [], false])
 })
 
+test('a website that runs from its code says where its settings go, and nothing that isn’t so there', async (t) => {
+  const it = await install(t)
+  await it.site.stop()
+  it.site = await startSite({ root: join(import.meta.dirname, '../sites/docs'), port: Number(new URL(it.site.url).port), key: keys.site, data: it.folder, watch: true })
+  const screen = await openScreens(t, it.admin.url, '/secrets')
+  await screen.sees('Write each one on a line of its own in a file called .env')
+  assert.doesNotMatch(screen.document.body.textContent!, /encrypted|live website/)
+})
+
 test('someone who’s writing hears once that the admin’s database is off, and what that means for their words', async (t) => {
   const it = await install(t)
   const screen = await openScreens(t, it.admin.url, '/pages/home')
@@ -945,6 +955,8 @@ test('someone who’s writing hears once that the admin’s database is off, and
   await screen.sees('The admin can’t reach its database')
   await screen.sees('You can keep typing here')
   assert.deepEqual([...screen.document.querySelectorAll('.notice strong')].map((one) => one.textContent), ['The admin can’t reach its database'])
+  await screen.press('Publish')
+  await screen.sees('Nothing was published. Press Publish again once the database is back.')
   screen.database(true)
   await screen.until('it goes away', () => !screen.document.querySelector('.notice'))
 })
@@ -967,6 +979,13 @@ test('someone fills in a day, a number and a choice, beside an agent', async (t)
   await screen.sees('Choose a day.')
   await screen.type('Day', '2027-02-28')
   await saved('the day', (one) => one.day === '2027-02-28')
+  // Chrome makes the year 26 of what's typed as 26. It stays there to be put right, and the day that's saved stays too.
+  await screen.type('Day', '0026-12-30')
+  leave(day)
+  await screen.sees('Fill in the whole day, with all four numbers of the year, such as 2026. What’s saved is February 28, 2027.')
+  assert.deepEqual([day.value, (await draft()).day], ['0026-12-30', '2027-02-28'])
+  await screen.type('Day', '2027-02-28')
+  await screen.until('it’s put right', () => !screen.document.body.textContent!.includes('Fill in the whole day'))
   await screen.type('Price', '30.5')
   await saved('the price', (one) => one.price === 30.5)
   // Part of a number isn't one yet, and what isn't one is never saved.

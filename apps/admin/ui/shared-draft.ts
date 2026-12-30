@@ -200,7 +200,7 @@ export class SharedDraft {
     try {
       this.page = await this.#call('get_page', { page: this.#id })
       // This runs every few seconds, so it only clears its own trouble, and what has been fixed.
-      if (this.failure === this.#unread || (this.failure?.code === 'invalid' && !this.page.mustFixToPublish.length)) this.failure = undefined
+      if (this.failure === this.#unread || this.failure?.code === 'database_off' || (this.failure?.code === 'invalid' && !this.page.mustFixToPublish.length)) this.failure = undefined
       this.#unread = undefined
       this.#read()
       if (this.connected && !this.#joined && this.page.state !== 'code') this.#open()
