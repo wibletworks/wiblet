@@ -173,6 +173,7 @@ TypeScript knows what `content` holds from the fields.
 | `field.choice` | The name of one of its options |
 | `field.entry` | The id of one entry in a collection. See below |
 | `field.list` | A list of items, each with the same fields. An item can’t hold another list |
+| `field.sections` | Parts of the page that people add and put in order. See [Sections](#sections) |
 
 Each one takes a `label`, and can take `help` and `optional`. Text and lists can take `max`. Fields must be filled in before publishing unless they’re `optional`. Any one text, link, or media field holds at most 100,000 characters; a draft with a longer one is refused, so a single huge field can’t slow a page down.
 
@@ -240,6 +241,62 @@ You can replace `p`, `h2`, `h3`, `h4`, `ul`, `ol`, `li`, `blockquote`, `pre`, `i
 - **In code it’s Markdown:** `start: { body: '## Hello\n\nSome **words**.' }`. That’s also how it’s saved, and how agents send it. A new line is a line break. HTML and tables aren’t used, and would show as they’re written.
 
 **To change a `longText` field to rich text,** change its kind in the code and draw it with `<RichText>`. What’s in it comes along: an empty line still starts a paragraph and a new line is still a new line. It’s read as Markdown, so `**this**` turns bold, a line that starts with `- ` or `1. ` becomes a list, and a `\` before a sign goes. Live pages show it that way as soon as the new code is live, so look through them on the draft website first. To go back, change the code back. The words are then the Markdown.
+
+## Sections
+
+Use sections when people or agents should decide what goes on a page, and in which order. You build each kind once in React. They add it, fill it in and move it, and nobody touches the code.
+
+```tsx
+// src/sections.tsx
+import { defineSection, field } from 'wiblet'
+
+export const hero = defineSection({
+  title: 'Big heading',
+  help: 'For the top of a page.',
+  fields: {
+    heading: field.text({ label: 'Heading', max: 60 }),
+    photo: field.media({ label: 'Photo', optional: true }),
+  },
+  start: { heading: 'Say what this is' },
+  component: ({ content }) => (
+    <header>
+      <h1>{content.heading}</h1>
+      {content.photo && <img {...content.photo} />}
+    </header>
+  ),
+})
+
+export const quote = defineSection({
+  title: 'Quote',
+  fields: { words: field.longText({ label: 'Quote' }), name: field.text({ label: 'Who said it' }) },
+  component: ({ content }) => <blockquote>{content.words}<cite>{content.name}</cite></blockquote>,
+})
+```
+
+Say which kinds a page may have, and draw them where they go:
+
+```tsx
+import { definePage, field, Sections } from 'wiblet'
+import { hero, quote } from './sections.tsx'
+
+export default definePage({
+  title: 'About us',
+  path: '/about',
+  fields: {
+    sections: field.sections({ label: 'Sections', of: { hero, quote } }),
+  },
+  start: {
+    sections: [{ section: 'hero', heading: 'We build stages' }],
+  },
+  component: ({ content }) => <main><Sections of={content.sections} /></main>,
+})
+```
+
+- **A collection can have them too,** and a page can have other fields beside them, such as its title.
+- **`title` and `help`** are what people see when they choose one, and `start` is what a new one says.
+- **A section can hold a list,** but not sections of its own. No field in one can be called `section`.
+- **To draw something around each one,** go through them yourself: `content.sections.map(({ section, content, component: Component }, index) => <Component key={index} content={content} />)`.
+- **The name in `of` ties what people wrote to its kind,** so keep it. If you take a kind out of the code, the sections of that kind are no longer shown.
 
 ## Editing on the page
 

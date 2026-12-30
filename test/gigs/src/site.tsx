@@ -1,5 +1,5 @@
 // A small website for tests, with fields that the docs website has no use for.
-import { defineCollection, definePage, defineSite, field, showDate, useEntries } from 'wiblet'
+import { defineCollection, definePage, defineSection, defineSite, field, RichText, Sections, showDate, useEntries } from 'wiblet'
 import { defineForm, forms } from 'wiblet/forms'
 
 export const gigs = defineCollection({
@@ -27,11 +27,24 @@ export const gigs = defineCollection({
   ),
 })
 
+export const hero = defineSection({
+  title: 'Big heading', help: 'For the top of a page.',
+  fields: { heading: field.text({ label: 'Heading', max: 60 }), photo: field.media({ label: 'Photo', optional: true }) },
+  start: { heading: 'Say what this is' },
+  component: ({ content }) => <header><h1>{content.heading}</h1>{content.photo && <img {...content.photo} />}</header>,
+})
+export const faq = defineSection({
+  title: 'Questions',
+  fields: { intro: field.richText({ label: 'Introduction', optional: true }), questions: field.list({ label: 'Questions', item: 'question', fields: { question: field.text({ label: 'Question' }), answer: field.longText({ label: 'Answer' }) } }) },
+  component: ({ content }) => <section><RichText content={content.intro} /><dl>{content.questions.map((one, index) => <div key={index}><dt>{one.question}</dt><dd>{one.answer}</dd></div>)}</dl></section>,
+})
+
 export default defineSite({
   name: 'Gigs',
   layout: ({ title, children }) => <html lang="en"><head><title>{title}</title></head><body>{children}</body></html>,
   pages: {
     home: definePage({ title: 'Home', path: '/', component: () => <ul>{useEntries(gigs).toSorted((a, b) => (a.content.day ?? '').localeCompare(b.content.day ?? '')).map((gig) => <li key={gig.id}>{gig.content.title}</li>)}</ul> }),
+    visit: definePage({ title: 'Visit', path: '/visit', fields: { parts: field.sections({ label: 'Parts of the page', max: 5, of: { hero, faq } }) }, start: { parts: [{ section: 'hero', heading: 'Come and see us' }] }, component: ({ content }) => <main><Sections of={content.parts} /></main> }),
   },
   collections: { gigs },
   plugins: [forms({ forms: {

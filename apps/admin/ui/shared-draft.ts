@@ -1,7 +1,7 @@
 // One page that this screen shares with everyone else on it. Changes show here at once, go to the admin as they're made, and wait here while the admin can't be reached.
 import { readVarUint, readVarUint8Array, type Decoder } from 'lib0/decoding'
 import type { Content } from 'wiblet'
-import { tidy, type MediaChoice } from 'wiblet/content'
+import { fit, type MediaChoice } from 'wiblet/content'
 import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import type { PageDetails } from '../src/operations.ts'
@@ -161,7 +161,12 @@ export class SharedDraft {
   type(text: Y.Text | undefined, saw: string, wrote: string, cursor?: number) { if (text) this.#mine(() => type(text, saw, wrote, cursor)) }
   /** Chooses something else, such as another picture, entry or day. */
   set({ slots }: View, path: string, value: MediaChoice | string | number | boolean) { const slot = slots.get(path); if (slot) this.#mine(() => writeField(slot.map, slot.name, slot.field, value)) }
-  add({ lists }: View, path: string) { const list = lists.get(path); if (list) this.#mine(() => addItem(list, tidy(list.field.fields, {}))) }
+  /** Adds one to a list, or a section of some kind. */
+  add({ lists }: View, path: string, section?: string) {
+    const list = lists.get(path)
+    const [item] = list ? fit(list.field, [{ section }]) as Content[] : []
+    if (list && item) this.#mine(() => addItem(list, item))
+  }
   move({ lists }: View, path: string, from: number, to: number) { const list = lists.get(path); if (list) this.#mine(() => moveItem(list, from, to)) }
   remove({ lists }: View, path: string, index: number) { const list = lists.get(path); if (list) this.#mine(() => list.map.delete(list.ids[index]!)) }
   /** Goes back over what was done on this screen, or forward again. */

@@ -1,13 +1,18 @@
 // A draft that several people and agents can change at once. It's a Yjs document, which joins everyone's typing by itself. The admin's server and its screens both use this.
 // Words are shared letter by letter. A list keeps each item by an id of its own with a number for its place, so moving one doesn't lose what someone is typing in it.
 import { diff } from 'lib0/diff/patience'
-import type { Content, Field, Fields, ListField } from 'wiblet'
-import { fit, isPicked, sameContent, type MediaChoice } from 'wiblet/content'
+import type { Content, Field, Fields, ListField, SectionsField } from 'wiblet'
+import { fit, isMany, isPicked, itemFields, sameContent, type MediaChoice } from 'wiblet/content'
 import * as Y from 'yjs'
 import { lettersBefore, markdownIn, rewriteRich, richAround } from './rich.ts'
 
 type Shared = Y.Map<unknown>
 const PLACE = '~place'
+type Many = ListField | SectionsField
+/** Which kind of section an item is. It never changes, so another kind is another item. */
+const kindOf = (item: Shared): Content => { const section = item.get('section'); return section === undefined ? {} : { section } }
+const readItem = (field: Many, item: Shared, at?: string, view?: View): Content => ({ ...(field.kind === 'sections' && kindOf(item)), ...read(item, itemFields(field, kindOf(item))!, at, view).content })
+const itemsOf = (map: Shared, field: Many) => inOrder(map).filter(([, item]) => itemFields(field, kindOf(item)))
 
 export const contentOf = (doc: Y.Doc): Shared => doc.getMap('content')
 
@@ -19,7 +24,7 @@ export interface View {
   /** Rich text, by path too. */
   rich: Map<string, Y.XmlFragment>
   slots: Map<string, { map: Shared; name: string; field: Field }>
-  lists: Map<string, { map: Shared; ids: string[]; field: ListField }>
+  lists: Map<string, { map: Shared; ids: string[]; field: Many }>
   /** Fields that the draft has no place for yet, such as one that was just added to the code. */
   missing: string[]
 }
@@ -33,12 +38,12 @@ export function read(map: Shared, fields: Fields, at = '', view = emptyView()): 
   view.content = Object.fromEntries(Object.entries(fields).map(([name, field]) => {
     const path = at + name
     const value = map.get(name)
-    if (!value && (field.kind === 'list' || field.kind === 'link' || field.kind === 'media')) view.missing.push(path)
+    if (!value && (isMany(field) || field.kind === 'link' || field.kind === 'media')) view.missing.push(path)
     view.slots.set(path, { map, name, field })
-    if (field.kind === 'list') {
-      const items = value instanceof Y.Map ? inOrder(value) : []
+    if (isMany(field)) {
+      const items = value instanceof Y.Map ? itemsOf(value, field) : []
       if (value instanceof Y.Map) view.lists.set(path, { map: value, ids: items.map(([id]) => id), field })
-      return [name, items.map(([, item], index) => read(item, field.fields, `${path}.${index}.`, { ...view }).content)]
+      return [name, items.map(([, item], index) => readItem(field, item, `${path}.${index}.`, { ...view }))]
     }
     if (isPicked(field)) return [name, fit(field, value)]
     if (field.kind === 'richText') {
@@ -122,7 +127,7 @@ export function write(map: Shared, fields: Fields, content: Content, /** Leaves 
   for (const [name, value] of Object.entries(content)) if (Object.hasOwn(fields, name)) writeField(map, name, fields[name]!, value, clean)
 }
 export function writeField(map: Shared, name: string, field: Field, value: unknown, clean = false) {
-  if (field.kind === 'list') return writeList(part(map, name, Y.Map), field, value as Content[], clean)
+  if (isMany(field)) return writeList(part(map, name, Y.Map), field, value as Content[], clean)
   if (isPicked(field)) { if (map.get(name) !== value) map.set(name, value); return }
   if (field.kind === 'link') {
     const { label, href } = value as { label: string; href: string }
@@ -151,20 +156,27 @@ export function begin(doc: Y.Doc, fields: Fields, content: Content) {
   doc.clientID = own
 }
 
-function writeList(map: Shared, field: ListField, values: Content[], clean: boolean) {
-  const old = inOrder(map).map(([id, item]) => ({ id, item, content: read(item, field.fields).content, used: false }))
+function writeList(map: Shared, field: Many, values: Content[], clean: boolean) {
+  const old = itemsOf(map, field).map(([id, item]) => ({ id, item, content: readItem(field, item), used: false }))
+  const alike = (one: typeof old[number] | undefined, value: Content) => one && !one.used && one.content.section === (field.kind === 'sections' ? value.section : undefined)
   const take = (one: typeof old[number] | undefined) => { if (one) one.used = true; return one?.item }
   // The same item first, wherever it is now. Then whatever was in the same place, and then anything left.
   const found = values.map((value) => take(old.find((one) => !one.used && sameContent(one.content, value))))
-  values.forEach((_, index) => { found[index] ??= old[index]?.used ? undefined : take(old[index]) })
+  values.forEach((_, index) => { found[index] ??= alike(old[index], values[index]!) ? take(old[index]) : undefined })
   const items = values.map((value, index) => {
-    let item = found[index] ?? take(old.find((one) => !one.used))
-    if (!item) map.set(newId(map), item = new Y.Map())
-    write(item, field.fields, value, clean)
+    const item = found[index] ?? take(old.find((one) => alike(one, value))) ?? newItem(map, field, value)
+    write(item, itemFields(field, value) ?? {}, value, clean)
     return item
   })
   for (const one of old) if (!one.used) map.delete(one.id)
   arrange(items)
+}
+
+function newItem(map: Shared, field: Many, { section }: Content) {
+  const item: Shared = new Y.Map()
+  map.set(newId(map), item)
+  if (field.kind === 'sections') item.set('section', section)
+  return item
 }
 
 /** Gives items places that put them in this order, and changes as few as it can. */
@@ -183,11 +195,10 @@ function arrange(items: Shared[]) {
   })
 }
 
-export function addItem({ map, field }: { map: Shared; field: ListField }, content: Content) {
-  const item: Shared = new Y.Map()
+export function addItem({ map, field }: { map: Shared; field: Many }, content: Content) {
   const all = inOrder(map).map(([, one]) => one)
-  map.set(newId(map), item)
-  write(item, field.fields, content)
+  const item = newItem(map, field, content)
+  write(item, itemFields(field, content) ?? {}, content)
   arrange([...all, item])
 }
 export function moveItem({ map, ids }: { map: Shared; ids: string[] }, from: number, to: number) {

@@ -24,6 +24,16 @@ Visitors see none of this until you publish. A page that has never been publishe
 
 To change a list, use **Add**, the arrows and the bin on each item. If a field shows a limit, such as **47 of 70**, you can go over it in a draft but not publish it.
 
+## Put a page together from sections
+
+Some pages are made of sections, such as a big heading, a quote or a list of questions. The website’s code says which kinds there are and how each one looks.
+
+- **Add a section** shows the kinds to choose from. The new one goes last, and the arrows move it.
+- **Fill it in** in the form, or click its words on the page.
+- **The bin** removes it. **Cmd+Z** or **Ctrl+Z** brings it back.
+
+If nothing says **Add a section**, the page doesn’t have them. A developer can [add them in the code](building-a-website.md#sections).
+
 ## Write with headings, lists and pictures
 
 Some fields, such as the text of a post, hold rich text. Click in one on the page and type.
