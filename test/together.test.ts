@@ -8,9 +8,8 @@ import { createEncoder, toUint8Array, writeVarString, writeVarUint, writeVarUint
 import * as Y from 'yjs'
 import { contentOf, moveItem, read, rewrite, SAY, type, typed, wordChanges, write } from '../apps/admin/src/shared.ts'
 import { run, type Context } from '../apps/admin/src/operations.ts'
-import { openStore } from '../apps/admin/src/store.ts'
 import { openTogether } from '../apps/admin/src/together.ts'
-import { install } from './install.ts'
+import { askDatabase, openRemembering, install } from './install.ts'
 import { openTab, until, type Install } from './tab.ts'
 
 const saved = (it: Install, page = 'home') => it.call('get_page', { page }).then(({ body }) => body as { draft: Record<string, any>; revision: number; editedBy: string })
@@ -50,9 +49,9 @@ test('two tabs and an agent type in the same words, and nobody loses any', async
 })
 
 test('looking at a page while someone types in it never puts older words back', async (t) => {
-  const store = openStore(':memory:')
+  const { store } = await openRemembering(t)
   const together = openTogether(store, () => {})
-  t.after(() => { together.stop(); store.close() })
+  t.after(() => together.stop())
   const page = { id: 'a', title: 'A', path: '/a', fields: { words: { kind: 'text', label: 'Words' } }, start: { words: 'Start' } }
   const website = { url: 'http://localhost:1', describe: async () => ({ site: { name: 'x', pages: [page], collections: [] }, live: {}, codeVersion: 1 }) }
   const context = { store, together, website, startPictures: new Map(), guides: '', by: 'You' } as unknown as Context
@@ -159,10 +158,8 @@ test('a draft from before this carries over', async (t) => {
   await it.call('save_draft', { page: 'home', revision: (await saved(it)).revision, changes: { heading: 'Old' } })
   await it.admin.stop()
   // As the version before left it: a draft, and nothing shared.
-  const { DatabaseSync } = await import('node:sqlite')
-  const db = new DatabaseSync(`${it.folder}/admin.db`)
-  db.exec('DROP TABLE documents')
-  db.close()
+  const { url, schema } = await it.placeOf('admin')
+  await askDatabase(url!, `DELETE FROM ${schema}.documents`)
   it.admin = await it.openAdmin(it.site.url)
   const one = await openTab(t, it)
   assert.equal(one.says().heading, 'Old')

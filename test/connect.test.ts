@@ -233,8 +233,8 @@ export default definePage({
   const live = await startAlone(t, [join(folder, 'dist/server.js')], { PORT: '0', WIBLET_SITE_KEY: 'a-key-that-is-long-enough', WIBLET_DATA: join(folder, 'live') })
   const ask = (path: string) => fetch(live.url + path).then(({ status }) => status)
   assert.equal(await ask(`/media/${one.id}`), 404)
-  const admin = await it.openAdmin(live.url, undefined, 'a-key-that-is-long-enough')
-  t.after(() => admin.stop())
+  await it.admin.stop()
+  const admin = it.admin = await it.openAdmin(live.url, undefined, 'a-key-that-is-long-enough')
   for (let tries = 0; await ask(`/media/${one.id}`) !== 200; tries++) { assert.ok(tries < 100); await new Promise((done) => setTimeout(done, 50)) }
   assert.equal(await ask(`/media/${one.id.replace('.jpg', '.480.jpg')}`), 200)
   const call = async (name: string, input: object) => (await fetch(`${admin.url}/api/${name}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input) })).json() as Promise<any>

@@ -24,11 +24,11 @@ async function find({ issuer, clientId, clientSecret }: Provider) {
   }
 }
 
-export function openProvider(saved: () => Provider | undefined) {
+export function openProvider(saved: () => Promise<Provider | undefined>) {
   const trips = new Map<string, Trip>()
   let known: { key: string; config: Promise<oidc.Configuration> } | undefined
-  const current = () => {
-    const provider = saved()
+  const current = async () => {
+    const provider = await saved()
     if (!provider) throw new Problem('invalid', 'This Wiblet has no other account to sign in with.')
     const key = JSON.stringify([provider.issuer, provider.clientId, provider.clientSecret])
     if (known?.key !== key) known = { key, config: find(provider) }
@@ -43,7 +43,7 @@ export function openProvider(saved: () => Provider | undefined) {
     check: async (provider: Provider): Promise<Provider> => ({ ...provider, issuer: (await find(provider)).serverMetadata().issuer }),
     /** Where to send someone to sign in, and what to remember in their browser until they're back. */
     async leave(back: string, why: Pick<Trip, 'invite' | 'me' | 'to'>) {
-      const config = await current().config
+      const config = await (await current()).config
       const trip: Trip = { state: oidc.randomState(), nonce: oidc.randomNonce(), verifier: oidc.randomPKCECodeVerifier(), back, until: Date.now() + LASTS, ...why }
       for (const [id, { until }] of trips) if (until < Date.now()) trips.delete(id)
       if (trips.size > 10_000) trips.clear()
@@ -57,7 +57,7 @@ export function openProvider(saved: () => Provider | undefined) {
       const trip = id ? trips.get(id) : undefined
       if (id) trips.delete(id)
       if (!trip || trip.until < Date.now()) throw new Problem('signed_out', 'That took too long, or it started in another browser. Try again.')
-      const { provider, config: asked } = current()
+      const { provider, config: asked } = await current()
       const config = await asked
       try {
         const tokens = await oidc.authorizationCodeGrant(config, new URL(trip.back + query), { expectedState: trip.state, expectedNonce: trip.nonce, pkceCodeVerifier: trip.verifier, idTokenExpected: true })

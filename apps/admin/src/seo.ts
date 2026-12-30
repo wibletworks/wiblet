@@ -1,5 +1,4 @@
 // Reads the live website the way a search engine does, and says what's worth fixing. It only ever asks the website for pages.
-import type { DatabaseSync } from 'node:sqlite'
 import type { Content } from 'wiblet'
 import type { Redirect } from 'wiblet/addresses'
 import { readablePath } from 'wiblet/content'
@@ -8,6 +7,7 @@ import { linksOf, linkWords, richOf } from 'wiblet/rich'
 import { readHead, type Head } from 'wiblet/seo'
 import type { PageState } from './operations.ts'
 import { Problem } from './problem.ts'
+import type { Store } from './store.ts'
 import type { Website } from './website.ts'
 
 /** A page or entry, as the admin has it. */
@@ -132,13 +132,10 @@ interface Checked { at: string; readings: Omit<Reading, 'text'>[]; problems: Fou
 /** Where the search engines that take part hear of changes. They pass it on to each other. */
 const INDEX_NOW = 'https://api.indexnow.org/indexnow'
 
-export function openSeo({ db, website, siteKey, everything, changed, indexNow = INDEX_NOW }: { db: DatabaseSync; website: Website; siteKey: string; everything: () => Promise<SeoItem[]>; changed: () => void; indexNow?: string | undefined }) {
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS seo_check (one INTEGER PRIMARY KEY CHECK (one = 1), result TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS seo_telling (one INTEGER PRIMARY KEY CHECK (one = 1), is_on INTEGER NOT NULL, last TEXT);
-    CREATE TABLE IF NOT EXISTS seo_ignored (key TEXT PRIMARY KEY, by TEXT NOT NULL, at TEXT NOT NULL);
-  `)
-  const last = () => { const row = db.prepare('SELECT result FROM seo_check').get() as { result: string } | undefined; return row && JSON.parse(row.result) as Checked }
+export function openSeo({ store, website, siteKey, everything, changed, indexNow = INDEX_NOW }: { store: Store; website: Website; siteKey: string; everything: () => Promise<SeoItem[]>; changed: () => void; indexNow?: string | undefined }) {
+  const last = () => store.kept<Checked>('seo_check')
+  interface Saved { on: boolean; last?: Telling['last'] }
+  const ignoredNow = () => store.kept<Record<string, { by: string; at: string }>>('seo_ignored') ?? {}
   let working: Promise<void> | undefined
   let trouble: string | undefined
   let soon: ReturnType<typeof setTimeout> | undefined
@@ -169,7 +166,7 @@ export function openSeo({ db, website, siteKey, everything, changed, indexNow = 
     // What's new stays new until the next change to the website has been checked, not only the next look.
     const same = before && JSON.stringify(before.problems) === JSON.stringify(problems)
     const result: Checked = { at: new Date().toISOString(), readings: readings.map(({ text: _, ...one }) => one), problems, ideas: linkIdeas(items, readings), fresh: same ? before.fresh : before ? problems.filter(({ key }) => !old.has(key)).map(({ key }) => key) : [] }
-    db.prepare('INSERT INTO seo_check VALUES (1, ?) ON CONFLICT DO UPDATE SET result = excluded.result').run(JSON.stringify(result))
+    store.keep('seo_check', result)
   }
   const run = () => (working ??= check().then(() => { trouble = undefined }, (error) => { trouble = (error as Error).message }).finally(() => { working = undefined; if (!stopped) changed() }))
 
@@ -177,8 +174,8 @@ export function openSeo({ db, website, siteKey, everything, changed, indexNow = 
   const canTell = new URL(website.url).protocol === 'https:' && !new URL(website.url).hostname.endsWith('localhost')
   function telling(): Telling | undefined {
     if (!canTell) return
-    const row = db.prepare('SELECT is_on, last FROM seo_telling').get() as { is_on: number; last: string | null } | undefined
-    return { on: !!row?.is_on, ...(row?.last && { last: JSON.parse(row.last) }) }
+    const { on = false, last } = store.kept<Saved>('seo_telling') ?? {}
+    return { on, ...(last && { last }) }
   }
   const moved = new Set<string>()
   async function tell() {
@@ -193,7 +190,7 @@ export function openSeo({ db, website, siteKey, everything, changed, indexNow = 
       if (status === 403) trouble = `They couldn’t read ${origin}/${key}.txt, which shows that the website is yours.`
       else if (status >= 400) trouble = `They answered with an error (${status}).`
     } catch { trouble = 'They didn’t answer.' }
-    db.prepare('UPDATE seo_telling SET last = ?').run(JSON.stringify({ at: new Date().toISOString(), pages: paths.length, ...(trouble && { trouble }) }))
+    store.keep('seo_telling', { on: !!telling()?.on, last: { at: new Date().toISOString(), pages: paths.length, ...(trouble && { trouble }) } } satisfies Saved)
   }
 
   return {
@@ -205,14 +202,14 @@ export function openSeo({ db, website, siteKey, everything, changed, indexNow = 
     },
     tellSearchEngines(on: boolean) {
       if (!canTell) throw new Problem('invalid', 'Search engines can’t open this website yet. It needs a public address that starts with https://.')
-      db.prepare('INSERT INTO seo_telling VALUES (1, ?, NULL) ON CONFLICT DO UPDATE SET is_on = excluded.is_on').run(on ? 1 : 0)
+      store.keep('seo_telling', { ...store.kept<Saved>('seo_telling'), on } satisfies Saved)
     },
     async now() { clearTimeout(soon); await working; await run() },
-    ignore(key: string, ignored: boolean, by: string) { if (ignored) db.prepare('INSERT OR IGNORE INTO seo_ignored VALUES (?, ?, ?)').run(key, by, new Date().toISOString()); else db.prepare('DELETE FROM seo_ignored WHERE key = ?').run(key) },
+    ignore(key: string, ignored: boolean, by: string) { const { [key]: before, ...others } = ignoredNow(); store.keep('seo_ignored', ignored ? { ...others, [key]: before ?? { by, at: new Date().toISOString() } } : others) },
     async report(): Promise<SeoReport> {
       const items = await everything()
       const checked = last()
-      const ignored = new Set((db.prepare('SELECT key FROM seo_ignored').all() as { key: string }[]).map(({ key }) => key))
+      const ignored = new Set(Object.keys(ignoredNow()))
       const known = new Map(items.map((one) => [one.id, one]))
       const linksIn = (path: string, id: string) => checked?.readings.filter((one) => one.id !== id && one.own.includes(path)).length ?? 0
       return {

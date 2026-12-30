@@ -30,12 +30,21 @@ services:
       WIBLET_ADDRESS: ${WIBLET_ADDRESS:-http://localhost:4700}
       WIBLET_SITE_ADDRESS: ${WIBLET_SITE_ADDRESS:-http://localhost:4800}
       WIBLET_TEST_ADDRESS: ${WIBLET_TEST_ADDRESS:-http://localhost:4801}
+      WIBLET_ADMIN_DATABASE_URL: postgres://admin:${WIBLET_ADMIN_DATABASE_PASSWORD:?Make one with openssl rand -hex 32, and put it in .env}@admin-database/admin
     ports: ["127.0.0.1:4700:4700", "127.0.0.1:4801:4801"]
     # Stand-ins for the website's own settings, for drawing drafts. Never the real ones.
     env_file: [{ path: admin.env, required: false }]
     volumes: ["admin:/data"]
 
+  # What the admin keeps: drafts, the history, people and their agents. Only the admin has its password.
+  admin-database:
+    image: postgres:19
+    restart: unless-stopped
+    environment: { POSTGRES_DB: admin, POSTGRES_USER: admin, POSTGRES_PASSWORD: "${WIBLET_ADMIN_DATABASE_PASSWORD}" }
+    volumes: ["admin-database:/var/lib/postgresql"]
+
 volumes:
   website:
   database:
   admin:
+  admin-database:

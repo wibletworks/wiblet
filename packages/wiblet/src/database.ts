@@ -2,70 +2,17 @@
 import { createHash } from 'node:crypto'
 import pg from 'pg'
 import type { Plugin } from './plugins.ts'
+import { askWith, clean, openPool, plainly, quote } from './postgres.ts'
 import { hasData, schemaOf, sqlOf, type Database, type TableChange } from './tables.ts'
 
-/** The database can't be reached right now. Its pages still work without it. */
-export class DatabaseOff extends Error {}
 /** The tables aren't ones that this code can work with. */
 export class TablesWrong extends Error {}
 
-/** Plain JavaScript for what Postgres gives as text to be careful: whole numbers that fit, and days, which have no time to be wrong about. */
-const types = { getTypeParser: (id: number, format?: 'text' | 'binary') => (id === 20 ? (value: string) => (Number.isSafeInteger(Number(value)) ? Number(value) : value) : id === 1082 ? (value: string) => value : pg.types.getTypeParser(id, format as 'text')) } as pg.CustomTypesConfig
-const quote = (name: string) => `"${name.replaceAll('"', '""')}"`
 const hash = (change: TableChange) => createHash('sha256').update(sqlOf(change).trim().replaceAll(/\s+/g, ' ')).digest('base64url').slice(0, 22)
 
-/** What went wrong, without what was in the row. Postgres adds that to some of its errors, and it would end up in the log with whatever a visitor typed. */
-export function plainly(error: unknown) {
-  if (!(error instanceof pg.DatabaseError)) return error as Error
-  const { code = '', constraint, table, column, message } = error
-  const words = code.startsWith('22') ? `Postgres couldn’t use one of the values${column ? ` for ${column}` : ''} (${code}, ${message.split(':')[0]!.replaceAll(/"[^"]*"/g, '…')})` : code === '42501' ? `${message}. A plugin only gets its own tables, and the ones that it names in reads` : message
-  return Object.assign(new Error(words), { code, ...(constraint && { constraint }), ...(table && { table }), ...(column && { column }) })
-}
-/** Postgres takes no NUL and no half of a letter, and a visitor can send both. */
-function clean(value: unknown): unknown {
-  if (typeof value === 'string') return value.replaceAll('\0', '').toWellFormed()
-  if (Array.isArray(value)) return value.map(clean)
-  return value && Object.getPrototypeOf(value) === Object.prototype ? Object.fromEntries(Object.entries(value).map(([name, one]) => [clean(name), clean(one)])) : value
-}
-/** Longer than Postgres itself lets a question take, so this is only for a connection that has gone quiet. */
-const QUIET = 40_000
-
 export function openDatabase({ url, before, throwaway }: { url: string | undefined; /** What's in it doesn't matter, so tables that don't fit the code are made again. */ throwaway?: boolean | undefined; /** What a plugin kept before there was a database, row by row. */ before?: (plugin: string, columns: Map<string, Set<string>>) => Iterable<{ table: string; row: Record<string, string | Uint8Array | null> }> }) {
-  let pool: pg.Pool | undefined
-  const connect = () => {
-    if (!url) throw new DatabaseOff('This website has no database yet. Set WIBLET_DATABASE_URL to the address of one, such as postgres://user:password@host/website')
-    if (pool) return pool
-    pool = new pg.Pool({ connectionString: url, max: 8, connectionTimeoutMillis: 5000, idleTimeoutMillis: 30_000, types, application_name: 'wiblet', keepAlive: true })
-    // One that nobody is using was closed, such as when the database restarts. The next question opens another.
-    pool.on('error', () => undefined)
-    return pool
-  }
-  async function client() {
-    try { return await connect().connect() } catch (error) {
-      if (error instanceof DatabaseOff) throw error
-      // It may have the password in it.
-      const { code, message } = error as { code?: string; message: string }
-      throw new DatabaseOff(`The website can’t reach its database${code === '28P01' || code === '28000' ? ', because it didn’t take the user or password in WIBLET_DATABASE_URL' : code === '3D000' ? ', because there’s no database with the name in WIBLET_DATABASE_URL' : ` right now (${code ?? message.split('\n')[0]})`}.`)
-    }
-  }
-  const ask = <Row extends pg.QueryResultRow>(one: pg.PoolClient, text: string, values: unknown[] = []) => one.query<Row>({ text, values, query_timeout: QUIET } as pg.QueryConfig)
-  async function transaction<Result>(first: string, work: (one: pg.PoolClient) => Promise<Result>) {
-    const one = await client()
-    let lost: Error | undefined
-    const lose = (error: Error) => { lost = error }
-    one.on('error', lose)
-    try {
-      await ask(one, `BEGIN; ${first}`)
-      const result = await work(one)
-      // Postgres gives up on all of it once one question in it failed, even if the code went on.
-      if ((await one.query('COMMIT')).command === 'ROLLBACK') throw new Error('Something in the transaction failed, so none of it was kept')
-      return result
-    } catch (error) {
-      if ((error as Error).message === 'Query read timeout') lost = error as Error
-      else await one.query('ROLLBACK').catch((error) => { lost ??= error })
-      throw lost && !(error instanceof pg.DatabaseError) ? new DatabaseOff('The website lost its database in the middle of something. None of that was kept.') : error
-    } finally { one.off('error', lose); one.release(lost) }
-  }
+  const pool = openPool(url, { who: 'website', setting: 'WIBLET_DATABASE_URL' })
+  const { transaction } = pool
 
   const role = (base: string, plugin: string) => `${base}_${schemaOf(plugin)}`
   /** Settings end with the transaction, so whoever gets the connection next starts afresh. That also holds behind a pooler. */
@@ -79,7 +26,7 @@ export function openDatabase({ url, before, throwaway }: { url: string | undefin
   }
 
   /** Brings what the plugin kept in SQLite, and hasn't been brought yet. The build from before may have kept more since the last time. */
-  async function bring(one: pg.PoolClient, { name: plugin, title }: Plugin) {
+  async function bring(one: pg.ClientBase, { name: plugin, title }: Plugin) {
     if (!before) return
     const name = schemaOf(plugin)
     const { rows } = await one.query<{ table: string; column: string; counter: string | null }>("SELECT table_name AS table, column_name AS column, pg_get_serial_sequence(quote_ident(table_schema) || '.' || quote_ident(table_name), column_name) AS counter FROM information_schema.columns WHERE table_schema = $1", [name])
@@ -174,26 +121,16 @@ export function openDatabase({ url, before, throwaway }: { url: string | undefin
   const GONE = new Set(['3F000', '42P01', '42501', '42704', '22023'])
   /** What one plugin gets. It can only ask as itself. */
   function of(plugin: Plugin, plugins: () => Plugin[]): Database {
-    const from = (run: <Result>(work: (one: pg.PoolClient) => Promise<Result>) => Promise<Result>): Database => {
-      const query = async <Row extends object>(words: string, values: unknown[] = []) => {
-        try { return (await run((one) => ask<Row & pg.QueryResultRow>(one, words, values.map(clean)))).rows as Row[] } catch (error) {
-          if (GONE.has((error as { code?: string }).code ?? '')) prepared = undefined
-          throw plainly(error)
-        }
-      }
-      return Object.assign(<Row extends object>(words: TemplateStringsArray, ...values: unknown[]) => query<Row>(words.reduce((all, part, index) => `${all}$${index}${part}`), values), {
-        query,
-        transaction: <Result>(work: (database: Database) => Promise<Result>) => run(async (one) => {
-          // After this the connection is somebody else's.
-          let over = false
-          try { return await work(from((inside) => { if (over) throw new Error('That transaction is over. Wait for everything in it with await'); return inside(one) })) } finally { over = true }
-        }),
-      })
-    }
-    return from(async (work) => {
+    return askWith(async (work) => {
       if (!hasData(plugin)) throw new Error(`${plugin.title} has no tables. Say what they are in its tables`)
       await ready(plugins())
       return transaction(`${become(base, plugin.name)}; SET LOCAL statement_timeout = '30s'; SET LOCAL idle_in_transaction_session_timeout = '60s'`, work)
+    }, (error) => {
+      const { code } = error as { code?: string }
+      if (GONE.has(code ?? '')) prepared = undefined
+      const plain = plainly(error)
+      if (code === '42501') plain.message += '. A plugin only gets its own tables, and the ones that it names in reads'
+      return plain
     })
   }
 
@@ -201,7 +138,7 @@ export function openDatabase({ url, before, throwaway }: { url: string | undefin
     of, ready,
     /** The build from before kept things in SQLite until it stopped. */
     bringTheRest: (plugins: Plugin[]) => transaction(LOCK, async (one) => { for (const plugin of plugins.filter(hasData)) await bring(one, plugin) }),
-    stop: async () => { await pool?.end().catch(() => undefined) },
+    stop: pool.stop,
   }
 }
 export type WebsiteDatabase = ReturnType<typeof openDatabase>
