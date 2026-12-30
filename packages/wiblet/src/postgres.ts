@@ -54,18 +54,20 @@ export function openPool(url: string | undefined, { who, setting }: Whose) {
     try { if (!own) borrowed = await connect() } catch (error) { throw off(error) }
     const one = own ?? borrowed!
     let lost: Error | undefined
+    let asked = false
     const lose = (error: Error) => { lost = error }
     one.on('error', lose)
     try {
       await ask(one, `BEGIN; ${first}`)
       const result = await work(one)
       // Postgres gives up on all of it once one question in it failed, even if the code went on.
+      asked = true
       if ((await ask(one, 'COMMIT')).command === 'ROLLBACK') throw new Error('Something in the transaction failed, so none of it was kept')
       return result
     } catch (error) {
       if ((error as Error).message === 'Query read timeout' || /^57P/.test((error as { code?: string }).code ?? '')) lost = error as Error
       else await one.query('ROLLBACK').catch((error) => { lost ??= error })
-      throw lost && !(error instanceof pg.DatabaseError && error !== lost) ? new DatabaseOff(`The ${who} lost its database in the middle of something. None of that was kept.`) : error
+      throw lost && !(error instanceof pg.DatabaseError && error !== lost) ? new DatabaseOff(`The ${who} lost its database in the middle of something. ${asked ? 'That may have been kept, or not, so look before you do it again' : 'None of that was kept'}.`) : error
     } finally { one.off('error', lose); borrowed?.release(lost) }
   }
   return {
@@ -91,16 +93,26 @@ export function openPool(url: string | undefined, { who, setting }: Whose) {
 
 type Run = <Result>(work: (one: pg.ClientBase) => Promise<Result>) => Promise<Result>
 /** What code asks a database with. Each question goes where `run` says. */
-export function askWith(run: Run, failed: (error: unknown) => Error = plainly): Database {
+export function askWith(run: Run, failed: (error: unknown) => Error = plainly, inside = false): Database {
+  let last: Promise<unknown> = Promise.resolve()
+  /** One in another. If it fails, only what it did is taken back. They take turns, because they share a connection. */
+  const part: Run = (work) => {
+    const mine = last.then(() => run(async (one) => {
+      await ask(one, 'SAVEPOINT part')
+      try { const result = await work(one); await ask(one, 'RELEASE part'); return result } catch (error) { await ask(one, 'ROLLBACK TO part; RELEASE part'); throw error }
+    }))
+    last = mine.catch(() => undefined)
+    return mine
+  }
   const query = async <Row extends object>(words: string, values: unknown[] = []) => {
     try { return (await run((one) => ask<Row & pg.QueryResultRow>(one, words, values.map(clean)))).rows as Row[] } catch (error) { throw failed(error) }
   }
   return Object.assign(<Row extends object>(words: TemplateStringsArray, ...values: unknown[]) => query<Row>(words.reduce((all, part, index) => `${all}$${index}${part}`), values), {
     query,
-    transaction: <Result>(work: (database: Database) => Promise<Result>) => run(async (one) => {
+    transaction: <Result>(work: (database: Database) => Promise<Result>) => (inside ? part : run)(async (one) => {
       // After this the connection is somebody else's.
       let over = false
-      try { return await work(askWith((inside) => { if (over) throw new Error('That transaction is over. Wait for everything in it with await'); return inside(one) }, failed)) } finally { over = true }
+      try { return await work(askWith((next) => { if (over) throw new Error('That transaction is over. Wait for everything in it with await'); return next(one) }, failed, true)) } finally { over = true }
     }),
   })
 }

@@ -29,7 +29,12 @@ const SAME: Record<string, string[]> = {
 /** The newest that there is in the admin's folder, for a database that has nothing in it yet. */
 export function before(data: string, isLocal: boolean): Before | undefined {
   const [folder, file] = [join(data, 'admin-database'), join(data, 'wiblet.db')]
-  if (!isLocal && existsSync(folder)) return { where: folder, rows: () => fromLocal(folder) }
+  if (!isLocal && existsSync(folder)) return { where: folder, async *rows() {
+    let any = false
+    for await (const one of fromLocal(folder)) { any = true; yield one }
+    // It may have been stopped before it had anything from the older file.
+    if (!any && existsSync(file)) yield* fromSqlite(file)
+  } }
   if (existsSync(file)) return { where: file, rows: () => fromSqlite(file) }
 }
 

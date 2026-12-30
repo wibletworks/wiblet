@@ -135,6 +135,25 @@ test('an admin’s folder from your own computer can move to a server', async (t
   assert.equal((await it.call('page_history', { page: 'home' }, { cookie })).body.versions.length, 1)
 })
 
+test('a local database that never got its first copy doesn’t hide the older file', async (t) => {
+  const it = await install(t)
+  await it.admin.stop()
+  const local = await startLocalDatabase(join(it.folder, 'admin-database'))
+  const empty = openAdminDatabase({ url: local.url })
+  await empty.prepare()
+  await empty.stop()
+  await local.stop()
+  const old = new DatabaseSync(join(it.folder, 'wiblet.db'))
+  old.exec(`CREATE TABLE drafts (page TEXT, content TEXT, revision INTEGER, edited_by TEXT, edited_at TEXT); INSERT INTO drafts VALUES ('home', '{}', 1, 'Sam', '2026-12-01T10:00:00.123Z')`)
+  old.close()
+  const place = await it.placeOf('later')
+  t.mock.method(console, 'log', () => {})
+  const database = openAdminDatabase({ ...place, old: findBefore(it.folder, false) })
+  t.after(() => database.stop())
+  await database.prepare()
+  assert.equal((await askDatabase(place.url!, `SELECT FROM ${place.schema}.drafts`)).length, 1)
+})
+
 test('if something in the old file doesn’t fit, nothing comes and Wiblet says so', async (t) => {
   const it = await install(t)
   const file = join(it.folder, 'wiblet.db')
