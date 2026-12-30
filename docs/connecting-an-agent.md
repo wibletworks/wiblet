@@ -117,6 +117,7 @@ These are in the list too, but only an owner can use them, in the admin. An agen
 - **`invalid`** comes with `fields`, which says what is wrong and where, such as `guides.0.title`.
 - **`website_off`** means the website isn’t answering. Drafts can still be saved.
 - **`website_refused`** means it answered but wouldn’t do it. The message says why.
+- **`database_off`** means the admin can’t reach its own database. Wait, read the page again, and then try again.
 - **`not_allowed`** means whoever connected you didn’t let you do that. If you can’t publish, say what’s ready and ask them to.
 
 The admin shows who made each change. No agent can decide who signs in, or let another agent in. People do that in the admin.

@@ -23,7 +23,7 @@ function readKey(text: string): Key {
     const key = JSON.parse(text.trim().startsWith('{') ? text : Buffer.from(text, 'base64').toString()) as Key
     if (key.client_email && key.private_key) return key
   } catch {}
-  throw new Error('GOOGLE_SEARCH_KEY isn’t a service account’s key. It should be the whole JSON file that Google gave you, in base64.')
+  throw new Error('GOOGLE_SEARCH_KEY isn’t a service account’s key. It should be everything in the JSON file that Google gave you.')
 }
 const base64 = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url')
 const dayOf = (time: number) => new Date(time).toISOString().slice(0, 10)

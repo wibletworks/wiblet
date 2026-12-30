@@ -33,7 +33,7 @@ export function openPool(url: string | undefined, { who, setting }: Whose) {
   /** What's still under way. */
   const busy = new Set<Promise<unknown>>()
   const settings = { connectionString: url, connectionTimeoutMillis: 5000, types, application_name: 'wiblet', keepAlive: true }
-  const check = () => { if (!url) throw new DatabaseOff(`This ${who} has no database yet. Set ${setting} to the address of one, such as postgres://user:password@host/${who}`) }
+  const check = () => { if (!url) throw new DatabaseOff(`This ${who} has no database yet. Set ${setting} to the address of one, such as postgres://user:password@host/${who}.`) }
   function connect() {
     check()
     if (stopped) throw new DatabaseOff(`The ${who} is stopping.`)

@@ -31,7 +31,7 @@ export function Secrets({ owner }: { owner: boolean }) {
     const now = one[where] ?? {}
     const isOpen = open?.name === one.name && open.where === where
     const mayChange = owner && now.from !== 'server' && (where === 'test' || canSet)
-    const [colour, said] = now.lost ? ['failed', 'Set it again'] : now.from ? ['live', now.from === 'server' ? 'Set on the server' : 'Set'] : [one.optional || where === 'test' ? 'off' : 'changed', 'Not set']
+    const [colour, said] = now.lost ? ['failed', 'Set it again'] : now.from ? ['live', now.from === 'server' && !folder ? 'Set on the server' : 'Set'] : [one.optional || where === 'test' ? 'off' : 'changed', 'Not set']
     return (
       <div className="place" key={where} id={`${one.name} ${where}`} tabIndex={-1} role="group" aria-label={`${one.name}, ${PLACES[where]}`}>
         {hasTest && <span>{PLACES[where]}</span>}
@@ -55,8 +55,8 @@ export function Secrets({ owner }: { owner: boolean }) {
       <h1>Secrets</h1>
       {off && <Notice tone="stop" title="This may be out of date"><p>{off.message}</p></Notice>}
       {done && (done.problems.length ? <Notice title={done.said}><p>The website still doesn’t work everywhere. It may need another one too.</p>{done.problems.slice(0, 3).map((one) => <p key={one.path} className="said-by">{one.path && <><code>{one.path}</code> </>}{one.message}</p>)}</Notice> : <p className="after" role="status">{done.said}</p>)}
-      {missing.length > 0 && <Notice title={missing.length === 1 ? 'The live website still needs one' : `The live website still needs ${missing.length}`}><p>{missing.map((one, index) => <span key={one.name}>{index > 0 && ', '}<code>{one.name}</code></span>)}</p></Notice>}
-      <p>These are the keys and other settings that the website’s code and its plugins ask for. Each one is kept on the website’s own server, encrypted. Once it’s set, nobody can read it here again.</p>
+      {missing.length > 0 && <Notice title={`The ${folder ? '' : 'live '}website still needs ${missing.length === 1 ? 'one' : missing.length}`}><p>{missing.map((one, index) => <span key={one.name}>{index > 0 && ', '}<code>{one.name}</code></span>)}</p></Notice>}
+      <p>These are the keys and other settings that the website’s code and its plugins ask for.{!folder && ' Each one is kept on the website’s own server, encrypted. Once it’s set, nobody can read it here again.'}</p>
       {folder ? <p className="after">This website runs from its code on your computer, so set them there. Write each one on a line of its own in a file called <code>.env</code> in <code>{folder}</code>, such as <code>SHOP_KEY=…</code>, and start the website again.</p>
         : !canSet ? <p className="after">This website’s server can’t take them from here. Set them in the settings it’s started with, or update its Wiblet and run it with Wiblet’s website image.</p>
         : !owner && <p className="after">Only an owner can set them.</p>}

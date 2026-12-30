@@ -185,7 +185,7 @@ const waiting = await database<Person>`SELECT * FROM people WHERE at > ${since} 
 
   ```tsx
   await database.transaction(async (database) => {
-    await database`UPDATE seats SET left = left - 1 WHERE id = ${seat}`
+    await database`UPDATE seats SET free = free - 1 WHERE id = ${seat}`
     await database`INSERT INTO bookings (seat, name) VALUES (${seat}, ${name})`
   })
   ```

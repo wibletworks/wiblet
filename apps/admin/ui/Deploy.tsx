@@ -41,7 +41,7 @@ export function Deploy({ owner }: { owner: boolean }) {
         <section aria-labelledby="on-test">
           <h2 id="on-test">Test</h2>
           {test?.trouble ? <p>{test.trouble}</p> : tested ? <><strong>{words(tested)}</strong>{by(tested)}</> : <p>{newest?.state === 'building' ? 'The first build is on its way.' : 'Nothing has been built yet.'}</p>}
-          {tested?.problems && <p className="trouble">With what’s live now, {tested.problems.map(({ path }) => path).join(', ')} {tested.problems.length === 1 ? 'fails' : 'fail'}. {tested.problems[0]!.message}</p>}
+          {tested?.problems && <><p className="trouble">On the test website, {tested.problems.map(({ path }) => path).join(', ')} {tested.problems.length === 1 ? 'fails' : 'fail'}. {tested.problems[0]!.message}</p><p>If it needs a key or another setting, give it a test value under <a href="/secrets">Secrets</a>.</p></>}
           <div className="actions">
             {tested && test && <a className="button" href={test.link} target="_blank" rel="noreferrer">Open the test website <Icon name="external" /></a>}
             {tested && tested.id !== live.now && <button type="button" className="button main" disabled={!!busy || !!tested.problems} onClick={() => putLive(tested.id)}>{busy === tested.id ? 'Putting it live…' : 'Put this live'}</button>}
