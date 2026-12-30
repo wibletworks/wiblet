@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { extname, join, normalize } from 'node:path'
-import { listen, readBody, readJson, send } from 'wiblet/http'
+import { listen, readBody, readJson, send, TooLarge } from 'wiblet/http'
 import { mediaOf } from 'wiblet/content'
 import { DatabaseOff } from 'wiblet/postgres'
 import type { Keys } from 'wiblet/keys'
@@ -17,11 +17,7 @@ import { openDeploys } from './deploys.ts'
 import { openLive } from './live.ts'
 import { openLocal } from './local.ts'
 import { answerMcp } from './mcp.ts'
-<<<<<<< HEAD
-import { everything, openDrafts, run, type Context } from './operations.ts'
-=======
-import { everything, levelOf, openDrafted, openDrafts, operations, run, type Context } from './operations.ts'
->>>>>>> origin/main
+import { everything, openDrafted, openDrafts, run, type Context } from './operations.ts'
 import { openOAuth } from './oauth.ts'
 import { openPeople, type Details, type Me, type Provider } from './people.ts'
 import { Problem, type ProblemCode } from './problem.ts'
@@ -248,7 +244,7 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
       if (picture && request.method === 'GET') return showPicture(request, response, picture)
       const context = { ...as(nameOf(agent), addressOf(request)), level: agent.level }
       if (path === '/api' && request.method === 'GET') return send(response, 200, await describeApi(context, agent.level))
-      if (request.method !== 'POST') return void response.writeHead(405, { allow: 'POST', 'content-type': 'application/json' }).end(JSON.stringify({ message: 'Send JSON with POST.' }))
+      if (request.method !== 'POST' || path === '/api') return void response.writeHead(405, { allow: path === '/api' ? 'GET' : 'POST', 'content-type': 'application/json' }).end(JSON.stringify({ message: path === '/api' ? 'GET says what there is to do. Send each one to /api/ and its name.' : 'Send JSON with POST.' }))
       const sent = await readBody(request, LARGEST_REQUEST)
       // One that takes no input can be asked with nothing at all.
       const given: unknown = sent.length || path === '/mcp' ? JSON.parse(sent.toString('utf8')) : {}
@@ -297,6 +293,7 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
       if (response.headersSent) return response.end()
       if (error instanceof Problem) return send(response, STATUS[error.code], { code: error.code, message: error.message, problems: error.problems })
       if (error instanceof DatabaseOff) return send(response, 503, { code: 'database_off', message: error.message })
+      if (error instanceof TooLarge) return send(response, 413, { message: error.message })
       if (error instanceof SyntaxError || error instanceof URIError) return send(response, 400, { message: 'That request can’t be read.' })
       console.error(error)
       send(response, 500, { message: 'Wiblet hit a fault of its own. Its terminal shows more.' })

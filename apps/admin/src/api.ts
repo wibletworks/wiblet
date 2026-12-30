@@ -5,10 +5,11 @@ import { levelOf, operations, pluginTools, run, toolInput, type Context } from '
 
 export interface Offered { name: string; title: string; description: string; input: z.ZodRawShape; level: Level; /** The plugin that it comes from, by title. */ plugin?: string }
 
-/** What someone who was let in this far can do: Wiblet's own operations, and then what each of the website's plugins brings. */
+/** What someone who was let in this far can do: Wiblet's own operations, and then what each of the website's plugins brings. What only an owner does stays in the admin. */
 export async function offeredTo(context: Context, level: Level): Promise<Offered[]> {
-  if (!context.store.website()) await run(context, 'list_pages', {}).catch(() => undefined)
-  const own = Object.entries(operations).flatMap(([name, one]): Offered[] => ('screens' in one ? [] : [{ name, title: one.title, description: one.description, input: one.input, level: levelOf(one) }]))
+  // The website's code may have changed since anyone asked, and its plugins with it.
+  await run(context, 'list_pages', {}).catch(() => undefined)
+  const own = Object.entries(operations).flatMap(([name, one]): Offered[] => ('screens' in one || 'onlyOwners' in one || 'onServer' in one && !context.deploys ? [] : [{ name, title: one.title, description: one.description, input: one.input, level: levelOf(one) }]))
   const brought = [...pluginTools(context)].flatMap(([name, { plugin, tool }]): Offered[] => (tool.onlyOwners ? [] : [{ name, title: tool.title, description: `${tool.description} (From the ${plugin.title} plugin.)`, input: toolInput(tool), level: tool.level, plugin: plugin.title }]))
   return [...own, ...brought].filter((one) => reaches(level, one.level))
 }

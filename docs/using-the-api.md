@@ -18,7 +18,7 @@ Every action is a POST to `/api/` and its name, at the address where you open th
 curl -X POST http://localhost:4700/api/get_page -H "Authorization: Bearer $WIBLET_TOKEN" -H "Content-Type: application/json" -d '{"page": "home"}'
 ```
 
-The answer is JSON too. Before anyone has turned on [sign-in](signing-in.md), the admin on your own computer also answers without a token.
+The answer is JSON too. Before anyone has turned on [sign-in](signing-in.md), the admin on your own computer also answers without a token, if you send `Content-Type: application/json` and at least `{}`.
 
 A token belongs to whoever made it, and what it changes shows as its name, such as “Newsletter script for Sam Lee”. Treat it like a password, and never put it in a web page. Give it only what it needs:
 
@@ -76,11 +76,13 @@ The answer isn’t a 200, and has a `message` that says what to do. Most also ha
 | Status | `code` | What it means |
 | --- | --- | --- |
 | 400 | | The input isn’t JSON |
-| 401 | | There’s no token, or it was removed |
+| 401 | `signed_out`, or none | There’s no token, or it was removed |
 | 403 | `not_allowed` | The token can’t do this, or only an owner can |
 | 404 | `not_found` | There’s nothing by that name or id |
+| 405 | | It has to be a POST |
 | 409 | `changed_since` | Someone changed the draft since your `revision`. Read it again |
-| 422 | `invalid` | Something in the input needs fixing |
+| 413 | | It’s more than 28 MB. Send less at once |
+| 422 | `invalid` | Something in the input needs fixing, or a plugin couldn’t do it |
 | 502 | `website_off`, `website_refused` | The website isn’t answering, or wouldn’t do it |
 | 503 | `database_off` | The admin can’t reach its database. Try again in a moment |
 
@@ -88,8 +90,8 @@ The answer isn’t a 200, and has a `message` that says what to do. Most also ha
 
 These stay with people, in the admin, whatever a token was let in for:
 
-- reading or setting [a secret](plugins.md#settings-and-secrets). `list_secrets` only says which ones are missing
+- reading or setting [a secret](plugins.md#settings-and-secrets). `list_secrets` lists them, and only says whether each one is set
 - deciding who can sign in and how, or making another token
-- connecting the website’s repository, telling search engines about changes, and choosing who gets a form’s emails. Those are for an owner
+- connecting the website’s repository, telling search engines about changes, and choosing who gets a form’s emails. Those are for an owner, so `/api` doesn’t list them
 
 The API is part of the admin, so it’s off when the admin is off. The website itself carries on.

@@ -68,6 +68,8 @@ test('the numbers show in the admin, for the whole website and for a page', asyn
     for await (const one of request) body += one
     const { query, values } = JSON.parse(body).query
     asked.push({ url: request.url!, key: request.headers.authorization!, query, values })
+    // Without a limit, PostHog gives the first hundred.
+    if (query.includes('GROUP BY day')) assert.match(query, /LIMIT 400$/)
     const results = query.includes('GROUP BY day') ? [[today, 1200]] : query.includes('GROUP BY path') ? [['/', 800, 300], ['/hire', 400, 90]] : query.includes('GROUP BY source') ? [['www.google.com', 120]] : query.includes('GROUP BY form') ? [['contact', 7]] : values.path ? [[400, 90]] : [[1200, 340]]
     response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(status === 200 ? { results } : { detail: 'phx_secret' }))
   })

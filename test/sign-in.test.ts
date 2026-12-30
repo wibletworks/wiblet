@@ -88,7 +88,7 @@ test('people are invited, show by name, and can be removed', async (t) => {
   assert.equal((await kim.post('save_draft', { page: 'home', revision, changes: { heading: 'By Kim' } })).body.editedBy, 'Kim Park')
   // Only owners decide who comes in. An agent isn't one.
   for (const [name, input] of [['invite_person', { name: 'Eve' }], ['remove_person', { person: (await sam.me()).me.id }], ['set_owner', { person: (await kim.me()).me.id, owner: true }], ['new_password_link', { person: (await sam.me()).me.id }], ['sign_in_settings', {}]] as const) assert.equal((await kim.post(name, input)).status, 403, name)
-  assert.equal((await agent(it, 'invite_person', { name: 'Eve' })).problem, 'not_allowed')
+  assert.equal((await it.call('invite_person', { name: 'Eve' }, { authorization: 'Bearer agent-key-for-tests' })).status, 403)
   assert.equal((await agent(it, 'list_people', {})).people.length, 2)
 
   // A cancelled invite stops working.

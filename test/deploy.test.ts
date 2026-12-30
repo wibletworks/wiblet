@@ -69,6 +69,8 @@ export const list = definePage({ title: 'Notes', path: '/notes', fields: {}, sta
   // An agent that can only change drafts can't do it.
   const { token } = (await me.post('agents', { name: 'Drafter', level: 'edit' })).body
   const agent = (name: string, input: object = {}) => it.call(name, input, { authorization: `Bearer ${token}` })
+  const offered = Object.keys((await (await fetch(`${it.admin.url}/api`, { headers: { authorization: `Bearer ${token}` } })).json() as any).paths)
+  assert.deepEqual(['deploys', 'build_now', 'put_live', 'connect_repository'].map((name) => offered.includes(`/api/${name}`)), [true, true, false, false])
   assert.equal((await agent('put_live', { build: one })).status, 403)
   assert.equal((await agent('connect_repository', { address: repo.folder })).status, 403)
   assert.equal((await agent('deploys')).body.key, undefined)

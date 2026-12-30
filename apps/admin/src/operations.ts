@@ -443,6 +443,10 @@ function operation<Shape extends z.ZodRawShape, Result>(parts: {
   input: Shape
   /** Changes nothing. */
   reads?: true
+  /** An agent and a script can't, so they aren't told of it. */
+  onlyOwners?: true
+  /** Only on a server, where websites are built from their repository. */
+  onServer?: true
   /** Only for the admin's screens. An agent has something better. */
   screens?: true
   /** Changes what visitors see. */
@@ -701,11 +705,12 @@ export const operations = {
     run: async (context, input) => { context.seo.ignore(input.key, input.ignored, context.by); return context.seo.report() },
   }),
   tell_search_engines: operation({
+    onlyOwners: true,
     title: 'Tell search engines about each change',
     description: 'Turns on or off telling search engines that use IndexNow (Bing, Yandex, Naver, Seznam, Yep and others, but not Google) which addresses changed, a few seconds after each one goes live. It’s off until an owner turns it on.',
     input: { on: z.boolean() },
     goesLive: true,
-    run: async (context, input) => { onlyOwner(context); context.seo.tellSearchEngines(input.on); return context.seo.report() },
+    run: async (context, input) => { context.seo.tellSearchEngines(input.on); return context.seo.report() },
   }),
   save_seo: operation({
     title: 'Write titles and descriptions for search',
@@ -886,36 +891,42 @@ export const operations = {
     run: async ({ people, owner, self }) => ({ signIn: await people.signIn(), people: await people.list({ owner, id: self }), invites: await people.invites() }),
   }),
   invite_person: operation({
+    onlyOwners: true,
     title: 'Invite someone',
-    description: 'Makes a link that lets one person make an account. They can then do everything in the admin, publishing included, except for what only owners do. It works once, for 7 days. Wiblet doesn’t send it, so give it to them privately. Only an owner can do this.',
+    description: 'Makes a link that lets one person make an account. They can then do everything in the admin, publishing included, except for what only owners do. It works once, for 7 days. Wiblet doesn’t send it, so give it to them privately.',
     input: { name: z.string().describe('Who it’s for') },
-    run: async (context, input) => { onlyOwner(context); return { name: input.name.trim(), link: `${context.address}/join#${await context.people.invite(input.name, context.by)}` } },
+    run: async (context, input) => { return { name: input.name.trim(), link: `${context.address}/join#${await context.people.invite(input.name, context.by)}` } },
   }),
   cancel_invite: operation({
+    onlyOwners: true,
     title: 'Cancel an invite',
     description: 'Stops an invite that nobody has used yet from working.',
     input: { invite: z.string().describe('The id of the invite, from list_people') },
-    run: async (context, input) => { onlyOwner(context); await context.people.cancelInvite(input.invite); return { cancelled: input.invite } },
+    run: async (context, input) => { await context.people.cancelInvite(input.invite); return { cancelled: input.invite } },
   }),
   new_password_link: operation({
+    onlyOwners: true,
     title: 'Make a new password link',
-    description: 'Makes a link that lets someone choose a new password, such as when they’ve forgotten theirs. It works once, for 7 days, and signs them out everywhere else when they use it. Whoever has it can sign in as them, so give it only to them. Only an owner can do this.',
+    description: 'Makes a link that lets someone choose a new password, such as when they’ve forgotten theirs. It works once, for 7 days, and signs them out everywhere else when they use it. Whoever has it can sign in as them, so give it only to them.',
     input: { person: z.string().describe('The id of the person, from list_people') },
-    run: async (context, input) => { onlyOwner(context); const { name, token } = await context.people.passwordLink(input.person, context.by); return { name, link: `${context.address}/join#${token}` } },
+    run: async (context, input) => { const { name, token } = await context.people.passwordLink(input.person, context.by); return { name, link: `${context.address}/join#${token}` } },
   }),
   remove_person: operation({
+    onlyOwners: true,
     title: 'Remove someone',
-    description: 'Takes away someone’s account and signs them out everywhere at once. What they wrote and published stays. They need a new invite to come back. Only an owner can do this.',
+    description: 'Takes away someone’s account and signs them out everywhere at once. What they wrote and published stays. They need a new invite to come back.',
     input: { person: z.string().describe('The id of the person, from list_people') },
-    run: async (context, input) => { onlyOwner(context); const { name } = await context.people.remove(input.person); context.deploys?.shut(); return { removed: name } },
+    run: async (context, input) => { const { name } = await context.people.remove(input.person); context.deploys?.shut(); return { removed: name } },
   }),
   set_owner: operation({
+    onlyOwners: true,
     title: 'Choose who’s an owner',
     description: 'Makes someone an owner, or stops them being one. Owners decide who can sign in and how. There’s always at least one.',
     input: { person: z.string().describe('The id of the person, from list_people'), owner: z.boolean() },
-    run: async (context, input) => { onlyOwner(context); const { id, name, owner } = await context.people.setOwner(input.person, input.owner); return { id, name, owner } },
+    run: async (context, input) => { const { id, name, owner } = await context.people.setOwner(input.person, input.owner); return { id, name, owner } },
   }),
   deploys: operation({
+    onServer: true,
     title: 'Show deploys',
     description: 'Shows how the website’s code gets from its git repository to visitors. Wiblet builds each new commit on the repository’s branch by itself, within about a minute, and runs it on the draft website, with a copy of what’s live and every draft as if it were published. Nothing goes live until put_live. builds lists them newest first: building, failed (log has the end of what it said) or ready. problems lists the pages that the new code can’t draw with what’s live. test.now and live.now say which build each website runs. live.faults lists the pages that failed for visitors since the website started. test.link lets a browser in to the draft website for five minutes.',
     input: {},
@@ -923,24 +934,28 @@ export const operations = {
     run: (context) => deploysOf(context).state(!!context.owner),
   }),
   connect_repository: operation({
+    onlyOwners: true,
     title: 'Connect the website’s repository',
-    description: 'Says which git repository has the website’s code. Wiblet runs that code on its server to build it, so connect only one you trust. For a private repository, add the key that deploys gives to it first, as a deploy key that can only read. Only an owner can do this.',
+    description: 'Says which git repository has the website’s code. Wiblet runs that code on its server to build it, so connect only one you trust. For a private repository, add the key that deploys gives to it first, as a deploy key that can only read.',
     input: { address: z.string().describe('The address you clone it with, such as https://github.com/you/website'), branch: z.string().optional().describe('The branch to build. Left out, it’s the repository’s main one'), folder: z.string().optional().describe('Where the website is, if it isn’t at the top of the repository') },
-    run: async (context, input) => { onlyOwner(context); const deploys = deploysOf(context); await deploys.connect(input); return deploys.state(true) },
+    run: async (context, input) => { const deploys = deploysOf(context); await deploys.connect(input); return deploys.state(true) },
   }),
   disconnect_repository: operation({
+    onlyOwners: true,
     title: 'Disconnect the repository',
-    description: 'Stops building from the repository and turns the draft website off. The live website carries on as it is. Only an owner can do this.',
+    description: 'Stops building from the repository and turns the draft website off. The live website carries on as it is.',
     input: {},
-    run: async (context) => { onlyOwner(context); const deploys = deploysOf(context); await deploys.disconnect(); return deploys.state(true) },
+    run: async (context) => { const deploys = deploysOf(context); await deploys.disconnect(); return deploys.state(true) },
   }),
   build_now: operation({
+    onServer: true,
     title: 'Build the newest commit',
     description: 'Looks at the repository now and builds its newest commit, even if that one failed or was built before. It goes to the draft website. Look at deploys to see how it went.',
     input: {},
     run: async (context) => { const deploys = deploysOf(context); deploys.rebuild(); return deploys.state(!!context.owner) },
   }),
   put_live: operation({
+    onServer: true,
     title: 'Put a build live',
     description: 'Puts a build in front of visitors, exactly as it is on the draft website. It has to draw every published page first, or the live website stays as it was. An older build goes back to how the code was then. The content stays as it is either way.',
     input: { build: z.string().describe('The id of a build, from deploys') },
@@ -1037,7 +1052,7 @@ export const levelOf = (operation: object): Level => ('goesLive' in operation ? 
 export async function run(context: Context, name: string, input: unknown): Promise<unknown> {
   if (!Object.hasOwn(operations, name)) {
     // One that has only just been added to the website's code isn't known yet.
-    const found = pluginTools(context).get(name) ?? (await look(context), pluginTools(context).get(name))
+    const found = pluginTools(context).get(name) ?? (await knownSite(context), pluginTools(context).get(name))
     if (!found) throw new Problem('not_found', `There is no operation called "${name}".`)
     return run(context, 'use_plugin', { plugin: found.plugin.name, tool: found.name, input: input ?? {} })
   }
@@ -1045,6 +1060,7 @@ export async function run(context: Context, name: string, input: unknown): Promi
   if (context.level && !reaches(context.level, levelOf(chosen))) throw new Problem('not_allowed', `Whoever connected you didn’t let you do this. You can ${context.level === 'read' ? 'only look' : 'change drafts, but not what visitors see'}.`)
   const parsed = z.object(chosen.input as z.ZodRawShape).strict().safeParse(input ?? {})
   if (!parsed.success) throw new Problem('invalid', parsed.error.issues.map((issue) => `${issue.path.join('.') || 'input'}: ${issue.message}`).join('. '))
+  if ('onlyOwners' in chosen) onlyOwner(context)
   // It has to be able to remember what it changes for visitors.
   if ('goesLive' in chosen) await context.store.sure()
   const answer = await (chosen.run as (context: Context, input: unknown) => Promise<unknown>)(context, parsed.data)

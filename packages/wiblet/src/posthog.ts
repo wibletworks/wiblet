@@ -87,7 +87,7 @@ export function posthog({ region, cookies = 'never', question = QUESTION, clicks
     const LATELY = visitsOf(over)
     const { and, values } = here(context)
     const [days, [all], pages, from, sent] = await Promise.all([
-      ask(context, `SELECT toDate(timestamp) AS day, count() FROM events WHERE ${LATELY}${and} GROUP BY day ORDER BY day`, values),
+      ask(context, `SELECT toDate(timestamp) AS day, count() FROM events WHERE ${LATELY}${and} GROUP BY day ORDER BY day LIMIT 400`, values),
       ask(context, `SELECT count(), uniq(person_id) FROM events WHERE ${LATELY}${and}`, values),
       ask(context, `SELECT properties.$pathname AS path, count() AS views, uniq(person_id) FROM events WHERE ${LATELY}${and} GROUP BY path ORDER BY views DESC LIMIT 15`, values),
       ask(context, `SELECT properties.$referring_domain AS source, uniq(person_id) AS people FROM events WHERE ${LATELY}${and} AND source != '$direct' AND source != properties.$host GROUP BY source ORDER BY people DESC LIMIT 10`, values),
@@ -106,7 +106,7 @@ export function posthog({ region, cookies = 'never', question = QUESTION, clicks
     const where = onPage(context, over)
     const [all, days, from] = await Promise.all([
       countPage(context, path, over),
-      ask(context, `SELECT toDate(timestamp) AS day, count() FROM events WHERE ${where} GROUP BY day ORDER BY day`, { ...values, path }),
+      ask(context, `SELECT toDate(timestamp) AS day, count() FROM events WHERE ${where} GROUP BY day ORDER BY day LIMIT 400`, { ...values, path }),
       ask(context, `SELECT properties.$referring_domain AS source, uniq(person_id) AS people FROM events WHERE ${where} AND source != '$direct' AND source != properties.$host GROUP BY source ORDER BY people DESC LIMIT 10`, { ...values, path }),
     ])
     return { path, ...all, days: days.map(([day, views]) => ({ day: String(day).slice(0, 10), views: Number(views) })), from: from.map(([source, visitors]) => ({ source: String(source), visitors: Number(visitors) })) }

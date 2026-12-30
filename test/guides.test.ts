@@ -44,7 +44,7 @@ test('the plugin in the guide works when someone copies it into a new website', 
 
 test('the agent guide names every tool', () => {
   const guide = read('connecting-an-agent.md')
-  for (const [name, one] of Object.entries(operations)) if (!('screens' in one)) assert.ok(guide.includes(`\`${name}\``), name)
+  for (const [name, one] of Object.entries(operations)) if (!('screens' in one || 'onlyOwners' in one)) assert.ok(guide.includes(`\`${name}\``), name)
 })
 
 test('every link from one guide to another goes somewhere', () => {

@@ -38,8 +38,7 @@ test('the API describes itself, with the same list as MCP and only what the toke
   }
   assert.ok(seen.read!.includes('/api/get_page') && !seen.read!.includes('/api/save_draft') && !seen.read!.includes('/api/forms_list_answers'))
   assert.ok(seen.edit!.includes('/api/forms_list_answers') && !seen.edit!.includes('/api/publish_page'))
-  assert.ok(seen.publish!.includes('/api/put_live'))
-  for (const name of ['set_secret', 'remove_secret', 'use_plugin', 'forms_set_recipients']) assert.ok(!seen.publish!.includes(`/api/${name}`), name)
+  for (const name of ['invite_person', 'connect_repository', 'put_live', 'set_secret', 'remove_secret', 'use_plugin', 'forms_set_recipients']) assert.ok(!seen.publish!.includes(`/api/${name}`), name)
 })
 
 test('a script changes a page and uses a plugin, one request at a time', async (t) => {
@@ -65,6 +64,10 @@ test('a script changes a page and uses a plugin, one request at a time', async (
   await says(422, 'invalid', /form/, writer.ask('forms_list_answers', {}))
   await says(400, undefined, /can’t be read/, writer.ask('list_pages', '{"page'))
   await says(404, 'not_found', /no operation called "agents"/, writer.ask('agents', { name: 'Another way in', level: 'publish' }))
+  await says(403, 'not_allowed', /Only an owner/, writer.ask('invite_person', { name: 'Eve' }))
+  await says(413, undefined, /too much/, writer.ask('list_pages', 'x'.repeat(28_000_001)))
+  const upside = await fetch(`${it.admin.url}/api`, { method: 'POST', headers: writer.headers, body: '{}' })
+  assert.deepEqual([upside.status, upside.headers.get('allow')], [405, 'GET'])
   const wrong = await fetch(`${it.admin.url}/api/list_pages`, { headers: writer.headers })
   assert.deepEqual([wrong.status, wrong.headers.get('allow'), (await wrong.json() as any).message], [405, 'POST', 'Send JSON with POST.'])
 

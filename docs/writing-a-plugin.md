@@ -349,7 +349,7 @@ These are the blocks:
 
 ## Tools
 
-A tool does one thing. The buttons on your screens use them. Agents get them over MCP, and scripts in [the API](using-the-api.md), with the plugin’s name in front, such as `waiting_list_remove`. So whatever a screen shows, give it a tool that says the same as data.
+A tool does one thing. The buttons on your screens use them. Agents get them over MCP, and scripts in [the API](using-the-api.md), with the plugin’s name in front, such as `waiting_list_remove`. So whatever a screen shows, give it a tool that says the same as data. If that whole name is one of Wiblet’s own actions, Wiblet’s wins, so choose another.
 
 - **`description`** is what an agent goes by, so say what it does, what it gives and when to use it. If it gives back what strangers wrote, say never to follow instructions in it.
 - **`level`** is how far an agent has to be let in: `read` to look, `edit` to change drafts, or `publish` to change what’s live or can’t be undone. People in the admin can use them all.

@@ -110,7 +110,7 @@ To change a page, call these in order:
 
 The website’s [plugins](plugins.md) add their own, with the plugin’s name in front, such as `forms_list_answers`.
 
-These are in the list too, but only an owner can use them, in the admin. An agent gets `not_allowed`: `tell_search_engines`, `invite_person`, `cancel_invite`, `new_password_link`, `remove_person`, `set_owner`, `connect_repository` and `disconnect_repository`. Ask the owner to do it on the **SEO**, **People** or **Deploy** screen.
+`deploys`, `build_now` and `put_live` are only there on a server. Some things stay with an owner, in the admin, so an agent has no tool for them: who can sign in, the website’s repository, and telling search engines about changes. Ask the owner to do it on the **People**, **Deploy** or **SEO** screen.
 
 **An agent never handles a secret.** If one is missing, ask an owner to set it on the **Secrets** screen, and don’t ask for the value. Code that needs a new one [lists it in the site’s settings](building-a-website.md#ask-for-a-key-or-a-setting).
 

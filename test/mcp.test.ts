@@ -24,7 +24,7 @@ test('an agent edits and publishes the same page', async (t) => {
   assert.equal(client.getServerVersion()?.name, 'wiblet-local')
   assert.match(client.getInstructions()!, /all stay on this computer/)
   const { tools } = await client.listTools()
-  assert.deepEqual(tools.map((tool) => tool.name).filter((name) => !name.startsWith('forms_')).sort(), Object.entries(operations).filter(([, one]) => !('screens' in one)).map(([name]) => name).sort(), 'everything in the admin is a tool')
+  assert.deepEqual(tools.map((tool) => tool.name).filter((name) => !name.startsWith('forms_')).sort(), Object.entries(operations).filter(([, one]) => !('screens' in one || 'onlyOwners' in one || 'onServer' in one)).map(([name]) => name).sort(), 'everything that isn’t for an owner or a server is a tool')
 
   const { pages } = (await use('list_pages')).body
   assert.equal(pages[0].id, 'home')

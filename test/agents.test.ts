@@ -186,7 +186,7 @@ test('agents and tokens belong to people once they sign in', async (t) => {
   const client = close(t, await one.connect())
   const { revision } = await use(client, 'get_page', { page: 'home' })
   assert.equal((await use(client, 'save_draft', { page: 'home', revision, changes: { heading: 'By Codex' } })).editedBy, 'Codex for Kim Park')
-  assert.equal((await use(client, 'invite_person', { name: 'Eve' })).problem, 'not_allowed', 'even an owner’s agent')
+  assert.match((await client.callTool({ name: 'invite_person', arguments: { name: 'Eve' } }) as { content: { text: string }[] }).content[0]!.text, /not found/, 'not even an owner’s agent')
 
   // Someone sees and removes their own. An owner sees everyone's.
   const mine = async (who: Browser) => ((await (await who.go('/api/agents')).json()) as any).agents
