@@ -11,7 +11,7 @@ import { createWebsite } from './website.ts'
 const TYPES: Record<string, string> = {
   '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml', '.pdf': 'application/pdf',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.avif': 'image/avif', '.gif': 'image/gif', '.ico': 'image/x-icon',
-  '.woff2': 'font/woff2', '.woff': 'font/woff', '.mp4': 'video/mp4', '.webm': 'video/webm',
+  '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.otf': 'font/otf', '.mp4': 'video/mp4', '.webm': 'video/webm',
 }
 
 /** Every file it can serve is known at the start, so no address can reach anything else. */
@@ -60,6 +60,8 @@ export async function startLive(site: Site, folder: string) {
     if (!found) return void website.answer(request, response)
     // The build names these after what's in them, so a browser can keep them for good.
     const headers = { 'content-type': found.type, etag: found.tag, 'cache-control': path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache' }
+    // The admin's preview shows the page from another address, and browsers only take a font from elsewhere if this says so.
+    if (found.type.startsWith('font/')) response.setHeader('access-control-allow-origin', '*')
     if (request.headers['if-none-match'] === found.tag) return void response.writeHead(304, headers).end()
     response.writeHead(200, { ...headers, 'content-length': found.body.length }).end(request.method === 'HEAD' ? undefined : found.body)
   })

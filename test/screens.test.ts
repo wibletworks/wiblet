@@ -1,7 +1,7 @@
 // Uses the admin's real screens, in a pretend browser, against a real admin and website.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
@@ -12,7 +12,7 @@ import * as Y from 'yjs'
 import { startHost } from 'wiblet/host'
 import { connectWebsite } from '../apps/admin/src/website.ts'
 import { startSite } from '../packages/wiblet/src/site.ts'
-import { freePort, install, keys } from './install.ts'
+import { addPackages, freePort, install, keys, startAlone } from './install.ts'
 import { packShop } from './repository.ts'
 import { openTab } from './tab.ts'
 
@@ -649,6 +649,43 @@ test('every page is in one list, and one written in code opens as a preview that
   await screen.sees('Change it in docs/using-the-admin.md.')
   await screen.until('a preview of the guide', () => screen.document.querySelector('iframe')?.getAttribute('srcdoc')?.includes('Open it at'))
   assert.equal(screen.button('Publish'), undefined)
+})
+
+for (const command of ['dev', 'start']) test(`the preview has the website’s own styles and fonts, with wiblet ${command}`, async (t) => {
+  const it = await install(t)
+  const place = realpathSync(mkdtempSync(join(tmpdir(), 'wiblet-styles-')))
+  t.after(() => rmSync(place, { recursive: true, force: true }))
+  const folder = join(place, 'site')
+  const cli = join(folder, 'node_modules/wiblet/src/cli.js')
+  execFileSync(process.execPath, [join(root, 'packages/wiblet/src/cli.ts'), 'init', folder])
+  addPackages(folder)
+  mkdirSync(join(folder, 'public'), { recursive: true })
+  for (const file of ['public/plain.woff2', 'src/own.woff2']) writeFileSync(join(folder, file), Buffer.alloc(9000, file))
+  writeFileSync(join(folder, 'public/more.css'), 'p { color: red }')
+  writeFileSync(join(folder, 'src/parts.css'), "@font-face { font-family: Own; src: url('./own.woff2') }")
+  writeFileSync(join(folder, 'src/site.css'), `@import './parts.css';\n@font-face { font-family: Plain; src: url('/plain.woff2') }\n${readFileSync(join(folder, 'src/site.css'), 'utf8')}`)
+  const site = readFileSync(join(folder, 'src/site.tsx'), 'utf8')
+  writeFileSync(join(folder, 'src/site.tsx'), site.replace('<link rel="stylesheet"', '<link rel="stylesheet" href="/more.css" /><link rel="stylesheet"'))
+
+  const key = 'a-key-for-tests-that-is-long-enough'
+  const website = await startAlone(t, [cli, command], { WIBLET_SITE_PORT: '0', WIBLET_SITE_KEY: key }, folder)
+  const admin = await it.openAdmin(website.url, command, key)
+  t.after(() => admin.stop())
+  const screen = await openScreens(t, admin.url, '/pages/home')
+  const html = await screen.until('the preview', () => screen.document.querySelector('iframe')?.getAttribute('srcdoc'))
+  // The page is at the admin's address, and nothing in it may be looked for there.
+  const { document } = new JSDOM(html, { url: `${admin.url}/pages/home` }).window
+  const get = async (address: string) => { assert.ok(address.startsWith(website.url), `${command}: ${address}`); const answer = await fetch(address, { headers: { accept: 'text/css,*/*;q=0.1', origin: admin.url } }); assert.equal(answer.status, 200, address); return answer }
+  const sheets = [...document.querySelectorAll<HTMLLinkElement>('link[rel=stylesheet]')].map(({ href }) => href)
+  assert.equal(sheets.length, 2)
+  const fonts: string[] = []
+  for (const address of sheets) {
+    const answer = await get(address)
+    assert.match(answer.headers.get('content-type')!, /^text\/css/)
+    for (const [, font] of (await answer.text()).matchAll(/url\(["']?([^"')]+)/g)) fonts.push(new URL(font!, address).href)
+  }
+  assert.equal(fonts.length, 2)
+  for (const font of fonts) { const answer = await get(font); assert.deepEqual([answer.headers.get('content-type'), ['*', admin.url].includes(answer.headers.get('access-control-allow-origin')!)], ['font/woff2', true], font) }
 })
 
 test('someone adds a post, features it, takes it down and deletes it', async (t) => {
