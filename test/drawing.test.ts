@@ -1,19 +1,34 @@
 // Drafts are drawn beside the admin, and so is everything that's about to be published. Code that loops forever or runs out of memory is stopped there, and the live website never meets it.
 import assert from 'node:assert/strict'
 import { execFileSync, execSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test, type TestContext } from 'node:test'
 import { createElement as h } from 'react'
 import { definePage, defineSite } from 'wiblet'
 import { startHost } from 'wiblet/host'
-import { openDrawing } from '../apps/admin/src/drawing.ts'
+import { openDrawing, standIns } from '../apps/admin/src/drawing.ts'
 import { connectWebsite } from '../apps/admin/src/website.ts'
 import { buildSite } from 'wiblet/build'
 import { createWebsite } from '../packages/wiblet/src/website.ts'
 import { serve } from './website.ts'
 import { addPackages } from './install.ts'
+
+/** With every plugin that comes with Wiblet. */
+const PLUGGED = `
+import { definePage, defineSite, field } from 'wiblet'
+import { email } from 'wiblet/email'
+import { defineForm, Form, forms } from 'wiblet/forms'
+import { posthog } from 'wiblet/posthog'
+import { searchConsole } from 'wiblet/search-console'
+const contact = defineForm({ title: 'Contact', fields: { name: { kind: 'text', label: 'Name' } } })
+export default defineSite({
+  name: 'Plugged', address: 'https://plugged.example', layout: ({ title, children }) => <html lang="en"><head><title>{title}</title></head><body>{children}</body></html>,
+  pages: { home: definePage({ title: 'Home', path: '/', fields: { heading: field.text({ label: 'Heading' }) }, start: { heading: 'Hi' }, component: ({ content }) => <><h1>{content.heading}</h1><Form form={contact} /></> }) },
+  plugins: [forms({ forms: { contact } }), email({ from: 'Jo <jo@plugged.example>' }), posthog({ region: 'eu' }), searchConsole({})],
+})
+`
 
 const root = join(import.meta.dirname, '..')
 const key = 'a-key-that-is-long-enough'
@@ -37,6 +52,9 @@ function hostile(words: string) {
   if (words === 'HANG') for (;;) { /* never ends */ }
   if (words === 'GROW') { const big: string[] = []; for (;;) big.push('x'.repeat(1_000_000)) }
   if (words === 'FAIL') throw new Error('No such post')
+  // It works on the live website, which has this setting.
+  if (words.startsWith('SHOP') && !process.env.SHOP_URL) throw new Error('No shop')
+  if (words === 'SHOP FAIL') throw new Error('No such thing in ' + process.env.SHOP_URL)
   return words
 }
 const posts = defineCollection({ title: 'Posts', item: 'post', path: '/blog', titledBy: 'title', fields: { title: field.text({ label: 'Title' }) }, start: { title: '' }, component: ({ content }) => <h1>{hostile(content.title)}</h1> })
@@ -45,15 +63,17 @@ export default defineSite({ name: 'Drawn', layout: ({ title, children }) => <htm
 `
 let place: string | undefined
 /** The file that a build travels in. It's made once. */
-async function build() {
-  if (place) return join(place, 'first.tgz')
-  place = realpathSync(mkdtempSync(join(tmpdir(), 'wiblet-drawn-')))
-  const folder = join(place, 'site')
+async function build(code = SITE) {
+  place ??= realpathSync(mkdtempSync(join(tmpdir(), 'wiblet-drawn-')))
+  const name = code === SITE ? 'first' : 'plugged'
+  const file = join(place, `${name}.tgz`)
+  if (existsSync(file)) return file
+  const folder = join(place, name)
   execFileSync(process.execPath, [join(root, 'packages/wiblet/src/cli.ts'), 'init', folder])
   addPackages(folder)
-  writeFileSync(join(folder, 'src/site.tsx'), SITE)
-  execFileSync('tar', ['-czf', join(place, 'first.tgz'), '-C', await buildSite({ root: folder, out: join(place, 'build') }), '.'])
-  return join(place, 'first.tgz')
+  writeFileSync(join(folder, 'src/site.tsx'), code)
+  execFileSync('tar', ['-czf', file, '-C', await buildSite({ root: folder, out: join(place, `${name}-build`) }), '.'])
+  return file
 }
 after(() => { if (place) rmSync(place, { recursive: true, force: true }) })
 
@@ -61,19 +81,19 @@ const post = (title: string) => ({ title, seo_title: '', seo_description: '', se
 const running = (inside: string) => execSync('ps -eo args').toString().split('\n').filter((line) => line.includes(inside) && line.includes('server.js'))
 
 /** A live website, and what draws drafts for its admin, with nothing shared but the address and the key. */
-async function open(t: TestContext, { page = 1500, everything = 3000, quiet = 60_000 } = {}) {
-  const file = await build()
+async function open(t: TestContext, { page = 1500, everything = 3000, quiet = 60_000, standIn = {} as Record<string, string>, code = SITE, settings = {} as Record<string, string> } = {}) {
+  const file = await build(code)
   const data = realpathSync(mkdtempSync(join(tmpdir(), 'wiblet-drawing-')))
   t.after(() => rmSync(data, { recursive: true, force: true, maxRetries: 5 }))
   const asked: string[] = []
-  const host = await startHost({ key, data: join(data, 'live'), port: 0 })
+  const host = await startHost({ key, data: join(data, 'live'), port: 0, env: { PATH: process.env.PATH, SHOP_URL: 'https://shop.example', ...settings } })
   t.after(() => host.stop())
   // It hears everything the website is asked.
   const front = await serve(t, (request, response) => { asked.push(request.url!); void (async () => { const chunks: Buffer[] = []; for await (const chunk of request) chunks.push(chunk as Buffer); const answer = await fetch(host.url + request.url, { method: request.method!, headers: { authorization: request.headers.authorization ?? '', 'content-type': 'application/json' }, ...(chunks.length && { body: new Uint8Array(Buffer.concat(chunks)) }) }); response.writeHead(answer.status).end(Buffer.from(await answer.arrayBuffer())) })() })
   const website = connectWebsite(front, key)
   const versions: Record<string, string> = {}
   let has = true
-  const drawing = openDrawing({ website, live: () => ({ ...versions }), packed: () => (has ? file : join(data, 'nothing')), data: join(data, 'drafts'), key: 'another-key-that-is-long-enough', env: { PATH: process.env.PATH }, limits: { page, everything, memory: 128, quiet } })
+  const drawing = openDrawing({ website, live: () => ({ ...versions }), packed: () => (has ? file : join(data, 'nothing')), data: join(data, 'drafts'), key: 'another-key-that-is-long-enough', env: { PATH: process.env.PATH, ...standIn }, limits: { page, everything, memory: 128, quiet } })
   t.after(() => drawing.stop())
   await website.sendBuild('first', new Blob([new Uint8Array(readFileSync(file))]).stream() as ReadableStream, readFileSync(file).length)
   const publish = async (id: string, title: string) => { await website.publish(id, { version: `${id} ${title}`, publishedAt: new Date().toISOString(), by: 'Jo', content: post(title) }); versions[id] = title }
@@ -146,4 +166,46 @@ test('it goes when nobody has needed it for a while', async (t) => {
   await wait(700)
   assert.deepEqual(running(join(data, 'drafts')), [])
   assert.ok(await drawing.preview('home', {}))
+})
+
+test('a page that needs one of the website’s settings can still be published, and still not if it would break there', async (t) => {
+  const { drawing, publish, visit, asked } = await open(t)
+  await publish('posts/one', 'First post')
+  asked.length = 0
+  // Nothing here has the setting, so the website says how it goes.
+  await drawing.tryOut('posts/two', post('SHOP'))
+  assert.equal(asked.filter((one) => one.endsWith('/try')).length, 1)
+  await assert.rejects(drawing.tryOut('posts/two', post('SHOP FAIL')), /The page’s code failed with this content: No such thing in https:\/\/shop\.example/)
+  // Only the home page needs it.
+  await drawing.tryOut('posts/two', post('LIST SHOP'))
+  await assert.rejects(drawing.tryOut('posts/two', post('LIST SHOP FAIL')), /This would break another page of the website\.[^]*\/: No such thing/)
+  await publish('posts/two', 'SHOP')
+  assert.deepEqual([(await visit()).status, (await visit('/blog/two')).status], [200, 200])
+  // The others are still tried, and one that never finishes still never gets there.
+  asked.length = 0
+  await assert.rejects(drawing.tryOut('posts/three', post('HANG')), /never finishes drawing/)
+  assert.deepEqual(asked.filter((one) => /preview|try/.test(one)), [])
+  // A draft can't be drawn without it, and it says what's missing.
+  await assert.rejects(drawing.preview('posts/two', post('SHOP')), (error: Error) => /No shop\n\nDrafts are drawn without the website’s own settings, and its code looked for SHOP_URL\. You can still publish this, because the live website has them and tries it there first\. To see drafts of it, give the admin’s server a stand-in, in a setting called WIBLET_STAND_IN_SHOP_URL\.$/.test(error.message))
+})
+
+test('a value to use in place of a setting lets its page be drawn and tried here', async (t) => {
+  assert.deepEqual(standIns({ WIBLET_STAND_IN_SHOP_URL: 'https://stand-in.example', WIBLET_STAND_IN_NODE_OPTIONS: '--no', WIBLET_STAND_IN_WIBLET_SITE_KEY: 'no', WIBLET_SITE_KEY: 'no', SECRET: 'no' }), { SHOP_URL: 'https://stand-in.example' })
+  const { drawing, asked } = await open(t, { standIn: { SHOP_URL: 'https://stand-in.example' } })
+  assert.match((await drawing.preview('posts/two', post('SHOP')))!.html, />SHOP</)
+  await drawing.tryOut('posts/two', post('SHOP'))
+  assert.deepEqual(asked.filter((one) => /preview|try/.test(one)), [], 'the live website isn’t needed')
+})
+
+test('pages with every plugin switched on are drawn and tried without the plugins’ settings', async (t) => {
+  const { drawing, website, asked, visit } = await open(t, { code: PLUGGED, settings: { RESEND_API_KEY: 'not-a-real-key', POSTHOG_PROJECT_KEY: 'phc_not_real', GOOGLE_SEARCH_KEY: '{}' } })
+  const content = { heading: 'Hello', seo_title: '', seo_description: '', seo_picture: { id: '', alt: '' }, seo_hidden: false }
+  const { html } = (await drawing.preview('home', content))!
+  assert.match(html, />Hello</)
+  assert.match(html, /<form/)
+  assert.doesNotMatch(html, /phc_not_real/)
+  await drawing.tryOut('home', content)
+  assert.deepEqual(asked.filter((one) => /preview|try/.test(one)), [])
+  await website.publish('home', { version: '1', publishedAt: new Date().toISOString(), by: 'Jo', content })
+  assert.match((await visit()).html, /phc_not_real[^]*>Hello</)
 })

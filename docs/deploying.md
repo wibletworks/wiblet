@@ -66,7 +66,16 @@ The admin’s server draws the drafts, with the code that’s live and a copy of
 
 When someone presses **Publish**, Wiblet tries it out there first. It draws the page as visitors would get it, and then every other page, because others may show it too. If any of them fails, never finishes or runs out of memory, nothing is published, and the message says which page and why. A page that was broken already doesn’t stop you from publishing others.
 
-That happens in a process of its own, with limits on its time and memory. The code there can only open its own files, and it gets none of Wiblet’s settings, nor the website’s own. So a page has to draw without them, on the test website too.
+That happens in a process of its own, with limits on its time and memory. The code there can only open its own files, and it gets none of Wiblet’s settings, nor the website’s own.
+
+### Pages that need one of the website’s settings
+
+Some code can’t draw a page without a setting that only the live website has, such as a shop’s address. Wiblet never copies those to the admin’s server.
+
+- **You can still publish the page.** The live website draws just that page itself first, with its own settings. If that fails, nothing is published. This finds errors, but not a page that never finishes, because the live website can’t stop itself.
+- **You can’t see its drafts** until you give the admin’s server a stand-in. Put `WIBLET_STAND_IN_` in front of the setting’s name, such as `WIBLET_STAND_IN_SHOP_URL=https://shop.example`. With Docker, `admin.env` beside `compose.yaml` is a place for it.
+
+With a stand-in, the page is also tried beside the admin like any other. The test website gets the same stand-ins. Make one up, or use a test key. Don’t use the real one, because code that nobody has looked at yet runs on the test website.
 
 Wiblet needs its own copy of the live code for this, which it keeps from when it built it. If that’s ever lost, it says so, and putting a build live brings it back.
 
@@ -78,7 +87,7 @@ Wiblet needs its own copy of the live code for this, which it keeps from when it
 
 ## Settings
 
-The website’s container takes `WIBLET_SITE_KEY`, `WIBLET_SITE_ADDRESS`, `WIBLET_DATA`, `HOST` and `PORT`. Your own code and [plugins](plugins.md#settings-and-secrets) can read any other setting that you give that container, and `website.env` beside `compose.yaml` is a place for them. The test website doesn’t get those.
+The website’s container takes `WIBLET_SITE_KEY`, `WIBLET_SITE_ADDRESS`, `WIBLET_DATA`, `HOST` and `PORT`. Your own code and [plugins](plugins.md#settings-and-secrets) can read any other setting that you give that container, and `website.env` beside `compose.yaml` is a place for them. The test website only gets [stand-ins](#pages-that-need-one-of-the-websites-settings).
 
 `WIBLET_SITE_ADDRESS` is the address the sitemap and each page’s canonical link point at. Give it before the website goes live: until it has one, the website leaves those out rather than taking the address from the `Host` a request carries, so no one can point your pages at another domain.
 

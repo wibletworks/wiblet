@@ -16,6 +16,7 @@ import { openPlugins } from './plugin-host.ts'
 import type { Params, ScreenPlace } from './plugins.ts'
 import { publishedMark, readPublished, writePublished } from './published.ts'
 import { draw, isWrittenInCode, placeById, placeByPath, type Place, type Published } from './render.ts'
+import { settings, unset } from './unset.ts'
 
 /** An address the way a header can carry it. */
 const inHeader = (address: string) => (/^[\x21-\x7e]+$/.test(address) ? address : encodeURI(readablePath(address)))
@@ -54,7 +55,7 @@ export interface WebsiteOptions {
   }
 }
 
-export function createWebsite({ load, key, data, changes = () => 0, address, env = process.env, test, dev, local, preview = true }: WebsiteOptions) {
+export function createWebsite({ load, key, data, changes = () => 0, address, env = settings, test, dev, local, preview = true }: WebsiteOptions) {
   // Different whenever the code might be, so the admin knows to draw its preview again.
   const started = Date.now()
   let published = readPublished(data)
@@ -133,10 +134,10 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     if (action === 'content' && request.method === 'GET') return send(response, 200, { published })
     if (action === 'addresses' && request.method === 'GET') { lookForMoves(site); return send(response, 200, addresses.list()) }
     // The process that visitors get draws no drafts, because a slow one would hold them up.
-    if (['preview', 'try'].includes(action) && !preview) return send(response, 404, { message: 'This website draws no drafts. Wiblet’s admin does, in a process of its own.' })
+    if (action === 'preview' && !preview) return send(response, 404, { message: 'This website draws no drafts. Wiblet’s admin does, in a process of its own.' })
     if (request.method !== 'POST' || !['release', 'preview', 'try', 'publish', 'takedown', 'redirect', 'plugin', ...(dev ? ['work'] : []), ...(test ? ['content'] : [])].includes(action)) return send(response, 404, { message: 'This website doesn’t know that request. The admin and the website may be different versions of Wiblet.' })
 
-    const body = await readJson(request, test ? 100_000_000 : undefined) as Partial<Release> & Work & { page?: string; bridge?: number; published?: Published; redirects?: Redirect[]; from?: string; to?: string | null; remove?: boolean; plugin?: string; tool?: string; everywhere?: boolean; input?: unknown; screen?: ScreenPlace; params?: Params }
+    const body = await readJson(request, test ? 100_000_000 : undefined) as Partial<Release> & Work & { page?: string; bridge?: number; published?: Published; redirects?: Redirect[]; from?: string; to?: string | null; remove?: boolean; plugin?: string; tool?: string; everywhere?: boolean; only?: string[]; input?: unknown; screen?: ScreenPlace; params?: Params }
     if (body.bridge !== BRIDGE_VERSION) return send(response, 409, { message: 'The admin and this website are from versions of Wiblet that can’t talk to each other. The website was left as it is.' })
     if (dev && action === 'work') return send(response, 200, await dev.hear(body, site))
     // A test website gets what's live, whether or not it fits the new code. Seeing how it does is what the test is for.
@@ -186,17 +187,27 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     if (['preview', 'try'].includes(action) && publishedMark(data) !== mark) take(readPublished(data))
     // How it would go for visitors if this were live: on the page itself, or on every page, because others may show it too.
     if (action === 'try') {
-      const next = { ...published, [id]: { version: '', by: '', publishedAt: new Date().toISOString(), content, ...(body.slug && { slug: body.slug }), ...(now && { firstPublishedAt: now.firstPublishedAt ?? now.publishedAt }) } }
-      if (!body.everywhere) { try { tryOut(site, place, content, next); return send(response, 200, {}) } catch (error) { return send(response, 422, { message: `The page’s code failed with this content: ${(error as Error).message}` }) } }
-      const already = new Set(check(site, published, false).map((one) => one.id))
-      return send(response, 200, { broken: check(site, next, false).filter((one) => !already.has(one.id)) })
+      const before = published
+      const next = { ...before, [id]: { version: '', by: '', publishedAt: new Date().toISOString(), content, ...(body.slug && { slug: body.slug }), ...(now && { firstPublishedAt: now.firstPublishedAt ?? now.publishedAt }) } }
+      const trouble = (place: Place, around: Published) => { try { tryOut(site, place, around[place.id]?.content ?? {}, around); return } catch (error) { return { id: place.id, path: place.path, message: (error as Error).message, ...(unset.size && { unset: [...unset] }) } } }
+      if (preview) return send(response, 200, { broken: (body.everywhere ? visiblePlaces(site, false, next) : [place]).flatMap((one) => trouble(one, next) ?? []) })
+      if (!body.only) return send(response, 404, { message: 'This website draws no drafts. Wiblet’s admin does, in a process of its own.' })
+      // Where visitors are, it only draws what couldn't be drawn anywhere else, such as a page that needs one of this website's settings. Visitors get their turn in between.
+      const broken = []
+      for (const one of visiblePlaces(site, false, next).filter(({ id }) => body.only?.includes(id))) {
+        await new Promise((done) => setImmediate(done))
+        const found = trouble(one, next)
+        // One that's broken for visitors already doesn't stop another from going live.
+        if (found && (one.id === id || !trouble(placeById(site, one.id, before) ?? one, before))) broken.push(found)
+      }
+      return send(response, 200, { broken })
     }
     // Drawing comes first, so content that breaks the page's code never goes live.
     let html: string
     try {
       html = action === 'preview' ? drawWithFields(place.fields, (change) => draw(site, place, content, published, change, { origin: originFor(site, request) })) : tryOut(site, place, content)
     } catch (error) {
-      return send(response, 422, { message: `The page’s code failed with this content: ${(error as Error).message}` })
+      return send(response, 422, { message: `The page’s code failed with this content: ${(error as Error).message}`, ...(unset.size && { unset: [...unset] }) })
     }
     if (action === 'preview') return send(response, 200, { html })
 

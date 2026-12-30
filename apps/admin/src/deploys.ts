@@ -10,7 +10,7 @@ import { startHost, testLink, type BuildAbout, type HostState } from 'wiblet/hos
 import type { openMedia } from 'wiblet/media'
 import { mediaIn } from 'wiblet/content'
 import { sendMedia, sendNeeded } from './media.ts'
-import { openDrawing } from './drawing.ts'
+import { openDrawing, standIns } from './drawing.ts'
 import { Problem } from './problem.ts'
 import type { Store } from './store.ts'
 import { connectWebsite, type Website } from './website.ts'
@@ -251,7 +251,7 @@ export function openDeploys({ db, store, media, website, siteKey, data, test, he
     if (host || !test || !repository()) return
     try {
       const { WIBLET_TEST_ADDRESS: _, ...env } = clean() as NodeJS.ProcessEnv
-      host = await startHost({ key: testKey, data: join(data, 'test'), port: test.port, host: test.host, test: test.address, env })
+      host = await startHost({ key: testKey, data: join(data, 'test'), port: test.port, host: test.host, test: test.address, env: { ...env, ...standIns(process.env) } })
       testing = connectWebsite(host.url.replace('localhost', '127.0.0.1'), testKey, test.address)
       delete trouble.test
     } catch (error) {
@@ -285,7 +285,7 @@ export function openDeploys({ db, store, media, website, siteKey, data, test, he
     return next
   }
   const drawing = openDrawing({
-    website, live: () => store.liveVersions(), packed, data: join(data, 'drafts'), key: createHash('sha256').update(`drafts ${siteKey}`).digest('base64url'), env: clean() as NodeJS.ProcessEnv,
+    website, live: () => store.liveVersions(), packed, data: join(data, 'drafts'), key: createHash('sha256').update(`drafts ${siteKey}`).digest('base64url'), env: { ...clean(), ...standIns(process.env) } as NodeJS.ProcessEnv,
     limits: { page: limit('WIBLET_PREVIEW_TIMEOUT', 8000), everything: limit('WIBLET_TRY_TIMEOUT', MINUTE), memory: limit('WIBLET_PREVIEW_MEMORY', 512), quiet: limit('WIBLET_PREVIEW_IDLE', MINUTE) },
   })
   const again = () => { timer = setTimeout(() => void look().finally(() => { if (!stopped) again() }), LOOK); timer.unref() }

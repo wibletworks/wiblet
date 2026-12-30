@@ -26,6 +26,18 @@ export interface DrawingOptions {
   limits: { page: number; everything: number; memory: number; quiet: number }
 }
 
+/** The website's code answered, and it can't draw this. */
+class Refusal extends Problem {
+  status: number
+  constructor(message: string, status: number, problems?: ContentProblem[], unset?: string[]) { super('invalid', message + advice(unset), problems); this.status = status }
+}
+const advice = (unset: string[] = []) => (unset.length ? `\n\nDrafts are drawn without the website’s own settings, and its code looked for ${unset.join(', ')}. You can still publish this, because the live website has them and tries it there first. To see drafts of it, give the admin’s server a stand-in, in a setting called ${STAND_IN}${unset[0]}.` : '')
+
+/** What the admin's settings for this start with. */
+const STAND_IN = 'WIBLET_STAND_IN_'
+/** What the website's code finds where drafts are drawn, and on the test website, in place of the live website's settings. Whoever runs the admin gives them on purpose, and nothing else of the admin's gets there. */
+export const standIns = (env: NodeJS.ProcessEnv) => Object.fromEntries(Object.entries(env).filter(([name]) => name.startsWith(STAND_IN) && !/^(WIBLET_|NODE_|PATH$|PORT$|HOST$|LD_)/.test(name.slice(STAND_IN.length))).map(([name, value]) => [name.slice(STAND_IN.length), value]))
+
 export function openDrawing({ website, live, packed, data: place, key, env, limits }: DrawingOptions) {
   mkdirSync(place, { recursive: true, mode: 0o700 })
   // Node's limits on files go by where a folder really is.
@@ -75,7 +87,7 @@ export function openDrawing({ website, live, packed, data: place, key, env, limi
     const { port, child } = await ready(id)
     clearTimeout(quiet)
     let response: Response
-    let answer: (Answer & { message?: string; problems?: ContentProblem[] }) | undefined
+    let answer: (Answer & { message?: string; problems?: ContentProblem[]; unset?: string[] }) | undefined
     try {
       response = await fetch(`http://127.0.0.1:${port}/_wiblet/${action}`, { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: JSON.stringify({ bridge: BRIDGE_VERSION, ...body }), signal: AbortSignal.timeout(lasts) })
       answer = await response.json() as typeof answer
@@ -86,9 +98,7 @@ export function openDrawing({ website, live, packed, data: place, key, env, limi
     }
     quiet = setTimeout(end, limits.quiet)
     quiet.unref()
-    // Code from before it could be tried out like this can still draw the page.
-    if (response.status === 404 && action === 'try') return ('everywhere' in body ? { broken: [] } : await ask(id, 'preview', body, lasts, late)) as Answer
-    if (!response.ok) throw new Problem('invalid', answer?.message ?? 'The website’s code gave no answer.', answer?.problems)
+    if (!response.ok) throw new Refusal(answer?.message ?? 'The website’s code gave no answer.', response.status, answer?.problems, answer?.unset)
     return answer!
   }
 
@@ -118,10 +128,24 @@ export function openDrawing({ website, live, packed, data: place, key, env, limi
     },
     /** Draws the page the way visitors would get it, and then every other page, because they may show it too. It throws if any would break. */
     tryOut: (page: string, content: Content, slug?: string) => next(async (id) => {
+      type Broken = { broken: { id: string; path: string; message: string }[] }
       const body = { page, content, ...(slug && { slug }) }
       const kept = 'Nothing was published, and visitors see what they saw before.'
-      await ask(id, 'try', body, limits.page, `With this, the page never finishes drawing. ${kept}`)
-      const { broken } = await ask<{ broken: { path: string; message: string }[] }>(id, 'try', { ...body, everywhere: true }, limits.everything, `With this, another page of the website never finishes drawing. ${kept}`)
+      const failed = new Set<string>()
+      try {
+        for (const one of (await ask<Broken>(id, 'try', body, limits.page, `With this, the page never finishes drawing. ${kept}`)).broken) failed.add(one.id)
+        for (const one of (await ask<Broken>(id, 'try', { ...body, everywhere: true }, limits.everything, `With this, another page of the website never finishes drawing. ${kept}`)).broken) failed.add(one.id)
+      } catch (error) {
+        if (!(error instanceof Refusal && error.status === 404)) throw error
+        // Code from before it could be tried out like this can still draw the page. The website looks for itself whether that fails.
+        await ask(id, 'preview', { page, content }, limits.page, `With this, the page never finishes drawing. ${kept}`).catch((error) => { if (!(error instanceof Refusal)) throw error })
+        return
+      }
+      if (!failed.size) return
+      // It may only be missing the website's own settings here. The website has them, so it draws just these, and says which would break there.
+      const { broken } = await website.tryOut({ ...body, only: [...failed] })
+      const mine = broken.find((one) => one.id === page)
+      if (mine) throw new Problem('invalid', `The page’s code failed with this content: ${mine.message}`)
       if (broken.length) throw new Problem('invalid', `This would break ${broken.length === 1 ? 'another page' : `${broken.length} other pages`} of the website. ${kept}\n\n${broken.slice(0, 10).map(({ path, message }) => `${path}: ${message}`).join('\n')}`)
     }),
     stop() { stopped = true; end() },

@@ -74,6 +74,8 @@ export function connectWebsite(at: string, key: string, url = at) {
     addresses: () => call<Addresses>('addresses'),
     redirect: (change: { from: string; to: string | null; by: string } | { from: string; remove: true }) => call<Addresses>('redirect', change),
     preview: (page: string, content: Content) => call<{ html: string }>('preview', { page, content }),
+    /** Has it draw these pages as they'd be with this content, and gives the ones that would break. */
+    tryOut: async (what: { page: string; content: Content; slug?: string; only: string[] }) => read<{ broken: { id: string; path: string; message: string }[] }>(await ask('try', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ bridge: BRIDGE_VERSION, ...what }) }, 60)),
     publish: (page: string, release: Release) => call<{ version: string }>('publish', { page, ...release }),
     /** Sends a picture, unless the website already has it. */
     sendMedia: async (id: string, file: () => Buffer) => {
