@@ -35,6 +35,8 @@ export interface Context {
   address: string
   /** Whether it's on a server, where a path or a terminal is no use to anyone. */
   onServer: boolean
+  /** Whether it's someone's own, with its website on the same computer, so nothing done here reaches a real one. */
+  onlyHere: boolean
   guides: string
   by: string
   /** How far it can go, if it's an agent. */

@@ -77,7 +77,7 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
   const people = openPeople(ask, (id) => live.left(id))
   const deploys = address && deploying ? openDeploys({ store, media, website, data: deploying.data, test: deploying.test && { ...deploying.test, host: listenOn }, here: new URL(address).hostname === 'localhost', changed }) : undefined
   const seo = openSeo({ store, website, siteKey: keys.site, everything: () => everything(as('Wiblet')), changed, indexNow })
-  const context = { deploys, seo, store, people, together, media, startPictures: new Map<string, string | undefined>(), website, guides, changed, onServer: !!address }
+  const context = { deploys, seo, store, people, together, media, startPictures: new Map<string, string | undefined>(), website, guides, changed, onServer: !!address, onlyHere: !address && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(new URL(websiteUrl).hostname) }
   const addressOf = ({ headers: { host } }: IncomingMessage) => address ?? `http://${host}`
   const as = (by: string, at = '', owner = false, self?: string): Context => ({ ...context, by, owner, self, address: at })
   const access = await openAccess(ask, address ? undefined : keys.agent, !!address)
@@ -116,7 +116,7 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
     const now = async (given?: Me) => {
       const me = given ?? await who(request)
       const [{ provider, passwords }, signIn] = [await people.settings(), await people.signIn()]
-      return { signIn: !!address || signIn, passwords, ...(address && { onServer: true as const, ...(!signIn && { nobodyYet: true as const }) }), ...(provider && { provider: provider.name }), ...(me && { me: { ...me, connected: await people.isConnected(me.id) } }) }
+      return { signIn: !!address || signIn, passwords, ...(context.onlyHere && { onlyHere: true as const }), ...(address && { onServer: true as const, ...(!signIn && { nobodyYet: true as const }) }), ...(provider && { provider: provider.name }), ...(me && { me: { ...me, connected: await people.isConnected(me.id) } }) }
     }
     if (action === 'me') {
       const id = read(request, trip)

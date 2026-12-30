@@ -647,7 +647,7 @@ test('every page is in one list, and one written in code opens as a preview that
   assert.equal(pages.length, 14)
   ;(await screen.until('a guide', () => screen.document.querySelector<HTMLAnchorElement>('a[href="/pages/using-the-admin"]'))).click()
   await screen.sees('Change it in docs/using-the-admin.md.')
-  await screen.until('a preview of the guide', () => screen.document.querySelector('iframe')?.getAttribute('srcdoc')?.includes('Open it at'))
+  await screen.until('a preview of the guide', () => screen.document.querySelector('iframe')?.getAttribute('srcdoc')?.includes('it has an address of its own'))
   assert.equal(screen.button('Publish'), undefined)
 })
 
@@ -911,7 +911,7 @@ test('someone lets an agent in, as far as they choose', async (t) => {
 test('someone makes a token for a script, and removes it', async (t) => {
   const it = await install(t)
   const screen = await openScreens(t, it.admin.url, '/agents')
-  await screen.sees(`claude mcp add --transport http wiblet ${it.admin.url}/mcp`)
+  await screen.sees(`claude mcp add --transport http wiblet-local ${it.admin.url}/mcp`)
   await screen.press('Make a token')
   await screen.type('What is it for?', 'Nightly check')
   await screen.press('Make the token')

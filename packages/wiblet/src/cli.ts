@@ -6,26 +6,28 @@ import { parseEnv } from 'node:util'
 import { buildSite } from './build.ts'
 import { addressFrom, addressOf, ConnectProblem, copyContent, lastCopy, saveAddress } from './connect.ts'
 import { importEntries } from './import.ts'
-import { init, update } from './init.ts'
+import { adminIn, init, update } from './init.ts'
 import { addMedia, listMedia, mediaInCode, useMedia } from './library.ts'
 import { localKeys } from './keys.ts'
-import { needPort, runTogether, startOrExplain } from './terminal.ts'
+import { needPort, runTogether, startOrExplain, type Part } from './terminal.ts'
 
 const HELP = `Usage: wiblet <command>
 
   init <folder>      Makes a new website in a folder of its own
-  dev                Runs the website on this computer, and shows each change as you make it
+  dev                Runs the website and an admin of its own on this computer, and shows each change as you make it
   connect <address>  Says which Wiblet the website belongs to, and copies what’s live from there
   pull               Copies what’s live again. Add --all to replace what you published here too
   media              Lists the pictures in Wiblet’s media library
   media add <file>   Puts a picture in the library, and names it in src/media.ts for your code. Add --alt "what it shows"
   media use <id>     Names one that’s in the library already
-  import <file>      Adds many entries to a collection from a JSON file. Add --check to only look, or --publish
+  import <file>      Adds many entries to a collection from a JSON file. Add --check to only look, or --publish.
+                     They go to the admin on this computer, unless --to says another
   build              Makes the live website, in dist
+  password [email]   Makes a link to choose a new password, for the admin on this computer
   start              Builds the website and runs that build, the way a server would
   update <folder>    Gives a website this copy of Wiblet
 
-Run dev, connect, pull, media, import, build and start in the website’s folder.`
+Run dev, connect, pull, media, import, build, password and start in the website’s folder.`
 
 const stop = (message: string): never => { console.error(message); process.exit(1) }
 
@@ -33,9 +35,10 @@ const [command, ...given] = process.argv.slice(2)
 const root = process.cwd()
 const data = join(root, '.wiblet')
 const port = process.env.WIBLET_SITE_PORT ?? '4800'
+const adminPort = process.env.WIBLET_ADMIN_PORT ?? '4700'
 
 if (Number(process.versions.node.split('.')[0]) < 24) stop(`Wiblet needs Node 24 or newer. This is ${process.version}.`)
-if (['dev', 'connect', 'pull', 'media', 'import', 'build', 'start'].includes(command!) && !existsSync(join(root, 'src/site.tsx'))) stop('There’s no website in this folder, because it has no src/site.tsx. Go to the website’s folder, or make a new one with: wiblet init my-website')
+if (['dev', 'connect', 'pull', 'media', 'import', 'build', 'password', 'start'].includes(command!) && !existsSync(join(root, 'src/site.tsx'))) stop('There’s no website in this folder, because it has no src/site.tsx. Go to the website’s folder, or make a new one with: wiblet init my-website')
 
 const from = (address: string, why = `copy the website’s content from ${new URL(address).host}`) => ({ root, data, address, say: (link: string) => console.log(`\nTo ${why}, let this computer in. If your browser doesn’t open, go to:\n\n  ${link}\n`) })
 /** Brings what's live to this computer, and says what came. */
@@ -52,11 +55,29 @@ const plainly = async (what: () => Promise<void>) => { try { await what() } catc
 /** Which Wiblet the website belongs to, or why that can't be read. */
 const belongsTo = () => { try { return addressOf(root) } catch (error) { return stop(`The wiblet address in package.json is wrong. ${(error as Error).message}`) } }
 
+const NO_ADMIN = `This website has no admin of its own yet. To add one, run this in Wiblet’s folder:  npx wiblet update ${JSON.stringify(root)}`
+const needAdminPort = () => needPort('Admin', 'WIBLET_ADMIN_PORT', Number(adminPort))
+/** The website's own admin, for this computer. It never works with a website anywhere else, whatever the terminal says. */
+function ownAdmin(...args: string[]): Part | undefined {
+  const found = given.includes('--no-admin') ? undefined : adminIn(root)
+  if (!found) { if (!given.includes('--no-admin')) console.log(NO_ADMIN); return }
+  return { args: [join(found, 'src/main.js'), ...args], env: { WIBLET_ADDRESS: '', WIBLET_ADMIN_DATABASE_URL: '', WIBLET_SITE_ADDRESS: '', WIBLET_SITE_URL: `http://localhost:${port}`, WIBLET_SITE_KEY: localKeys(data).site, WIBLET_ADMIN_DATA: join(data, 'admin') } }
+}
+
 if (command === 'init') {
   if (given.length !== 1) stop('Say which folder to make, such as: wiblet init my-website')
   const folder = resolve(given[0]!)
   await init(folder).catch((error: Error) => stop(error.message))
   console.log(`Your website is in ${folder}\n\nTo run it:\n\n  cd ${relative(root, folder) || '.'}\n  npm install\n  npm run dev`)
+} else if (command === 'dev' && !given.includes('--no-admin')) {
+  await needPort('Website', 'WIBLET_SITE_PORT', Number(port))
+  const admin = ownAdmin()
+  if (admin) await needAdminPort()
+  const parts: [string, Part][] = [['website', { args: [process.argv[1]!, 'dev', '--no-admin'] }], ...(admin ? [['admin', admin] as [string, Part]] : [])]
+  runTogether(parts.map(([, part]) => part)).forEach((child, index) => child.on('exit', (code) => {
+    if (parts.length === 1) process.exit(code ?? 0)
+    if (code) console.error(`The ${parts[index]![0]} stopped with an error. The other one keeps running. Press Ctrl+C to stop it.`)
+  }))
 } else if (command === 'dev') {
   // Said before React loads, because whatever started this may have just built something for production, and React then leaves out what the preview needs.
   process.env.NODE_ENV = 'development'
@@ -101,12 +122,12 @@ if (command === 'init') {
 } else if (command === 'import') {
   await plainly(async () => {
     const at = given.indexOf('--to')
-    const address = at < 0 ? undefined : addressFrom(given.splice(at, 2)[1] ?? stop('Say where you open Wiblet’s admin after --to, such as: --to http://localhost:4700'))
+    const address = at < 0 ? undefined : addressFrom(given.splice(at, 2)[1] ?? stop('Say where you open Wiblet’s admin after --to, such as: --to https://admin.example.com'))
     const [has, files] = [(name: string) => given.includes(name), given.filter((one) => !one.startsWith('--'))]
     const odd = given.find((one) => one.startsWith('--') && !['--check', '--publish', '--replace'].includes(one))
-    if (files.length !== 1 || odd) stop(`${odd ? `There’s no ${odd}. ` : ''}Use one of these:\n\n  npx wiblet import gear.json --check\n  npx wiblet import gear.json\n  npx wiblet import gear.json --publish\n\nAdd --replace to change the ones that are there already, and --to http://localhost:4700 for the Wiblet on this computer.`)
+    if (files.length !== 1 || odd) stop(`${odd ? `There’s no ${odd}. ` : ''}Use one of these:\n\n  npx wiblet import gear.json --check\n  npx wiblet import gear.json\n  npx wiblet import gear.json --publish\n\nAdd --replace to change the ones that are there already, and --to https://admin.example.com to send them to another Wiblet than the one on this computer.`)
     const [check, publish] = [has('--check'), has('--publish')]
-    const { saved, published, failed, waiting, down, unseen, stopped } = await importEntries({ ...from(address ?? needAddress(), publish && !check ? 'add entries and publish them' : 'add entries as drafts'), once: !!address }, resolve(files[0]!), { check, publish, replace: has('--replace'), say: console.log })
+    const { saved, published, failed, waiting, down, unseen, stopped } = await importEntries({ ...from(address ?? `http://localhost:${adminPort}`, publish && !check ? 'add entries and publish them' : 'add entries as drafts'), once: true, own: !address }, resolve(files[0]!), { check, publish, replace: has('--replace'), say: console.log })
     const those = (does: string) => saved.filter((one) => one.does === does)
     const entries = (many: number) => `${many} ${many === 1 ? 'entry' : 'entries'}`
     if (check) console.log('Nothing is wrong with it, and nothing was saved. This is what it would do:')
@@ -127,8 +148,13 @@ if (command === 'init') {
   await update(resolve(given[0]!)).catch((error: Error) => stop(error.message))
 } else if (command === 'build') {
   console.log(`Built ${relative(root, await buildSite({ root }))}`)
+} else if (command === 'password') {
+  const [child] = runTogether([ownAdmin('password', ...given) ?? process.exit(1)])
+  child!.on('exit', (code) => process.exit(code ?? 1))
 } else if (command === 'start') {
   await needPort('Website', 'WIBLET_SITE_PORT', Number(port))
+  const admin = ownAdmin()
+  if (admin) await needAdminPort()
   // Only npm run dev reads it, because a server has no such file. Its names are said and never its values. In a file that's written wrong, part of a key can look like a name.
   const file = join(root, '.env')
   const unread = existsSync(file) ? Object.keys(parseEnv(readFileSync(file, 'utf8'))).filter((name) => process.env[name] === undefined) : []
@@ -136,7 +162,7 @@ if (command === 'init') {
   if (unread.length) console.log(`There’s a .env file here, and npm start doesn’t read it${names.length ? `, so ${names.length > 1 ? 'these aren’t' : 'this isn’t'} set: ${names.join(', ')}` : ''}.\nTo start the website with it:  node --env-file=.env ${relative(root, process.argv[1]!)} start\n`)
   const { startLocalDatabase } = await import('./local-database.ts')
   const local = process.env.WIBLET_DATABASE_URL ? undefined : await startLocalDatabase(join(data, 'database'))
-  const [website] = runTogether([{ args: [join(await buildSite({ root }), 'server.js')], env: { PORT: port, WIBLET_SITE_KEY: localKeys(data).site, WIBLET_DATA: data, WIBLET_LOCAL: '1', WIBLET_CODE: root, ...(local && { WIBLET_DATABASE_URL: local.url }) } }])
+  const [website] = runTogether([{ args: [join(await buildSite({ root }), 'server.js')], env: { PORT: port, WIBLET_SITE_KEY: localKeys(data).site, WIBLET_DATA: data, WIBLET_LOCAL: '1', WIBLET_CODE: root, ...(local && { WIBLET_DATABASE_URL: local.url }) } }, ...(admin ? [admin] : [])])
   website!.on('exit', (code) => void Promise.resolve(local?.stop()).finally(() => process.exit(code ?? 0)))
 } else {
   console.log(HELP)

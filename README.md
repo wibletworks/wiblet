@@ -27,7 +27,7 @@ To build a website of your own, in its own folder:
 npx wiblet init ~/Developer/my-website
 ```
 
-[Building a website](docs/building-a-website.md) says what to do next, and how to put one on a server.
+It comes with an admin of its own for your computer, so from then on you don’t need this folder to work on it. [Building a website](docs/building-a-website.md) says what to do next, and how to put one on a server.
 
 ## Guides
 
@@ -50,7 +50,7 @@ The website in `sites/docs` shows the same guides, with a search. It’s deploye
 | Folder | What it holds |
 | --- | --- |
 | `packages/wiblet` | The framework: what a website imports, the `wiblet` command, and the template for a new website |
-| `apps/admin` | The admin: its operations, web server, MCP server and screens |
+| `apps/admin` | The admin: its operations, web server, MCP server and screens. A website’s folder gets a copy to run locally |
 | `sites/docs` | Wiblet’s own docs website, the first one built on Wiblet |
 | `docs` | The guides |
 | `test` | The tests. Run them with `npm test` and `npm run typecheck` |
