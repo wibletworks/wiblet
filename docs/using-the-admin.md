@@ -131,6 +131,8 @@ You can keep editing, and drafts are still saved. The page and publishing wait u
 
 It also works the other way round. The website has its own copy of everything you’ve published, so it stays up when the admin is off, being updated or broken.
 
+If the website is on and can’t draw the page, a note says why, over the page as it was. You can keep typing on it, and it’s drawn again once that’s fixed. If the website’s code has changed, the page waits until your cursor has left it.
+
 ## Use it with other people
 
 On your own computer, only you can open the admin. To use it with other people, [put it on a server](on-a-server.md) and [sign in](signing-in.md).

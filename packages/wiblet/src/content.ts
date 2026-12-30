@@ -114,6 +114,11 @@ export function forPage(fields: Fields, content: Content): Content {
 }
 
 /** What's wrong with the shape of some content. A draft with one of these can't be saved. */
+/** The most characters any one text value can hold. A draft is kept in one process and drawn there, so an unbounded field could hold up everyone. The page's own `max` is a smaller, friendlier limit on top of this. */
+export const MAX_FIELD = 100_000
+const tooLong = (value: string) => value.length > MAX_FIELD
+const TOO_LONG = `This is too long. The most is ${MAX_FIELD.toLocaleString('en')} characters.`
+
 export function shapeProblems(fields: Fields, content: Content, whole = false, at = ''): ContentProblem[] {
   const problems: ContentProblem[] = []
   const names = Object.keys(fields).join(', ')
@@ -123,14 +128,17 @@ export function shapeProblems(fields: Fields, content: Content, whole = false, a
     if (!field) problems.push({ field: path, message: `There is no field called "${name}". The fields are: ${names}.` })
     else if (field.kind === 'link') {
       if (!isLink(value)) problems.push({ field: path, message: 'A link needs a "label" and an "href", both text.' })
+      else if (tooLong(value.label) || tooLong(value.href)) problems.push({ field: path, message: TOO_LONG })
     } else if (field.kind === 'media') {
       if (!isMediaChoice(value) || (value.id && !isMediaId(value.id))) problems.push({ field: path, message: 'A picture needs an "id" from list_media and an "alt" that says what it shows, both text. An empty id means none.' })
+      else if (tooLong(value.alt)) problems.push({ field: path, message: TOO_LONG })
     } else if (field.kind === 'list') {
       if (!Array.isArray(value) || !value.every(isObject)) problems.push({ field: path, message: `This has to be a list of ${field.item}s, each with: ${Object.keys(field.fields).join(', ')}.` })
       else value.forEach((item, index) => problems.push(...shapeProblems(field.fields, item, true, `${path}.${index}.`)))
     } else if (field.kind === 'toggle') {
       if (typeof value !== 'boolean') problems.push({ field: path, message: 'This has to be true or false.' })
     } else if (typeof value !== 'string') problems.push({ field: path, message: field.kind === 'richText' ? 'This has to be text, written as Markdown.' : 'This has to be text.' })
+    else if (tooLong(value)) problems.push({ field: path, message: TOO_LONG })
   }
   if (whole) for (const name of Object.keys(fields)) if (!Object.hasOwn(content, name)) problems.push({ field: at + name, message: 'This is missing. Send an empty value to leave it blank.' })
   return problems

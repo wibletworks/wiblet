@@ -66,7 +66,7 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
   const seo = openSeo({ db: store.db, website, siteKey: keys.site, everything: () => everything(as('Wiblet')), changed, indexNow })
   const context = { deploys, seo, store, people, together, media, startPictures: new Map<string, string | undefined>(), website, guides, changed, onServer: !!address }
   const addressOf = ({ headers: { host } }: IncomingMessage) => address ?? `http://${host}`
-  const as = (by: string, at = '', owner = false): Context => ({ ...context, by, owner, address: at })
+  const as = (by: string, at = '', owner = false, self?: string): Context => ({ ...context, by, owner, self, address: at })
   const access = openAccess(store.db, address ? undefined : keys.agent, !!address)
   /** What an agent's changes are by. */
   const nameOf = ({ name, person }: AgentRow) => (person ? `${name} for ${person.name}` : name)
@@ -246,7 +246,7 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
       if (action === 'sign_in_settings' && (json || request.method === 'GET')) return settings(request, response, me)
       if (action === 'agents' && (json || request.method === 'GET')) return agents(request, response, me)
       if (!json) return send(response, 405, { message: 'Send JSON with POST.' })
-      return send(response, 200, await run(as(me.name, addressOf(request), me.owner), action, await readJson(request, LARGEST_REQUEST)))
+      return send(response, 200, await run(as(me.name, addressOf(request), me.owner, me.id), action, await readJson(request, LARGEST_REQUEST)))
     }
 
     if (path === '/signed-in' && request.method === 'GET') return back(request, response)

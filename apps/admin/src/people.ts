@@ -5,7 +5,7 @@ import { Problem } from './problem.ts'
 
 /** An owner decides who else may come in. Everyone can do the rest. */
 export interface Me { id: string; name: string; owner: boolean }
-export interface PersonRow extends Me { email: string; madeAt: string; lastSeen?: string; /** They have an account at the provider that they sign in with. */ connected: boolean }
+export interface PersonRow extends Me { /** Only an owner, or the person themselves, is shown an email address. */ email?: string; madeAt: string; lastSeen?: string; /** They have an account at the provider that they sign in with. */ connected: boolean }
 /** Where people have accounts already, such as Authentik. */
 export interface Provider {
   name: string
@@ -121,7 +121,8 @@ export function openPeople(db: DatabaseSync, left: (id: string) => void = () => 
   return {
     /** Whether people have to sign in. */
     signIn: () => count() > 0,
-    list: (): PersonRow[] => (db.prepare('SELECT * FROM people ORDER BY made_at').all() as Row[]).map((one) => ({ id: String(one.id), name: String(one.name), owner: !!one.owner, email: String(one.email), madeAt: String(one.made_at), connected: isConnected(String(one.id)), ...(one.last_seen && { lastSeen: String(one.last_seen) }) })),
+    // An owner sees everyone's email address, and everyone sees their own; others get names only, never the team's addresses. With no viewer (a trusted local caller, such as the password-reset command) all are shown.
+    list: (viewer?: { owner?: boolean; id?: string }): PersonRow[] => (db.prepare('SELECT * FROM people ORDER BY made_at').all() as Row[]).map((one) => ({ id: String(one.id), name: String(one.name), owner: !!one.owner, ...(!viewer || viewer.owner || viewer.id === String(one.id) ? { email: String(one.email) } : {}), madeAt: String(one.made_at), connected: isConnected(String(one.id)), ...(one.last_seen && { lastSeen: String(one.last_seen) }) })),
     invites: (): InviteRow[] => (db.prepare('SELECT id, name, made_by, expires_at FROM links WHERE person IS NULL AND expires_at > ? ORDER BY expires_at').all(now()) as Row[]).map((one) => ({ id: String(one.id), name: String(one.name), madeBy: String(one.made_by), expiresAt: String(one.expires_at) })),
     /** A link to make the first account with, for an admin that other computers can reach. Only the newest one works. */
     firstLink() { db.prepare('DELETE FROM links').run(); return makeLink('', '') },

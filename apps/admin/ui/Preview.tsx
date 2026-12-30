@@ -7,6 +7,8 @@ import { RichEditor } from './rich-editor.ts'
 import type { SharedDraft } from './shared-draft.ts'
 
 const WIDE = 1200
+/** How long to wait before asking a website that didn't answer again, in milliseconds. */
+const AGAIN = 3000
 
 /** A field, as it shows on the page. */
 export interface Spot { path: string; label: string }
@@ -38,7 +40,9 @@ const ready = (html: string, website: string) => html.replaceAll(/(["'(;]|, )\/m
 
 /** The website draws the draft and the admin shows it, so this is the real page. With editing, people change it right there. */
 export function Preview({ id, stamp, website, editing }: { id: string; stamp: string; website: Answer<'get_page'>['website']; editing?: OnPage }) {
-  const [html, setHtml] = useState('')
+  /** The drawing that the page was loaded with. Another one loads a new page. */
+  const [page, setPage] = useState<{ html: string; count: number }>()
+  const [tries, setTries] = useState(0)
   const [failure, setFailure] = useState<ApiError>()
   const [size, setSize] = useState({ width: WIDE, height: 800 })
   const [over, setOver] = useState<Box>()
@@ -50,8 +54,8 @@ export function Preview({ id, stamp, website, editing }: { id: string; stamp: st
   const typing = useRef<PageTyping>(undefined)
   const scrolled = useRef(0)
   const resizing = useRef<ReturnType<typeof setTimeout>>(undefined)
-  /** What the page shows now, and a newer drawing that waits for the cursor to leave. */
-  const shown = useRef<{ stamp?: string; code?: number | undefined; waiting?: { html: string; revision: number } }>({})
+  /** What the page shows now, and a newer drawing that waits for the cursor to leave. New code needs a new page, for its styles. */
+  const shown = useRef<{ stamp?: string; code?: number | undefined; revision?: number; waiting?: { html: string; revision: number; code: number | undefined } }>({})
   const latest = useRef(editing)
   latest.current = editing
   const scale = Math.min(1, size.width / WIDE)
@@ -69,13 +73,29 @@ export function Preview({ id, stamp, website, editing }: { id: string; stamp: st
     if (!editors.some((one) => one.focused)) ask(undefined)
   })
 
-  const redraw = (next: string) => {
-    const revision = latest.current?.draft.revision ?? 0
-    if (typing.current!.redraw(next)) { delete shown.current.waiting; setOver(undefined); setDrawn((count) => count + 1) } else { shown.current.waiting = { html: next, revision }; delete shown.current.stamp }
+  /** Whether someone's cursor is on the page. */
+  const inside = () => !!typing.current?.active || !!typing.current?.editors.some((one) => one.focused)
+  const draw = (html: string, revision: number, code: number | undefined) => {
+    const mine = code === shown.current.code ? typing.current : undefined
+    if (mine ? !mine.redraw(html) : inside()) {
+      shown.current.waiting = { html, revision, code }
+      delete shown.current.stamp
+      return
+    }
+    delete shown.current.waiting
+    if (mine) { setOver(undefined); return setDrawn((count) => count + 1) }
+    scrolled.current = frame.current?.contentWindow?.scrollY ?? 0
+    // The old page takes no more typing, because the new one wouldn't have it.
+    stop()
+    typing.current = undefined
+    setRich(undefined)
+    Object.assign(shown.current, { code, revision })
+    setPage((last) => ({ html, count: (last?.count ?? 0) + 1 }))
   }
   useEffect(() => {
     if (!website.on || !idle || shown.current.stamp === stamp) return
     let current = true
+    let again: ReturnType<typeof setTimeout> | undefined
     // Everyone's typing shows by itself. This is for what only the website can draw, so it waits for a pause.
     const timer = setTimeout(() => call('preview_page', { page: id }).then((answer) => {
       // Only a drawing of just what the draft says now can be typed on.
@@ -84,14 +104,16 @@ export function Preview({ id, stamp, website, editing }: { id: string; stamp: st
       const next = ready(answer.html, website.url)
       setFailure(undefined)
       latest.current?.seo(answer.seo)
-      const samecode = shown.current.code === website.codeVersion
-      Object.assign(shown.current, { stamp, code: website.codeVersion })
-      if (typing.current && samecode) return redraw(next)
-      scrolled.current = frame.current?.contentWindow?.scrollY ?? 0
-      setHtml(next)
-    }, (error) => { if (current) setFailure(error) }), html ? 250 : 0)
-    return () => { current = false; clearTimeout(timer) }
-  }, [id, stamp, website.on, website.url, website.codeVersion, idle])
+      shown.current.stamp = stamp
+      draw(next, answer.revision, website.codeVersion)
+    }, (error: ApiError) => {
+      if (!current) return
+      // The page stays as it is, and so does the cursor. It still hears about everyone's typing.
+      setFailure(error)
+      if (error.code === 'website_off' || error.code === 'admin_off') again = setTimeout(() => setTries((count) => count + 1), AGAIN)
+    }), page ? 250 : 0)
+    return () => { current = false; clearTimeout(timer); clearTimeout(again) }
+  }, [id, stamp, website.on, website.url, website.codeVersion, idle, tries])
 
   useLayoutEffect(() => {
     if (!pane.current || typeof ResizeObserver === 'undefined') return
@@ -113,10 +135,13 @@ export function Preview({ id, stamp, website, editing }: { id: string; stamp: st
     const page = frame.current!.contentDocument!
     frame.current!.contentWindow?.scrollTo(0, scrolled.current)
     stop()
-    if (latest.current) {
-      const { draft } = latest.current
+    typing.current = undefined
+    const { draft } = latest.current ?? {}
+    // Someone typed while it loaded, so its words are older than the draft's, and typing in them would land in the wrong place. The next drawing is on its way.
+    if (draft && (draft.busy || draft.revision !== shown.current.revision)) delete shown.current.stamp
+    else if (draft) {
       /** Shows the newer drawing that waited for the cursor to leave. */
-      const later = () => setTimeout(() => { const { waiting } = shown.current; if (waiting && !draft.busy && waiting.revision === draft.revision && !typing.current?.active) redraw(waiting.html) })
+      const later = () => setTimeout(() => { const { waiting } = shown.current; if (waiting && !draft.busy && waiting.revision === draft.revision && !inside()) draw(waiting.html, waiting.revision, waiting.code) })
       const mine = typing.current = new PageTyping(page, {
         text: (path) => draft.view.texts.get(path),
         replace: (...change) => draft.replace(...change),
@@ -219,22 +244,27 @@ export function Preview({ id, stamp, website, editing }: { id: string; stamp: st
   const parts = open && editing?.parts(open.paths, open.onlyAddress)
   return (
     <div className="preview" ref={pane}>
-      {failure ? <Notice tone="stop" title="The page didn’t load"><p>{failure.message}</p></Notice>
-        : !html ? <p className="quiet">{website.on ? 'Drawing the page…' : 'The page shows here once the website is on.'}</p>
-        : <iframe ref={frame} title="The page, with your draft" sandbox="allow-same-origin" srcDoc={html} onLoad={loaded}
-            style={{ width: Math.max(WIDE, size.width), height: size.height / scale, transform: `scale(${scale})` }} />}
-      {at && html && <Mark box={at} long={current?.over} />}
-      {over && html && over.path !== at?.path && <Mark box={over} over />}
-      {html && cursors.map(({ id, name, who, cursor, marks }) => (
+      {page ? <iframe key={page.count} ref={frame} title="The page, with your draft" sandbox="allow-same-origin" srcDoc={page.html} onLoad={loaded}
+          style={{ width: Math.max(WIDE, size.width), height: size.height / scale, transform: `scale(${scale})` }} />
+        : !(failure && website.on) && <p className="quiet">{website.on ? 'Drawing the page…' : 'The page shows here once the website is on.'}</p>}
+      {at && page && <Mark box={at} long={current?.over} />}
+      {over && page && over.path !== at?.path && <Mark box={over} over />}
+      {page && cursors.map(({ id, name, who, cursor, marks }) => (
         <div key={id} data-who={who}>
           {marks.map((where, index) => <div key={index} className="highlight" style={where} />)}
           {cursor && <div className="cursor" style={{ ...cursor, width: 2 }}><span>{name}</span></div>}
         </div>
       ))}
-      {html && where && (box
+      {page && where && (box
         ? <Pop key={asking ?? 'picture'} at={{ ...where, path: '', label: 'Picture' }} pane={size} focus={false} close={() => { ask(undefined); rich!.view.focus() }} left={left}><div className="field">{box}</div></Pop>
         : <Bar at={where} pane={size} beside={chosen!.kind === 'line'} left={left}><FormatBar editor={rich!} on={chosen!.kind === 'line' ? 'line' : 'words'} asking={asking === 'link'} ask={(on) => ask(on ? 'link' : undefined)} addPicture={() => ask('picture')} /></Bar>)}
-      {parts && at && html && <Pop key={open.paths.join()} at={at} pane={size} focus={!open.onlyAddress} close={() => setOpen(undefined)}>{parts}</Pop>}
+      {parts && at && page && <Pop key={open.paths.join()} at={at} pane={size} focus={!open.onlyAddress} close={() => setOpen(undefined)}>{parts}</Pop>}
+      {failure && website.on && (
+        <Notice tone="stop" title={page ? 'The page couldn’t be drawn again' : 'The page didn’t load'}>
+          <p>{failure.message}{page && ' What you see is from before that. You can keep typing.'}</p>
+          <button type="button" className="button" onClick={() => setTries((count) => count + 1)}>Try again</button>
+        </Notice>
+      )}
     </div>
   )
 }

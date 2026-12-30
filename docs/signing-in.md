@@ -12,6 +12,8 @@ Once you make an account, everybody signs in, and each change says who made it. 
 
 You’re the first owner. Everyone can edit and publish, and owners also decide who can sign in and how. You can make more owners on the same screen.
 
+Everyone sees each other’s names, but email addresses are shown only to owners, and to each person for their own account, so an editor or an agent never sees the whole team’s addresses.
+
 Each website has its own people, because it has its own admin data.
 
 ## Invite someone

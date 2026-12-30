@@ -6,7 +6,7 @@ Wiblet is a website builder on management rails. A small core runs the content a
 
 - Code first: pages and templates are built in React
 - A simple core, with plugins that add expanded capability
-- A Bridge, so the website runs independently of the admin
+- A Bridge, so the website runs independently of the admin. On a server, previews are drawn in their own process, never the one serving visitors, with a time and memory limit, so no draft can slow the live site
 - A test environment on the Wiblet server
 - A local developer environment
 - SEO deeply baked in
@@ -43,7 +43,7 @@ Each step gets used on Wiblet’s own docs website before the next one starts.
    - **Done:** media from the command line, used in code by name with types
    - **Done:** deploying from the website’s git repository: a push to `main` updates test, and going live is a separate step
 9. SEO:
-   - **Done:** titles, descriptions, share pictures, the sitemap and robots.txt from the page’s own words, with advice before publishing
+   - **Done:** titles, descriptions, share pictures, the sitemap and robots.txt from the page’s own words, with advice before publishing. Canonical links and the sitemap use the website’s configured address, not the one a request carries, and are left out until an address is set
    - **Done:** redirects that appear by themselves when something moves, and a list of the addresses that visitors don’t find
    - **Done:** a check of the whole live site after anything is published, links worth adding, and one place to edit every title and description
    - **Done:** structured data, pages that say almost the same, pages to read again, and telling search engines about each change

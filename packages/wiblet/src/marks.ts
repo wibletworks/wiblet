@@ -3,6 +3,7 @@
 // If the marks changed anything else about the page, the fields that did it are left out, so what people see is always the real page.
 import { createElement, type ComponentType } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { MAX_FIELD } from './content.ts'
 import type { Content, Fields, Link, Media, RichContent } from './index.ts'
 import { PLAIN, WHERE, type RichParts, type Where } from './rich-text.ts'
 
@@ -17,8 +18,16 @@ const read = (digits: string) => parseInt(digits.replaceAll(ZERO, '0').replaceAl
 /** Puts marks around the words of some content. The spaces at each end stay outside, so trimming still works. */
 function mark(fields: Fields, content: Content, paths: string[], at = ''): Content {
   const around = (words: string, path: string) => {
+    // Too much to mark: the page still shows it, it just can't be clicked to edit. This keeps one field from holding up the whole draw.
+    if (words.length > MAX_FIELD) return words
+    // A plain trim, so this stays quick however the spaces fall. A backtracking pattern here could take seconds on a field that's one letter, a long run of spaces, then one letter.
+    const lead = words.length - words.trimStart().length
+    const body = words.slice(lead)
+    const trail = body.length - body.trimEnd().length
+    const before = words.slice(0, lead)
+    const middle = body.slice(0, body.length - trail)
+    const after = body.slice(body.length - trail)
     const number = numbered(paths.push(path) - 1)
-    const [, before = '', middle = '', after = ''] = /^(\s*)([\s\S]*?)(\s*)$/.exec(words)!
     return `${before}${OPEN}${number}${END}${middle}${CLOSE}${number}${END}${after}`
   }
   return Object.fromEntries(Object.entries(content).map(([name, value]) => {

@@ -192,6 +192,8 @@ export interface Site {
   name: string
   /** Where visitors open it, such as https://www.example.com, for search engines. WIBLET_SITE_ADDRESS says so too, and wins. */
   address?: string
+  /** Other sites that may show this one inside a frame. By default none can, which stops click-through tricks. Give full origins, such as ['https://partner.example']. */
+  embed?: readonly string[]
   /** The picture for share previews of pages that have none, such as /share.png. */
   picture?: string
   /** Who the website is for, in schema.org's words, such as { '@type': 'LocalBusiness', telephone }. Its name and address are there already. */

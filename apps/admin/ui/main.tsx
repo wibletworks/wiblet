@@ -37,7 +37,12 @@ export function App() {
   const [failure, setFailure] = useState<ApiError>()
   /** Whoever was here first. If they're signed out, their work stays where it is. */
   const [was, setWas] = useState<Session['me']>()
-  const look = () => { whoAmI().then((now) => { setSession(now); setWas((one) => one ?? now.me); setFailure(undefined) }, setFailure) }
+  /** Goes up each time they sign in. What was asked before that is about someone who was signed out. */
+  const entries = useRef(0)
+  const look = () => {
+    const before = entries.current
+    whoAmI().then((now) => { if (before !== entries.current) return; setSession(now); setWas((one) => one ?? now.me); setFailure(undefined) }, (error) => { if (before === entries.current) setFailure(error) })
+  }
   useEffect(() => { look(); signedOut.heard = look; return () => { delete signedOut.heard } }, [])
   // Someone may have signed in again in another tab.
   useEffect(() => {
@@ -49,6 +54,7 @@ export function App() {
   const entered = (now: Session) => {
     // Someone else mustn't carry on with what the last person left open.
     if (was?.id && now.me?.id !== was.id) return location.replace('/')
+    entries.current++
     setSession(now)
     setWas(now.me)
   }

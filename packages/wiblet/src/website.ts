@@ -34,6 +34,10 @@ export interface WebsiteOptions {
   env?: NodeJS.ProcessEnv
   /** Shows pages that nobody has published, and takes the whole content at once. Whoever runs it decides who can see it. */
   test?: boolean
+  /** It runs on the person's own computer, not a public server, so the address a request carries can be trusted even with no address set. */
+  local?: boolean
+  /** Whether this instance draws previews. Off on the live visitor process, which has no preview address: previews run in their own process so a draft can't hold up visitors. */
+  preview?: boolean
   /** On your own computer only. */
   dev?: {
     /** Finishes each page, with where it stands. */
@@ -50,7 +54,7 @@ export interface WebsiteOptions {
   }
 }
 
-export function createWebsite({ load, key, data, changes = () => 0, address, env = process.env, test, dev }: WebsiteOptions) {
+export function createWebsite({ load, key, data, changes = () => 0, address, env = process.env, test, dev, local, preview = true }: WebsiteOptions) {
   // Different whenever the code might be, so the admin knows to draw its preview again.
   const started = Date.now()
   let published = readPublished(data)
@@ -101,8 +105,16 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     return visiblePlaces(site, test).flatMap((place) => { try { tryOut(site, place, published[place.id]?.content ?? {}); return [] } catch (error) { return [{ id: place.id, path: place.path, message: (error as Error).message }] } })
   }
 
-  /** Where visitors open the website. Search engines need one address for each page, so it's best if someone has said. */
-  const originFor = (site: Site, { headers }: IncomingMessage) => (address ?? site.address ?? `${String(headers['x-forwarded-proto'] ?? 'http').split(',')[0]!.trim()}://${headers.host ?? 'localhost'}`).replace(/\/+$/, '')
+  /** The address a request carries. Fine for reading the request's own URL, but not to be trusted for what search engines are told. */
+  const requestOrigin = ({ headers }: IncomingMessage) => `${String(headers['x-forwarded-proto'] ?? 'http').split(',')[0]!.trim()}://${headers.host ?? 'localhost'}`
+  // Anyone can send any Host, so on a public server the request's own address isn't trusted for canonical links or the sitemap. localhost is, and so is the person's own machine.
+  const isLoopback = (host = '') => /^(localhost|127\.0\.0\.1|\[::1\]|::1)(:\d+)?$/i.test(host)
+  /** Where visitors open the website, for search engines. The configured address wins; otherwise the request's address, but only where it can be trusted. Undefined means Wiblet won't guess, so it leaves canonical and the sitemap out rather than point them at an address an attacker chose. */
+  const originFor = (site: Site, request: IncomingMessage): string | undefined => {
+    const configured = address ?? site.address
+    if (configured) return configured.replace(/\/+$/, '')
+    return dev || test || local || isLoopback(request.headers.host) ? requestOrigin(request) : undefined
+  }
 
   /** The page of this website that someone came from. Other websites are their own business. */
   function linkedFrom({ headers }: IncomingMessage) {
@@ -119,6 +131,8 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     }
     if (action === 'check' && request.method === 'GET') return send(response, 200, { problems: check(site) })
     if (action === 'addresses' && request.method === 'GET') { lookForMoves(site); return send(response, 200, addresses.list()) }
+    // The live visitor process draws no previews; they run in their own process so a slow draft can't hold up visitors.
+    if (action === 'preview' && !preview) return send(response, 404, { message: 'This website draws no previews; they run in their own process.' })
     if (request.method !== 'POST' || !['release', 'preview', 'publish', 'takedown', 'redirect', 'plugin', ...(dev ? ['work'] : []), ...(test ? ['content'] : [])].includes(action)) return send(response, 404, { message: 'This website doesn’t know that request. The admin and the website may be different versions of Wiblet.' })
 
     const body = await readJson(request, test ? 100_000_000 : undefined) as Partial<Release> & Work & { page?: string; bridge?: number; published?: Published; redirects?: Redirect[]; from?: string; to?: string | null; remove?: boolean; plugin?: string; tool?: string; input?: unknown; screen?: ScreenPlace; params?: Params }
@@ -167,6 +181,8 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     if (action === 'publish' && !problems.length) problems.push(...publishProblems(place.fields, content, { entry: (entry) => Object.hasOwn(published, entry), media: media.has }))
     if (problems.length) return send(response, 422, { message: 'The content doesn’t fit the page’s fields.', problems })
 
+    // A warm preview process may have missed a publish since it started, so refresh the other entries it draws around.
+    if (action === 'preview' && publishedMark(data) !== mark) take(readPublished(data))
     // Drawing comes first, so content that breaks the page's code never goes live.
     let html: string
     try {
@@ -220,7 +236,8 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     const origin = originFor(site, request)
     if (path === `/${searchKey(key)}.txt`) return void response.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }).end(searchKey(key))
     if (path === '/robots.txt' || path === '/sitemap.xml') {
-      const words = path.endsWith('xml') ? sitemap(site, published, origin) : robots(origin)
+      // With no trusted address, an empty sitemap and a sitemap-less robots.txt, rather than ones built from a Host anyone could send.
+      const words = path.endsWith('xml') ? (origin ? sitemap(site, published, origin) : '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n</urlset>\n') : robots(origin)
       return void response.writeHead(200, { 'content-type': path.endsWith('xml') ? 'application/xml; charset=utf-8' : 'text/plain; charset=utf-8', 'cache-control': 'no-cache' }).end(request.method === 'HEAD' ? undefined : words)
     }
     lookForMoves(site)
@@ -238,7 +255,9 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     const visit = { origin: what.id ? origin : undefined, query: url.search, ...(state && { state }) }
     const drawn = dev ? drawWithFields(what.fields, (change) => draw(site, what, content, published, change, visit)) : draw(site, what, content, published, undefined, visit)
     const html = plugins.finish(site, drawn, { path, title: what.title(content) })
-    response.writeHead(status ?? (visible || early) ? status ?? 200 : lead ? 410 : 404, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' })
+    // By default no other site may show this one in a frame, which stops click-through tricks. A site that wants to be embedded lists the origins that may in its `embed`.
+    const frame = site.embed?.length ? { 'content-security-policy': `frame-ancestors ${site.embed.join(' ')}` } : { 'content-security-policy': "frame-ancestors 'none'", 'x-frame-options': 'DENY' }
+    response.writeHead(status ?? (visible || early) ? status ?? 200 : lead ? 410 : 404, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', ...frame })
     if (request.method === 'HEAD') return void response.end()
     response.end(dev ? await dev.page(path, html, { id: what.id, title: place ? what.title(content) : 'Nothing', state: early ? 'not_published' : !visible ? 'missing' : draft ? 'draft' : release ? 'live' : 'code' }) : html)
   }
@@ -251,7 +270,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
         lookAgain()
         if (own) return await bridgeMedia(request, response, picture!)
         if (action) return await bridge(request, response, action)
-        if (request.url?.startsWith('/_plugins/')) { const site = await load(); return await plugins.answer(site, request, response, originFor(site, request)) }
+        if (request.url?.startsWith('/_plugins/')) { const site = await load(); return await plugins.answer(site, request, response, originFor(site, request) ?? requestOrigin(request)) }
         if (request.method !== 'GET' && request.method !== 'HEAD') return void response.writeHead(405, { allow: 'GET, HEAD' }).end()
         const full = picture && mediaOf(picture)
         if (full && canShow(full) && media.has(full)) return media.send(request, response, picture)

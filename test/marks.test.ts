@@ -55,3 +55,26 @@ test('only words that show just as they are saved, and on their own, can be type
   const loud = ({ content }: { content: any }) => h('h1', null, content.body.toUpperCase())
   assert.deepEqual([look(loud).length, look(loud, true).length], [1, 0], 'words the code changes are found, but not typed in')
 })
+
+test('a field padded with spaces is marked quickly, not in seconds', () => {
+  const only = { body: field.longText({ label: 'Body' }) }
+  const padded = ` x${' '.repeat(99000)}y`
+  const draw = (change: (given: Content) => Content) => '<!doctype html>' + renderToStaticMarkup(h('p', null, (change({ body: padded }) as any).body))
+  const started = performance.now()
+  const html = drawWithFields(only, draw)
+  const ms = performance.now() - started
+  assert.ok(ms < 1500, `marking took ${Math.round(ms)}ms, so the trim is backtracking`)
+  assert.equal(html.replaceAll(/ data-wiblet-(field|words)="[^"]*"/g, ''), draw((given) => given))
+  assert.match(html, /data-wiblet-field="body"/)
+})
+
+test('a field too long to mark is still shown, not processed', () => {
+  const only = { body: field.longText({ label: 'Body' }) }
+  const huge = 'a'.repeat(200000)
+  const draw = (change: (given: Content) => Content) => renderToStaticMarkup(h('p', null, (change({ body: huge }) as any).body))
+  const started = performance.now()
+  const html = drawWithFields(only, draw)
+  assert.ok(performance.now() - started < 1500)
+  assert.doesNotMatch(html, /data-wiblet-field/)
+  assert.ok(html.includes('a'.repeat(50)))
+})
