@@ -1,6 +1,6 @@
 // The entry of a live website. build.ts puts this, the website's code and everything both need into one file.
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { extname, join, sep } from 'node:path'
 import { listen } from './http.ts'
@@ -24,10 +24,23 @@ function readFiles(folder: string) {
   }))
 }
 
+/** Whether anything in the website's code is newer than the build beside it. The admin asks every few seconds. */
+function whenOlder(code: string, build: string) {
+  const built = statSync(build).mtimeMs
+  let [asked, older] = [0, false]
+  return () => {
+    // Once it's older, it stays that way.
+    if (older || Date.now() - asked < 2000) return older
+    asked = Date.now()
+    try { older = ['src', 'public'].map((one) => join(code, one)).filter(existsSync).flatMap((one) => readdirSync(one, { recursive: true, withFileTypes: true })).some((one) => one.isFile() && !one.name.startsWith('.') && statSync(join(one.parentPath, one.name)).mtimeMs > built) } catch { /* A file went away while it looked. */ }
+    return older
+  }
+}
+
 export async function startLive(site: Site, folder: string) {
   // A build is started once like this, to see that its code runs at all.
   if (settings.WIBLET_TRY) return
-  const { WIBLET_SITE_KEY: key, WIBLET_DATA: data, PORT = '4800', HOST = '127.0.0.1', WIBLET_TEST: test, WIBLET_SITE_ADDRESS: address, WIBLET_DATABASE_URL: database, WIBLET_DATABASE_THROWAWAY: throwaway, WIBLET_PREVIEW: drafts } = settings
+  const { WIBLET_SITE_KEY: key, WIBLET_DATA: data, PORT = '4800', HOST = '127.0.0.1', WIBLET_TEST: test, WIBLET_SITE_ADDRESS: address, WIBLET_DATABASE_URL: database, WIBLET_DATABASE_THROWAWAY: throwaway, WIBLET_PREVIEW: drafts, WIBLET_CODE: code } = settings
   const missing = [!key && 'WIBLET_SITE_KEY, the key that the admin publishes with', !data && 'WIBLET_DATA, a folder to keep the published content in'].filter(Boolean)
   if (missing.length) throw new Error(`The website needs ${missing.join(', and ')}.`)
   if (key!.length < 24) throw new Error('WIBLET_SITE_KEY is too short to be safe. Use at least 24 characters that nobody could guess.')
@@ -35,7 +48,7 @@ export async function startLive(site: Site, folder: string) {
   const files = readFiles(join(folder, 'public'))
   // On a server, drafts are drawn in a process of their own, beside the admin. Without the host there's only this one.
   const hosted = !!settings.WIBLET_HOSTED
-  const website = createWebsite({ load: async () => site, key: key!, data: data!, address: address || undefined, test: !!test, local: !!settings.WIBLET_LOCAL, preview: hosted ? !!drafts : true, database, throwaway: !!throwaway })
+  const website = createWebsite({ load: async () => site, key: key!, data: data!, address: address || undefined, test: !!test, local: !!settings.WIBLET_LOCAL, preview: hosted ? !!drafts : true, database, throwaway: !!throwaway, older: code ? whenOlder(code, join(folder, 'server.js')) : undefined })
   const server = createServer((request, response) => {
     response.setHeader('x-content-type-options', 'nosniff')
     response.setHeader('referrer-policy', 'strict-origin-when-cross-origin')

@@ -172,6 +172,9 @@ export interface EntryInfo {
 }
 export interface Entry<C = Content> extends EntryInfo { content: C }
 
+/** What useEntries gives for each entry of a collection, for a component that takes one or a list: EntryOf<typeof posts>[]. */
+export type EntryOf<From extends Collection<any>> = Entry<ContentOf<From['fields']>>
+
 /** A template in code, for content that people add to: posts, projects, people. */
 export interface Collection<F extends Fields = Fields> {
   /** Its name in the site's collections. defineSite fills it in. */

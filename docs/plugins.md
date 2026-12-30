@@ -49,7 +49,7 @@ Everywhere else, you set it where the website runs, on a line of its own such as
 | Where the website runs | Where it goes |
 | --- | --- |
 | On your computer, with `npm run dev` | A file called `.env` in the website’s folder, which git leaves out |
-| On your computer, with `npm start` | The terminal that you start it from, such as `RESEND_API_KEY=… npm start`. This doesn’t read `.env` |
+| On your computer, with `npm start` | The terminal that you start it from, such as `RESEND_API_KEY=… npm start`. This doesn’t read `.env` by itself, and says so if there is one. To use it: `node --env-file=.env node_modules/.bin/wiblet start` |
 | On a server, if you’d rather not use the admin | The settings of the website’s own server, not the admin’s. With Wiblet’s `compose.yaml`, that’s a file called `website.env` beside it, which git leaves out too |
 
 What’s set on the server always wins. The admin then says **Set on the server**, and can’t change it.
