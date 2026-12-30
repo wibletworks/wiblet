@@ -1,4 +1,5 @@
 // Dashboards: a few numbers, charts and lists on a page of the admin. An agent or a person picks what's on one, and nobody writes code for it. A dashboard only says where each thing comes from, so what it shows is always from now.
+import { randomBytes } from 'node:crypto'
 import type { DataDescription, Gives } from 'wiblet'
 import { slugFrom } from 'wiblet/content'
 import { z } from 'zod'
@@ -28,13 +29,13 @@ const block = z.object({
 export const blocksInput = z.array(block).max(MOST).describe('Everything on it, in order. It replaces what’s there, so send all of it')
 
 /** What Wiblet knows itself, for a website with no plugins too. */
-const OWN: Record<string, DataDescription & { run: (context: Context) => Promise<Gives[keyof Gives]> }> = {
+const OWN: Record<string, DataDescription & { /** It has no numbers to draw. */ onlyTable?: true; run: (context: Context) => Promise<Gives[keyof Gives]> }> = {
   live: { title: 'Pages that visitors can see', description: 'How many pages and entries are live.', gives: 'number', run: async (context) => { const live = (await everything(context)).filter(({ state }) => state !== 'not_published'); return { value: live.length } } },
-  waiting: { title: 'Not published yet', description: 'Drafts that visitors can’t see yet, newest change first, with who made it.', gives: 'rows', run: async (context) => ({
+  waiting: { title: 'Not published yet', description: 'Drafts that visitors can’t see yet, newest change first, with who made it.', gives: 'rows', onlyTable: true, run: async (context) => ({
     columns: ['Page', 'Edited by', 'When'],
     rows: (await everything(context)).flatMap(({ id, title, state }) => { const draft = context.store.draft(id); return draft && (state === 'changed' || state === 'not_published') ? [[title, draft.editedBy, draft.editedAt]] : [] }).sort((a, b) => b[2]!.localeCompare(a[2]!)).slice(0, 20),
   }) },
-  published: { title: 'Published lately', description: 'The last 20 pages and entries that went live, with who published them.', gives: 'rows', run: async (context) => ({
+  published: { title: 'Published lately', description: 'The last 20 pages and entries that went live, with who published them.', gives: 'rows', onlyTable: true, run: async (context) => ({
     columns: ['Page', 'Published by', 'When'],
     rows: (await everything(context)).flatMap(({ id, title }) => { const live = context.store.live(id); return live ? [[title, live.by, live.publishedAt]] : [] }).sort((a, b) => b[2]!.localeCompare(a[2]!)).slice(0, 20),
   }) },
@@ -43,7 +44,7 @@ const OWN: Record<string, DataDescription & { run: (context: Context) => Promise
 
 export async function listData(context: Context): Promise<DataRow[]> {
   const { site } = await knownSite(context)
-  const row = (data: string, from: string, { title, description, input, gives }: DataDescription): DataRow => ({ data, from, title, description, gives, show: SHOWS[gives], ...(input && { input }) })
+  const row = (data: string, from: string, { title, description, input, gives, onlyTable }: DataDescription & { onlyTable?: true }): DataRow => ({ data, from, title, description, gives, show: onlyTable ? ['table'] : SHOWS[gives], ...(input && { input }) })
   return [
     ...Object.entries(OWN).map(([name, one]) => row(`wiblet/${name}`, 'Wiblet', one)),
     ...(site.plugins ?? []).flatMap((plugin) => Object.entries(plugin.data ?? {}).map(([name, one]) => row(`${plugin.name}/${name}`, plugin.title, one))),
@@ -58,8 +59,8 @@ function checkData(all: DataRow[], wanted: string | undefined, input: DashboardB
   if (!parsed.success) throw new Problem('invalid', `${found.data}: ${parsed.error.issues.map((issue) => `${issue.path.join('.') || 'input'}: ${issue.message}`).join('. ')}`)
   return found
 }
-export async function getData(context: Context, wanted: string, input: DashboardBlock['input'] = {}): Promise<Gives[keyof Gives]> {
-  const { data } = checkData(await listData(context), wanted, input)
+export async function getData(context: Context, wanted: string, input: DashboardBlock['input'] = {}, all?: DataRow[]): Promise<Gives[keyof Gives]> {
+  const { data } = checkData(all ?? await listData(context), wanted, input)
   const [from = '', name = ''] = data.split('/')
   return from === 'wiblet' ? OWN[name]!.run(context) : context.website.pluginData(from, name, input)
 }
@@ -84,18 +85,24 @@ export function listDashboards(context: Context) {
 export async function showDashboard(context: Context, id: string): Promise<DashboardDetails> {
   const one = find(context, id)
   const asked = new Map<string, Promise<Gives[keyof Gives]>>()
-  const all = listData(context)
+  // With the website off, each part says so and the page still opens.
+  const all = await listData(context).catch((error: unknown) => { if (error instanceof Problem) return error; throw error })
   const blocks = await Promise.all(one.blocks.map(async (block): Promise<ShownBlock> => {
     if (block.show === 'text') return block
     // The same data twice, such as a list and its bars, is one question.
     const name = JSON.stringify([block.data, block.input])
-    if (!asked.has(name)) asked.set(name, getData(context, block.data!, block.input))
+    const title = block.title ?? (Array.isArray(all) ? all.find(({ data }) => data === block.data)?.title : undefined)
     try {
-      const title = block.title ?? (await all).find(({ data }) => data === block.data)?.title
+      if (!Array.isArray(all)) throw all
+      if (!asked.has(name)) asked.set(name, getData(context, block.data!, block.input, all))
       return { ...block, ...(title && { title }), gives: await asked.get(name)! }
-    } catch (error) { if (!(error instanceof Problem)) throw error; return { ...block, trouble: error.message } }
+    } catch (error) { if (!(error instanceof Problem)) throw error; return { ...block, ...(title && { title }), trouble: error.message } }
   }))
   return { ...summary(id, one), revision: one.revision, blocks, canHide: !!who(context) && one.maker === who(context), past: one.past.map(({ title, by, at, blocks }, number) => ({ number, title, by, at, blocks: blocks.length })) }
+}
+
+function sameRevision(one: Dashboard, revision: number | undefined) {
+  if (revision !== one.revision) throw new Problem('changed_since', `Someone changed this dashboard since you last read it (revision ${revision ?? 'left out'} is now ${one.revision}). Look at what’s there now, then try again.`)
 }
 
 export interface DashboardChange { dashboard?: string | undefined; revision?: number | undefined; title?: string | undefined; blocks?: DashboardBlock[] | undefined; private?: boolean | undefined }
@@ -113,29 +120,26 @@ export async function saveDashboard(context: Context, { dashboard: given, revisi
   const me = who(context)
   // From here on nothing waits, so nobody else's change gets in between.
   const old = given === undefined ? undefined : find(context, given)
-  if (old && revision !== old.revision) throw new Problem('changed_since', `Someone changed this dashboard since you last read it (revision ${revision ?? 'left out'} is now ${old.revision}). Look at what’s there now, then try again.`)
+  if (old) sameRevision(old, revision)
   const called = (title ?? old?.title ?? '').trim()
   if (!called) throw new Problem('invalid', 'Give the dashboard a title.')
   if (hide !== undefined && hide !== !!old?.onlyFor) {
     if (hide && !me) throw new Problem('invalid', 'A private dashboard has to be someone’s, and nobody signs in to this admin yet.')
     if (old && old.maker !== me) throw new Problem('not_allowed', 'Only whoever made this dashboard can make it private, or show it to everyone.')
   }
-  const id = given ?? freeId(context, called)
+  // It ends in something random, so an id never says that someone has a private one by that name.
+  const id = given ?? `${slugFrom(called) || 'dashboard'}-${randomBytes(3).toString('hex')}`
   const { onlyFor, past = [], ...before } = old ?? {} as Partial<Dashboard>
   const isPrivate = hide ?? !!onlyFor
   const next: Dashboard = {
     ...(before.maker || me ? { maker: before.maker ?? me! } : {}), ...(isPrivate && { onlyFor: onlyFor ?? me! }),
     title: called, blocks: blocks ?? old?.blocks ?? [], by: context.by, at: new Date().toISOString(), revision: (old?.revision ?? 0) + 1,
-    past: old && (title !== undefined || blocks) ? [{ title: old.title, blocks: old.blocks, by: old.by, at: old.at }, ...past].slice(0, PAST) : past,
+    // What was private stays so when the rest is shown to everyone.
+    past: onlyFor && !isPrivate ? [] : old && (title !== undefined || blocks) ? [{ title: old.title, blocks: old.blocks, by: old.by, at: old.at }, ...past].slice(0, PAST) : past,
   }
   context.store.keep(key(id), next)
   return showDashboard(context, id)
 }
-function freeId({ store }: Context, title: string) {
-  const plain = slugFrom(title) || 'dashboard'
-  for (let count = 1; ; count++) { const id = count > 1 ? `${plain}-${count}` : plain; if (!store.kept(key(id))) return id }
-}
-
 export function deleteDashboard(context: Context, id: string) {
   const one = find(context, id)
   context.store.keep(key(id), { ...one, deletedAt: new Date().toISOString() })
@@ -143,9 +147,12 @@ export function deleteDashboard(context: Context, id: string) {
 }
 
 /** Brings back one that was deleted, or what one was before. What it is now goes with the older ones, so this can be undone the same way. */
-export async function restoreDashboard(context: Context, id: string, number?: number) {
+export async function restoreDashboard(context: Context, id: string, number?: number, revision?: number) {
   const { deletedAt, ...one } = find(context, id, true)
   if (number === undefined) { if (!deletedAt) throw new Problem('invalid', 'This dashboard isn’t deleted. To go back to what it was, say which number in past.'); context.store.keep(key(id), one); return showDashboard(context, id) }
+  if (deletedAt) throw new Problem('invalid', 'This dashboard is deleted. Bring it back first, without a number.')
+  // The numbers move with each change.
+  sameRevision(one, revision)
   const was = one.past[number]
   if (!was) throw new Problem('not_found', 'That one isn’t there any more. past in get_dashboard lists the ones there are.')
   context.store.keep(key(id), { ...one, title: was.title, blocks: was.blocks, by: context.by, at: new Date().toISOString(), revision: one.revision + 1, past: [{ title: one.title, blocks: one.blocks, by: one.by, at: one.at }, ...one.past].slice(0, PAST) })

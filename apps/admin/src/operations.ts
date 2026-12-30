@@ -1070,8 +1070,8 @@ export const operations = {
   restore_dashboard: operation({
     title: 'Bring back a dashboard',
     description: 'Brings back a dashboard that was deleted, or puts one back to what it was before a change.',
-    input: { dashboard, number: z.number().int().min(0).optional().describe('Which one of past in get_dashboard. Leave it out for a dashboard that was deleted') },
-    run: (context, input) => restoreDashboard(context, input.dashboard, input.number),
+    input: { dashboard, number: z.number().int().min(0).optional().describe('Which one of past in get_dashboard. Leave it out for a dashboard that was deleted'), revision: z.number().int().optional().describe('The revision you last read, with a number') },
+    run: (context, input) => restoreDashboard(context, input.dashboard, input.number, input.revision),
   }),
   list_source: operation({
     onServer: true,

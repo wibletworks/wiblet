@@ -87,7 +87,7 @@ It appears under **Dashboards**, and you see each change as the agent makes it. 
 - **It’s always up to date.** A dashboard only says where each thing comes from. What it shows is looked up when you open it, and again every minute.
 - **It changes nothing.** It only shows things, so nobody can break the website with one.
 - **Going back:** under **Change**, **What it was before** has the last 30 changes. A dashboard that’s deleted stays in the list under **Deleted**.
-- **Private or shared:** everyone who can open the admin sees a dashboard, unless whoever made it presses **Make it private**. Then only they and their agents do.
+- **Private or shared:** everyone who can open the admin sees a dashboard, unless whoever made it presses **Make it private**. Then only they and their agents do. Once it’s shown to everyone again, nobody can go back to what was on it while it was private.
 
 ## Add a post
 

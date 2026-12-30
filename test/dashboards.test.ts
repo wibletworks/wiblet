@@ -20,7 +20,8 @@ test('an agent builds a dashboard from what there is, and it shows what’s so n
     { show: 'number', data: 'forms/answers', input: { form: 'hire' } }, { show: 'chart', data: 'forms/each_day', input: { form: 'hire' }, title: 'Hire requests' },
     { show: 'bars', data: 'forms/forms' }, { show: 'table', data: 'wiblet/published' }, { show: 'text', text: 'Counted since we opened.' },
   ] })
-  assert.deepEqual([made.id, made.title, made.private, made.revision, made.past], ['how-were-doing', 'How we’re doing', false, 1, []])
+  assert.match(made.id, /^how-were-doing-[0-9a-f]{6}$/)
+  assert.deepEqual([made.title, made.private, made.revision, made.past], ['How we’re doing', false, 1, []])
   assert.deepEqual([made.blocks[0].title, made.blocks[0].gives, made.blocks[1].title, made.blocks[1].gives.points.length], ['Answers to a form', { value: 0, note: 'last 30 days' }, 'Hire requests', 30])
   await send(it.site.url, { _form: 'hire' })
   const { blocks } = await ask('get_dashboard', { dashboard: made.id })
@@ -53,13 +54,20 @@ test('an agent builds a dashboard from what there is, and it shows what’s so n
   // Nobody writes over someone else's change, and every change can be taken back.
   assert.equal((await it.call('save_dashboard', { dashboard: made.id, revision: 1, title: 'Late' })).status, 409)
   assert.equal((await it.call('save_dashboard', { dashboard: made.id, title: 'Late' })).status, 409)
-  const back = await ask('restore_dashboard', { dashboard: made.id, number: 0 })
+  const back = await ask('restore_dashboard', { dashboard: made.id, number: 0, revision: 2 })
+  assert.equal((await it.call('restore_dashboard', { dashboard: made.id, number: 0, revision: 2 })).status, 409, 'the numbers have moved')
   assert.deepEqual([back.blocks.length, back.revision, back.past.map((one: any) => one.blocks)], [5, 3, [2, 5]])
   await ask('delete_dashboard', { dashboard: made.id })
   assert.deepEqual(await ask('list_dashboards').then(({ dashboards, deleted }) => [dashboards.length, deleted.length]), [0, 1])
   assert.equal((await it.call('get_dashboard', { dashboard: made.id })).status, 404)
-  assert.equal((await ask('save_dashboard', { title: 'How we’re doing' })).id, 'how-were-doing-2', 'a new one never takes the place of one that was deleted')
   await ask('restore_dashboard', { dashboard: made.id })
+
+  // An admin that has never heard from its website still opens one.
+  const alone = await it.openAdmin('http://127.0.0.1:9', 'alone')
+  const post = async (name: string, input: object) => (await fetch(`${alone.url}/api/${name}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input) })).json() as any
+  const { id: lonely } = await post('save_dashboard', { title: 'Alone' })
+  assert.deepEqual((await post('get_dashboard', { dashboard: lonely })).blocks, [])
+  await alone.stop()
 
   // It's still there after the admin starts again, and with the website off it says why there's nothing.
   await it.admin.stop()
@@ -90,19 +98,23 @@ test('a private dashboard isn’t there for anyone else, and only whoever made i
   }
 
   // Once it's for everyone, others change it too, and can't take it for themselves.
-  const shared = (await sam.post('save_dashboard', { dashboard: mine.id, revision: 1, private: false })).body
-  assert.deepEqual([shared.private, shared.past.length], [false, 0])
-  assert.equal((await kim.post('save_dashboard', { dashboard: mine.id, revision: 2, title: 'Ours' })).body.canHide, false)
-  assert.equal((await kim.post('save_dashboard', { dashboard: mine.id, revision: 3, private: true })).status, 403)
-  assert.equal((await sam.post('save_dashboard', { dashboard: mine.id, revision: 3, private: true })).body.private, true)
+  await sams('save_dashboard', { dashboard: mine.id, revision: 1, blocks: [{ show: 'text', text: 'For nobody else' }] })
+  await sams('save_dashboard', { dashboard: mine.id, revision: 2, blocks: [] })
+  const shared = (await sam.post('save_dashboard', { dashboard: mine.id, revision: 3, private: false })).body
+  assert.deepEqual([shared.private, shared.past.length], [false, 0], 'what it said while it was private stays private')
+  assert.equal((await kim.post('save_dashboard', { dashboard: mine.id, revision: 4, title: 'Ours' })).body.canHide, false)
+  assert.equal((await kim.post('save_dashboard', { dashboard: mine.id, revision: 5, private: true })).status, 403)
+  assert.equal((await sam.post('save_dashboard', { dashboard: mine.id, revision: 5, private: true })).body.private, true)
 })
 
 test('a plugin’s data is only what it names, and no longer than a page', async (t) => {
-  const site = await openWebsite(t, [definePlugin({ name: 'shop', title: 'Shop', settings: { SHOP_KEY: { label: 'a key' } }, data: { stock: { title: 'Stock', description: 'What’s left.', gives: 'rows', input: { size: { type: 'text', description: 'Which', optional: true } }, run: ({ settings }) => ({ columns: ['Item', 'Left'], rows: Array.from({ length: 300 }, (_, index) => [`${settings.SHOP_KEY} ${index}`, index]) }) } } }), forms({ forms: {} })], { SHOP_KEY: 'a-secret-nobody-sees' })
+  const site = await openWebsite(t, [definePlugin({ name: 'shop', title: 'Shop', settings: { SHOP_KEY: { label: 'a key' } }, data: { stock: { title: 'Stock', description: 'What’s left.', gives: 'rows', input: { size: { type: 'text', description: 'Which', optional: true } }, run: ({ settings }) => ({ columns: ['Item', 'Left'], rows: Array.from({ length: 300 }, (_, index) => [`${settings.SHOP_KEY} ${index}`, index]) }) }, odd: { title: 'Odd', description: 'Goes wrong.', gives: 'number', run: () => ({ value: 0 / 0 }) } } }), forms({ forms: {} })], { SHOP_KEY: 'a-secret-nobody-sees' })
   const { answer } = (await site.ask({ plugin: 'shop', data: 'stock', input: {} })).body
   assert.equal(answer.rows.length, 100)
   assert.ok(!JSON.stringify(answer).includes('a-secret'), 'not even here')
   for (const [plugin, data] of [['shop', 'nothing'], ['shop', 'constructor'], ['other', 'stock']]) assert.equal((await site.ask({ plugin, data, input: {} })).status, 404)
+  const odd = await site.ask({ plugin: 'shop', data: 'odd', input: {} })
+  assert.deepEqual([odd.status, /meant to give a number/.test(odd.body.message)], [422, true])
   const about = await (await fetch(`${site.url}/_wiblet/site`, { headers: { authorization: 'Bearer key' } })).json() as any
-  assert.deepEqual(about.site.plugins[0].data, { stock: { title: 'Stock', description: 'What’s left.', gives: 'rows', input: { size: { type: 'text', description: 'Which', optional: true } } } })
+  assert.deepEqual(about.site.plugins[0].data, { stock: { title: 'Stock', description: 'What’s left.', gives: 'rows', input: { size: { type: 'text', description: 'Which', optional: true } } }, odd: { title: 'Odd', description: 'Goes wrong.', gives: 'number' } })
 })

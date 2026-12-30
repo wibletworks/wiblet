@@ -388,7 +388,7 @@ People and agents build [dashboards](using-the-admin.md#build-a-dashboard) from 
 
 - **`input`** works as it does for a tool, such as how many days to look back.
 - **Everyone who can look at the admin sees it,** and so does any agent. So give counts, and never what a visitor wrote or who they are.
-- **An open dashboard asks again every minute,** so keep what a slow service said for a while.
+- **An open dashboard asks again every minute,** and when someone changes it, so keep what a slow service said for a while.
 
 ## Tools
 
