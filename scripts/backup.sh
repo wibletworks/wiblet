@@ -29,7 +29,7 @@ backup() {
   one=/backups/$NAME-$(date -u +%F-%H%M)
   # Each is finished under another name first, so a half of one never looks whole.
   pg_dump -Fc -f "$one.dump.part"
-  # What can be made again stays out: the code that's checked out, packages, and what the test website runs. It says 1 if a file went away meanwhile, such as an old build.
+  # What can be made again stays out: the code that's checked out, packages, and what the draft website runs. It says 1 if a file went away meanwhile, such as an old build.
   tar -czf "$one.tar.gz.part" -C /data --exclude='./builds/.new-*' --exclude=./deploy/code --exclude=./deploy/npm --exclude=./deploy/home --exclude=./drafts --exclude=./test-database --exclude=./test/builds . || [ $? -eq 1 ]
   mv "$one.dump.part" "$one.dump"
   mv "$one.tar.gz.part" "$one.tar.gz"

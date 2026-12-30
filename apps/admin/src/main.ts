@@ -35,7 +35,7 @@ const testPort = Number(env.WIBLET_TEST_PORT ?? 4801)
 const testAddress = env.WIBLET_TEST_ADDRESS ? otherAddress(env.WIBLET_TEST_ADDRESS) : address && new URL(address).hostname === 'localhost' ? `http://localhost:${testPort}` : undefined
 function otherAddress(given: string) {
   const url = URL.parse(given)
-  if (!url || url.pathname !== '/' || (url.protocol !== 'https:' && url.hostname !== 'localhost') || url.origin === address) return stop(`WIBLET_TEST_ADDRESS is where people open the draft website, such as https://test.example.com. It can’t be the admin’s own address. "${given}" isn’t an address like that.`)
+  if (!url || url.pathname !== '/' || (url.protocol !== 'https:' && url.hostname !== 'localhost') || url.origin === address) return stop(`WIBLET_TEST_ADDRESS is where people open the draft website, such as https://draft.example.com. It can’t be the admin’s own address. "${given}" isn’t an address like that.`)
   return url.origin
 }
 const host = env.HOST ?? '127.0.0.1'

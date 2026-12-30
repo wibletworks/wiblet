@@ -222,7 +222,7 @@ const answers = await database<{ at: Date; answers: Record<string, string> }>`SE
 
 The name in front is the plugin’s, with `_` for each dash. You can read the table and join it with yours, and not change it. The admin shows people what each plugin reads. Another plugin’s tables can change with a new version of it, so if it `offers` what you need, use that instead.
 
-With `reads: ['content']`, `context.content()` gives every page and entry that visitors can see: its `id`, `path`, `title`, `content` and `publishedAt`. That comes from the website itself, not from the database, so SQL can’t reach it.
+With `reads: ['content']`, `context.content()` gives every page and entry that visitors can see: its `id`, `path`, `title`, `content` and `publishedAt`. On the draft website, that’s every draft too. It comes from the website itself, not from the database, so SQL can’t reach it.
 
 **This keeps mistakes in, not attackers out.** Plugins run in one process with the website, so add only ones that you’d trust with all of it.
 

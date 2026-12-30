@@ -71,7 +71,7 @@ export interface WebsiteOptions {
 /** Says which website this is, in a corner that never gets in the way of what's under it. The website's own styles don't reach it. */
 function withLabel(html: string, words: string) {
   const at = html.lastIndexOf('</body>')
-  const label = `<wiblet-label style="all:initial;position:fixed;z-index:2147483647;left:16px;bottom:16px;max-width:calc(100vw - 32px);box-sizing:border-box;padding:6px 12px;border-radius:20px;background:#1c1c1f;color:#fff;box-shadow:0 0 0 1px #fff3,0 4px 14px #0005;font:500 13px/1.4 system-ui,sans-serif;pointer-events:none">${words}</wiblet-label>`
+  const label = `<wiblet-label style="all:initial;position:fixed;z-index:2147483647;left:16px;bottom:16px;max-width:calc(100vw - 32px);box-sizing:border-box;padding:6px 12px;border-radius:20px;background:#1c1c1f;color:#fff;box-shadow:0 0 0 1px #fff3,0 4px 14px #0005;font:500 13px/1.4 system-ui,sans-serif;pointer-events:none">${words}<style>@media print { wiblet-label { display: none !important } }</style></wiblet-label>`
   return at < 0 ? html : html.slice(0, at) + label + html.slice(at)
 }
 
@@ -83,7 +83,8 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
   /** On the draft website, what people haven't published yet, as if they had. */
   let drafts = test ? readDrafts(data) : {}
   /** What its pages show. Everywhere else, that's what's published. */
-  let seen: Published = { ...published, ...drafts }
+  const withDrafts = () => (test ? { ...published, ...Object.fromEntries(Object.entries(drafts).map(([id, one]) => [id, { ...one, ...(published[id] && { publishedAt: published[id].publishedAt, ...(published[id].firstPublishedAt && { firstPublishedAt: published[id].firstPublishedAt }) }) }])) } : published)
+  let seen: Published = withDrafts()
 
   // Only a picture that something published uses can be seen, or the code does. The others are on their way in, or left over.
   const folder = join(data, 'media')
@@ -98,7 +99,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
   const take = (next: Published) => {
     published = next
     mark = publishedMark(data)
-    seen = { ...published, ...drafts }
+    seen = withDrafts()
     shown = new Set(mediaIn([published, drafts]))
     clearMedia()
   }
@@ -143,7 +144,11 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
   /** Draws a page with all that a visitor gets, to see whether the code can. */
   class Shows extends Error {}
   function tryOut(site: Site, place: Place, content: Content, around = published) {
-    const html = plugins.finish(site, draw(site, place, content, around, undefined, { origin: address ?? site.address ?? 'http://localhost' }), { path: place.path, title: place.title(content) })
+    // Plugins are asked while the page is drawn, and they have to find what it's drawn with.
+    const before = seen
+    seen = around
+    let html: string
+    try { html = plugins.finish(site, draw(site, place, content, around, undefined, { origin: address ?? site.address ?? 'http://localhost' }), { path: place.path, title: place.title(content) }) } finally { seen = before }
     const shows = showsOne(html, hidden)
     if (shows) throw new Shows(`The page would show visitors the value of ${shows}. If they may see it, say public: true beside its label in the code`)
     return html
@@ -202,7 +207,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     if (test && action === 'drafts') {
       const next = body.all ? {} : { ...drafts }
       // One that was there keeps its place in a list, and a new one comes first, as it will once it's published.
-      for (const [id, one] of Object.entries(body.drafts ?? {})) if (one) next[id] = { publishedAt: published[id]?.publishedAt ?? drafts[id]?.publishedAt ?? new Date().toISOString(), version: 'draft', by: '', ...one }; else delete next[id]
+      for (const [id, one] of Object.entries(body.drafts ?? {})) if (one) next[id] = { publishedAt: drafts[id]?.publishedAt ?? new Date().toISOString(), version: 'draft', by: '', ...one }; else delete next[id]
       writeDrafts(data, drafts = next)
       take(published)
       return send(response, 200, {})
@@ -334,7 +339,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     if (path === `/${searchKey(key)}.txt`) return void response.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }).end(searchKey(key))
     if (path === '/robots.txt' || path === '/sitemap.xml') {
       // With no trusted address, an empty sitemap and a sitemap-less robots.txt, rather than ones built from a Host anyone could send.
-      const words = path.endsWith('xml') ? (origin ? sitemap(site, published, origin) : '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n</urlset>\n') : robots(origin)
+      const words = path.endsWith('xml') ? (origin ? sitemap(site, seen, origin) : '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n</urlset>\n') : robots(origin)
       return void response.writeHead(200, { 'content-type': path.endsWith('xml') ? 'application/xml; charset=utf-8' : 'text/plain; charset=utf-8', 'cache-control': 'no-cache' }).end(request.method === 'HEAD' ? undefined : words)
     }
     lookForMoves(site)
@@ -388,7 +393,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
         if (response.headersSent) return void response.end()
         if (action) return send(response, 500, { message: `The website’s code has an error: ${said(error)}` })
         response.writeHead(500, { 'content-type': `text/${dev ? 'html' : 'plain'}; charset=utf-8`, 'cache-control': 'no-store' })
-        response.end(fault ?? 'Something went wrong with this page. Try again in a little while.')
+        response.end(fault ?? (test ? `This page’s code failed, with what’s published or a draft that it uses: ${said(error)}` : undefined) ?? 'Something went wrong with this page. Try again in a little while.')
       }
     },
     /** Makes the tables that its plugins need, and says why if it can't. */

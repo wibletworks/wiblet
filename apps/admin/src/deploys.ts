@@ -144,7 +144,7 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
   }
 
   async function connect(given: { address: string; branch?: string | undefined; folder?: string | undefined }) {
-    if (!test) throw new Problem('invalid', 'The draft website needs an address of its own first. Set WIBLET_TEST_ADDRESS to one, such as https://test.example.com, and start Wiblet again.')
+    if (!test) throw new Problem('invalid', 'The draft website needs an address of its own first. Set WIBLET_TEST_ADDRESS to one, such as https://draft.example.com, and start Wiblet again.')
     const address = repositoryAddress(given.address, here)
     const branch = given.branch?.trim() || undefined
     if (branch && !/^[\w][\w./-]*$/.test(branch)) throw new Problem('invalid', 'That isn’t a branch’s name.')
@@ -215,7 +215,7 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
       writeFileSync(join(out, 'package.json'), JSON.stringify({ ...about, wiblet: { ...about.wiblet, commit, message, author } satisfies BuildAbout }, null, 2))
       await command('tar', ['-czf', packed(id), '-C', out, '.'])
       const { problems } = await send(testing, id)
-      await fillTest(true)
+      await fillBuild()
       finish('ready', (await testing?.check()) ?? problems)
     } catch (error) {
       if (stopped) return
@@ -238,43 +238,56 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
     return to.sendBuild(id, Readable.toWeb(createReadStream(packed(id))) as ReadableStream, statSync(packed(id)).size)
   }
 
+  /** One at a time, so what's published is always there before the draft of it goes. */
+  let filling: Promise<unknown> = Promise.resolve()
   let filled = ''
-  /** The draft website shows what's live, with the new code. */
-  async function fillTest(again = false) {
-    if (!testing) return
-    const versions = JSON.stringify(store.liveVersions())
-    if (versions === filled && !again) return
-    if (!(await testing.builds()).now) return
-    const published = await website.everything(Object.keys(store.liveVersions())).catch(() => undefined)
-    if (!published) return
-    for (const id of new Set(mediaIn(published))) await sendMedia(testing, media, id)
-    await testing.fill(published, await website.addresses().catch(() => ({ redirects: [], missing: [] })))
-    await sendNeeded(testing, media, (await testing.describe()).needs)
-    filled = versions
-    fillDrafts()
-  }
-
   /** What the draft website has of the drafts. Without it, it gets them all. */
   let drafted: Map<string, string> | undefined
+  /** A build from before Wiblet could show drafts there, so it isn't asked again. */
+  let without: string | undefined
   let fillSoon: ReturnType<typeof setTimeout> | undefined
-  let filling: Promise<void> | undefined
-  /** It shows what nobody has published yet too, a moment after someone stops typing. */
-  function fillDrafts() {
-    fillSoon ??= setTimeout(() => {
-      fillSoon = undefined
-      filling = (filling ?? Promise.resolve()).then(async () => {
-        const all = testing && drafts()
-        if (!all || stopped || !(await testing!.builds()).now) return
-        const now = new Map(Object.entries(all).map(([id, one]) => [id, JSON.stringify(one)]))
-        const changes = Object.fromEntries([...new Set([...now.keys(), ...drafted?.keys() ?? []])].filter((id) => now.get(id) !== drafted?.get(id)).map((id) => [id, all[id] ?? null]))
-        if (drafted && !Object.keys(changes).length) return
-        for (const id of new Set(mediaIn(Object.values(changes)))) await sendMedia(testing!, media, id)
-        await testing!.fillDrafts(changes, !drafted)
-        drafted = now
-      // A build from before it could show drafts says that it doesn't know what this is.
-      }).catch(() => { drafted = undefined })
-    }, 1000).unref()
+  const fillLater = (time: number) => { if (!stopped) fillSoon ??= setTimeout(() => { fillSoon = undefined; void fillTest().catch(() => undefined) }, time).unref() }
+  /** The draft website shows what's published and every draft, with the newest code. */
+  function fillTest(again = false) {
+    const next = filling.then(async () => {
+      if (!testing || stopped) return
+      const { now } = await testing.builds()
+      if (!now) return
+      await fillPublished(testing, again)
+      if (now !== without && filled === JSON.stringify(store.liveVersions())) await fillDrafts(testing, now).catch(() => { drafted = undefined; fillLater(3000) })
+    })
+    filling = next.catch(() => undefined)
+    return next
   }
+  async function fillPublished(to: Website, again: boolean) {
+    const versions = JSON.stringify(store.liveVersions())
+    if (versions === filled && !again) return
+    const published = await website.everything(Object.keys(store.liveVersions())).catch(() => undefined)
+    if (!published) return
+    for (const id of new Set(mediaIn(published))) await sendMedia(to, media, id)
+    await to.fill(published, await website.addresses().catch(() => ({ redirects: [], missing: [] })))
+    await sendNeeded(to, media, (await to.describe()).needs)
+    filled = versions
+  }
+  async function fillDrafts(to: Website, build: string) {
+    const all = drafts()
+    if (!all) return
+    const now = new Map(Object.entries(all).map(([id, one]) => [id, JSON.stringify(one)]))
+    const changes = Object.fromEntries([...new Set([...now.keys(), ...drafted?.keys() ?? []])].filter((id) => now.get(id) !== drafted?.get(id)).map((id) => [id, all[id] ?? null]))
+    if (drafted && !Object.keys(changes).length) return
+    for (const id of new Set(mediaIn(Object.values(changes)))) await sendMedia(to, media, id)
+    if (await to.fillDrafts(changes, !drafted)) drafted = now
+    else without = build
+  }
+  /** A new build may still be waiting for a page that never finishes in the one before it, or have to start again after one. */
+  async function fillBuild() {
+    for (const until = Date.now() + MINUTE; ;) try { return await fillTest(true) } catch (error) {
+      if (!(error instanceof Problem) || error.code !== 'website_off' || Date.now() > until || stopped) throw error
+      await wait(2000, undefined, { ref: false })
+    }
+  }
+  /** What people came in with. It changes when someone's removed, because they may have come in too. */
+  const passes = () => testKey + (store.kept<string>('passes') ?? '')
 
   async function openTest() {
     if (host || !test || !repository()) return
@@ -282,7 +295,7 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
       const { WIBLET_TEST_ADDRESS: _, ...env } = clean() as NodeJS.ProcessEnv
       // It keeps what its plugins need here, and never sees the live website's.
       const own = process.env.WIBLET_TEST_DATABASE_URL || (local ??= await startLocalDatabase(join(data, 'test-database'))).url
-      host = await startHost({ key: testKey, data: join(data, 'test'), port: test.port, host: test.host, test: test.address, env: { ...env, ...standIns(process.env), WIBLET_DATABASE_URL: own, ...(own === local?.url && { WIBLET_DATABASE_THROWAWAY: '1' }) } })
+      host = await startHost({ key: testKey, data: join(data, 'test'), port: test.port, host: test.host, test: test.address, passes, env: { ...env, ...standIns(process.env), WIBLET_DATABASE_URL: own, ...(own === local?.url && { WIBLET_DATABASE_THROWAWAY: '1' }) } })
       testing = connectWebsite(host.url.replace('localhost', '127.0.0.1'), testKey, test.address)
       delete trouble.test
       drafted = undefined
@@ -353,7 +366,7 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
       const others = live.builds.filter((one) => !known.some(({ id }) => id === one.id)).map((one): Build => ({ id: one.id, commit: one.commit ?? '', message: one.message ?? '', author: one.author ?? '', committedAt: one.builtAt ?? '', startedAt: one.builtAt ?? '', state: 'ready' }))
       return {
         ...(from && { repository: from }), ...(key && { key }), ...(trouble.repository && { trouble: trouble.repository }),
-        ...(from && test && { test: { url: test.address, link: testLink(test.address, testKey), ...(testNow?.now && { now: testNow.now }), ...((trouble.test ?? testNow?.trouble) && { trouble: trouble.test ?? testNow!.trouble! }) } }),
+        ...(from && test && { test: { url: test.address, link: testLink(test.address, passes()), ...(testNow?.now && { now: testNow.now }), ...((trouble.test ?? testNow?.trouble) && { trouble: trouble.test ?? testNow!.trouble! }) } }),
         live: { url: website.url, ...(live.now && { now: live.now }), ...(live.trouble && { trouble: live.trouble }), ...(faults && { faults }) },
         builds: [...known, ...others],
       }
@@ -379,10 +392,12 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
     /** After anything goes live, or the redirects change. */
     published(again = false) { void fillTest(again).catch(() => undefined) },
     /** Someone changed a draft. */
-    drafted: fillDrafts,
+    drafted: () => fillLater(1000),
+    /** Someone may no longer see the draft website, so everybody comes in from the admin again. */
+    shut: () => store.keep('passes', randomBytes(12).toString('base64url')),
     /** Settles once everything asked for so far is done. */
     idle: async () => { while (working) await working },
-    async stop() { stopped = true; clearTimeout(timer); clearTimeout(fillSoon); stopping.abort(); drawing.stop(); await working?.catch(() => undefined); await filling; await host?.stop(); await local?.stop() },
+    async stop() { stopped = true; clearTimeout(timer); clearTimeout(fillSoon); stopping.abort(); drawing.stop(); await host?.stop(); await working?.catch(() => undefined); await filling; await host?.stop(); await local?.stop() },
   }
 }
 export type Deployments = ReturnType<typeof openDeploys>

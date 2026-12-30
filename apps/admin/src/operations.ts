@@ -897,7 +897,7 @@ export const operations = {
     title: 'Remove someone',
     description: 'Takes away someone’s account and signs them out everywhere at once. What they wrote and published stays. They need a new invite to come back. Only an owner can do this.',
     input: { person: z.string().describe('The id of the person, from list_people') },
-    run: async (context, input) => { onlyOwner(context); return { removed: (await context.people.remove(input.person)).name } },
+    run: async (context, input) => { onlyOwner(context); const { name } = await context.people.remove(input.person); context.deploys?.shut(); return { removed: name } },
   }),
   set_owner: operation({
     title: 'Choose who’s an owner',
