@@ -219,7 +219,11 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
         lately.set(counted, recent)
         const answer: Answer = { id: crypto.randomUUID(), form: form.id, page, at: new Date(now).toISOString(), values, spam, ...(form.notify && !spam && { email: PENDING }) }
         // It's kept before anything else, so nothing after this can lose it.
-        await answersIn(context).add(answer)
+        try { await answersIn(context).add(answer) } catch (error) {
+          // Such as while the database is away. What they wrote is only on this page, so they get it back.
+          console.error('An answer to a form couldn’t be kept.', error)
+          return context.page(request, page, { form: form.id, values, problems, trouble: 'We couldn’t take this just now. Wait a minute, then send it again.' } satisfies FormState, 503)
+        }
         if (!answer.spam) { context.emit('form_sent', { form: form.id, page }); context.later(() => tell(form, answer, context)) }
         return thanks()
       },
