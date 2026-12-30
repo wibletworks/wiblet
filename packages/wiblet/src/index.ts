@@ -237,6 +237,8 @@ export interface Site {
   notFound?: ComponentType
   /** Code that adds something to the website, such as forms(). It runs with the website, so only add what you trust. */
   plugins?: Plugin[]
+  /** Addresses of the website's own for what plugins show visitors, such as { '/basket': 'shop/basket' }: the plugin's name and its route. The one under /_plugins/ keeps working. */
+  pluginAddresses?: Record<string, string>
   /** What the website's own code reads from process.env, such as a shop's key, so the admin can ask an owner for it. */
   settings?: Settings
 }
@@ -275,6 +277,13 @@ export function defineSite(site: Site): Site {
     }
   }
   checkPlugins(site)
+  for (const path of Object.keys(site.pluginAddresses ?? {})) {
+    const page = Object.keys(site.pages).find((id) => site.pages[id]!.path === path)
+    if (page) throw new Error(`The address ${path} in pluginAddresses is where page "${page}" is. Change one of them`)
+    // People add entries later, and one of them would never be seen.
+    const collection = Object.values(site.collections ?? {}).find((one) => path.slice(0, path.lastIndexOf('/')) === one.path)
+    if (collection) throw new Error(`The address ${path} in pluginAddresses is where collection "${collection.id}" puts its entries. Choose one outside ${collection.path}/`)
+  }
   return site
 }
 

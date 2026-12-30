@@ -30,6 +30,20 @@ One that somebody else made comes as a package. [Install it from a file in the w
 
 ### Where they keep things
 
+### Give a plugin’s page a tidy address
+
+What a plugin shows visitors is at an address like `/_plugins/shop/basket`. To put it somewhere better, name the plugin and its route in `src/site.tsx`:
+
+```tsx
+export default defineSite({
+  // …
+  plugins: [shop()],
+  pluginAddresses: { '/basket': 'shop/basket' },
+})
+```
+
+`npm run check` doesn’t look at this, but the website won’t start or build if the address is taken by a page or a collection, or the plugin has no such route. It says which. The plugin’s own links and forms use the new address, if it’s written to. The old one keeps working, so nothing that links there breaks. If you change it later, `/basket` leads to the new address by itself.
+
 Forms, Email and Google Search Console keep things in [the website’s Postgres database](deploying.md#the-websites-database). On your own computer there’s nothing to install or set up, because Wiblet brings one. A live website needs its address, in `WIBLET_DATABASE_URL`.
 
 Each plugin only gets its own tables there. One that reads another’s says so in its code, and its screen in the admin shows it.

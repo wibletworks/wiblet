@@ -73,6 +73,8 @@ export interface PluginContext {
   mode: 'live' | 'test' | 'local'
   /** Draws a page of the website again, with something for the plugin's components to show. */
   page: (request: Request, path: string, state: unknown, status?: number) => Promise<Response>
+  /** Where visitors open one of its routes: the address that the website's code gave it, or the one under /_plugins/. */
+  addressOf: (route: string) => string
   /** Does something after the visitor has their answer. */
   later: (work: () => Promise<void> | void) => void
 }
@@ -136,7 +138,24 @@ export interface PluginDescription {
 function checkSettings(whose: string, settings: Settings = {}) {
   for (const name of Object.keys(settings)) if (!isSecretName(name)) throw new Error(`${whose} has a setting called "${name}". A name has capital letters, numbers and underscores, such as SHOP_KEY, and can’t be one that Wiblet, Node or Postgres uses itself`)
 }
-export function checkPlugins({ plugins = [], settings }: Pick<Site, 'plugins' | 'settings'>) {
+/** Each one leads to a route that's there, and no route has two, so a plugin always knows which one to link to. */
+function checkAddresses(plugins: Plugin[], addresses: Record<string, string> = {}) {
+  const taken = new Map<string, string>()
+  for (const [path, to] of Object.entries(addresses)) {
+    if (path.length > 200 || !/^(\/[a-z0-9][a-z0-9._-]*)+$/.test(path)) throw new Error(`The address "${path}" in pluginAddresses has to be like /basket or /hire/basket, in small letters, numbers, dashes and dots, with no / at the end`)
+    if (/^\/(media|assets)(\/|$)|^\/(robots|sitemap|[0-9a-f]{32})\.(txt|xml)$/.test(path)) throw new Error(`The address "${path}" in pluginAddresses is one that Wiblet needs itself`)
+    const [name = '', ...rest] = to.split('/')
+    const plugin = plugins.find((one) => one.name === name)
+    if (!plugin) throw new Error(`The address "${path}" leads to "${to}", and there’s no plugin called "${name}" in the site’s plugins. Write it as the plugin’s name, a slash and its route, such as shop/basket`)
+    if (!Object.hasOwn(plugin.routes ?? {}, rest.join('/'))) throw new Error(`The address "${path}" leads to "${to}", and ${plugin.title} has no route called "${rest.join('/')}". ${Object.keys(plugin.routes ?? {}).length ? `Its routes are: ${Object.keys(plugin.routes!).join(', ')}` : 'It has none'}`)
+    if (taken.has(to)) throw new Error(`Both "${taken.get(to)}" and "${path}" lead to "${to}". Keep one of them`)
+    taken.set(to, path)
+  }
+}
+/** Where visitors open a plugin's route. */
+export const routeAddress = (addresses: Record<string, string> = {}, plugin: string, route: string) => Object.keys(addresses).find((path) => addresses[path] === `${plugin}/${route}`) ?? `/_plugins/${plugin}/${route}`
+
+export function checkPlugins({ plugins = [], settings, pluginAddresses }: Pick<Site, 'plugins' | 'settings' | 'pluginAddresses'>) {
   const names = new Set<string>()
   const from = new Map<string, Plugin>()
   checkSettings('The site', settings)
@@ -151,6 +170,7 @@ export function checkPlugins({ plugins = [], settings }: Pick<Site, 'plugins' | 
     }
   }
   for (const plugin of plugins) for (const { id, label } of plugin.needs ?? []) if (!from.has(id)) throw new Error(`The plugin ${plugin.title} needs ${label}. Add a plugin that does that to the site’s plugins`)
+  checkAddresses(plugins, pluginAddresses)
   for (const plugin of plugins) checkTables(plugin, plugins.filter((one) => one !== plugin).map((one) => schemaOf(one.name)))
   const look = (plugin: Plugin, path: Plugin[]) => {
     if (path.includes(plugin)) throw new Error(`These plugins need each other in a circle: ${[...path.slice(path.indexOf(plugin)), plugin].map((one) => one.title).join(', ')}`)
@@ -160,9 +180,9 @@ export function checkPlugins({ plugins = [], settings }: Pick<Site, 'plugins' | 
 }
 
 /** The visit that a page is being drawn for. */
-export const VisitContext = createContext<{ path: string; query: string; state: Record<string, unknown> }>({ path: '/', query: '', state: {} })
+export const VisitContext = createContext<{ path: string; query: string; state: Record<string, unknown>; addresses?: Record<string, string> | undefined }>({ path: '/', query: '', state: {} })
 /** For a plugin's own components: which page this is, and what its server code wants shown there. */
 export function useVisit<State>(plugin: string) {
-  const { path, query, state } = useContext(VisitContext)
-  return { path, query: new URLSearchParams(query), state: state[plugin] as State | undefined }
+  const { path, query, state, addresses } = useContext(VisitContext)
+  return { /** Where visitors open one of the plugin's routes, for a link or a form. */ addressOf: (route: string) => routeAddress(addresses, plugin, route), path, query: new URLSearchParams(query), state: state[plugin] as State | undefined }
 }
