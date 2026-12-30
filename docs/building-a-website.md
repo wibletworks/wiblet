@@ -473,7 +473,7 @@ npm run build
 
 That makes `dist` in the website’s folder. For the docs website, it’s `npm run build:site` in Wiblet’s folder. It holds everything the website needs, Wiblet’s part included, so a server needs Node 24, and a Postgres database if a plugin keeps something. It never looks at your repository or the admin. If a build fails, the last one stays as it was.
 
-To try it on your own computer, run `npm start` in the website’s folder. That builds the website and runs it from `dist` alone, with the content you’ve already published. Stop `npm run dev` first. It doesn’t follow the code: after a change, stop it and start it again. Until then, the admin says that it’s running older code. To publish to it, run `npm run admin -- ~/Developer/my-website` in Wiblet’s folder too. For the docs website, the two are `npm run live` and `npm run admin`.
+To try it on your own computer, run `npm start` in the website’s folder. That builds the website and runs it from `dist` alone, with the content you’ve already published. Stop `npm run dev` first. It doesn’t follow the code: after a change, stop it and start it again. When something in `src` or `public` is newer than the build, the admin says so. To publish to it, run `npm run admin -- ~/Developer/my-website` in Wiblet’s folder too. For the docs website, the two are `npm run live` and `npm run admin`.
 
 On a server, copy `dist` there and run it:
 

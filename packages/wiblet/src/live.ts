@@ -32,7 +32,7 @@ function whenOlder(code: string, build: string) {
     // Once it's older, it stays that way.
     if (older || Date.now() - asked < 2000) return older
     asked = Date.now()
-    try { older = readdirSync(code, { recursive: true, withFileTypes: true }).some((one) => one.isFile() && !one.name.startsWith('.') && statSync(join(one.parentPath, one.name)).mtimeMs > built) } catch { /* A file went away while it looked. */ }
+    try { older = ['src', 'public'].map((one) => join(code, one)).filter(existsSync).flatMap((one) => readdirSync(one, { recursive: true, withFileTypes: true })).some((one) => one.isFile() && !one.name.startsWith('.') && statSync(join(one.parentPath, one.name)).mtimeMs > built) } catch { /* A file went away while it looked. */ }
     return older
   }
 }

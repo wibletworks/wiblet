@@ -54,9 +54,9 @@ test('a new website runs, checks, builds and is edited in Wiblet from its own fo
   // Nothing of the local preview goes with it.
   for (const name of readdirSync(join(folder, 'dist'), { recursive: true, withFileTypes: true })) if (name.isFile()) assert.doesNotMatch(readFileSync(join(name.parentPath, name.name), 'utf8'), /data-wiblet-code|wiblet:changed|wiblet:work|wiblet-preview|wiblet-page/, name.name)
   // Trying the build says what it leaves out of .env, and never what's in it. The terminal's own are set.
-  writeFileSync(join(folder, '.env'), '# Mine\nMAIL_KEY="re_secret"\nSHOP_KEY=also_secret\nPATH=/nowhere\n')
+  writeFileSync(join(folder, '.env'), '# Mine\nMAIL_KEY="re_secret"\nSHOP_KEY=also_secret\nPATH=/nowhere\nMAIL: topsecret=1\npostgres://me:hunter_secret@host/db?a=b\nPEM_KEY=-----BEGIN\nMIIsecret9PQ==\n')
   const tried = await startAlone(t, [own, 'start'], { WIBLET_SITE_PORT: '0' }, folder)
-  assert.match(tried.said(), /npm start doesn’t read it, so these aren’t set: MAIL_KEY, SHOP_KEY\./)
+  assert.match(tried.said(), /npm start doesn’t read it, so these aren’t set: MAIL_KEY, PEM_KEY, SHOP_KEY\./)
   assert.doesNotMatch(tried.said(), /secret|nowhere/)
   // It doesn't follow the code, so once that's newer, people and agents hear that it isn't running it.
   await it.admin.stop()
