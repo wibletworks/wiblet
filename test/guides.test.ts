@@ -28,7 +28,7 @@ test('the plugin in the guide works when someone copies it into a new website', 
   assert.equal(spawnSync(process.execPath, [join(root, 'node_modules/typescript/bin/tsc')], { cwd: folder, encoding: 'utf8' }).stdout, '')
   // The starter website knows Node's types, or a mistake with the database would go unseen.
   writeFileSync(join(folder, 'src/wrong.ts'), "import type { PluginContext } from 'wiblet'\nexport const wrong = ({ database }: PluginContext) => database.nothing()\n")
-  assert.match(spawnSync(process.execPath, [join(root, 'node_modules/typescript/bin/tsc')], { cwd: folder, encoding: 'utf8' }).stdout, /Property 'nothing' does not exist on type 'DatabaseSync'/)
+  assert.match(spawnSync(process.execPath, [join(root, 'node_modules/typescript/bin/tsc')], { cwd: folder, encoding: 'utf8' }).stdout, /Property 'nothing' does not exist on type 'Database'/)
   rmSync(join(folder, 'src/wrong.ts'))
 
   const website = await startAlone(t, [join(folder, 'node_modules/wiblet/src/cli.js'), 'dev'], { WIBLET_SITE_PORT: '0', WAITING_LIST_TO: 'office@example.com' }, folder)

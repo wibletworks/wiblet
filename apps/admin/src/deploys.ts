@@ -7,6 +7,7 @@ import { Readable } from 'node:stream'
 import type { DatabaseSync } from 'node:sqlite'
 import type { Fault } from 'wiblet'
 import { startHost, testLink, type BuildAbout, type HostState } from 'wiblet/host'
+import { startLocalDatabase } from 'wiblet/local-database'
 import type { openMedia } from 'wiblet/media'
 import { mediaIn } from 'wiblet/content'
 import { sendMedia, sendNeeded } from './media.ts'
@@ -96,6 +97,7 @@ export function openDeploys({ db, store, media, website, siteKey, data, test, he
   const testKey = createHash('sha256').update(`test ${siteKey}`).digest('base64url')
 
   let host: Awaited<ReturnType<typeof startHost>> | undefined
+  let local: Awaited<ReturnType<typeof startLocalDatabase>> | undefined
   let testing: Website | undefined
   let trouble: { repository?: string; test?: string } = {}
   let stopped = false
@@ -251,7 +253,9 @@ export function openDeploys({ db, store, media, website, siteKey, data, test, he
     if (host || !test || !repository()) return
     try {
       const { WIBLET_TEST_ADDRESS: _, ...env } = clean() as NodeJS.ProcessEnv
-      host = await startHost({ key: testKey, data: join(data, 'test'), port: test.port, host: test.host, test: test.address, env: { ...env, ...standIns(process.env) } })
+      // It keeps what its plugins need here, and never sees the live website's.
+      const own = process.env.WIBLET_TEST_DATABASE_URL || (local ??= await startLocalDatabase(join(data, 'test-database'))).url
+      host = await startHost({ key: testKey, data: join(data, 'test'), port: test.port, host: test.host, test: test.address, env: { ...env, ...standIns(process.env), WIBLET_DATABASE_URL: own, ...(own === local?.url && { WIBLET_DATABASE_THROWAWAY: '1' }) } })
       testing = connectWebsite(host.url.replace('localhost', '127.0.0.1'), testKey, test.address)
       delete trouble.test
     } catch (error) {
@@ -298,7 +302,7 @@ export function openDeploys({ db, store, media, website, siteKey, data, test, he
     connect,
     /** Draws drafts, and tries out what's about to go live, so the live website doesn't have to. */
     drawing,
-    async disconnect() { db.exec('DELETE FROM repository'); await host?.stop(); host = testing = undefined; await working; await forget(); trouble = {} },
+    async disconnect() { db.exec('DELETE FROM repository'); await host?.stop(); await local?.stop(); host = testing = local = undefined; await working; await forget(); trouble = {} },
     async state(owner: boolean): Promise<Deploys> {
       const from = repository()
       const [live, testNow, faults] = await Promise.all([about(website), testing ? about(testing) : undefined, website.describe().then((one) => one.faults, () => undefined)])
@@ -327,7 +331,7 @@ export function openDeploys({ db, store, media, website, siteKey, data, test, he
     published(again = false) { void fillTest(again).catch(() => undefined) },
     /** Settles once everything asked for so far is done. */
     idle: async () => { while (working) await working },
-    async stop() { stopped = true; clearTimeout(timer); stopping.abort(); drawing.stop(); await working?.catch(() => undefined); await host?.stop() },
+    async stop() { stopped = true; clearTimeout(timer); stopping.abort(); drawing.stop(); await working?.catch(() => undefined); await host?.stop(); await local?.stop() },
   }
 }
 export type Deployments = ReturnType<typeof openDeploys>

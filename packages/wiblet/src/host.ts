@@ -94,8 +94,10 @@ export async function startHost({ key, data: place, port, host, test, env = proc
     const response = await fetch(`http://127.0.0.1:${port}/_wiblet/check`, { headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(START) }).catch(() => undefined)
     // A build from before there was a check can't be asked.
     if (response?.status === 404) return []
-    const answer = await response?.json().catch(() => undefined) as { problems?: { path: string; message: string }[] } | undefined
+    const answer = await response?.json().catch(() => undefined) as { problems?: { path: string; message: string }[]; trouble?: string } | undefined
     if (!answer?.problems) throw new Refused(`The new build started, but it doesn’t answer.\n\n${said().trim()}`)
+    // Visitors can do without what its plugins keep, but it's better to hear of that before they do.
+    if (answer.trouble) throw new Refused(`The new build started, but its plugins can’t use the website’s database, so it isn’t live. ${answer.trouble}`)
     return answer.problems
   }
 

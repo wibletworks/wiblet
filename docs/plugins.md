@@ -28,6 +28,12 @@ If a plugin needs another one that isn’t there, the build stops and says what 
 
 One that somebody else made comes as a package. [Install it from a file in the website’s folder](writing-a-plugin.md#share-it-as-a-package), or from npm at an exact version, and add it to `plugins` in the same way. Its own guide says which settings it needs.
 
+### Where they keep things
+
+Forms, Email and Google Search Console keep things in [the website’s Postgres database](deploying.md#the-websites-database). On your own computer there’s nothing to install or set up, because Wiblet brings one. A live website needs its address, in `WIBLET_DATABASE_URL`.
+
+Each plugin only gets its own tables there. One that reads another’s says so in its code, and its screen in the admin shows it.
+
 ### Settings and secrets
 
 A plugin that needs a secret, such as a key for sending email, reads it from the website’s environment. **Never put one in the code or in the content.**
@@ -78,7 +84,7 @@ import { Form } from 'wiblet/forms'
 
 ### What visitors send
 
-It’s kept with the website, in `plugins/forms.db` in its data folder. It stays through new builds, and through going back to an older one. **Back that folder up.** It’s the only place these are.
+It’s kept in [the website’s database](deploying.md#the-websites-database). It stays through new builds, and through going back to an older one. **[Back it up](deploying.md#back-it-up).** It’s the only place these are.
 
 In the admin, **Forms** lists the answers. Open one to read all of it, delete it, or say whether it’s spam. **Download as a spreadsheet** gives a CSV file.
 

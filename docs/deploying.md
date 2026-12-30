@@ -23,6 +23,7 @@ WIBLET_SITE_KEY=…                                # From: openssl rand -base64 
 WIBLET_ADDRESS=https://admin.example.com
 WIBLET_SITE_ADDRESS=https://www.example.com
 WIBLET_TEST_ADDRESS=https://test.example.com
+WIBLET_DATABASE_PASSWORD=…                       # From: openssl rand -hex 32
 ```
 
 Then start it, and read the admin’s log for the link that makes the first account:
@@ -85,9 +86,46 @@ Wiblet needs its own copy of the live code for this, which it keeps from when it
 - **If the live website stops by itself,** it starts again within a second or so. Its own log says why it stopped.
 - **If the repository can’t be read,** nothing new is built and everything else carries on.
 
+## The website’s database
+
+Plugins such as [Forms](plugins.md#forms) keep things in a Postgres database, version 15 or newer. The website’s pages don’t come from it, so they work even while it’s off. A website with no plugin that keeps anything doesn’t need one.
+
+`compose.yaml` runs one beside the website. To use another, give the website’s container its address, and give nothing else that address:
+
+```sh
+WIBLET_DATABASE_URL=postgres://website:password@db.example.com/website?sslmode=verify-full
+```
+
+- **Give the website a database of its own,** not one that something else uses. Its user has to be able to make roles, because each plugin gets one that keeps it to its own tables: `CREATE ROLE website LOGIN PASSWORD '…' CREATEROLE`, then `CREATE DATABASE website OWNER website`.
+- **A new build makes its tables before it goes live.** If it can’t, or there’s no database, it doesn’t go live and Wiblet says why.
+- **Going back to an older build keeps every answer.** Tables only ever get more in them, and an older build doesn’t mind. If a plugin had to change them in a way that an older build can’t work with, that build says so and the one that’s running stays.
+- **The test website has its own,** in the admin’s data folder. It takes a few hundred MB of memory once a plugin uses it. To run it on a server too, set `WIBLET_TEST_DATABASE_URL` for the admin, and never to the live one’s address.
+
+### Back it up
+
+What visitors sent is only here, and neither git nor the admin has a copy. With `compose.yaml`, this puts all of it in one file:
+
+```sh
+docker compose exec -T database pg_dump -U website -Fc website > website-$(date +%F).dump
+```
+
+Do that every day from the server’s own scheduler, and keep the files on another machine. They hold what people wrote, so keep them as safe as the server.
+
+To put one back, on this server or a new one with an empty database, stop the website first and start it again afterwards:
+
+```sh
+docker compose stop website
+docker compose exec -T database pg_restore -U website -d website --clean --if-exists --no-owner --no-privileges < website-2026-12-30.dump
+docker compose start website
+```
+
+### From before there was one
+
+Until now, each plugin kept a SQLite file in `plugins` in the website’s data folder. The first build with a database copies them into it by itself. The files stay where they are, and a build from before that goes on using them. So what visitors send while you’re back on such a build isn’t copied again.
+
 ## Settings
 
-The website’s container takes `WIBLET_SITE_KEY`, `WIBLET_SITE_ADDRESS`, `WIBLET_DATA`, `HOST` and `PORT`. Your own code and [plugins](plugins.md#settings-and-secrets) can read any other setting that you give that container, and `website.env` beside `compose.yaml` is a place for them. The test website only gets [stand-ins](#pages-that-need-one-of-the-websites-settings).
+The website’s container takes `WIBLET_SITE_KEY`, `WIBLET_SITE_ADDRESS`, `WIBLET_DATABASE_URL`, `WIBLET_DATA`, `HOST` and `PORT`. Your own code and [plugins](plugins.md#settings-and-secrets) can read any other setting that you give that container, and `website.env` beside `compose.yaml` is a place for them. The test website only gets [stand-ins](#pages-that-need-one-of-the-websites-settings).
 
 `WIBLET_SITE_ADDRESS` is the address the sitemap and each page’s canonical link point at. Give it before the website goes live: until it has one, the website leaves those out rather than taking the address from the `Host` a request carries, so no one can point your pages at another domain.
 
@@ -100,7 +138,7 @@ The admin’s container also takes these, for [drawing drafts](#nothing-is-publi
 | `WIBLET_PREVIEW_MEMORY` | How much memory it gets, in MB | 512 |
 | `WIBLET_PREVIEW_IDLE` | How long it stays ready after the last draft, in milliseconds | 60000 |
 
-It takes `WIBLET_TEST_ADDRESS` and `WIBLET_TEST_PORT`, which is 4801 unless you say. Without an address for the test website, nothing can be connected.
+It takes `WIBLET_TEST_ADDRESS`, `WIBLET_TEST_DATABASE_URL` and `WIBLET_TEST_PORT`, which is 4801 unless you say. Without an address for the test website, nothing can be connected.
 
 ## What isn’t here yet
 

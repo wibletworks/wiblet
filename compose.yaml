@@ -8,10 +8,18 @@ services:
     environment:
       WIBLET_SITE_KEY: ${WIBLET_SITE_KEY:?Make one with openssl rand -base64 32, and put it in .env}
       WIBLET_SITE_ADDRESS: ${WIBLET_SITE_ADDRESS:-}
+      WIBLET_DATABASE_URL: postgres://website:${WIBLET_DATABASE_PASSWORD:?Make one with openssl rand -hex 32, and put it in .env}@database/website
     ports: ["127.0.0.1:4800:4800"]
     # Settings for the website's plugins, such as a key for sending email.
     env_file: [{ path: website.env, required: false }]
     volumes: ["website:/data"]
+
+  # What the website's plugins keep, such as what visitors send with a form. Only the website can reach it.
+  database:
+    image: postgres:19
+    restart: unless-stopped
+    environment: { POSTGRES_DB: website, POSTGRES_USER: website, POSTGRES_PASSWORD: "${WIBLET_DATABASE_PASSWORD}" }
+    volumes: ["database:/var/lib/postgresql"]
 
   admin:
     build: .
@@ -29,4 +37,5 @@ services:
 
 volumes:
   website:
+  database:
   admin:

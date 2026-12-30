@@ -58,7 +58,7 @@ Then [invite people, or use the accounts you already have](signing-in.md), and [
 
 ## Look after it
 
-- **Back up** the admin’s folder and the website’s. Git has neither. Stop the admin first, or copy the whole folder at once, because the newest changes can be in the files beside `wiblet.db`.
+- **Back up** the admin’s folder, the website’s folder and [the website’s database](deploying.md#back-it-up). Git has none of them. For the admin’s, stop it first, or copy the whole folder at once, because the newest changes can be in the files beside `wiblet.db`.
 - **To update,** build the new version and start it with the same folder. The live website isn’t touched.
 - **To bring what you have on your own computer,** stop Wiblet there and copy its admin folder to the server’s. For a website in its own folder that’s `.wiblet/admin`, and for the docs website it’s `.wiblet` in Wiblet’s folder. The accounts and agents come too.
 - **To work on the website with its real content,** [copy what’s live to your computer](building-a-website.md#run-the-whole-site-with-its-real-content).

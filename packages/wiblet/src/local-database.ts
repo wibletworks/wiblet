@@ -1,0 +1,77 @@
+// A Postgres database that comes with Wiblet, for a website on your own computer and for the test website. There's nothing to install. It's PGlite, which is Postgres itself in one process, so only one thing happens in it at a time. A live website needs a real server.
+import { spawn, type ChildProcess } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { connect, createServer, type Socket } from 'node:net'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+
+/** Postgres looks for this name in the folder that its address gives. */
+const SOCKET = '.s.PGSQL.5432'
+
+/** Gives its address at once, and only starts when something first uses it, because it takes a few hundred MB. */
+export async function startLocalDatabase(folder: string) {
+  // Only this computer's user can open what's in here, and a path to a socket has to be short.
+  const place = mkdtempSync(join(tmpdir(), 'wiblet-db-'))
+  const inside = join(place, 'in')
+  let child: ChildProcess | undefined
+  let started: Promise<void> | undefined
+  let stopped = false
+  const start = () => started ??= new Promise<void>((done, failed) => {
+    mkdirSync(folder, { recursive: true, mode: 0o700 })
+    mkdirSync(inside, { recursive: true })
+    rmSync(join(inside, SOCKET), { force: true })
+    const mine = child = spawn(process.execPath, [import.meta.filename, folder, join(inside, SOCKET)], { stdio: ['ignore', 'inherit', 'inherit', 'ipc'], env: { PATH: process.env.PATH } })
+    mine.once('message', () => done())
+    mine.once('error', failed)
+    mine.once('exit', () => { if (child === mine) { child = undefined; started = undefined } failed(new Error('It stopped')) })
+  })
+  const open = new Set<Socket>()
+  const server = createServer((socket) => {
+    open.add(socket)
+    socket.on('error', () => undefined)
+    socket.on('close', () => open.delete(socket))
+    void start().then(() => {
+      const other = connect(join(inside, SOCKET))
+      other.on('error', () => socket.destroy())
+      other.on('close', () => socket.destroy())
+      socket.on('close', () => other.destroy())
+      socket.pipe(other).pipe(socket)
+    }, () => socket.destroy())
+  })
+  await new Promise<void>((done, failed) => { server.once('error', failed); server.listen(join(place, SOCKET), done) })
+  const tidy = () => rmSync(place, { recursive: true, force: true })
+  process.once('exit', tidy)
+  return {
+    url: `postgres://postgres@localhost/postgres?host=${encodeURIComponent(place)}`,
+    async stop() {
+      if (stopped) return
+      stopped = true
+      for (const socket of open) socket.destroy()
+      await new Promise((done) => server.close(done))
+      const last = child
+      if (last) { const gone = new Promise((done) => last.once('exit', done)); last.disconnect(); setTimeout(() => last.kill('SIGKILL'), 5000).unref(); await gone }
+      process.off('exit', tidy)
+      tidy()
+    },
+  }
+}
+
+if (import.meta.main) {
+  const [folder, path] = process.argv.slice(2) as [string, string]
+  // Two at once would ruin it.
+  const lock = `${folder}.lock`
+  const other = Number(existsSync(lock) && readFileSync(lock, 'utf8'))
+  const alive = () => { try { return process.kill(other, 0) } catch (error) { return (error as NodeJS.ErrnoException).code === 'EPERM' } }
+  if (other && alive()) { console.error(`Another Wiblet is using the database in ${folder}. Stop that one first. If there isn’t one, delete ${lock}`); process.exit(1) }
+  writeFileSync(lock, String(process.pid))
+  // Whoever started this may have been stopped with no time to tidy up.
+  process.once('exit', () => { rmSync(lock, { force: true }); rmSync(dirname(dirname(path)), { recursive: true, force: true }) })
+  const [{ PGlite }, { PGLiteSocketServer }] = await Promise.all([import('@electric-sql/pglite'), import('@electric-sql/pglite-socket')])
+  const database = await PGlite.create(folder)
+  const server = new PGLiteSocketServer({ db: database, path, maxConnections: 50 })
+  await server.start()
+  process.send?.('ready')
+  // Ctrl+C reaches everything in the terminal. Whoever uses this still has things to put away.
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => undefined)
+  process.once('disconnect', () => { setTimeout(() => process.exit(1), 4000).unref(); void server.stop().then(() => database.close()).finally(() => process.exit(0)) })
+}

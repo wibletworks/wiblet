@@ -8,6 +8,7 @@ import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
 import { build } from 'vite'
 import { localKeys } from 'wiblet/keys'
+import { startLocalDatabase } from 'wiblet/local-database'
 import { needPort, runTogether, type Part } from 'wiblet/terminal'
 
 const stop = (message: string): never => { console.error(message); process.exit(1) }
@@ -25,8 +26,9 @@ if (only === 'server') {
   await needPort('Website', 'WIBLET_SITE_PORT', Number(site))
   await needPort('Admin', 'WIBLET_ADMIN_PORT', Number(admin))
   await build({ root: join(root, 'apps/admin/ui'), logLevel: 'warn' })
+  const database = process.env.WIBLET_DATABASE_URL ?? (await startLocalDatabase(join(place, 'website-database'))).url
   runTogether([
-    { args: [join(root, 'packages/wiblet/src/host.ts')], env: { PORT: site, WIBLET_SITE_KEY: key, WIBLET_SITE_ADDRESS: `http://localhost:${site}`, WIBLET_DATA: join(place, 'website') } },
+    { args: [join(root, 'packages/wiblet/src/host.ts')], env: { PORT: site, WIBLET_SITE_KEY: key, WIBLET_SITE_ADDRESS: `http://localhost:${site}`, WIBLET_DATA: join(place, 'website'), WIBLET_DATABASE_URL: database } },
     { args: [join(root, 'apps/admin/src/main.ts')], env: { WIBLET_ADDRESS: `http://localhost:${admin}`, WIBLET_ADMIN_PORT: admin, WIBLET_TEST_PORT: test, WIBLET_SITE_URL: `http://localhost:${site}`, WIBLET_SITE_KEY: key, WIBLET_DATA: join(place, 'admin') } },
   ])
   await new Promise(() => {})

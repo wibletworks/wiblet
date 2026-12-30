@@ -157,13 +157,10 @@ export function searchConsole({ property, api }: {
   }
 
   // Whether Google has each page. It's asked one page at a time, so the answers are kept.
-  function known({ database }: PluginContext) {
-    database.exec('CREATE TABLE IF NOT EXISTS pages (path TEXT PRIMARY KEY, at TEXT NOT NULL, shown INTEGER NOT NULL, says TEXT NOT NULL, read TEXT, instead TEXT)')
-    return {
-      all: () => new Map((database.prepare('SELECT * FROM pages').all() as unknown as (Omit<Known, 'shown'> & { shown: number })[]).map((row) => [row.path, { ...row, shown: !!row.shown }])),
-      keep: ({ path, at, shown, says, read, instead }: Known) => database.prepare('INSERT OR REPLACE INTO pages (path, at, shown, says, read, instead) VALUES (?, ?, ?, ?, ?, ?)').run(path, at, Number(shown), says, read, instead),
-    }
-  }
+  const known = ({ database }: PluginContext) => ({
+    all: async () => new Map((await database<Omit<Known, 'at' | 'read'> & { at: Date; read: Date | null }>`SELECT * FROM pages`).map((row) => [row.path, { ...row, at: row.at.toISOString(), read: row.read?.toISOString() ?? null } satisfies Known])),
+    keep: ({ path, at, shown, says, read, instead }: Known) => database`INSERT INTO pages (path, at, shown, says, read, instead) VALUES (${path}, ${at}, ${shown}, ${says}, ${read}, ${instead}) ON CONFLICT (path) DO UPDATE SET at = excluded.at, shown = excluded.shown, says = excluded.says, read = excluded.read, instead = excluded.instead`,
+  })
   const checking: { left: number; trouble?: string } = { left: 0 }
   async function look(context: PluginContext, paths: string[]) {
     checking.left = paths.length
@@ -174,20 +171,20 @@ export function searchConsole({ property, api }: {
       for (const path of paths) {
         const address = origin + path
         const { inspectionResult: { indexStatusResult: one = {} } = {} } = await google<{ inspectionResult?: { indexStatusResult?: { verdict?: string; coverageState?: string; lastCrawlTime?: string; googleCanonical?: string } } }>(context, 'https://searchconsole.googleapis.com/v1/urlInspection/index:inspect', { inspectionUrl: address, siteUrl })
-        known(context).keep({ path, at: new Date().toISOString(), shown: one.verdict === 'PASS', says: one.coverageState ?? 'Google didn’t say', read: one.lastCrawlTime ? new Date(one.lastCrawlTime).toISOString() : null, instead: one.googleCanonical && one.googleCanonical !== address && one.googleCanonical !== `${address}/` ? one.googleCanonical : null })
+        await known(context).keep({ path, at: new Date().toISOString(), shown: one.verdict === 'PASS', says: one.coverageState ?? 'Google didn’t say', read: one.lastCrawlTime ? new Date(one.lastCrawlTime).toISOString() : null, instead: one.googleCanonical && one.googleCanonical !== address && one.googleCanonical !== `${address}/` ? one.googleCanonical : null })
         checking.left--
       }
     } catch (error) { checking.trouble = (error as Error).message } finally { checking.left = 0 }
   }
   /** Looks at the pages that Google hasn't been asked about for a while, a few hundred at a time. */
-  function refresh(context: PluginContext, older = STALE) {
+  async function refresh(context: PluginContext, older = STALE) {
+    const now = await known(context).all()
     if (checking.left) return checking.left
-    const now = known(context).all()
     const due = context.site.pages().map(({ path }) => path).filter((path) => { const one = now.get(path); return !one || Date.now() - Date.parse(one.at) > older }).slice(0, AT_ONCE)
     if (due.length) { checking.left = due.length; context.later(() => look(context, due)) }
     return due.length
   }
-  const inGoogle = (context: PluginContext) => { const all = known(context).all(); return context.site.pages().flatMap(({ path }) => all.get(path) ?? []).sort((a, b) => Number(a.shown) - Number(b.shown) || a.path.localeCompare(b.path)) }
+  const inGoogle = async (context: PluginContext) => { const all = await known(context).all(); return context.site.pages().flatMap(({ path }) => all.get(path) ?? []).sort((a, b) => Number(a.shown) - Number(b.shown) || a.path.localeCompare(b.path)) }
   /** What Google's own words mean for whoever wrote the page. */
   const means = ({ shown, says, instead }: Known) => (shown ? (instead ? `Yes, as ${instead}` : 'Yes') : /unknown to google/i.test(says) ? 'No, Google hasn’t found it yet' : /noindex/i.test(says) ? 'No, the page asks Google to leave it out' : /discovered/i.test(says) ? 'No, Google knows about it and hasn’t read it yet' : /crawled/i.test(says) ? 'No, Google read it and chose not to show it' : instead ? `No, Google shows ${instead} in its place` : 'No')
 
@@ -203,6 +200,7 @@ export function searchConsole({ property, api }: {
   return definePlugin({
     name: 'google-search',
     title: 'Google',
+    tables: ['CREATE TABLE pages (path text PRIMARY KEY, at timestamptz NOT NULL, shown boolean NOT NULL, says text NOT NULL, read timestamptz, instead text)'],
     settings: { GOOGLE_SEARCH_KEY: { label: 'the key of a Google service account that can see the website in Search Console' } },
     screens: {
       async seo(context, { show = '' }) {
@@ -210,8 +208,8 @@ export function searchConsole({ property, api }: {
         const page = (path: string): Cell => { const one = context.site.pages().find((one) => one.path === path); return one ? { text: path, page: one.id } : path }
         const tabs: Block = { kind: 'links', label: 'Google', items: [['', 'Overview'], ['searches', 'Searches'], ['pages', 'Pages'], ['index', 'In Google']].map(([to, label]) => ({ label: label!, open: { show: to! }, ...(show === to && { current: true }) })) }
         if (show === 'index') {
-          const left = refresh(context)
-          const rows = inGoogle(context)
+          const left = await refresh(context)
+          const rows = await inGoogle(context)
           const missing = rows.filter((one) => !one.shown).length
           return [tabs,
             ...(checking.trouble ? [{ kind: 'notice' as const, title: 'The last check didn’t finish', text: checking.trouble }] : []),
@@ -236,7 +234,7 @@ export function searchConsole({ property, api }: {
       async page(context, { path = '/' }) {
         if (!ready(context)) return []
         const found = await ofPage(context, path)
-        const one = known(context).all().get(path)
+        const one = (await known(context).all()).get(path)
         if (!found?.total.shown) return [{ kind: 'heading', text: 'On Google' }, { kind: 'text', text: one ? `Shown by Google: ${means(one).replace(/^./, (first) => first.toLowerCase())}.` : 'Nobody has seen it there in the last 28 days.' }]
         return [{ kind: 'heading', text: 'On Google' }, { kind: 'numbers', items: [{ label: 'Clicks', value: many(found.total.clicks), note: 'last 28 days' }, { label: 'Position', value: String(found.total.position), note: 'on average' }] },
           { kind: 'table', columns: ['Search', 'Clicks', 'Position'], rows: found.searches.slice(0, 8).map((one) => ({ cells: [one.search, many(one.clicks), String(one.position)] })), empty: 'Google keeps rare searches to itself.' }]
@@ -250,15 +248,15 @@ export function searchConsole({ property, api }: {
       page: {
         title: 'Show how one page does on Google', description: 'Gives one page’s last 28 days from Google Search Console, and the searches that find it. Use it before rewriting a page’s title or words.', level: 'read',
         input: { path: { type: 'text', description: 'The page’s path, such as /hire' } },
-        run: async (context, { path }: { path: string }) => ({ ...await ofPage(use(context), path) ?? { message: 'Google has no numbers for this website yet.' }, index: known(context).all().get(path) ?? null }),
+        run: async (context, { path }: { path: string }) => ({ ...await ofPage(use(context), path) ?? { message: 'Google has no numbers for this website yet.' }, index: (await known(context).all()).get(path) ?? null }),
       },
       index: {
         title: 'Show which pages Google has', description: 'Gives whether Google shows each page, in Google’s own words, and when Google last read it. Use check_index to ask Google again.', level: 'read',
-        run: (context) => ({ pages: inGoogle(use(context)), left: checking.left, ...(checking.trouble && { trouble: checking.trouble }) }),
+        run: async (context) => ({ pages: await inGoogle(use(context)), left: checking.left, ...(checking.trouble && { trouble: checking.trouble }) }),
       },
       check_index: {
         title: 'Ask Google about every page again', description: 'Asks Google whether it shows each page. It carries on by itself, and the answers come with index. Google only allows a couple of thousand a day, so pages asked about in the last hour are left out.', level: 'edit',
-        run: (context) => ({ asking: refresh(use(context), 60 * 60_000) }),
+        run: async (context) => ({ asking: await refresh(use(context), 60 * 60_000) }),
       },
     },
   })

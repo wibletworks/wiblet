@@ -2,12 +2,11 @@
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
 import { definePlugin, defineService, offer, type Plugin } from 'wiblet'
 import { defineForm, forms } from 'wiblet/forms'
 import { checkPlugins } from '../packages/wiblet/src/plugins.ts'
-import { install, keys } from './install.ts'
+import { askDatabase, install, keys } from './install.ts'
 import { openWebsite } from './website.ts'
 
 const words = (form: Record<string, string>) => new URLSearchParams({ _form: 'feedback', _page: '/guides/deploying', _at: String(Date.now() - 60_000), _more: '', words: 'It left out Podman.', email: '', ...form })
@@ -30,7 +29,7 @@ test('a visitor sends a form without JavaScript, and it’s kept beside the webs
   const sent = await send({ email: 'ana@example.com' })
   assert.deepEqual([sent.status, sent.headers.get('location')], [303, '/guides/deploying?sent=feedback#form-feedback'])
   assert.match((await it.visit('/guides/deploying?sent=feedback')).html, /role="status"[^>]*><p>Thank you\./)
-  assert.ok(existsSync(join(it.folder, 'plugins/forms.db')))
+  assert.ok(existsSync(join(it.folder, 'database/PG_VERSION')))
 
   // What nobody should send.
   assert.equal((await send({}, { origin: 'https://elsewhere.example' })).status, 403)
@@ -107,11 +106,10 @@ test('answers go when they’re old, and a flood doesn’t fill the disk or keep
   assert.equal(await send(), 303, 'and a person still gets through')
   assert.equal((await list()).length, 1)
 
-  const database = new DatabaseSync(join(site.data, 'plugins/forms.db'))
-  database.exec("UPDATE answers SET at = '2020-01-01T00:00:00.000Z' WHERE spam = 0")
-  database.close()
+  await askDatabase(site.database, "UPDATE forms.answers SET at = '2020-01-01T00:00:00.000Z' WHERE NOT spam")
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 2 * 60 * 60_000 })
   await fetch(site.url)
+  await site.website.idle()
   assert.equal((await list()).length, 0, 'any visit is enough')
 })
 
