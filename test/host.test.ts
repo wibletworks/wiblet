@@ -127,7 +127,7 @@ test('what a plugin keeps stays through new builds and going back, and a build t
   assert.match((await put(host.url, await pack("'CREATE TABLE visits (id bigint)'"))).body.message!, /Change 1 to the tables of Counter says something else/)
   assert.deepEqual(await add(host.url), { id: 4, page: '/', before: 3 })
 
-  // The test website can only open its own files, and still gets to a database of its own.
+  // The draft website can only open its own files, and still gets to a database of its own.
   const test = await startHost({ key, data: join(site.place, 'test'), port: 0, test: 'http://localhost', env: { ...env, WIBLET_DATABASE_URL: await openDatabaseFor(t) } })
   t.after(() => test.stop())
   assert.equal((await put(test.url, one)).status, 200)
@@ -135,7 +135,7 @@ test('what a plugin keeps stays through new builds and going back, and a build t
   assert.deepEqual(await add(test.url, { cookie }), { id: 1, before: 0 })
 })
 
-test('a test website is only for people the admin sends, and shows what isn’t published', async (t) => {
+test('a draft website is only for people the admin sends, and shows what isn’t published', async (t) => {
   const site = website(t)
   const host = await startHost({ key, data: join(site.place, 'data'), port: 0, test: 'http://localhost' })
   t.after(() => host.stop())

@@ -6,7 +6,7 @@ This is a fresh start, built one usable piece at a time. So far:
 
 - **Content:** pages, collections and media, edited by people or agents, together and at the same time
 - **Developers:** the whole website on your own computer, in React, with typed content and media
-- **Going live:** from the website’s git repository to a test website, and live when you say so. The website runs apart from the admin
+- **Going live:** from the website’s git repository to a draft website, and live when you say so. The website runs apart from the admin
 - **SEO:** built in, with redirects by themselves and a check of the whole website
 - **Plugins:** Forms, Email, PostHog and Google Search Console
 
@@ -27,7 +27,7 @@ To build a website of your own, in its own folder:
 npx wiblet init ~/Developer/my-website
 ```
 
-[Building a website](docs/building-a-website.md) says what to do next, and how to put one on a server.
+It comes with an admin of its own for your computer, so from then on you don’t need this folder to work on it. [Building a website](docs/building-a-website.md) says what to do next, and how to put one on a server.
 
 ## Guides
 
@@ -51,7 +51,7 @@ The website in `sites/docs` shows the same guides, with a search. It’s deploye
 | Folder | What it holds |
 | --- | --- |
 | `packages/wiblet` | The framework: what a website imports, the `wiblet` command, and the template for a new website |
-| `apps/admin` | The admin: its operations, web server, MCP server and screens |
+| `apps/admin` | The admin: its operations, web server, MCP server and screens. A website’s folder gets a copy to run locally |
 | `sites/docs` | Wiblet’s own docs website, the first one built on Wiblet |
 | `docs` | The guides |
 | `test` | The tests. Run them with `npm test` and `npm run typecheck` |

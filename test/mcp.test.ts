@@ -20,6 +20,9 @@ async function connect(url: string, key: string) {
 test('an agent edits and publishes the same page', async (t) => {
   const it = await install(t)
   const { client, use } = await connect(it.admin.url, keys.agent)
+  // An agent can have the real website's Wiblet too, so this one says that it isn't that.
+  assert.equal(client.getServerVersion()?.name, 'wiblet-local')
+  assert.match(client.getInstructions()!, /all stay on this computer/)
   const { tools } = await client.listTools()
   assert.deepEqual(tools.map((tool) => tool.name).filter((name) => !name.startsWith('forms_')).sort(), Object.entries(operations).filter(([, one]) => !('screens' in one)).map(([name]) => name).sort(), 'everything in the admin is a tool')
 

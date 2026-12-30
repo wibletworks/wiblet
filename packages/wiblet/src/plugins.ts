@@ -69,7 +69,7 @@ export interface PluginContext {
   emit: <Name extends keyof PluginEvents>(name: Name, detail: PluginEvents[Name]) => void
   /** The website's name, and where visitors open it if anyone has said. */
   site: { name: string; address: string | undefined; /** The pages that visitors can open and search engines may show. */ pages: () => { id: string; path: string }[] }
-  /** Whether it's the test website, or on someone's own computer. */
+  /** Whether it's the draft website, or on someone's own computer. */
   mode: 'live' | 'test' | 'local'
   /** Draws a page of the website again, with something for the plugin's components to show. */
   page: (request: Request, path: string, state: unknown, status?: number) => Promise<Response>

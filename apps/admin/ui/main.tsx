@@ -94,7 +94,7 @@ function Admin({ session, changed, signOut }: { session: Session & { me: NonNull
   return (
     <div className="app" onClick={follow}>
       <aside>
-        <a className="brand" href="/"><img src="/mark.svg" alt="" width="26" height="26" /> Wiblet</a>
+        <a className="brand" href="/"><img src="/mark.svg" alt="" width="26" height="26" /> <span>Wiblet{session.onlyHere && <small>On this computer</small>}</span></a>
         <nav aria-label="Admin" ref={menu}>
           <a href="/" aria-current={path === '/' || (editing && !collectionId) ? 'page' : undefined}><Icon name="pages" /> Pages</a>
           {site?.collections.map((one) => <a key={one.id} href={`/collections/${one.id}`} aria-current={collectionId === one.id ? 'page' : undefined}><Icon name="entries" /> {one.title}</a>)}
@@ -118,7 +118,7 @@ function Admin({ session, changed, signOut }: { session: Session & { me: NonNull
       <main>
         {/* A page that's open says what it means for the draft. */}
         {failure && !(editing && failure.code === 'database_off') && <Notice tone="stop" title="The admin has a problem"><p>{failure.message}</p></Notice>}
-        {path === '/deploy' && session.onServer ? <Deploy owner={session.me.owner} /> : path === '/secrets' ? <Secrets owner={session.me.owner} /> : path === '/agents' ? <Agents onServer={session.onServer} /> : /^\/seo(\/titles|\/redirects|\/plugins\/[\w-]+)?$/.test(path) ? <Seo path={path} owner={session.me.owner} plugins={site?.plugins.filter((one) => one.screens.includes('seo')) ?? []} /> : plugin ? <PluginScreen key={plugin.name} plugin={plugin} /> : path === '/media' ? <MediaScreen /> : path === '/people' ? <People session={session} changed={changed} signOut={signOut} /> : editing ? <Editor key={editing} id={editing} go={go} me={session.me} plugins={site?.plugins.filter((one) => one.screens.includes('page')).map((one) => one.name)} /> : collectionId ? <CollectionScreen key={collectionId} id={collectionId} go={go} /> : path === '/' ? <Pages site={site} retry={refresh} /> : (
+        {path === '/deploy' && session.onServer ? <Deploy owner={session.me.owner} /> : path === '/secrets' ? <Secrets owner={session.me.owner} /> : path === '/agents' ? <Agents onServer={session.onServer} onlyHere={session.onlyHere} /> : /^\/seo(\/titles|\/redirects|\/plugins\/[\w-]+)?$/.test(path) ? <Seo path={path} owner={session.me.owner} plugins={site?.plugins.filter((one) => one.screens.includes('seo')) ?? []} /> : plugin ? <PluginScreen key={plugin.name} plugin={plugin} /> : path === '/media' ? <MediaScreen /> : path === '/people' ? <People session={session} changed={changed} signOut={signOut} /> : editing ? <Editor key={editing} id={editing} go={go} me={session.me} plugins={site?.plugins.filter((one) => one.screens.includes('page')).map((one) => one.name)} /> : collectionId ? <CollectionScreen key={collectionId} id={collectionId} go={go} /> : path === '/' ? <Pages site={site} retry={refresh} /> : (
           <div className="screen"><h1>There’s nothing at this address</h1><p><a href="/">Go to your pages</a></p></div>
         )}
       </main>

@@ -7,8 +7,8 @@ Wiblet is a website builder on management rails. A small core runs the content a
 - Code first: pages and templates are built in React
 - A simple core, with plugins that add expanded capability
 - A Bridge, so the website runs independently of the admin. On a server, drafts are drawn on the admin’s side, and each publish is tried on every page there first, so neither can slow or break the live site
-- A test environment on the Wiblet server
-- A local developer environment
+- A draft website on the Wiblet server, for new code and for content that nobody has published yet
+- A local developer environment, with an admin of its own. Nothing goes from there to the server by itself: code goes up with a push, and content only comes down
 - SEO deeply baked in
 - MCP first, with full access to the app for an AI agent
 - Documentation treated as an important part of the product
@@ -20,7 +20,7 @@ The website and the admin are two programs. The website runs on its own, with it
 - **The admin shows what the website says,** not what it guesses: which build is live, which ones it can go back to, whether it’s up, and which pages have failed for visitors.
 - **A new build proves itself on the website’s side.** It starts beside the one that’s running and draws every published page before it takes over.
 - **They can be on two servers.** Between them, everything goes over HTTPS.
-- **The test website is the same program,** run beside the admin, private, and filled with a copy of what’s live.
+- **The draft website is the same program,** run beside the admin, private, and filled with what’s live and every draft.
 
 ## The website’s data
 
@@ -28,13 +28,13 @@ What’s published is in files that the website has a copy of, so pages need no 
 
 - **Each plugin has its own tables,** and Postgres keeps the others out. A plugin says in its code what else it reads.
 - **Tables only get added to,** in numbered steps that run before a build goes live, so going back to an older build works.
-- **Nothing to install locally.** Wiblet brings a small Postgres for your own computer and the test website. A live website needs a server, and only if a plugin keeps something.
+- **Nothing to install locally.** Wiblet brings a small Postgres for your own computer and the draft website. A live website needs a server, and only if a plugin keeps something.
 
 The admin has another Postgres database, for drafts, history, people and agents. The website never needs it. One admin uses it at a time, and it works from memory and saves each change in order, so nothing that people type together waits for the database.
 
 ## Secrets
 
-The website’s code and its plugins say which keys and settings they need, by name. An owner gives each one a value in the admin, one for test and one for live, and it goes over the Bridge to the website that uses it.
+The website’s code and its plugins say which keys and settings they need, by name. An owner gives each one a value in the admin, one for the draft website and one for the live one, and it goes over the Bridge to the website that uses it.
 
 - **It’s kept where it’s used:** on that website’s own server, encrypted with a key worked out from the one the Bridge uses. The admin keeps no copy of a live one, and nothing can ask for one back.
 - **It works without a deploy.** The website’s code starts again with it and draws every page before it takes over.
@@ -58,14 +58,15 @@ Each step gets used on Wiblet’s own docs website before the next one starts.
    - **Done:** sign-in for people, with a password or any OpenID Connect provider
    - **Done:** agents that connect with OAuth or an access token, each belonging to a person
    - **Done:** the admin on a server, for other computers
+   - **Done:** one command in the website’s folder that runs the website and its own admin on the developer’s computer, so a new field or plugin can be tried there before its code is committed
    - **Done:** the published version in the local preview, one press away from the drafts
    - **Done:** connecting a website to Wiblet, so the whole site runs locally from a copy of what’s live
    - **Done:** media from the command line, used in code by name with types
    - **Done:** many entries at once, from an agent or a JSON file with its pictures, checked before anything is saved
-   - **Done:** deploying from the website’s git repository: a push to `main` updates test, and going live is a separate step
+   - **Done:** deploying from the website’s git repository: a push to `main` updates the draft website, and going live is a separate step
    - **Done:** drafts drawn beside the admin with the live code, and every publish tried out there first
    - **Done:** the admin’s own Postgres database, apart from the website’s
-   - **Done:** secrets that an owner sets in the admin, for test and live
+   - **Done:** secrets that an owner sets in the admin, for the draft website and the live one
    - **Done:** a setup for each server, with a backup every day and a way to put it back
 9. SEO:
    - **Done:** titles, descriptions, share pictures, the sitemap and robots.txt from the page’s own words, with advice before publishing. Canonical links and the sitemap use the website’s configured address, not the one a request carries, and are left out until an address is set

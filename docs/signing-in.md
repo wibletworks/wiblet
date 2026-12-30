@@ -22,7 +22,7 @@ Press **Invite someone**, say who it’s for, and send them the link yourself. W
 
 - **Someone forgot their password:** press **Change…** beside them, then **New password**, and send them that link. Using it signs them out everywhere else.
 - **Someone left:** press **Change…**, then **Remove**. They’re signed out at once. What they wrote stays, with their name. If you let everyone at their email address in without an invite, stop them at your provider too, or they can come back.
-- **Nobody can sign in:** run `npm run password` in Wiblet’s folder, with the admin running. It gives you a link to choose a new password, and turns passwords back on if they were off. On a server it’s `node apps/admin/src/main.ts password`. If there’s more than one person, add the email address: `npm run password -- sam@example.com`. For a website in its own folder, put the folder last.
+- **Nobody can sign in:** run `npx wiblet password` in the website’s folder, with the admin running. It gives you a link to choose a new password, and turns passwords back on if they were off. On a server it’s `node apps/admin/src/main.ts password`. If there’s more than one person, add the email address: `npx wiblet password sam@example.com`. For the docs website, it’s `npm run password` in Wiblet’s folder.
 
 After 5 wrong passwords, that address has to wait 15 minutes. People stay signed in for 30 days after they were last here.
 
@@ -56,7 +56,7 @@ Having an account at the provider isn’t enough. Someone gets in when one of th
 
 ### Turn passwords off
 
-Once your own account is connected, **Turn off passwords** leaves the provider as the only way in. If the provider ever stops working, `npm run password` turns them back on.
+Once your own account is connected, **Turn off passwords** leaves the provider as the only way in. If the provider ever stops working, `npx wiblet password` turns them back on.
 
 ## Agents
 

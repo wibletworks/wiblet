@@ -39,13 +39,14 @@ root.innerHTML = `<style>
   .badge i { flex: none; width: 10px; height: 10px; margin: 0 1px; border-radius: 50%; background: #55c08a; }
   .badge[data-tone=wait] i { background: #e6b04a; }
   .badge[data-tone=stop] i { background: #f0715c; }
+  .badge em { flex: none; padding-right: 8px; border-right: 1px solid #fff4; font-style: normal; font-weight: 600; }
   .badge b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .people { display: flex; margin-right: -4px; }
   .people:empty { display: none; }
   .people u { all: unset; display: grid; place-items: center; width: 20px; height: 20px; margin-left: -4px; border-radius: 50%; box-shadow: 0 0 0 2px #1c1c1f; background: var(--who); font-size: 11px; font-weight: 600; }
   @media (prefers-reduced-motion: reduce) { .outline { transition: none; } }
   @media print { :host { display: none; } }
-</style><div class="shapes" aria-hidden="true"></div><div class="corner"><button type="button" class="badge" role="status"><i></i><b></b><span class="people"></span></button><button type="button" class="see"></button></div>`
+</style><div class="shapes" aria-hidden="true"></div><div class="corner"><button type="button" class="badge" role="status"><i></i><em>Dev</em><b></b><span class="people"></span></button><button type="button" class="see"></button></div>`
 document.documentElement.append(host)
 const shapes = root.querySelector<HTMLElement>('.shapes')!
 const badge = root.querySelector<HTMLElement>('.badge')!
@@ -224,11 +225,11 @@ async function redraw(change?: CodeChange) {
   // A page with scripts of its own has to run them again.
   if (scripts(next) !== scripts(document)) return location.reload()
   show(undefined)
-  // Vite has already put a newer stylesheet in place of the one that the page asks for.
+  // Vite puts a newer stylesheet beside the one that the page asks for, and takes the old one away once the new one has loaded. That's its business.
   const styles = [...document.querySelectorAll<HTMLLinkElement>('link[rel=stylesheet]')]
   for (const link of next.querySelectorAll('link[rel=stylesheet]')) {
-    const same = styles.find((one) => one.getAttribute('href')?.split('?')[0] === link.getAttribute('href')?.split('?')[0])
-    if (same) link.setAttribute('href', same.getAttribute('href')!)
+    const same = styles.filter((one) => one.getAttribute('href')?.split('?')[0] === link.getAttribute('href')?.split('?')[0])
+    if (same.length) link.replaceWith(...same.map((one) => one.cloneNode()))
   }
   patch(document.head, next.head)
   patch(document.body, next.body)

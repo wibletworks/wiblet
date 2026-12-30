@@ -46,7 +46,8 @@ function command(name: string): Part {
   try {
     const about = createRequire(join(folder, 'package.json')).resolve('wiblet/package.json')
     const { bin } = JSON.parse(readFileSync(about, 'utf8')) as { bin: { wiblet: string } }
-    return { args: [join(dirname(about), bin.wiblet), name], cwd: folder, env: { WIBLET_SITE_KEY: key } }
+    // The admin here is Wiblet's own.
+    return { args: [join(dirname(about), bin.wiblet), name, '--no-admin'], cwd: folder, env: { WIBLET_SITE_KEY: key } }
   } catch {
     return stop(`The website in ${folder} doesn’t have its packages yet. Run npm install there first.`)
   }

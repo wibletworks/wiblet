@@ -17,7 +17,11 @@ import { openDeploys } from './deploys.ts'
 import { openLive } from './live.ts'
 import { openLocal } from './local.ts'
 import { answerMcp } from './mcp.ts'
+<<<<<<< HEAD
 import { everything, openDrafts, run, type Context } from './operations.ts'
+=======
+import { everything, levelOf, openDrafted, openDrafts, operations, run, type Context } from './operations.ts'
+>>>>>>> origin/main
 import { openOAuth } from './oauth.ts'
 import { openPeople, type Details, type Me, type Provider } from './people.ts'
 import { Problem, type ProblemCode } from './problem.ts'
@@ -42,7 +46,7 @@ export interface AdminOptions {
   /** Where people open the website, if that's another address. */
   websiteAddress?: string | undefined
   keys: Keys
-  /** On a server: where the repository and its builds are kept, and where the test website is. Without an address for that, there isn't one. */
+  /** On a server: where the repository and its builds are kept, and where the draft website is. Without an address for that, there isn't one. */
   /** Where to tell search engines about changes, for the tests. */
   indexNow?: string
   deploys?: { data: string; test?: { address: string; port: number } | undefined } | undefined
@@ -72,13 +76,13 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
   const store = await openStore(keeping)
   const media = openMedia(folder)
   const website = connectWebsite(websiteUrl, keys.site, websiteAddress)
-  const changed = () => { live.changed(); local.changed() }
+  const changed = () => { live.changed(); local.changed(); deploys?.drafted() }
   const together = openTogether(store, changed, () => local.changed())
   const local = openLocal(website, media, () => openDrafts({ store, website }), together.people)
   const people = openPeople(ask, (id) => live.left(id))
-  const deploys = address && deploying ? openDeploys({ store, media, website, data: deploying.data, test: deploying.test && { ...deploying.test, host: listenOn }, here: new URL(address).hostname === 'localhost', changed }) : undefined
+  const deploys = address && deploying ? openDeploys({ store, media, website, data: deploying.data, test: deploying.test && { ...deploying.test, host: listenOn }, here: new URL(address).hostname === 'localhost', changed, drafts: () => openDrafted({ store, website }) }) : undefined
   const seo = openSeo({ store, website, siteKey: keys.site, everything: () => everything(as('Wiblet')), changed, indexNow })
-  const context = { deploys, seo, store, people, together, media, startPictures: new Map<string, string | undefined>(), website, guides, changed, onServer: !!address }
+  const context = { deploys, seo, store, people, together, media, startPictures: new Map<string, string | undefined>(), website, guides, changed, onServer: !!address, onlyHere: !address && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(new URL(websiteUrl).hostname) }
   const addressOf = ({ headers: { host } }: IncomingMessage) => address ?? `http://${host}`
   const as = (by: string, at = '', owner = false, self?: string): Context => ({ ...context, by, owner, self, address: at })
   const access = await openAccess(ask, address ? undefined : keys.agent, !!address)
@@ -117,7 +121,7 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
     const now = async (given?: Me) => {
       const me = given ?? await who(request)
       const [{ provider, passwords }, signIn] = [await people.settings(), await people.signIn()]
-      return { signIn: !!address || signIn, passwords, ...(address && { onServer: true as const, ...(!signIn && { nobodyYet: true as const }) }), ...(provider && { provider: provider.name }), ...(me && { me: { ...me, connected: await people.isConnected(me.id) } }) }
+      return { signIn: !!address || signIn, passwords, ...(context.onlyHere && { onlyHere: true as const }), ...(address && { onServer: true as const, ...(!signIn && { nobodyYet: true as const }) }), ...(provider && { provider: provider.name }), ...(me && { me: { ...me, connected: await people.isConnected(me.id) } }) }
     }
     if (action === 'me') {
       const id = read(request, trip)

@@ -56,7 +56,7 @@ test('answers are kept when email isn’t set up, and the admin says so', async 
     assert.match(JSON.stringify((await site.screen('forms')).body), new RegExp(`Nobody gets an email about these.*${why.slice(0, 12)}`))
   }
   const site = await openWebsite(t, [email({ from: 'a@b.example', api: 'http://127.0.0.1:9' })], { RESEND_API_KEY: 'x' }, { test: true })
-  assert.match((await site.tool('email', 'send_test', { to: 'a@b.example' })).body.message, /test website doesn’t send email/)
+  assert.match((await site.tool('email', 'send_test', { to: 'a@b.example' })).body.message, /draft website doesn’t send email/)
   assert.throws(() => email({ from: 'The Harbour' }), /can’t send from "The Harbour"/)
 })
 

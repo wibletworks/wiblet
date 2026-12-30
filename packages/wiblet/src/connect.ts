@@ -51,7 +51,7 @@ async function reach(address: string, path: string, options: RequestInit = {}, s
   try {
     return await fetch(address + path, { ...options, signal: AbortSignal.timeout(seconds * 1000) })
   } catch {
-    throw new ConnectProblem(`Wiblet at ${address} isn’t answering.`)
+    throw new ConnectProblem(`Wiblet at ${address} isn’t answering.${isHere(new URL(address)) ? ' Start it with npm run dev in the website’s folder.' : ''}`)
   }
 }
 
@@ -111,9 +111,10 @@ async function signIn(address: string, name: string, level: Level, say: (link: s
 }
 
 /** Asks for things with a token that works, signing in when it has to. */
-export async function openConnection({ root, data, address, say, once }: Where, level: Level) {
+export async function openConnection({ root, data, address, say, once, own }: Where, level: Level) {
   const file = join(data, 'connection.json')
-  const { WIBLET_TOKEN: given } = process.env
+  // That one is for the real website's Wiblet.
+  const given = own ? undefined : process.env.WIBLET_TOKEN
   let now = readFile<Connection>(file)
   const others = once && now && now.address !== address
   if (now?.address !== address || LEVELS.indexOf(now.level) < LEVELS.indexOf(level)) now = undefined
@@ -122,6 +123,13 @@ export async function openConnection({ root, data, address, say, once }: Where, 
   const renew = async () => {
     const next = now?.refresh && await askForTokens(address, now.client, { grant_type: 'refresh_token', refresh_token: now.refresh })
     return keep(next || await signIn(address, `${basename(root)} on ${hostname().replace(/\.(local|lan)$/, '')}`.slice(0, 45) + (level === 'publish' ? ', to publish' : ''), level, say))
+  }
+  // Its own admin, beside it on this computer, lets this in as the person at it. If people sign in there, this has to ask as well.
+  if (own) {
+    const post = (path: string, options: RequestInit = {}, seconds?: number) => reach(address, path, options, seconds)
+    const { website } = await post('/api/list_pages', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).then((answer) => answer.json()).catch((error: unknown) => { if (error instanceof ConnectProblem) throw error; return {} }) as { website?: { folder?: string } }
+    if (website?.folder && website.folder !== root) throw new ConnectProblem(`The admin at ${address} belongs to another website, in ${website.folder}. Stop that one and run npm run dev here.`)
+    if (website) return post
   }
   return async (path: string, options: RequestInit = {}, seconds?: number) => {
     const ask = (token: string) => reach(address, path, { ...options, headers: { ...options.headers, authorization: `Bearer ${token}` } }, seconds)
@@ -141,6 +149,8 @@ export interface Where {
   address: string
   /** The address was only given for this command. */
   once?: boolean
+  /** It's the website's own admin, on this computer. */
+  own?: boolean
   /** Called with the address to open, if someone has to sign in. */
   say: (link: string) => void
 }

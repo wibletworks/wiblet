@@ -9,14 +9,16 @@ Keep Wiblet running, and run the agent’s command in a terminal on the same com
 Claude Code:
 
 ```sh
-claude mcp add --transport http wiblet http://localhost:4700/mcp && claude mcp login wiblet
+claude mcp add --transport http wiblet https://admin.example.com/mcp && claude mcp login wiblet
 ```
 
 Codex:
 
 ```sh
-codex mcp add wiblet --url http://localhost:4700/mcp
+codex mcp add wiblet --url https://admin.example.com/mcp
 ```
+
+For the admin [on your own computer](building-a-website.md#edit-it-in-wiblet), the address is `http://localhost:4700/mcp` and the name is `wiblet-local`. So an agent can have both, and always knows which is which. The one on your computer also tells it that nothing it does there reaches the real website.
 
 The agent opens Wiblet in your browser. If people [sign in](signing-in.md) here, you sign in first. Then you see what the agent asks for, and choose:
 
@@ -27,7 +29,7 @@ The agent opens Wiblet in your browser. If people [sign in](signing-in.md) here,
 
 Then ask it for something, such as “Change the heading on the home page to Hello, and publish it”.
 
-Any other agent that supports MCP over HTTP works the same way, and needs the address on the Agents screen, such as `http://localhost:4700/mcp`. An agent on the web can only reach an admin on a server.
+Any other agent that supports MCP over HTTP works the same way, and needs the address on the Agents screen, such as `https://admin.example.com/mcp`. An agent on the web can only reach an admin on a server.
 
 **Run the command yourself, in a terminal of your own.** Signing in needs one that you can type in, so it can stop with an error if an agent runs it for you. An agent that has to do it alone needs [a token](#use-a-token-instead).
 
@@ -40,7 +42,7 @@ A script, or a tool that can’t open a browser, can send an access token. Press
 For Claude Code, put the token in `WIBLET_TOKEN` in your terminal, then run this. If Wiblet is in there already, run `claude mcp remove wiblet` first.
 
 ```sh
-claude mcp add --transport http wiblet http://localhost:4700/mcp --header "Authorization: Bearer $WIBLET_TOKEN"
+claude mcp add --transport http wiblet https://admin.example.com/mcp --header "Authorization: Bearer $WIBLET_TOKEN"
 ```
 
 Claude Code keeps it in its settings file, as plain text. Treat a token like a password. It works until someone removes it.
@@ -99,11 +101,11 @@ To change a page, call these in order:
 | `undelete_media` | Brings a deleted picture back | No |
 | `read_guide` | Gives these guides | No |
 | `live_content` | Gives what visitors see of every page and entry at once | No |
-| `deploys` | Shows each build of the website’s code, and which one is on the test website and which is live | No |
-| `build_now` | Builds the repository’s newest commit now, for the test website | No |
+| `deploys` | Shows each build of the website’s code, and which one is on the draft website and which is live | No |
+| `build_now` | Builds the repository’s newest commit now, for the draft website | No |
 | `put_live` | Puts a build in front of visitors, or an older one back | Yes |
 | `show_work` | Says which component the agent is working on, in a local preview | No |
-| `list_secrets` | Lists the keys and settings that the website needs, and whether each is set for test and live. Never what one says | No |
+| `list_secrets` | Lists the keys and settings that the website needs, and whether each is set for the draft website and the live one. Never what one says | No |
 | `list_people` | Lists who can sign in, and the invites | No |
 
 The website’s [plugins](plugins.md) add their own, with the plugin’s name in front, such as `forms_list_answers`.

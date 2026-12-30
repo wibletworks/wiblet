@@ -1,12 +1,13 @@
-// From a push to visitors: each commit goes to the test website by itself, and goes live when someone says so.
+// From a push to visitors: each commit goes to the draft website by itself, and goes live when someone says so.
 import assert from 'node:assert/strict'
-import { existsSync, rmSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, request } from 'node:http'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { startHost } from 'wiblet/host'
 import { listen } from 'wiblet/http'
 import { overSsh, repositoryAddress } from '../apps/admin/src/deploys.ts'
+import sharp from 'sharp'
 import { browser } from './browser.ts'
 import { freePort, install } from './install.ts'
 import { repository } from './repository.ts'
@@ -16,7 +17,15 @@ const key = 'a-key-that-is-long-enough'
 test('a push goes to test, and live is its own step', async (t) => {
   const it = await install(t)
   const repo = repository(t)
-  const first = repo.commit('Say hello', (one) => one.replace('<h1>', '<h1 id="one">').replace('{content.heading}', "{content.heading === 'Never ends' ? (() => { for (;;) { /* stuck */ } })() : content.heading}"))
+  // It has notes too, and a page that lists them.
+  writeFileSync(join(repo.folder, 'src/notes.tsx'), `import { defineCollection, definePage, field, useEntries } from 'wiblet'
+export const notes = defineCollection({ title: 'Notes', item: 'note', path: '/notes', fields: { title: field.text({ label: 'Title' }) }, titledBy: 'title', start: { title: 'A note' }, component: ({ content }) => <h1>{content.title}</h1> })
+export const list = definePage({ title: 'Notes', path: '/notes', fields: {}, start: {}, component: () => <ul>{useEntries(notes).map((one) => <li key={one.id}><a href={one.path}>{one.content.title}</a></li>)}</ul> })
+`)
+  const site = join(repo.folder, 'src/site.tsx')
+  writeFileSync(site, `import { list, notes } from './notes.tsx'\n${readFileSync(site, 'utf8').replace('pages: { home }', 'collections: { notes },\n  pages: { home, list }')}`)
+  const sticky = (code: string) => code.replace('{content.heading}', "{content.heading === 'Never ends' ? (() => { for (;;) { /* stuck */ } })() : content.heading}")
+  const first = repo.commit('Say hello', (code) => sticky(code.replace('<h1>', '<h1 id="one">')))
   process.env.WIBLET_PREVIEW_TIMEOUT = '1500'
   t.after(() => { delete process.env.WIBLET_PREVIEW_TIMEOUT })
   const live = await startHost({ key, data: join(repo.place, 'live'), port: 0 })
@@ -67,19 +76,66 @@ test('a push goes to test, and live is its own step', async (t) => {
   assert.equal((await ask('put_live', { build: one })).live.now, one)
   assert.equal((await ask('publish_page', { page: 'home', revision: 0 })).state, 'live')
   assert.match(await (await fetch(live.url)).text(), /id="one"/)
-  // What's published shows on the test website too, pictures and all.
+  // What's published shows on the draft website too, pictures and all.
   const { draft, revision } = await ask('get_page', { page: 'home' })
   await ask('publish_page', { page: 'home', revision: (await ask('save_draft', { page: 'home', revision, changes: { ...draft, heading: 'Published words' } })).revision })
   for (let tries = 0; !/Published words/.test(await onTest()); tries++) { assert.ok(tries < 100); await new Promise((done) => setTimeout(done, 30)) }
 
-  // The next commit only changes the test website, with the live words in it.
-  repo.commit('Say it louder', (code) => code.replace('<h1>', '<h1 id="two">'))
+  // The next commit only changes the draft website, with the live words in it.
+  repo.commit('Say it louder', (code) => sticky(code.replace('<h1>', '<h1 id="two">')))
   await ask('build_now')
   await it.admin.deploys!.idle()
   now = await ask('deploys')
   assert.deepEqual([now.builds[0].message, now.test.now === now.builds[0].id, now.live.now], ['Say it louder', true, one])
   assert.match(await onTest(), /id="two"[^>]*>Published words/)
   assert.match(await (await fetch(live.url)).text(), /id="one"/)
+
+  // It has what nobody has published yet as well, as if they had, and says so. Visitors get none of it.
+  const until = async (path: string, what: RegExp) => { for (let tries = 0; ; tries++) { const html = await onTest(path); if (what.test(html)) return html; assert.ok(tries < 200, html); await new Promise((done) => setTimeout(done, 30)) } }
+  assert.match(await onTest(), /Draft website<style/)
+  const change = async (page: string, changes: object) => ask('save_draft', { page, revision: (await ask('get_page', { page })).revision, changes })
+  const photo = (await sharp({ create: { width: 400, height: 200, channels: 3, background: '#246' } }).jpeg().toBuffer()).toString('base64')
+  const { id: picture } = await ask('add_media', { name: 'harbour.jpg', data: photo })
+  await change('home', { heading: 'Unpublished words', photo: { id: picture, alt: 'The harbour' } })
+  assert.match(await until('/', /Unpublished words/), /this page has changes that aren’t live<style/)
+  assert.equal((await tester.go(`http://localhost:${testPort}/media/${picture}`)).status, 200)
+  assert.match((await ask('create_entry', { collection: 'notes', title: 'A new note' })).id, /^notes\/a-new-note$/)
+  await until('/notes', /href="\/notes\/a-new-note"/)
+  assert.match(await onTest('/notes/a-new-note'), /this page isn’t live yet<style/)
+  for (const path of ['/', '/notes', '/notes/a-new-note']) assert.doesNotMatch(await (await fetch(live.url + path)).text(), /Unpublished words|A new note|wiblet-label/, path)
+  // One that's drafted again keeps its place in the list, and what's published gives way only once the newer words are there.
+  await ask('publish_page', { page: 'notes/a-new-note', revision: (await ask('get_page', { page: 'notes/a-new-note' })).revision })
+  assert.match(await until('/notes/a-new-note', /Draft website<style/), /A new note/)
+  await ask('create_entry', { collection: 'notes', title: 'Newer' })
+  await change('notes/a-new-note', { title: 'Changed again' })
+  assert.match(await until('/notes', /Changed again/), /Newer.*Changed again/s)
+  await ask('delete_entry', { entry: 'notes/newer' })
+  // A draft that the code never finishes takes nothing else with it for long.
+  await change('home', { heading: 'Never ends' })
+  await until('/notes/a-new-note', /Changed again/)
+  await new Promise((done) => setTimeout(done, 1500))
+  void tester.go(`http://localhost:${testPort}/`).catch(() => undefined)
+  await change('home', { heading: 'Unpublished words' })
+  const began = Date.now()
+  await until('/notes/a-new-note', /Changed again/)
+  assert.ok(Date.now() - began < 20_000)
+  await new Promise((done) => setTimeout(done, 4000))
+  await until('/', /Unpublished words/)
+  // Whoever is removed can't look any more, and nobody else has to do more than open it again.
+  const { link } = await ask('invite_person', { name: 'Kim' })
+  const kim = (await browser(it).post('join', { token: link.split('#')[1], name: 'Kim', email: 'kim@example.com', password: 'correct horse battery' })).body
+  await ask('remove_person', { person: (await ask('list_people')).people.find(({ name }: any) => name === 'Kim').id })
+  assert.equal((await tester.go(`http://localhost:${testPort}`)).status, 403, kim.message)
+  await tester.go((await ask('deploys')).test.link)
+  // They're still there with the next build and after the admin starts again, and gone once they're thrown away.
+  await it.admin.stop()
+  it.admin = await start()
+  await until('/', /Unpublished words/)
+  await ask('discard_draft', { page: 'home', revision: (await ask('get_page', { page: 'home' })).revision })
+  await until('/', /Published words.*Draft website<style/s)
+  await ask('take_down_page', { page: 'notes/a-new-note' })
+  await ask('delete_entry', { entry: 'notes/a-new-note' })
+  await until('/notes', /^(?!.*Changed again)/s)
 
   // One that doesn't build says why, and changes nothing.
   repo.commit('Break it', () => 'export default nonsense(')
@@ -123,7 +179,7 @@ test('a push goes to test, and live is its own step', async (t) => {
   // Everything is still there after the admin starts again, and visitors never noticed.
   await it.admin.stop()
   assert.equal((await fetch(live.url)).status, 200)
-  // A backup leaves out what the test website runs, because Wiblet still has the build.
+  // A backup leaves out what the draft website runs, because Wiblet still has the build.
   rmSync(join(repo.place, 'server/test/builds'), { recursive: true })
   it.admin = await start()
   await it.admin.deploys!.idle()

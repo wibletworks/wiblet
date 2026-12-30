@@ -187,7 +187,7 @@ test('an owner sets one for test and another for live, and nobody else can', asy
   await ask('connect_repository', { address: repo.folder })
   await it.admin.deploys!.idle()
 
-  // The test website runs, and says what it misses.
+  // The draft website runs, and says what it misses.
   let list = await ask('list_secrets')
   assert.deepEqual(list.secrets.map(({ name, for: whose, test, live }: any) => ({ name, whose, test, live })), [{ name: 'SHOP_KEY', whose: ['The website’s code'], test: {}, live: {} }, { name: 'SHOP_NAME', whose: ['The website’s code'], test: {}, live: {} }])
   let [build] = (await ask('deploys')).builds

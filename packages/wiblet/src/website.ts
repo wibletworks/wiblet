@@ -18,8 +18,8 @@ import { openDatabase, TablesWrong } from './database.ts'
 import { DatabaseOff, plainly } from './postgres.ts'
 import { hasOldRows, oldRows } from './sqlite.ts'
 import type { Params, ScreenPlace } from './plugins.ts'
-import { publishedMark, readPublished, writePublished } from './published.ts'
-import { draw, isWrittenInCode, placeById, placeByPath, type Place, type Published } from './render.ts'
+import { publishedMark, readDrafts, readPublished, writeDrafts, writePublished } from './published.ts'
+import { draw as drawPage, isWrittenInCode, placeById, placeByPath, type Place, type Published } from './render.ts'
 import { hide, showsOne } from './secrets.ts'
 import { settings, unset } from './unset.ts'
 
@@ -42,6 +42,8 @@ export interface WebsiteOptions {
   throwaway?: boolean | undefined
   /** Where plugins find their settings. */
   env?: NodeJS.ProcessEnv
+  /** The addresses of the stylesheets that the code imports without saying where they go. Every page gets them. */
+  styles?: () => string[]
   /** Shows pages that nobody has published, and takes the whole content at once. Whoever runs it decides who can see it. */
   test?: boolean
   /** It runs on the person's own computer, not a public server, so the address a request carries can be trusted even with no address set. */
@@ -66,16 +68,28 @@ export interface WebsiteOptions {
   }
 }
 
-export function createWebsite({ load, key, data, changes = () => 0, address, env = settings, database: databaseUrl, throwaway, test, dev, local, older, preview = true }: WebsiteOptions) {
+/** Says which website this is, in a corner that never gets in the way of what's under it. The website's own styles don't reach it. */
+function withLabel(html: string, words: string) {
+  const at = html.lastIndexOf('</body>')
+  const label = `<wiblet-label style="all:initial;position:fixed;z-index:2147483647;left:16px;bottom:16px;max-width:calc(100vw - 32px);box-sizing:border-box;padding:6px 12px;border-radius:20px;background:#1c1c1f;color:#fff;box-shadow:0 0 0 1px #fff3,0 4px 14px #0005;font:500 13px/1.4 system-ui,sans-serif;pointer-events:none">${words}<style>@media print { wiblet-label { display: none !important } }</style></wiblet-label>`
+  return at < 0 ? html : html.slice(0, at) + label + html.slice(at)
+}
+
+export function createWebsite({ load, key, data, changes = () => 0, address, env = settings, database: databaseUrl, throwaway, test, dev, local, older, styles = () => [], preview = true }: WebsiteOptions) {
   // Different whenever the code might be, so the admin knows to draw its preview again.
   const started = Date.now()
   let published = readPublished(data)
   let mark = publishedMark(data)
+  /** On the draft website, what people haven't published yet, as if they had. */
+  let drafts = test ? readDrafts(data) : {}
+  /** What its pages show. Everywhere else, that's what's published. */
+  const withDrafts = () => (test ? { ...published, ...Object.fromEntries(Object.entries(drafts).map(([id, one]) => [id, { ...one, ...(published[id] && { publishedAt: published[id].publishedAt, ...(published[id].firstPublishedAt && { firstPublishedAt: published[id].firstPublishedAt }) }) }])) } : published)
+  let seen: Published = withDrafts()
 
   // Only a picture that something published uses can be seen, or the code does. The others are on their way in, or left over.
   const folder = join(data, 'media')
   const media = openMedia(folder)
-  let shown = new Set(mediaIn(published))
+  let shown = new Set(mediaIn([published, drafts]))
   const canShow = (id: string) => shown.has(id) || mediaInCode().includes(id) || !!dev?.uses(id)
   function clearMedia() {
     if (!existsSync(folder)) return
@@ -85,7 +99,8 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
   const take = (next: Published) => {
     published = next
     mark = publishedMark(data)
-    shown = new Set(mediaIn(published))
+    seen = withDrafts()
+    shown = new Set(mediaIn([published, drafts]))
     clearMedia()
   }
   const keep = (next: Published) => { writePublished(data, next); take(next) }
@@ -120,10 +135,20 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
   /** After a new build or anything published, pages may have moved. */
   const lookForMoves = (site: Site) => { if (looked?.site !== site || looked.published !== published) { addresses.look([...visiblePlaces(site), ...Object.entries(site.pluginAddresses ?? {}).map(([path, to]) => ({ id: `/_plugins/${to}`, path }))]); looked = { site, published } } }
 
+  const draw = (...page: Parameters<typeof drawPage>) => {
+    const html = drawPage(...page)
+    const at = html.indexOf('</head>')
+    return at < 0 ? html : html.slice(0, at) + styles().map((href) => `<link rel="stylesheet" href="${encodeURI(href)}"/>`).join('') + html.slice(at)
+  }
+
   /** Draws a page with all that a visitor gets, to see whether the code can. */
   class Shows extends Error {}
   function tryOut(site: Site, place: Place, content: Content, around = published) {
-    const html = plugins.finish(site, draw(site, place, content, around, undefined, { origin: address ?? site.address ?? 'http://localhost' }), { path: place.path, title: place.title(content) })
+    // Plugins are asked while the page is drawn, and they have to find what it's drawn with.
+    const before = seen
+    seen = around
+    let html: string
+    try { html = plugins.finish(site, draw(site, place, content, around, undefined, { origin: address ?? site.address ?? 'http://localhost' }), { path: place.path, title: place.title(content) }) } finally { seen = before }
     const shows = showsOne(html, hidden)
     if (shows) throw new Shows(`The page would show visitors the value of ${shows}. If they may see it, say public: true beside its label in the code`)
     return html
@@ -171,13 +196,22 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     if (action === 'addresses' && request.method === 'GET') { lookForMoves(site); return send(response, 200, addresses.list()) }
     // The process that visitors get draws no drafts, because a slow one would hold them up.
     if (action === 'preview' && !preview) return send(response, 404, { message: 'This website draws no drafts. Wiblet’s admin does, in a process of its own.' })
-    if (request.method !== 'POST' || !['release', 'preview', 'try', 'publish', 'takedown', 'redirect', 'plugin', ...(dev ? ['work'] : []), ...(test ? ['content'] : [])].includes(action)) return send(response, 404, { message: 'This website doesn’t know that request. The admin and the website may be different versions of Wiblet.' })
+    if (request.method !== 'POST' || !['release', 'preview', 'try', 'publish', 'takedown', 'redirect', 'plugin', ...(dev ? ['work'] : []), ...(test ? ['content', 'drafts'] : [])].includes(action)) return send(response, 404, { message: 'This website doesn’t know that request. The admin and the website may be different versions of Wiblet.' })
 
-    const body = await readJson(request, test ? 100_000_000 : undefined) as Partial<Release> & Work & { page?: string; bridge?: number; published?: Published; redirects?: Redirect[]; from?: string; to?: string | null; remove?: boolean; plugin?: string; tool?: string; everywhere?: boolean; only?: string[]; input?: unknown; screen?: ScreenPlace; params?: Params; owner?: boolean }
+    const body = await readJson(request, test ? 100_000_000 : undefined) as Partial<Release> & Omit<Work, 'drafts'> & { page?: string; bridge?: number; published?: Published; redirects?: Redirect[]; drafts?: Record<string, { content: Content; slug?: string } | null>; all?: boolean; from?: string; to?: string | null; remove?: boolean; plugin?: string; tool?: string; everywhere?: boolean; only?: string[]; input?: unknown; screen?: ScreenPlace; params?: Params; owner?: boolean }
     if (body.bridge !== BRIDGE_VERSION) return send(response, 409, { message: 'The admin and this website are from versions of Wiblet that can’t talk to each other. The website was left as it is.' })
-    if (dev && action === 'work') return send(response, 200, await dev.hear(body, site))
-    // A test website gets what's live, whether or not it fits the new code. Seeing how it does is what the test is for.
+    if (dev && action === 'work') return send(response, 200, await dev.hear(body as Work, site))
+    // A draft website gets what's live, whether or not it fits the new code. Seeing how it does is what the test is for.
     if (test && action === 'content') { keep(body.published ?? {}); addresses.replace(body.redirects ?? []); return send(response, 200, { problems: await check(site) }) }
+    // It shows what people haven't published yet as well, but a build is only held to what's published.
+    if (test && action === 'drafts') {
+      const next = body.all ? {} : { ...drafts }
+      // One that was there keeps its place in a list, and a new one comes first, as it will once it's published.
+      for (const [id, one] of Object.entries(body.drafts ?? {})) if (one) next[id] = { publishedAt: drafts[id]?.publishedAt ?? new Date().toISOString(), version: 'draft', by: '', ...one }; else delete next[id]
+      writeDrafts(data, drafts = next)
+      take(published)
+      return send(response, 200, {})
+    }
     if (action === 'plugin') {
       const { plugin = '', tool, input = {}, screen = 'menu', params = {}, by = 'Someone', owner } = body
       try {
@@ -277,8 +311,8 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
   const plugins = openPlugins({
     database, env, mode: test ? 'test' : dev ? 'local' : 'live',
     address: (site) => address ?? site.address,
-    pages: (site) => openPages(site, published).map(({ id, path }) => ({ id, path })),
-    content: (site) => visiblePlaces(site).map((place) => { const release = published[place.id]; const content = release?.content ?? place.start; return { id: place.id, path: place.path, title: place.title(content), content, ...(release && { publishedAt: release.publishedAt }) } }),
+    pages: (site) => openPages(site, seen).map(({ id, path }) => ({ id, path })),
+    content: (site) => visiblePlaces(site, false, seen).map((place) => { const release = seen[place.id]; const content = release?.content ?? place.start; return { id: place.id, path: place.path, title: place.title(content), content, ...(release && { publishedAt: release.publishedAt }) } }),
     // Drawing a page for a plugin goes the same way as for any visitor.
     async page(site, { headers, url }, path, state, status = 200) {
       const seen: { status: number; headers: Record<string, string>; body: string } = { status: 200, headers: {}, body: '' }
@@ -305,12 +339,12 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     if (path === `/${searchKey(key)}.txt`) return void response.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }).end(searchKey(key))
     if (path === '/robots.txt' || path === '/sitemap.xml') {
       // With no trusted address, an empty sitemap and a sitemap-less robots.txt, rather than ones built from a Host anyone could send.
-      const words = path.endsWith('xml') ? (origin ? sitemap(site, published, origin) : '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n</urlset>\n') : robots(origin)
+      const words = path.endsWith('xml') ? (origin ? sitemap(site, seen, origin) : '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n</urlset>\n') : robots(origin)
       return void response.writeHead(200, { 'content-type': path.endsWith('xml') ? 'application/xml; charset=utf-8' : 'text/plain; charset=utf-8', 'cache-control': 'no-cache' }).end(request.method === 'HEAD' ? undefined : words)
     }
     lookForMoves(site)
-    const place = placeByPath(site, path, published)
-    const release = place && published[place.id]
+    const place = placeByPath(site, path, seen)
+    const release = place && seen[place.id]
     const visible = place && (release || isWrittenInCode(place))
     const missing: Place = { id: '', path, fields: {}, start: {}, title: () => 'Page not found', component: site.notFound ?? (() => createElement('p', null, 'There is no page here.')) }
     // A visitor can't tell a page that isn't published from an address that never existed. The person building the site sees it, and every draft.
@@ -323,8 +357,9 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     if (!visible && !early && !lead && !dev && request.method === 'GET') addresses.notFound(path, linkedFrom(request))
     const [what, content] = visible || early ? [place, draft ?? release?.content ?? {}] : [missing, {}]
     const visit = { origin: what.id ? origin : undefined, query: url.search, ...(state && { state }) }
-    const drawn = dev && !asVisitors ? drawWithFields(what.fields, (change) => draw(site, what, content, published, change, visit)) : draw(site, what, content, published, undefined, visit)
-    const html = plugins.finish(site, drawn, { path, title: what.title(content) })
+    const drawn = dev && !asVisitors ? drawWithFields(what.fields, (change) => draw(site, what, content, seen, change, visit)) : draw(site, what, content, seen, undefined, visit)
+    const finished = plugins.finish(site, drawn, { path, title: what.title(content) })
+    const html = test ? withLabel(finished, what !== place || published[what.id] === release && release ? 'Draft website' : published[what.id] ? 'Draft website: this page has changes that aren’t live' : isWrittenInCode(what) ? 'Draft website' : 'Draft website: this page isn’t live yet') : finished
     // By default no other site may show this one in a frame, which stops click-through tricks. A site that wants to be embedded lists the origins that may in its `embed`.
     const frame = site.embed?.length ? { 'content-security-policy': `frame-ancestors ${site.embed.join(' ')}` } : { 'content-security-policy': "frame-ancestors 'none'", 'x-frame-options': 'DENY' }
     response.writeHead(status ?? (visible || early) ? status ?? 200 : lead ? 410 : 404, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', ...frame })
@@ -358,7 +393,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
         if (response.headersSent) return void response.end()
         if (action) return send(response, 500, { message: `The website’s code has an error: ${said(error)}` })
         response.writeHead(500, { 'content-type': `text/${dev ? 'html' : 'plain'}; charset=utf-8`, 'cache-control': 'no-store' })
-        response.end(fault ?? 'Something went wrong with this page. Try again in a little while.')
+        response.end(fault ?? (test ? `This page’s code failed, with what’s published or a draft that it uses: ${said(error)}` : undefined) ?? 'Something went wrong with this page. Try again in a little while.')
       }
     },
     /** Makes the tables that its plugins need, and says why if it can't. */

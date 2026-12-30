@@ -1,6 +1,6 @@
 # Deploying a website
 
-Developers push to the website’s git repository. Wiblet builds each new commit and runs it on a test website, with a copy of what’s live. When you’re happy with it, you put that same build live.
+Developers push to the website’s git repository. Wiblet builds each new commit and runs it on a draft website, with what’s live and every change that nobody has published yet. When you’re happy with it, you put that same build live.
 
 - **Code comes from git. Content stays in Wiblet.** A deploy never changes what people wrote, and publishing never needs a deploy.
 - **The live website runs by itself.** It has its own copy of the code and the content, so it carries on when the admin is off, updating or broken.
@@ -14,7 +14,7 @@ You need a server with Docker, and three addresses with something in front that 
 | --- | --- | --- |
 | The website | Port 4800 | `www.example.com` |
 | The admin | Port 4700 | `admin.example.com` |
-| The test website | Port 4801, on the admin | `test.example.com` |
+| The draft website | Port 4801, on the admin | `draft.example.com` |
 
 This puts everything on one server. [The website and the admin can also have one each](two-servers.md).
 
@@ -24,7 +24,7 @@ Wiblet’s folder has a `compose.yaml` that runs all of it, and backs it up ever
 WIBLET_SITE_KEY=…                                # From: openssl rand -base64 32
 WIBLET_ADDRESS=https://admin.example.com
 WIBLET_SITE_ADDRESS=https://www.example.com
-WIBLET_TEST_ADDRESS=https://test.example.com
+WIBLET_TEST_ADDRESS=https://draft.example.com
 WIBLET_DATABASE_PASSWORD=…                       # From: openssl rand -hex 32
 WIBLET_ADMIN_DATABASE_PASSWORD=…                 # Another one
 ```
@@ -50,19 +50,19 @@ An owner opens **Deploy** in the admin and gives the repository’s address.
 
 Commit `package-lock.json`, because Wiblet installs exactly what’s in it.
 
-**Building runs the repository’s code on your server.** Connect only one whose authors you trust. The build doesn’t get any of Wiblet’s settings, and packages can’t run install scripts. The test website can only open its own files.
+**Building runs the repository’s code on your server.** Connect only one whose authors you trust. The build doesn’t get any of Wiblet’s settings, and packages can’t run install scripts. The draft website can only open its own files.
 
 ## Push, look, put it live
 
-1. **Push to the branch.** Wiblet looks for a new commit every minute. It installs the packages, runs `npm run build`, and starts the result on the test website. If the build fails, the screen shows what it said, and both websites stay as they were.
-2. **Open the test website** from the Deploy screen. It shows what’s live with the new code, and pages that nobody has published yet. It’s private: the button lets your browser in for a week, and search engines are told to stay out. If the new code fails on something that’s live, the screen says which page.
+1. **Push to the branch.** Wiblet looks for a new commit every minute. It installs the packages, runs `npm run build`, and starts the result on the draft website. If the build fails, the screen shows what it said, and both websites stay as they were.
+2. **Open the draft website** from the Deploy screen. It shows the new code with everything that’s in the admin: what’s published, and each draft as if it were published too, a second or two after someone changes it. A label in the corner says **Draft website**, and whether the page itself has a draft. It’s private: the button lets your browser in for a week, and search engines are told to stay out. When someone is removed from Wiblet, everybody’s browser has to be let in again. If the new code fails on something that’s live, the screen says which page. It doesn’t say so for a draft.
 3. **Put this live** sends that same build to the live website. It isn’t built again, so what you looked at is what visitors get.
 
 An agent can do all of this too, except connect a repository. Putting a build live needs an agent that may publish.
 
 **To go back,** put an older build live from the list. The website keeps its last few builds. The content stays as it is now.
 
-A new page shows on the test website with the words its code starts with. It appears in the admin once its code is live, and visitors see it once someone publishes it.
+A new page shows on the draft website with the words its code starts with. It appears in the admin once its code is live, and visitors see it once someone publishes it.
 
 ## Nothing is published that would break the website
 
@@ -74,7 +74,7 @@ That happens in a process of its own, with limits on its time and memory. The co
 
 ### Pages that need one of the website’s settings
 
-Some code can’t draw a page without a setting, such as a shop’s address. Wiblet never copies the live website’s to the admin’s server, so give each one a test value on [the Secrets screen](plugins.md#settings-and-secrets). Drafts are drawn with it, publishes are tried with it, and the test website runs with it.
+Some code can’t draw a page without a setting, such as a shop’s address. Wiblet never copies the live website’s to the admin’s server, so give each one a test value on [the Secrets screen](plugins.md#settings-and-secrets). Drafts are drawn with it, publishes are tried with it, and the draft website runs with it.
 
 **Without a test value, you can still publish the page.** The live website draws just that page itself first, with its own settings. If that fails, nothing is published. This finds errors, but not a page that never finishes, because the live website can’t stop itself. You can’t see drafts of it until it has one.
 
@@ -103,7 +103,7 @@ WIBLET_DATABASE_URL=postgres://website:password@db.example.com/website?sslmode=v
 - **A new build makes its tables before it goes live.** If it can’t, or there’s no database, it doesn’t go live and Wiblet says why.
 - **Going back to an older build keeps every answer.** Tables only ever get more in them, and an older build doesn’t mind. If a plugin had to change them in a way that an older build can’t work with, that build says so and the one that’s running stays.
 - **[Back it up](backups.md).** What visitors sent is only here, and neither git nor the admin has a copy.
-- **The test website has its own,** in the admin’s data folder. It takes a few hundred MB of memory once a plugin uses it. To run it on a server too, set `WIBLET_TEST_DATABASE_URL` for the admin, and never to the live one’s address.
+- **The draft website has its own,** in the admin’s data folder. It takes a few hundred MB of memory once a plugin uses it. To run it on a server too, set `WIBLET_TEST_DATABASE_URL` for the admin, and never to the live one’s address.
 
 ### From before there was one
 
@@ -113,7 +113,7 @@ The files stay where they are, so an answer that’s deleted later is still in t
 
 ## Settings
 
-The website’s container takes `WIBLET_SITE_KEY`, `WIBLET_SITE_ADDRESS`, `WIBLET_DATABASE_URL`, `WIBLET_DATA`, `HOST` and `PORT`. What your own code and plugins need goes [under Secrets in the admin](plugins.md#settings-and-secrets), or in `website.env` beside `compose.yaml`. The test website only gets [its test values](#pages-that-need-one-of-the-websites-settings).
+The website’s container takes `WIBLET_SITE_KEY`, `WIBLET_SITE_ADDRESS`, `WIBLET_DATABASE_URL`, `WIBLET_DATA`, `HOST` and `PORT`. What your own code and plugins need goes [under Secrets in the admin](plugins.md#settings-and-secrets), or in `website.env` beside `compose.yaml`. The draft website only gets [its test values](#pages-that-need-one-of-the-websites-settings).
 
 `WIBLET_SITE_ADDRESS` is the address the sitemap and each page’s canonical link point at. Give it before the website goes live: until it has one, the website leaves those out rather than taking the address from the `Host` a request carries, so no one can point your pages at another domain.
 
@@ -126,9 +126,9 @@ The website’s container takes `WIBLET_SITE_KEY`, `WIBLET_SITE_ADDRESS`, `WIBLE
 | `WIBLET_PREVIEW_MEMORY` | How much memory it gets, in MB | 512 |
 | `WIBLET_PREVIEW_IDLE` | How long it stays ready after the last draft, in milliseconds | 60000 |
 
-It takes `WIBLET_TEST_ADDRESS`, `WIBLET_TEST_DATABASE_URL` and `WIBLET_TEST_PORT`, which is 4801 unless you say. Without an address for the test website, nothing can be connected.
+It takes `WIBLET_TEST_ADDRESS`, `WIBLET_TEST_DATABASE_URL` and `WIBLET_TEST_PORT`, which is 4801 unless you say. Without an address for the draft website, nothing can be connected.
 
 ## What isn’t here yet
 
 - Wiblet looks for commits by itself. There’s no address for GitHub to tell it about one.
-- There’s one test website, for one branch.
+- There’s one draft website, for one branch.

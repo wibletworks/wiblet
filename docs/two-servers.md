@@ -6,9 +6,9 @@ The website’s server knows nothing that would let anyone into the admin’s. T
 
 | | The website’s server | The admin’s server |
 | --- | --- | --- |
-| Runs | The live website and its database | The admin, the test website and the admin’s database |
+| Runs | The live website and its database | The admin, the draft website and the admin’s database |
 | Keeps | What’s published, what visitors sent, and the live website’s secrets | Drafts, the history, people, the media library and the builds |
-| Address | `www.example.com` | `admin.example.com` and `test.example.com` |
+| Address | `www.example.com` | `admin.example.com` and `draft.example.com` |
 | Needs | 1 GB of memory is plenty for a small website, which takes about 150 MB | 4 GB is comfortable, because it builds the website and draws its drafts |
 
 The admin calls the website at its public address, over HTTPS. The website never calls the admin, so its server needs to know nothing about the other one.
@@ -49,7 +49,7 @@ COMPOSE_FILE=compose.admin.yaml
 WIBLET_SITE_KEY=…                                # The same one
 WIBLET_SITE_ADDRESS=https://www.example.com
 WIBLET_ADDRESS=https://admin.example.com
-WIBLET_TEST_ADDRESS=https://test.example.com
+WIBLET_TEST_ADDRESS=https://draft.example.com
 WIBLET_ADMIN_DATABASE_PASSWORD=…                 # From: openssl rand -hex 32
 ```
 
@@ -60,7 +60,7 @@ docker compose up -d --build
 docker compose logs admin
 ```
 
-From there it’s the same as on one server: [connect the repository, look at the test website and put it live](deploying.md#connect-the-repository). Keys that the website’s code needs go [under Secrets](plugins.md#settings-and-secrets), so you don’t have to sign in to the website’s server for them.
+From there it’s the same as on one server: [connect the repository, look at the draft website and put it live](deploying.md#connect-the-repository). Keys that the website’s code needs go [under Secrets](plugins.md#settings-and-secrets), so you don’t have to sign in to the website’s server for them.
 
 ## HTTPS
 
@@ -78,7 +78,7 @@ www.example.com {
 admin.example.com {
   reverse_proxy localhost:4700
 }
-test.example.com {
+draft.example.com {
   reverse_proxy localhost:4801
 }
 ```
@@ -118,7 +118,7 @@ Add both servers to Coolify, and make one application on each from Wiblet’s re
 | | The website | The admin |
 | --- | --- | --- |
 | Dockerfile | `/website.Dockerfile` | `/Dockerfile` |
-| Port | 4800 | 4700, and 4801 for the test website |
+| Port | 4800 | 4700, and 4801 for the draft website |
 | Storage | `/data` | `/data` |
 | Settings | `WIBLET_SITE_KEY`, `WIBLET_SITE_ADDRESS`, `WIBLET_DATABASE_URL` | [These](on-a-server.md#settings), with the website’s `https://` address as `WIBLET_SITE_URL`, and `WIBLET_TEST_ADDRESS` |
 | Database | A Postgres on the same server | Another one, on this server |

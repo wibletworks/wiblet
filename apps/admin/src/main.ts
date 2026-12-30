@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
 import { localKeys } from 'wiblet/keys'
 import { startLocalDatabase } from 'wiblet/local-database'
 import { DatabaseOff } from 'wiblet/postgres'
@@ -11,7 +12,8 @@ import { openPeople } from './people.ts'
 import { isPrivate } from './website.ts'
 import { startAdmin } from './server.ts'
 
-const root = join(import.meta.dirname, '../../..')
+/** Wiblet's own folder, or nothing if a website has this in its packages. */
+const root = [join(import.meta.dirname, '../../..')].find((one) => existsSync(join(one, 'docs/connecting-an-agent.md')))
 const { env } = process
 const stop = (message: string): never => { console.error(message); process.exit(1) }
 
@@ -29,18 +31,18 @@ function serverAddress(given: string) {
 const websiteUrl = (env.WIBLET_SITE_URL || `http://localhost:${env.WIBLET_SITE_PORT ?? 4800}`).replace(/\/$/, '')
 if (!URL.canParse(websiteUrl) || !isPrivate(websiteUrl)) stop(`WIBLET_SITE_URL has to start with https://, or others on the way could read the key that publishes to the website. "${websiteUrl}" doesn’t. Something in front of the website has to do the HTTPS.`)
 const testPort = Number(env.WIBLET_TEST_PORT ?? 4801)
-/** Where people open the test website. Only on this computer does it have an address of its own accord. */
+/** Where people open the draft website. Only on this computer does it have an address of its own accord. */
 const testAddress = env.WIBLET_TEST_ADDRESS ? otherAddress(env.WIBLET_TEST_ADDRESS) : address && new URL(address).hostname === 'localhost' ? `http://localhost:${testPort}` : undefined
 function otherAddress(given: string) {
   const url = URL.parse(given)
-  if (!url || url.pathname !== '/' || (url.protocol !== 'https:' && url.hostname !== 'localhost') || url.origin === address) return stop(`WIBLET_TEST_ADDRESS is where people open the test website, such as https://test.example.com. It can’t be the admin’s own address. "${given}" isn’t an address like that.`)
+  if (!url || url.pathname !== '/' || (url.protocol !== 'https:' && url.hostname !== 'localhost') || url.origin === address) return stop(`WIBLET_TEST_ADDRESS is where people open the draft website, such as https://draft.example.com. It can’t be the admin’s own address. "${given}" isn’t an address like that.`)
   return url.origin
 }
 const host = env.HOST ?? '127.0.0.1'
 if (!address && !['127.0.0.1', 'localhost'].includes(host)) stop('Other computers could open this admin, and nobody has to sign in yet. Set WIBLET_ADDRESS to where they open it, such as https://admin.example.com.')
 
 /** Where the media library and the builds are kept, and the database if it has no server of its own. */
-const data = env.WIBLET_ADMIN_DATA ?? (address ? env.WIBLET_DATA! : join(root, '.wiblet'))
+const data = env.WIBLET_ADMIN_DATA ?? (address ? env.WIBLET_DATA! : join(root ?? process.cwd(), '.wiblet'))
 /** Says where the database that comes with Wiblet is, while an admin runs it. */
 const running = join(data, 'admin-database.url')
 const place = (url: string) => ({ url, old: before(data, !env.WIBLET_ADMIN_DATABASE_URL) })
@@ -102,8 +104,8 @@ await startOrExplain('Admin', 'WIBLET_ADMIN_PORT', async () => {
     database,
     lost: () => stop('Another Wiblet admin is using this one’s database now, so this one has stopped.'),
     media: join(data, 'media'),
-    guides: join(root, 'docs'),
-    screens: join(root, 'apps/admin/dist'),
+    guides: join(root ?? dirname(createRequire(import.meta.url).resolve('wiblet/package.json')), 'docs'),
+    screens: join(import.meta.dirname, '../dist'),
     owner: owner(),
   }).catch((error: unknown) => { if (error instanceof DatabaseOff || error instanceof DatabaseProblem) return stop(error.message); throw error })
   if (admin.firstLink) sayFirst(admin.firstLink)

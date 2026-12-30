@@ -71,11 +71,13 @@ export async function startAlone(test: TestContext, args: string[], env: Record<
   return { url, stop, said: () => said, kill: () => website.kill('SIGKILL') }
 }
 
-/** What npm install does in a new website's folder, without the network. */
-export function addPackages(folder: string) {
+/** What npm install does in a new website's folder, without the network. The admin of its own only comes if it's asked for. */
+export function addPackages(folder: string, admin = false) {
   const packages = join(folder, 'node_modules')
-  mkdirSync(join(packages, 'wiblet'), { recursive: true })
-  execFileSync('tar', ['xzf', join(folder, 'wiblet.tgz'), '-C', join(packages, 'wiblet'), '--strip-components', '1'])
+  for (const [file, name] of [['wiblet.tgz', 'wiblet'], ...(admin ? [['wiblet-admin.tgz', '@wiblet/admin']] : [])] as [string, string][]) {
+    mkdirSync(join(packages, name), { recursive: true })
+    execFileSync('tar', ['xzf', join(folder, file), '-C', join(packages, name), '--strip-components', '1'])
+  }
   for (const name of readdirSync(join(root, 'node_modules'))) if (name !== 'wiblet' && !name.startsWith('@wiblet') && !name.startsWith('.')) symlinkSync(join(root, 'node_modules', name), join(packages, name))
 }
 

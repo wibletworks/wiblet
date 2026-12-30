@@ -1,6 +1,6 @@
 # Plugins
 
-A plugin adds something to a website that Wiblet’s core doesn’t have, such as forms. You choose each one in the website’s code, and it goes live the same way as the rest of the code: through [test first](deploying.md).
+A plugin adds something to a website that Wiblet’s core doesn’t have, such as forms. You choose each one in the website’s code, and it goes live the same way as the rest of the code: through [the draft website first](deploying.md).
 
 - **A plugin runs with the website, never in the admin.** The admin asks the website what a plugin has to show, and draws it. A plugin can’t reach the admin’s keys, its people or its drafts.
 - **A page loads nothing from a plugin that it doesn’t use.** Forms work without any JavaScript.
@@ -40,7 +40,7 @@ A plugin that needs a secret, such as a key for sending email, says so in its co
 
 On a server, an owner opens **Secrets** in the admin and pastes the value. The website starts again with it by itself, and draws every page first. If that breaks a page, nothing changes and the screen says why. Visitors notice nothing.
 
-- **Test and live each have their own.** Use a test key or a made-up value for test, because code that nobody has looked at yet runs there. Drafts are drawn with the test value too.
+- **The draft website and the live one each have their own.** Use a test key or a made-up value for the draft one, because code that nobody has looked at yet runs there. Drafts are drawn with the test value too.
 - **Nobody can read it again.** The admin only shows whether it’s set, who set it and when, and it keeps no copy. An agent can see which ones are missing, and can’t set one.
 - **To change or stop one,** press **Replace** or **Remove**. It works at once, with no deploy. [Going back to an older build](deploying.md#push-look-put-it-live) keeps what’s set now.
 
@@ -124,7 +124,7 @@ In the admin, **Forms** lists the answers. Open one to read all of it, delete it
 - **Spam:** what a machine probably sent goes in its own list, so nothing real is lost. A form also stops for a moment if more than 30 arrive in a minute.
 - **Deleting old ones:** `forms({ forms, keepDays: 180 })` does that by itself. Without it, they stay until someone deletes them.
 - **They’re personal.** Anyone who can sign in to the admin can read them. An agent that was only let in to look can’t.
-- **On the test website and on your own computer,** answers stay there, apart from the real ones. The admin shows the ones from the live website.
+- **On the draft website and on your own computer,** answers stay there, apart from the real ones. The admin shows the ones from the live website.
 
 Forms can’t take files yet.
 
@@ -160,7 +160,7 @@ plugins: [forms({ forms: { contact } }), email({ from: 'The Harbour <hello@examp
 
 **Email** in the admin’s menu can send a test. An owner can change the address that emails come from there, and its domain has to be verified in Resend too. It also lists what was sent in the last 90 days and why something didn’t go. It doesn’t keep what an email said.
 
-- **Nothing is sent from the test website.** On your own computer, it’s only sent if you put a key in `.env`. To see your emails without a Resend account, use [a stand-in](writing-a-plugin.md#try-it-without-the-real-service).
+- **Nothing is sent from the draft website.** On your own computer, it’s only sent if you put a key in `.env`. To see your emails without a Resend account, use [a stand-in](writing-a-plugin.md#try-it-without-the-real-service).
 - **It isn’t for newsletters.** It sends one plain email at a time, when something on the website asks for it.
 
 ## PostHog
@@ -177,7 +177,7 @@ import { posthog } from 'wiblet/posthog'
 plugins: [posthog({ region: 'eu' })],
 ```
 
-Nothing is counted on the test website, on a developer’s computer or in the admin’s preview. Someone whose browser sends Do Not Track or Global Privacy Control isn’t counted either.
+Nothing is counted on the draft website, on a developer’s computer or in the admin’s preview. Someone whose browser sends Do Not Track or Global Privacy Control isn’t counted either.
 
 ### See the numbers in the admin
 

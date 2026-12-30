@@ -10,10 +10,13 @@ import { Problem } from './problem.ts'
 
 const INSTRUCTIONS = `Wiblet edits the content of a website and publishes it. To change a page: list_pages, get_page, save_draft, then publish_page. save_draft and publish_page need the revision you last read. For many entries at once, save_entries, then publish_pages. The design and layout live in the website's own React code, not here. Call show_work before you change that code, so people can see where you're working. read_guide has the full guides.`
 
+/** Said by an admin that someone runs beside the website's code, so that an agent with both never takes one for the other. */
+const HERE = ' This Wiblet runs on the person’s own computer, to try things on. Drafts, publishing and media here all stay on this computer. The real website has a Wiblet of its own, on its server.'
+
 const LIMITS: Partial<Record<Level, string>> = { read: ' You were only let in to look, so the tools that change something aren’t here.', edit: ' You were let in to change drafts, but not what visitors see, so tell the person when something is ready to publish.' }
 
 export async function answerMcp(context: Context & { level: Level }, request: IncomingMessage, response: ServerResponse, body: unknown) {
-  const server = new McpServer({ name: 'wiblet', title: 'Wiblet', version: '0.0.1' }, { instructions: INSTRUCTIONS + (LIMITS[context.level] ?? '') })
+  const server = new McpServer({ name: context.onlyHere ? 'wiblet-local' : 'wiblet', title: context.onlyHere ? 'Wiblet on this computer' : 'Wiblet', version: '0.0.1' }, { instructions: INSTRUCTIONS + (context.onlyHere ? HERE : '') + (LIMITS[context.level] ?? '') })
   for (const { name, title, description, input, level } of await offeredTo(context, context.level)) {
     server.registerTool(name, {
       title, description, inputSchema: input as {},

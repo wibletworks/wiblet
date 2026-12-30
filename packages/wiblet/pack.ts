@@ -6,6 +6,9 @@ import { join } from 'node:path'
 const here = import.meta.dirname
 const repository = join(here, '../..')
 
+/** The admin is a program of its own, with its own licence, so it packs itself. */
+export const packAdmin = (folder: string) => { execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', join(repository, 'apps/admin/pack.ts'), folder], { stdio: ['ignore', 'ignore', 'inherit'] }); return folder }
+
 export function makePackage(folder: string) {
   mkdirSync(folder, { recursive: true })
   execFileSync(process.execPath, [join(repository, 'node_modules/typescript/bin/tsc'), '-p', join(here, 'tsconfig.json'), '--outDir', join(folder, 'src')], { stdio: ['ignore', 'inherit', 'inherit'] })

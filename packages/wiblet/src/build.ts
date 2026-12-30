@@ -15,7 +15,7 @@ export async function buildSite({ root, out = join(root, 'dist') }: { root: stri
   const { NODE_ENV } = process.env
   process.env.NODE_ENV = 'production'
   try {
-    await build({
+    const made = await build({
       root,
       configFile: false,
       logLevel: 'warn',
@@ -39,8 +39,10 @@ export async function buildSite({ root, out = join(root, 'dist') }: { root: stri
       const said = String((error as { stderr?: string }).stderr ?? '')
       throw new Error(`The website’s code doesn’t start. ${/^\w*Error: (.+)$/m.exec(said)?.[1] ?? said.trim()}`)
     }
+    // The stylesheets that the code imports without saying where they go. The live website puts them on every page.
+    const styles = [made].flat().flatMap((one) => ('output' in one ? one.output : [])).flatMap((one) => (one.type === 'chunk' ? [...one.viteMetadata?.importedCss ?? []] : [])).map((file) => `/${file}`)
     const { version } = JSON.parse(readFileSync(join(import.meta.dirname, '../package.json'), 'utf8')) as { version: string }
-    writeFileSync(join(next, 'package.json'), JSON.stringify({ private: true, type: 'module', engines: { node: '>=24' }, wiblet: { version, bridge: BRIDGE_VERSION, builtAt: new Date().toISOString() } }, null, 2))
+    writeFileSync(join(next, 'package.json'), JSON.stringify({ private: true, type: 'module', engines: { node: '>=24' }, wiblet: { version, bridge: BRIDGE_VERSION, builtAt: new Date().toISOString(), ...(styles.length && { styles }) } }, null, 2))
     const last = `${next}-last`
     if (existsSync(out)) renameSync(out, last)
     renameSync(next, out)

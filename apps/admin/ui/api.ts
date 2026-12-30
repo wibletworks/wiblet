@@ -23,6 +23,8 @@ export interface Session {
   passwords: boolean
   /** The admin is on a server, and not on this person's computer. */
   onServer?: true
+  /** The admin is someone's own, with its website on the same computer. */
+  onlyHere?: true
   /** Nobody has made the first account there. */
   nobodyYet?: true
   /** What people call the other place they have an account, such as Authentik. */

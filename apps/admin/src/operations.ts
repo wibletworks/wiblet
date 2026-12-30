@@ -35,6 +35,8 @@ export interface Context {
   address: string
   /** Whether it's on a server, where a path or a terminal is no use to anyone. */
   onServer: boolean
+  /** Whether it's someone's own, with its website on the same computer, so nothing done here reaches a real one. */
+  onlyHere: boolean
   guides: string
   by: string
   /** How far it can go, if it's an agent. */
@@ -189,6 +191,9 @@ export function openDrafts(context: Pick<Context, 'store' | 'website'>): Record<
   return Object.fromEntries(items.flatMap((item) => { const { summary, draft, revision } = describe(context, item); return revision && summary.state !== 'live' && summary.state !== 'code' ? [[item.id, draft]] : [] }))
 }
 
+/** The same for the draft website, which shows them as if they were published. Nothing until the live website has said what it has. */
+export const openDrafted = (context: Pick<Context, 'store' | 'website'>) => context.store.website() && Object.fromEntries(Object.entries(openDrafts(context)).map(([id, content]) => [id, { content, ...movedTo(context, id) }]))
+
 async function knownSite(context: Context) {
   const { status, site, code } = await look(context)
   if (!site) throw new Problem(status.refused ? 'website_refused' : 'website_off', status.message!)
@@ -263,7 +268,7 @@ function checkSlug({ store }: Context, site: SiteDescription, chosen: Collection
   if (other || site.pages.some((one) => one.path === `${chosen.path}/${slug}`)) throw new Problem('invalid', `Something already uses the address ${chosen.path}/${slug}${other?.deletedAt ? `, a ${chosen.item} that was deleted` : ''}. Choose another.`)
 }
 /** The end of an entry's address, if it isn't the one in its id. */
-const movedTo = ({ store }: Context, id: string) => { const slug = store.entry(id)?.slug; return slug && !id.endsWith(`/${slug}`) ? { slug } : {} }
+const movedTo = ({ store }: Pick<Context, 'store'>, id: string) => { const slug = store.entry(id)?.slug; return slug && !id.endsWith(`/${slug}`) ? { slug } : {} }
 
 /** After visitors see something else, or their old addresses lead somewhere else. */
 function wentLive({ deploys, seo }: Context, paths: string[], again = false) { deploys?.published(again); seo.soon(paths) }
@@ -319,7 +324,7 @@ export function pluginTools({ store }: Pick<Context, 'store'>) {
 const deploysOf = ({ deploys }: Context) => { if (!deploys) throw new Problem('invalid', 'Deploying is for an admin that runs on a server. On your own computer, the website follows its code by itself.'); return deploys }
 
 export interface SecretRow { name: string; label: string; /** What needs it, by title. Nothing does if it's left over. */ for: string[]; optional?: true; test?: SecretState; live: SecretState }
-/** What the live website and the test website need set, and where each one stands. Nobody can ask what one says, because neither website ever tells. */
+/** What the live website and the draft website need set, and where each one stands. Nobody can ask what one says, because neither website ever tells. */
 async function secrets({ store, website, deploys }: Context) {
   const rows = new Map<string, SecretRow>()
   // It can keep some before any code is live there, and while its code won't start, which may be because one is missing.
@@ -424,7 +429,7 @@ function planEntries(context: Context, site: SiteDescription, chosen: Collection
   return plans
 }
 const secretName = z.string().describe('Its name, from list_secrets')
-const place = z.enum(['test', 'live']).describe('Which website')
+const place = z.enum(['test', 'live']).describe('Which website. test is the draft one')
 /** An agent never counts as one, whoever let it in. */
 const isOwner = ({ owner, level }: Context) => !!owner && !level
 const onlyOwner = ({ owner }: Context) => { if (!owner) throw new Problem('not_allowed', 'Only an owner can do that, on the admin’s People screen.') }
@@ -902,7 +907,7 @@ export const operations = {
     title: 'Remove someone',
     description: 'Takes away someone’s account and signs them out everywhere at once. What they wrote and published stays. They need a new invite to come back. Only an owner can do this.',
     input: { person: z.string().describe('The id of the person, from list_people') },
-    run: async (context, input) => { onlyOwner(context); return { removed: (await context.people.remove(input.person)).name } },
+    run: async (context, input) => { onlyOwner(context); const { name } = await context.people.remove(input.person); context.deploys?.shut(); return { removed: name } },
   }),
   set_owner: operation({
     title: 'Choose who’s an owner',
@@ -912,7 +917,7 @@ export const operations = {
   }),
   deploys: operation({
     title: 'Show deploys',
-    description: 'Shows how the website’s code gets from its git repository to visitors. Wiblet builds each new commit on the repository’s branch by itself, within about a minute, and runs it on the test website with a copy of what’s live. Nothing goes live until put_live. builds lists them newest first: building, failed (log has the end of what it said) or ready. problems lists the pages that the new code can’t draw with what’s live. test.now and live.now say which build each website runs. live.faults lists the pages that failed for visitors since the website started. test.link lets a browser in to the test website for five minutes.',
+    description: 'Shows how the website’s code gets from its git repository to visitors. Wiblet builds each new commit on the repository’s branch by itself, within about a minute, and runs it on the draft website, with a copy of what’s live and every draft as if it were published. Nothing goes live until put_live. builds lists them newest first: building, failed (log has the end of what it said) or ready. problems lists the pages that the new code can’t draw with what’s live. test.now and live.now say which build each website runs. live.faults lists the pages that failed for visitors since the website started. test.link lets a browser in to the draft website for five minutes.',
     input: {},
     reads: true,
     run: (context) => deploysOf(context).state(!!context.owner),
@@ -925,33 +930,33 @@ export const operations = {
   }),
   disconnect_repository: operation({
     title: 'Disconnect the repository',
-    description: 'Stops building from the repository and turns the test website off. The live website carries on as it is. Only an owner can do this.',
+    description: 'Stops building from the repository and turns the draft website off. The live website carries on as it is. Only an owner can do this.',
     input: {},
     run: async (context) => { onlyOwner(context); const deploys = deploysOf(context); await deploys.disconnect(); return deploys.state(true) },
   }),
   build_now: operation({
     title: 'Build the newest commit',
-    description: 'Looks at the repository now and builds its newest commit, even if that one failed or was built before. It goes to the test website. Look at deploys to see how it went.',
+    description: 'Looks at the repository now and builds its newest commit, even if that one failed or was built before. It goes to the draft website. Look at deploys to see how it went.',
     input: {},
     run: async (context) => { const deploys = deploysOf(context); deploys.rebuild(); return deploys.state(!!context.owner) },
   }),
   put_live: operation({
     title: 'Put a build live',
-    description: 'Puts a build in front of visitors, exactly as it is on the test website. It has to draw every published page first, or the live website stays as it was. An older build goes back to how the code was then. The content stays as it is either way.',
+    description: 'Puts a build in front of visitors, exactly as it is on the draft website. It has to draw every published page first, or the live website stays as it was. An older build goes back to how the code was then. The content stays as it is either way.',
     input: { build: z.string().describe('The id of a build, from deploys') },
     goesLive: true,
     run: async (context, input) => { const deploys = deploysOf(context); await deploys.putLive(input.build); context.seo.soon(); return deploys.state(!!context.owner) },
   }),
   list_secrets: operation({
     title: 'List the website’s secrets',
-    description: 'Lists the keys and other settings that the website’s code and its plugins need, such as a key for sending email, and whether each one is set on the test website and on the live one. Nobody can read what one says, and an agent can’t set one. If one is missing, ask an owner to set it on the admin’s Secrets screen. Never ask anyone to give you the value, and never put one in the code or in the content.',
+    description: 'Lists the keys and other settings that the website’s code and its plugins need, such as a key for sending email, and whether each one is set on the draft website and on the live one. Nobody can read what one says, and an agent can’t set one. If one is missing, ask an owner to set it on the admin’s Secrets screen. Never ask anyone to give you the value, and never put one in the code or in the content.',
     input: {},
     reads: true,
     run: secrets,
   }),
   set_secret: operation({
     title: 'Set a secret',
-    description: 'Gives the test website or the live one a secret.',
+    description: 'Gives the draft website or the live one a secret.',
     input: { name: secretName, where: place, value: z.string() },
     goesLive: true,
     screens: true,
@@ -959,7 +964,7 @@ export const operations = {
   }),
   remove_secret: operation({
     title: 'Remove a secret',
-    description: 'Takes a secret away from the test website or the live one.',
+    description: 'Takes a secret away from the draft website or the live one.',
     input: { name: secretName, where: place },
     goesLive: true,
     screens: true,
