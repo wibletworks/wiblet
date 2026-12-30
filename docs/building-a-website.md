@@ -143,10 +143,39 @@ TypeScript knows what `content` holds from the fields.
 | `field.link` | `{ label, href }` |
 | `field.media` | `{ src, srcSet, alt, width, height }`, or `undefined` until there’s a picture |
 | `field.toggle` | `true` or `false`, from a box to tick |
+| `field.date` | A day such as `'2026-12-30'`, or `undefined` until there’s one |
+| `field.number` | A number, or `undefined` until there’s one |
+| `field.choice` | The name of one of its options |
 | `field.entry` | The id of one entry in a collection. See below |
 | `field.list` | A list of items, each with the same fields. An item can’t hold another list |
 
 Each one takes a `label`, and can take `help` and `optional`. Text and lists can take `max`. Fields must be filled in before publishing unless they’re `optional`. Any one text, link, or media field holds at most 100,000 characters; a draft with a longer one is refused, so a single huge field can’t slow a page down.
+
+### Days, numbers and choices
+
+```tsx
+import { defineCollection, field, showDate } from 'wiblet'
+
+fields: {
+  title: field.text({ label: 'Title' }),
+  day: field.date({ label: 'Day' }),
+  price: field.number({ label: 'Price', min: 0, optional: true }),
+  size: field.choice({ label: 'Size', options: { small: 'Small room', large: 'Main room' } }),
+},
+component: ({ content }) => (
+  <article className={content.size}>
+    <h1>{content.title}</h1>
+    {content.day && <time dateTime={content.day}>{showDate(content.day, 'en-AU')}</time>}
+    {content.price !== undefined && <p>{content.price === 0 ? 'Free' : `$${content.price}`}</p>}
+  </article>
+),
+```
+
+- **Write a day out with `showDate`.** It takes the language, and then how, as [`Intl.DateTimeFormat`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/DateTimeFormat/DateTimeFormat#options) does: `showDate(content.day, 'en-AU', { weekday: 'long', day: 'numeric', month: 'long' })`. Your own `new Date(content.day)` can come out a day early, depending on where the server is. People can also click a day on the page if `showDate` wrote it.
+- **A day has no time.** Put a time in a text field beside it.
+- **A number can be 0,** so check for `undefined`. It can have a `min` and a `max`, and `whole: true` for no decimals. Someone can go past those in a draft, but can’t publish it.
+- **A choice starts on its first option,** so your code always gets one of the names, and TypeScript knows which. Make it `optional` if choosing nothing means something. Then it starts as `undefined`.
+- **The words in `options` are for people.** You can change them at any time. The names on the left are what’s saved, so keep those.
 
 ## Rich text
 
@@ -198,7 +227,7 @@ How a field can be edited there depends on what your code does with it:
 | Shows the words by themselves in an element, or split into one element for each paragraph | People type in it |
 | Draws rich text with `<RichText>` | People type in it, with a bar for headings, links and the rest |
 | Shows them with other words, such as `By {content.author}`, or changes them, such as to capitals | A small box opens at the words |
-| Makes a decision from them, such as `content.size === 'large'`, or cuts them short | The field is only in the form |
+| Makes a decision from them, such as `content.size === 'large'`, or cuts them short | The field is only in the form. So are numbers, choices and boxes to tick |
 
 Your page always looks the same either way.
 
@@ -338,6 +367,8 @@ Both give you published content only, from the website’s own copy. Drafts neve
 ## Change the fields later
 
 You can change them at any time. A new field gets its value from `start`. A removed field disappears from the draft the next time someone saves it, and what it held is still in the versions published before.
+
+A field can also become another kind. A text field that holds `2026-12-30` can become a date, and one that holds `25` can become a number. Anything that doesn’t fit starts again from `start`. If you take away an option that someone had chosen, the choice goes back to `start`, or to the first option.
 
 ## Search engines
 

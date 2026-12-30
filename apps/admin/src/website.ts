@@ -1,5 +1,5 @@
 // The admin's side of the Bridge. Every call goes from the admin to the website, never the other way.
-import { BRIDGE_VERSION, type Block, type Params, type ScreenPlace, type Content, type Fault, type Local, type Release, type Shown, type SiteDescription, type Work } from 'wiblet'
+import { BRIDGE_VERSION, field, type Block, type Params, type ScreenPlace, type Content, type Fault, type Local, type Release, type Shown, type SiteDescription, type Work } from 'wiblet'
 import type { ContentProblem } from 'wiblet/content'
 import type { Missing, Redirect } from 'wiblet/addresses'
 import type { HostState } from 'wiblet/host'
@@ -34,6 +34,10 @@ export function connectWebsite(at: string, key: string, url = at) {
     describe: async () => {
       const answer = await call<{ bridge?: number; site: SiteDescription; codeVersion: number; live: Record<string, string>; /** Pictures that its code uses, and it doesn't have yet. */ needs?: string[]; /** What has gone wrong for visitors since it started. */ faults?: Fault[]; /** Only if it runs from its code on someone's own computer. */ local?: Local }>('site')
       if (answer.bridge !== BRIDGE_VERSION) throw new Problem('website_refused', `The website at ${url} was built with a different version of Wiblet, and this admin can’t publish to it. What’s live stays as it is. Update the website’s Wiblet and deploy it again.`)
+      // A website can have a newer Wiblet than its admin, and this admin would spoil what it doesn't know.
+      const kinds = [...answer.site.pages, ...answer.site.collections ?? []].flatMap(({ fields }) => Object.values(fields)).flatMap((one) => [one.kind, ...(one.kind === 'list' ? Object.values(one.fields).map(({ kind }) => kind) : [])])
+      const unknown = kinds.find((kind) => !Object.hasOwn(field, kind))
+      if (unknown) throw new Problem('website_refused', `The website at ${url} has a kind of field that this admin doesn’t know, “${unknown}”. What’s live stays as it is. Update the admin’s Wiblet.`)
       return answer
     },
     release: (page: string) => call<Released>('release', { page }),

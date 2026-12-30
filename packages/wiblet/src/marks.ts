@@ -3,7 +3,7 @@
 // If the marks changed anything else about the page, the fields that did it are left out, so what people see is always the real page.
 import { createElement, type ComponentType } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { MAX_FIELD } from './content.ts'
+import { isPicked, MAX_FIELD } from './content.ts'
 import type { Content, Fields, Link, Media, RichContent } from './index.ts'
 import { PLAIN, WHERE, type RichParts, type Where } from './rich-text.ts'
 
@@ -42,7 +42,8 @@ function mark(fields: Fields, content: Content, paths: string[], at = ''): Conte
       const where: Where = { blocks: rich.blocks, says: (parts) => `${OPEN}${number}${END}${parts ? samplesOf(parts) : ''}` }
       return [name, { blocks: rich.blocks, text: rich.text, [WHERE]: where }]
     }
-    if (field.kind === 'entry' || field.kind === 'toggle') return [name, value]
+    // A date is words too. The others couldn't carry a mark, or only say something to the code.
+    if (isPicked(field) && field.kind !== 'date' || value === undefined) return [name, value]
     return [name, (value as string).trim() ? around(value as string, path) : value]
   }))
 }

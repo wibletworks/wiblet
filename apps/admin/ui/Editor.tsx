@@ -97,7 +97,7 @@ export function Editor({ id, go, me, plugins = [] }: { id: string; go: (path: st
   }
   const editing = { draft, view: draft.view, others, problems, choices: page.choices }
   const limit = current && fieldAt(current.path)
-  const max = limit && 'max' in limit && limit.kind !== 'list' ? limit.max : undefined
+  const max = limit && 'max' in limit && limit.kind !== 'list' && limit.kind !== 'number' ? limit.max : undefined
   const length = current && max ? words(current.path).length : 0
   const onPage: OnPage = {
     draft,
@@ -135,7 +135,8 @@ export function Editor({ id, go, me, plugins = [] }: { id: string; go: (path: st
       <div className="messages">
         {!page.website.on && <Notice title={websiteTrouble(page.website)}><p>{page.website.message} You can keep editing, and your draft is saved.</p></Notice>}
         {!draft.connected && <Notice tone={draft.busy ? 'stop' : 'warning'} title="The admin isn’t answering"><p>Check that it’s still running, and that you’re online. {draft.busy ? 'What you just typed is only in this tab, so keep it open. It’s sent as soon as the admin is back.' : 'You can keep typing here, and it’s sent as soon as the admin is back.'}</p></Notice>}
-        {failure && failure.code !== 'website_off' && draft.connected && <Notice tone="stop" title={failure.code === 'invalid' ? 'Not published' : 'That didn’t work'}><p>{failure.message}</p></Notice>}
+        {failure?.code === 'database_off' && draft.connected && <Notice tone={draft.busy ? 'stop' : 'warning'} title="The admin can’t reach its database"><p>{draft.busy ? 'What you just typed isn’t saved yet. Keep this tab open and the admin running, and it’s saved as soon as the database is back.' : 'You can keep typing here, and it’s saved as soon as the database is back.'} Visitors don’t notice any of this.</p></Notice>}
+        {failure && failure.code !== 'website_off' && failure.code !== 'database_off' && draft.connected && <Notice tone="stop" title={failure.code === 'invalid' ? 'Not published' : 'That didn’t work'}><p>{failure.message}</p></Notice>}
         {failure?.code === 'website_off' && page.website.on && <Notice tone="stop" title="That needs the website"><p>{failure.message}</p></Notice>}
         {undone && <div className="undo" role="status">{undone.said} <button type="button" className="plain" onClick={() => draft.undoLast()}>Undo</button></div>}
       </div>

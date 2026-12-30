@@ -1,6 +1,6 @@
-import { useId, useLayoutEffect, useRef, type ReactNode } from 'react'
-import type { Content, Field, Fields, Link, ListField } from 'wiblet'
-import type { ContentProblem, MediaChoice } from 'wiblet/content'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import type { Content, Field, Fields, ListField, NumberField } from 'wiblet'
+import { isDay, numberIn, type ContentProblem, type MediaChoice } from 'wiblet/content'
 import type { Choice } from '../src/operations.ts'
 import { movedEnds, typed, type View } from '../src/shared.ts'
 import { PictureBox } from './Media.tsx'
@@ -75,6 +75,21 @@ export function OneField({ field, value, at, shelf, editing }: OneProps<Field, u
       <RichBox {...about} at={at} label={field.label} editing={editing} />
       <Trouble id={`${id}-problem`}>{problem}</Trouble>
     </fieldset>
+  )
+  if (field.kind === 'date' || field.kind === 'number' || field.kind === 'choice') return (
+    <div className="field short" data-field={at}>
+      <label htmlFor={id}>{label}</label>
+      {help}
+      {field.kind === 'date' ? <DayBox id={id} value={value as string} about={about} onChange={(next) => draft.set(view, at, next)} />
+        : field.kind === 'number' ? <NumberBox key={at} id={id} field={field} value={value as number | ''} about={about} problem={problem} onChange={(next) => draft.set(view, at, next)} />
+          : (
+            <select id={id} value={value as string} {...about} onChange={(event) => draft.set(view, at, event.target.value)}>
+              {field.optional && <option value="">None</option>}
+              {Object.entries(field.options).map(([name, words]) => <option key={name} value={name}>{words}</option>)}
+            </select>
+          )}
+      {field.kind !== 'number' && <Trouble id={`${id}-problem`}>{problem}</Trouble>}
+    </div>
   )
   const text = value as string
   return (
@@ -152,6 +167,57 @@ function Theirs({ who, words, long, index, from }: { who: string | number; words
   const cursor = <i />
   return <div className="theirs" data-who={who} data-long={long}>{words.slice(0, start)}{index === start && cursor}{end > start && <mark>{words.slice(start, end)}</mark>}{index > start && cursor}{words.slice(end)}{'\u200b'}</div>
 }
+
+interface PickedProps<Value> { id: string; value: Value; about: { 'aria-invalid'?: boolean | undefined; 'aria-describedby': string }; onChange: (value: Value) => void }
+
+/** Keeps a box's own words while someone is part of the way through typing, and shows what anyone else changes. */
+function useBox(shows: string) {
+  const box = useRef<HTMLInputElement>(null)
+  const last = useRef(shows)
+  useLayoutEffect(() => {
+    if (last.current === shows) return
+    last.current = shows
+    if (box.current!.value !== shows) box.current!.value = shows
+  })
+  return { box, last }
+}
+
+/** The browser's own calendar. A day only counts once all of it is there. */
+function DayBox({ id, value, about, onChange }: PickedProps<string>) {
+  const { box, last } = useBox(value)
+  const change = () => {
+    const { value: day, validity } = box.current!
+    if (day ? !isDay(day) : validity.badInput) return
+    last.current = day
+    onChange(day)
+  }
+  return <input ref={box} id={id} type="date" max="9999-12-31" defaultValue={value} {...about} onChange={change} onBlur={() => { if (box.current!.value !== last.current || box.current!.validity.badInput) box.current!.value = last.current }} />
+}
+
+/** Something that isn't a number stays in the box to be put right, and isn't saved. */
+function NumberBox({ id, field, value, about, problem, onChange }: PickedProps<number | ''> & { field: NumberField; problem: string | undefined }) {
+  const { box, last } = useBox(String(value))
+  const [wrong, setWrong] = useState(false)
+  useEffect(() => { if (numberOf(box.current!.value) !== undefined) setWrong(false) }, [value])
+  const change = () => {
+    const next = numberOf(box.current!.value)
+    if (next === undefined) return
+    setWrong(false)
+    last.current = String(next)
+    onChange(next)
+  }
+  const leave = () => {
+    const next = numberOf(box.current!.value)
+    setWrong(next === undefined)
+    if (next !== undefined) box.current!.value = String(next)
+  }
+  const says = wrong ? `Type a number such as 12 or 4.5. ${value === '' ? 'Nothing is saved yet.' : `What’s saved is ${value}.`}` : problem
+  return <>
+    <input ref={box} id={id} inputMode={field.min !== undefined && field.min >= 0 ? field.whole ? 'numeric' : 'decimal' : 'text'} autoComplete="off" defaultValue={value} {...about} aria-invalid={says ? true : undefined} onChange={change} onBlur={leave} />
+    <Trouble id={`${id}-problem`}>{says}</Trouble>
+  </>
+}
+const numberOf = (text: string) => (text.trim() ? numberIn(text) : '')
 
 /** Choosing nothing is its own choice, so a missing post is never a surprise. */
 function Picker({ id, value, about, choices, onChange }: { id: string; value: string; about: object; choices: Choice[]; onChange: (value: string) => void }) {

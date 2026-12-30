@@ -17,6 +17,7 @@ The website itself draws the page, so it’s how visitors will see it. On a smal
 - **Links:** type the words on the page. A small box beside them holds the address.
 - **Pictures:** click one to choose another or change its description.
 - **Words that the website changes before it shows them**, such as a name inside a sentence, open in a small box where they are.
+- **Numbers, choices and boxes to tick** are only in the form. A day opens a small box if you click it on the page.
 - **Anything else** comes from the website’s code or from another page, such as a featured post. A field that’s empty has nothing to click, so fill it in from the form.
 
 Visitors see none of this until you publish. A page that has never been published isn’t on the website at all.

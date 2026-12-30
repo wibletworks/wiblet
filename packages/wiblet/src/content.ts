@@ -55,17 +55,39 @@ export const isSafeHref = (href: string) => /^(https?:\/\/\S+|mailto:\S+|tel:\S+
 /** Whether a field is one of Wiblet's own, for search engines, and not from the page's code. */
 export const isSeo = (name: string) => name.startsWith('seo_')
 
-const empty = (field: Field): unknown => (field.kind === 'toggle' ? false : field.kind === 'list' ? [] : field.kind === 'link' ? { label: '', href: '' } : field.kind === 'media' ? { id: '', alt: '' } : '')
+/** A day such as 2026-12-30, if there is one like that. */
+export const isDay = (text: string) => /^[1-9]\d{3}-\d\d-\d\d$/.test(text) && new Date(`${text}T00:00Z`).toJSON()?.slice(0, 10) === text
+
+/** Whether a field's value is changed as a whole, and not letter by letter. */
+export const isPicked = ({ kind }: Field) => kind === 'entry' || kind === 'toggle' || kind === 'date' || kind === 'number' || kind === 'choice'
+
+const isNothing = (value: unknown) => value === '' || value === null
+
+const empty = (field: Field): unknown => (field.kind === 'toggle' ? false : field.kind === 'choice' && !field.optional ? Object.keys(field.options)[0] : field.kind === 'list' ? [] : field.kind === 'link' ? { label: '', href: '' } : field.kind === 'media' ? { id: '', alt: '' } : '')
 
 function tidyValue(field: Field, value: unknown, asIs: boolean): unknown {
   if (field.kind === 'link') return isLink(value) ? { label: value.label, href: value.href } : undefined
   if (field.kind === 'media') return isMediaChoice(value) ? { id: value.id, alt: value.alt } : isStartPicture(value) ? value : undefined
   if (field.kind === 'list') return Array.isArray(value) ? value.filter(isObject).map((item) => tidy(field.fields, item, {}, asIs)) : undefined
   if (field.kind === 'toggle') return typeof value === 'boolean' ? value : undefined
+  if (field.kind === 'choice') return typeof value === 'string' && Object.hasOwn(field.options, value) ? value : field.optional && isNothing(value) ? '' : undefined
+  // Words that are a day or a number stay, so a text field can change to one of these.
+  if (field.kind === 'date') return isNothing(value) ? '' : typeof value === 'string' && isDay(value.trim()) ? value.trim() : undefined
+  if (field.kind === 'number') return isNothing(value) ? '' : typeof value === 'string' ? numberIn(value) : Number.isFinite(value) ? value : undefined
+  if (typeof value === 'number' && field.kind !== 'richText') return String(value)
   if (typeof value !== 'string') return
   // Words from a longer text become rich text as they are, so a field can change from one to the other.
   return field.kind === 'richText' && !asIs ? richOf(value).tidy : value
 }
+
+/** The number that someone typed, such as -4.5 or 1,200. */
+export function numberIn(text: string) {
+  const plain = /^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(text.trim()) ? text.replaceAll(',', '') : text
+  return /^\s*-?(\d+\.?\d*|\.\d+)\s*$/.test(plain) && Number.isFinite(Number(plain)) ? Number(plain) : undefined
+}
+
+/** One value, fitted to the field that the code has now. */
+export const fit = (field: Field, value: unknown) => tidyValue(field, value, true) ?? empty(field)
 
 /** Fits saved content to the fields the code has now: new fields get their starting value, removed ones go. */
 export function tidy(fields: Fields, content: Content, start: Content = {}, /** Leaves rich text as it's written. A page reads it the same either way, and there may be hundreds of posts. */ asIs = false): Content {
@@ -103,6 +125,7 @@ export function forPage(fields: Fields, content: Content): Content {
   return Object.fromEntries(Object.entries(fields).map(([name, field]) => {
     if (field.kind === 'list') return [name, (content[name] as Content[]).map((item) => forPage(field.fields, item))]
     if (field.kind === 'richText') return [name, richForPage(content[name] as string)]
+    if (field.kind === 'date' || field.kind === 'number' || field.kind === 'choice') return [name, content[name] === '' ? undefined : content[name]]
     if (field.kind !== 'media') return [name, content[name]]
     const picture = content[name] as MediaChoice | StartPicture
     const alt = field.decorative ? '' : picture.alt
@@ -137,6 +160,12 @@ export function shapeProblems(fields: Fields, content: Content, whole = false, a
       else value.forEach((item, index) => problems.push(...shapeProblems(field.fields, item, true, `${path}.${index}.`)))
     } else if (field.kind === 'toggle') {
       if (typeof value !== 'boolean') problems.push({ field: path, message: 'This has to be true or false.' })
+    } else if (field.kind === 'choice') {
+      if (!(typeof value === 'string' && Object.hasOwn(field.options, value)) && !(field.optional && isNothing(value))) problems.push({ field: path, message: `This has to be one of: ${Object.keys(field.options).join(', ')}${field.optional ? ', or an empty value for none' : ''}.` })
+    } else if (field.kind === 'date') {
+      if (!isNothing(value) && !(typeof value === 'string' && isDay(value))) problems.push({ field: path, message: 'This has to be a day such as 2026-12-30, or an empty value for none.' })
+    } else if (field.kind === 'number') {
+      if (!isNothing(value) && !Number.isFinite(value)) problems.push({ field: path, message: 'This has to be a number such as 12 or 4.5, not text, or an empty value for none.' })
     } else if (typeof value !== 'string') problems.push({ field: path, message: field.kind === 'richText' ? 'This has to be text, written as Markdown.' : 'This has to be text.' })
     else if (tooLong(value)) problems.push({ field: path, message: TOO_LONG })
   }
@@ -176,6 +205,13 @@ export function publishProblems(fields: Fields, content: Content, has: { entry: 
       else if (pictures.some(({ alt }) => !alt.trim())) blank(name, 'Say what each picture shows, for people who can’t see it.')
     } else if (field.kind === 'toggle') {
       // Both ways are an answer.
+    } else if (field.kind === 'date' || field.kind === 'choice') {
+      if (value === '' && !field.optional) blank(name, field.kind === 'date' ? 'Choose a day.' : 'Choose one.')
+    } else if (field.kind === 'number') {
+      if (typeof value !== 'number') { if (!field.optional) blank(name, 'Fill in a number.') }
+      else if (field.whole && !Number.isInteger(value)) add(name, 'This has to be a whole number.')
+      else if (field.min !== undefined && value < field.min) add(name, `The lowest this can be is ${field.min}.`)
+      else if (field.max !== undefined && value > field.max) add(name, `The highest this can be is ${field.max}.`)
     } else if (field.kind === 'entry') {
       if (!value) { if (!field.optional) blank(name, 'Choose one.') }
       else if (!has.entry(value as string)) add(name, 'This one isn’t published, so it can’t be shown here. Publish it first, or choose another.')
