@@ -35,7 +35,7 @@ export async function startSite({ root, port, key, data = join(root, '.wiblet'),
   if (watch) process.env.WIBLET_CODE_ROOT = root
   // Of all that Wiblet keeps beside the code, only what's published changes a page. The databases and pictures are many files, and a Mac without fsevents looks at each one ten times a second.
   const published = join(data, 'published.json')
-  const ignored = [(file: string) => { const path = resolve(file); return path !== published && [data, join(root, 'dist')].some((folder) => path.startsWith(folder + sep)) }]
+  const ignored = [(file: string) => { const path = resolve(file); return path !== published && [data + sep, join(root, 'dist') + sep, join(root, 'dist-next-')].some((start) => path.startsWith(start)) }]
   const logger = createLogger('warn')
   // The website says this itself, once.
   const say = logger.error
