@@ -264,6 +264,7 @@ export async function everything(context: Context): Promise<SeoItem[]> {
 
 async function goLive(context: Context, { id: page, path }: Item, content: Content, old: string[] = []) {
   const release: Release = { version: randomUUID(), publishedAt: new Date().toISOString(), by: context.by, content, ...movedTo(context, page) }
+  await context.deploys?.drawing.tryOut(page, content, release.slug)
   for (const id of new Set(mediaIn(content))) await sendMedia(context.website, context.media, id)
   context.store.addVersion(page, release)
   await context.website.publish(page, release)
@@ -390,19 +391,19 @@ export const operations = {
   }),
   preview_page: operation({
     title: 'Preview the draft',
-    description: 'Has the website draw one page with its own draft, and gives the HTML. Anything it shows from other entries is their published version. Each element that shows a field says which one in data-wiblet-field, and data-wiblet-words marks the ones that a person can type in on the page. Visitors never get either. seo has the title, description, address and picture that search engines and share previews would get, and advice has what’s worth improving there first. Change them with save_draft, in the fields that start with seo_. Left empty, they come from the page’s own words. Nothing is published.',
+    description: 'Draws one page with its own draft and the website’s live code, and gives the HTML. Anything it shows from other entries is their published version. Each element that shows a field says which one in data-wiblet-field, and data-wiblet-words marks the ones that a person can type in on the page. Visitors never get either. seo has the title, description, address and picture that search engines and share previews would get, and advice has what’s worth improving there first. Change them with save_draft, in the fields that start with seo_. Left empty, they come from the page’s own words. Nothing is published.',
     input: { page },
     reads: true,
     run: async (context, input) => {
       const now = await open(context, input.page, true)
-      const { html } = await context.website.preview(input.page, now.draft)
+      const { html } = await context.deploys?.drawing.preview(input.page, now.draft) ?? await context.website.preview(input.page, now.draft)
       const seo = readHead(html)
       return { revision: now.revision, html, seo: { ...seo, advice: seoAdvice(seo) } }
     },
   }),
   publish_page: operation({
     title: 'Publish a page',
-    description: 'Sends a page’s whole draft to the website, where visitors see it at once. That includes changes that others made, so look at unpublished in what get_page gives first. The version before it stays in page_history.',
+    description: 'Sends a page’s whole draft to the website, where visitors see it at once. That includes changes that others made, so look at unpublished in what get_page gives first. On a server, Wiblet tries it out first, and publishes nothing if this page or another one would break. The version before it stays in page_history.',
     input: { page, revision },
     goesLive: true,
     run: async (context, input) => {

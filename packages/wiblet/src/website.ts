@@ -36,7 +36,7 @@ export interface WebsiteOptions {
   test?: boolean
   /** It runs on the person's own computer, not a public server, so the address a request carries can be trusted even with no address set. */
   local?: boolean
-  /** Whether this instance draws previews. Off on the live visitor process, which has no preview address: previews run in their own process so a draft can't hold up visitors. */
+  /** Whether it draws drafts. A website on a server doesn't, because a slow one would hold up its visitors. The admin has a process of its own for that. */
   preview?: boolean
   /** On your own computer only. */
   dev?: {
@@ -91,7 +91,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
   }
 
   /** Everything that visitors can see. */
-  const visiblePlaces = (site: Site, all = false) => [...Object.keys(site.pages).map((id) => placeById(site, id)!).filter((place) => all || published[place.id] || isWrittenInCode(place)), ...Object.keys(published).filter((id) => id.includes('/')).flatMap((id) => placeById(site, id, published) ?? [])]
+  const visiblePlaces = (site: Site, all = false, content = published) => [...Object.keys(site.pages).map((id) => placeById(site, id)!).filter((place) => all || content[place.id] || isWrittenInCode(place)), ...Object.keys(content).filter((id) => id.includes('/')).flatMap((id) => placeById(site, id, content) ?? [])]
 
   const addresses = openAddresses(data)
   let looked: { site: Site; published: Published } | undefined
@@ -99,10 +99,10 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
   const lookForMoves = (site: Site) => { if (looked?.site !== site || looked.published !== published) { addresses.look(visiblePlaces(site)); looked = { site, published } } }
 
   /** Draws a page with all that a visitor gets, to see whether the code can. */
-  const tryOut = (site: Site, place: Place, content: Content) => plugins.finish(site, draw(site, place, content, published, undefined, { origin: address ?? site.address ?? 'http://localhost' }), { path: place.path, title: place.title(content) })
+  const tryOut = (site: Site, place: Place, content: Content, around = published) => plugins.finish(site, draw(site, place, content, around, undefined, { origin: address ?? site.address ?? 'http://localhost' }), { path: place.path, title: place.title(content) })
   /** Draws everything that visitors can see, and says what the code fails on. */
-  function check(site: Site) {
-    return visiblePlaces(site, test).flatMap((place) => { try { tryOut(site, place, published[place.id]?.content ?? {}); return [] } catch (error) { return [{ id: place.id, path: place.path, message: (error as Error).message }] } })
+  function check(site: Site, content = published, all = test) {
+    return visiblePlaces(site, all, content).flatMap((place) => { try { tryOut(site, place, content[place.id]?.content ?? {}, content); return [] } catch (error) { return [{ id: place.id, path: place.path, message: (error as Error).message }] } })
   }
 
   /** The address a request carries. Fine for reading the request's own URL, but not to be trusted for what search engines are told. */
@@ -130,12 +130,13 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
       return send(response, 200, { bridge: BRIDGE_VERSION, site: { ...describeSite(site), ...(site.plugins?.length && { plugins: plugins.describe(site) }) }, ...(needs.length && { needs }), ...(faults.size && { faults: [...faults.values()].reverse() }), codeVersion: started + changes(), live: Object.fromEntries(Object.entries(published).map(([id, { version }]) => [id, version])), ...(dev && { local: { started, ...dev.where(site) } satisfies Local }) })
     }
     if (action === 'check' && request.method === 'GET') return send(response, 200, { problems: check(site) })
+    if (action === 'content' && request.method === 'GET') return send(response, 200, { published })
     if (action === 'addresses' && request.method === 'GET') { lookForMoves(site); return send(response, 200, addresses.list()) }
-    // The live visitor process draws no previews; they run in their own process so a slow draft can't hold up visitors.
-    if (action === 'preview' && !preview) return send(response, 404, { message: 'This website draws no previews; they run in their own process.' })
-    if (request.method !== 'POST' || !['release', 'preview', 'publish', 'takedown', 'redirect', 'plugin', ...(dev ? ['work'] : []), ...(test ? ['content'] : [])].includes(action)) return send(response, 404, { message: 'This website doesn’t know that request. The admin and the website may be different versions of Wiblet.' })
+    // The process that visitors get draws no drafts, because a slow one would hold them up.
+    if (['preview', 'try'].includes(action) && !preview) return send(response, 404, { message: 'This website draws no drafts. Wiblet’s admin does, in a process of its own.' })
+    if (request.method !== 'POST' || !['release', 'preview', 'try', 'publish', 'takedown', 'redirect', 'plugin', ...(dev ? ['work'] : []), ...(test ? ['content'] : [])].includes(action)) return send(response, 404, { message: 'This website doesn’t know that request. The admin and the website may be different versions of Wiblet.' })
 
-    const body = await readJson(request, test ? 100_000_000 : undefined) as Partial<Release> & Work & { page?: string; bridge?: number; published?: Published; redirects?: Redirect[]; from?: string; to?: string | null; remove?: boolean; plugin?: string; tool?: string; input?: unknown; screen?: ScreenPlace; params?: Params }
+    const body = await readJson(request, test ? 100_000_000 : undefined) as Partial<Release> & Work & { page?: string; bridge?: number; published?: Published; redirects?: Redirect[]; from?: string; to?: string | null; remove?: boolean; plugin?: string; tool?: string; everywhere?: boolean; input?: unknown; screen?: ScreenPlace; params?: Params }
     if (body.bridge !== BRIDGE_VERSION) return send(response, 409, { message: 'The admin and this website are from versions of Wiblet that can’t talk to each other. The website was left as it is.' })
     if (dev && action === 'work') return send(response, 200, await dev.hear(body, site))
     // A test website gets what's live, whether or not it fits the new code. Seeing how it does is what the test is for.
@@ -181,8 +182,15 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     if (action === 'publish' && !problems.length) problems.push(...publishProblems(place.fields, content, { entry: (entry) => Object.hasOwn(published, entry), media: media.has }))
     if (problems.length) return send(response, 422, { message: 'The content doesn’t fit the page’s fields.', problems })
 
-    // A warm preview process may have missed a publish since it started, so refresh the other entries it draws around.
-    if (action === 'preview' && publishedMark(data) !== mark) take(readPublished(data))
+    // The admin keeps a copy of what's live beside the process that draws drafts, and may have just changed it.
+    if (['preview', 'try'].includes(action) && publishedMark(data) !== mark) take(readPublished(data))
+    // How it would go for visitors if this were live: on the page itself, or on every page, because others may show it too.
+    if (action === 'try') {
+      const next = { ...published, [id]: { version: '', by: '', publishedAt: new Date().toISOString(), content, ...(body.slug && { slug: body.slug }), ...(now && { firstPublishedAt: now.firstPublishedAt ?? now.publishedAt }) } }
+      if (!body.everywhere) { try { tryOut(site, place, content, next); return send(response, 200, {}) } catch (error) { return send(response, 422, { message: `The page’s code failed with this content: ${(error as Error).message}` }) } }
+      const already = new Set(check(site, published, false).map((one) => one.id))
+      return send(response, 200, { broken: check(site, next, false).filter((one) => !already.has(one.id)) })
+    }
     // Drawing comes first, so content that breaks the page's code never goes live.
     let html: string
     try {

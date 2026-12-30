@@ -39,9 +39,17 @@ export function connectWebsite(at: string, key: string, url = at) {
     release: (page: string) => call<Released>('release', { page }),
     /** Everything that's live, as the website has it. */
     async everything(ids: string[]) {
+      const response = await ask('content', {}, 60)
+      if (response.ok) return (await read<{ published: Record<string, Released> }>(response)).published
+      // A website from before it could give everything at once.
       const published: Record<string, Released> = {}
       for (const id of ids) published[id] = await call<Released>('release', { page: id })
       return published
+    },
+    /** Which build it runs, if it's one that takes builds. */
+    async running(): Promise<{ build: string | undefined } | undefined> {
+      const response = await ask('build')
+      return response.status === 404 ? undefined : { build: (await read<HostState>(response)).now }
     },
     /** The builds it has. Only one that's run by host.ts has any. */
     async builds() {

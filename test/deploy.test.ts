@@ -37,7 +37,9 @@ function repository(t: TestContext) {
 test('a push goes to test, and live is its own step', async (t) => {
   const it = await install(t)
   const repo = repository(t)
-  const first = repo.commit('Say hello', (one) => one.replace('<h1>', '<h1 id="one">'))
+  const first = repo.commit('Say hello', (one) => one.replace('<h1>', '<h1 id="one">').replace('{content.heading}', "{content.heading === 'Never ends' ? (() => { for (;;) { /* stuck */ } })() : content.heading}"))
+  process.env.WIBLET_PREVIEW_TIMEOUT = '1500'
+  t.after(() => { delete process.env.WIBLET_PREVIEW_TIMEOUT })
   const live = await startHost({ key, data: join(repo.place, 'live'), port: 0 })
   t.after(() => live.stop())
   const [port, testPort] = [await freePort(), await freePort()]
@@ -116,6 +118,17 @@ test('a push goes to test, and live is its own step', async (t) => {
   assert.equal((await ask('put_live', { build: one })).live.now, one)
   assert.match(await (await fetch(live.url)).text(), /id="one"[^>]*>Published words/)
 
+  // A draft that the live code never finishes can't be published, and the live website never hears of it.
+  let page = await ask('get_page', { page: 'home' })
+  assert.match((await ask('preview_page', { page: 'home' })).html, /id="one"[^>]*>Published words/)
+  page = await ask('save_draft', { page: 'home', revision: page.revision, changes: { heading: 'Never ends' } })
+  assert.match((await me.post('preview_page', { page: 'home' })).body.message, /didn’t finish drawing/)
+  const refused = me.post('publish_page', { page: 'home', revision: page.revision })
+  assert.match(await (await fetch(live.url)).text(), /id="one"[^>]*>Published words/)
+  assert.deepEqual([(await refused).status, /never finishes drawing/.test((await refused).body.message)], [422, true])
+  assert.equal((await ask('get_page', { page: 'home' })).state, 'changed')
+  page = await ask('save_draft', { page: 'home', revision: page.revision, changes: { heading: 'Published words' } })
+
   // Everything is still there after the admin starts again, and visitors never noticed.
   await it.admin.stop()
   assert.equal((await fetch(live.url)).status, 200)
@@ -129,6 +142,7 @@ test('a push goes to test, and live is its own step', async (t) => {
   await assert.rejects(fetch(`http://localhost:${testPort}`))
   assert.equal((await fetch(live.url)).status, 200)
   assert.ok(!existsSync(join(repo.place, 'server/deploy/code')))
+  assert.match((await ask('preview_page', { page: 'home' })).html, /id="one"/, 'drafts are still drawn with what’s live')
 })
 
 test('a repository’s address never has a secret in it', () => {

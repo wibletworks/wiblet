@@ -26,6 +26,7 @@
     "./keys": "./src/keys.ts",
     "./patch": "./src/patch.ts",
     "./posthog": "./src/posthog.ts",
+    "./published": "./src/published.ts",
     "./search-console": "./src/search-console.ts",
     "./seo": "./src/seo.ts",
     "./jsx-dev-runtime": "./src/jsx-dev-runtime.ts",

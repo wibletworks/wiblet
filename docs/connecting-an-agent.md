@@ -64,8 +64,8 @@ To change a page, call these in order:
 | `create_entry` | Adds an entry to a collection, as a draft | No |
 | `get_page` | Gives the fields, the draft and what to fix before publishing | No |
 | `save_draft` | Changes some fields of the draft | No |
-| `preview_page` | Gives the draft page as HTML, drawn by the website, and what search engines would get | No |
-| `publish_page` | Makes the draft live | Yes |
+| `preview_page` | Gives the draft page as HTML, drawn with the website’s live code, and what search engines would get | No |
+| `publish_page` | Makes the draft live. On a server, it’s tried out first, and refused if any page would break | Yes |
 | `take_down_page` | Removes a page or entry from the website | Yes |
 | `move_entry` | Changes an entry’s address, and the old one leads to the new one | Yes |
 | `seo_report` | Lists what’s worth fixing on the live website, links worth adding, and what search engines get from each page | No |
