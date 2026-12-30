@@ -1,20 +1,19 @@
 // Runs a website's plugins, beside the website.
-import { mkdirSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
 import { createElement, Fragment } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
+import type { WebsiteDatabase } from './database.ts'
 import { readBody } from './http.ts'
 import type { Site } from './index.ts'
-import type { Block, Params, Plugin, PluginContext, PluginDescription, PluginEvents, ScreenPlace, Service } from './plugins.ts'
+import type { Block, Params, Plugin, PluginContext, PluginDescription, PluginEvents, PublishedContent, ScreenPlace, Service } from './plugins.ts'
 
 export interface PluginHostOptions {
-  data: string
+  database: WebsiteDatabase
   env: NodeJS.ProcessEnv
   mode: PluginContext['mode']
   address: (site: Site) => string | undefined
   pages: (site: Site) => { id: string; path: string }[]
+  content: (site: Site) => PublishedContent[]
   /** Draws a page for a visitor, with what the plugins want shown there. */
   page: (site: Site, request: Request, path: string, state: Record<string, unknown>, status?: number) => Promise<Response>
 }
@@ -28,20 +27,7 @@ function isFromElsewhere({ method, headers }: IncomingMessage) {
   return !!origin && (!URL.canParse(origin) || new URL(origin).host !== headers.host)
 }
 
-export function openPlugins({ data, env, mode, address, pages, page }: PluginHostOptions) {
-  /** By plugin, and kept while the code changes. */
-  const databases = new Map<string, DatabaseSync>()
-  function database(name: string) {
-    const open = databases.get(name)
-    if (open) return open
-    const folder = join(data, 'plugins')
-    mkdirSync(folder, { recursive: true, mode: 0o700 })
-    const made = new DatabaseSync(join(folder, `${name}.db`), { timeout: 5000 })
-    made.exec('PRAGMA journal_mode = WAL')
-    databases.set(name, made)
-    return made
-  }
-
+export function openPlugins({ database, env, mode, address, pages, content, page }: PluginHostOptions) {
   /** What's still being done for visitors who have their answer already. */
   const busy = new Set<Promise<void>>()
   let last: { site: Site; contexts: Map<Plugin, PluginContext> } | undefined
@@ -52,7 +38,8 @@ export function openPlugins({ data, env, mode, address, pages, page }: PluginHos
     if (known) return known
     const made = new Map<string, unknown>()
     const context: PluginContext = {
-      get database() { return database(plugin.name) },
+      database: database.of(plugin, () => site.plugins ?? []),
+      content() { if (!plugin.reads?.includes('content')) throw new Error(`${plugin.title} asked for what’s published. Put "content" in its reads first`); return content(site) },
       settings: Object.fromEntries(Object.keys(plugin.settings ?? {}).map((name) => [name, env[name]?.trim() || undefined])),
       use<Offer>({ id }: Service<Offer>) {
         const from = site.plugins?.find((one) => one.offers?.some(({ service }) => service.id === id))
@@ -80,6 +67,7 @@ export function openPlugins({ data, env, mode, address, pages, page }: PluginHos
       name: one.name, title: one.title, screens: Object.keys(one.screens ?? {}) as ScreenPlace[],
       tools: Object.fromEntries(Object.entries(one.tools ?? {}).map(([name, { run: _, ...tool }]) => [name, tool])),
       settings: Object.entries(one.settings ?? {}).map(([name, setting]) => ({ name, ...setting, set: !!env[name]?.trim() })),
+      ...(one.reads?.length && { reads: one.reads }),
     })),
     /** What the admin asks a plugin for. */
     async screen(site: Site, name: string, place: ScreenPlace, params: Params): Promise<Block[] | undefined> {
@@ -120,6 +108,5 @@ export function openPlugins({ data, env, mode, address, pages, page }: PluginHos
     },
     /** Once there's nothing left to do. */
     async idle() { while (busy.size) await Promise.all(busy) },
-    stop() { for (const one of databases.values()) one.close(); databases.clear() },
   }
 }

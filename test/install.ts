@@ -5,6 +5,8 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { TestContext } from 'node:test'
+import pg from 'pg'
+import { startLocalDatabase } from 'wiblet/local-database'
 import { startSite } from 'wiblet/site'
 import { startAdmin } from '../apps/admin/src/server.ts'
 
@@ -68,4 +70,29 @@ export function addPackages(folder: string) {
   mkdirSync(join(packages, 'wiblet'), { recursive: true })
   execFileSync('tar', ['xzf', join(folder, 'wiblet.tgz'), '-C', join(packages, 'wiblet'), '--strip-components', '1'])
   for (const name of readdirSync(join(root, 'node_modules'))) if (name !== 'wiblet' && !name.startsWith('@wiblet') && !name.startsWith('.')) symlinkSync(join(root, 'node_modules', name), join(packages, name))
+}
+
+/** A database for one test. TEST_POSTGRES names a real server to try everything on, in place of the one that comes with Wiblet. */
+export async function openDatabaseFor(test: TestContext) {
+  const { TEST_POSTGRES: server } = process.env
+  if (!server) {
+    const folder = mkdtempSync(join(tmpdir(), 'wiblet-database-'))
+    const { url, stop } = await startLocalDatabase(folder)
+    test.after(async () => { await stop(); rmSync(folder, { recursive: true, force: true }) })
+    return url
+  }
+  const name = `test_${crypto.randomUUID().slice(0, 8)}`
+  const client = new pg.Client({ connectionString: server })
+  await client.connect()
+  await client.query(`CREATE DATABASE ${name}`)
+  await client.end()
+  const url = new URL(server)
+  url.pathname = `/${name}`
+  return url.href
+}
+/** Asks a test's database as its owner. */
+export async function askDatabase<Row extends pg.QueryResultRow>(url: string, words: string) {
+  const client = new pg.Client({ connectionString: url })
+  await client.connect()
+  try { return (await client.query<Row>(words)).rows } finally { await client.end() }
 }

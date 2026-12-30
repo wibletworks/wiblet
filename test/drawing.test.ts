@@ -13,7 +13,7 @@ import { connectWebsite } from '../apps/admin/src/website.ts'
 import { buildSite } from 'wiblet/build'
 import { createWebsite } from '../packages/wiblet/src/website.ts'
 import { serve } from './website.ts'
-import { addPackages } from './install.ts'
+import { addPackages, openDatabaseFor } from './install.ts'
 
 /** With every plugin that comes with Wiblet. */
 const PLUGGED = `
@@ -198,7 +198,7 @@ test('a value to use in place of a setting lets its page be drawn and tried here
 })
 
 test('pages with every plugin switched on are drawn and tried without the plugins’ settings', async (t) => {
-  const { drawing, website, asked, visit } = await open(t, { code: PLUGGED, settings: { RESEND_API_KEY: 'not-a-real-key', POSTHOG_PROJECT_KEY: 'phc_not_real', GOOGLE_SEARCH_KEY: '{}' } })
+  const { drawing, website, asked, visit } = await open(t, { code: PLUGGED, settings: { RESEND_API_KEY: 'not-a-real-key', POSTHOG_PROJECT_KEY: 'phc_not_real', GOOGLE_SEARCH_KEY: '{}', WIBLET_DATABASE_URL: await openDatabaseFor(t) } })
   const content = { heading: 'Hello', seo_title: '', seo_description: '', seo_picture: { id: '', alt: '' }, seo_hidden: false }
   const { html } = (await drawing.preview('home', content))!
   assert.match(html, />Hello</)

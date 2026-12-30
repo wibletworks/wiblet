@@ -3,6 +3,7 @@ import { createContext, useContext, type ComponentType, type ReactNode } from 'r
 import { checkPlugins, type Plugin, type PluginDescription } from './plugins.ts'
 
 export * from './plugins.ts'
+export type { Database, TableChange } from './tables.ts'
 
 import { isMediaId, mediaSource, type MediaChoice } from './content.ts'
 

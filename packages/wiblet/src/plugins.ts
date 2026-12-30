@@ -1,7 +1,7 @@
 // What a plugin is. It's code that the website's owner chose, and it runs with the website. The admin never runs any of it: it asks the website, and draws what comes back.
 import { createContext, useContext, type ReactNode } from 'react'
-import type { DatabaseSync } from 'node:sqlite'
-import type { Site } from './index.ts'
+import type { Content, Site } from './index.ts'
+import { checkTables, schemaOf, type Database, type TableChange } from './tables.ts'
 
 /** Something that one plugin offers and others can ask for by what it does, whichever plugin that is. */
 export interface Service<Offer> { id: string; /** What to call it, such as "something that sends email". */ label: string; /** Only there for TypeScript. */ offer?: Offer }
@@ -47,10 +47,15 @@ export interface Tool {
 }
 export interface FileAnswer { file: { name: string; text: string } }
 
-/** What a plugin gets to work with. It never gets the website's keys, what's published, or another plugin's data. */
+/** A page or an entry that visitors can see. */
+export interface PublishedContent { id: string; path: string; title: string; content: Content; publishedAt?: string }
+
+/** What a plugin gets to work with. It never gets the website's keys, and only what it asked for of other plugins' tables and what's published. */
 export interface PluginContext {
-  /** Its own SQLite database. New builds and older ones use the same one, so only ever add to its tables. */
-  database: DatabaseSync
+  /** Its own tables in the website's Postgres database, and the ones that it reads. */
+  database: Database
+  /** Everything that visitors can see, if "content" is in its reads. */
+  content: () => PublishedContent[]
   /** The settings that it declared, from the website's environment. */
   settings: Record<string, string | undefined>
   /** What another plugin offers. It's undefined if none does, and one that's in needs is always there. */
@@ -76,6 +81,10 @@ export interface Plugin {
   title: string
   /** What it reads from the website's environment. Nothing else there reaches it. */
   settings?: Record<string, { label: string; optional?: true }>
+  /** The changes that made its tables, oldest first. Each one runs once on every website, so only add new ones at the end. */
+  tables?: TableChange[]
+  /** What else it reads: other plugins' tables, such as "forms.answers", and "content" for what's published. */
+  reads?: string[]
   /** What it can't work without. */
   needs?: Service<any>[]
   /** What it uses if it's there. */
@@ -101,6 +110,8 @@ export interface PluginDescription {
   tools: Record<string, Omit<Tool, 'run'>>
   /** Whether each setting is there. Never what it says. */
   settings: { name: string; label: string; optional?: true; set: boolean }[]
+  /** What it reads that isn't its own. */
+  reads?: string[]
 }
 
 /** Finds what's wrong with a website's plugins, in words that say what to do. */
@@ -117,6 +128,7 @@ export function checkPlugins({ plugins = [] }: Pick<Site, 'plugins'>) {
     }
   }
   for (const plugin of plugins) for (const { id, label } of plugin.needs ?? []) if (!from.has(id)) throw new Error(`The plugin ${plugin.title} needs ${label}. Add a plugin that does that to the site’s plugins`)
+  for (const plugin of plugins) checkTables(plugin, plugins.filter((one) => one !== plugin).map((one) => schemaOf(one.name)))
   const look = (plugin: Plugin, path: Plugin[]) => {
     if (path.includes(plugin)) throw new Error(`These plugins need each other in a circle: ${[...path.slice(path.indexOf(plugin)), plugin].map((one) => one.title).join(', ')}`)
     for (const { id } of [...plugin.needs ?? [], ...plugin.uses ?? []]) { const other = from.get(id); if (other) look(other, [...path, plugin]) }
