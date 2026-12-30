@@ -38,7 +38,7 @@ test('a form tells someone by email, through whatever sends it', async (t) => {
   const { answers: [failed] } = (await site.tool('forms', 'list_answers', { form: 'contact' })).body.answer
   assert.equal((await site.tool('forms', 'send_again', { id: failed.id })).body.answer.email, 'Sent')
 
-  const screen = JSON.stringify((await site.screen('email')).body)
+  const screen = JSON.stringify((await site.ask({ plugin: 'email', screen: 'menu', owner: true })).body)
   assert.match(screen, /office@harbour\.example/)
   assert.ok(!screen.includes('re_secret') && !screen.includes('Is Friday free'), 'neither the key nor what an email said')
   assert.equal((await site.tool('email', 'send_test', { to: 'not an address' })).status, 422)
@@ -78,10 +78,10 @@ test('an owner changes who hears about a form and who emails come from, and nobo
   }
   assert.deepEqual((await sent()).to, ['office@harbour.example'])
 
-  for (const addresses of ['', ' , ', 'nobody', 'a@b.example\r\nbcc: eve@example.com x', '<a@b.example>', Array.from({ length: 21 }, (_, one) => `a${one}@b.example`).join()]) assert.equal((await owner('forms', 'set_recipients', { form: 'contact', addresses })).status, 422, addresses)
+  for (const addresses of ['', ' , ', 'nobody', 'a@b.example\r\nbcc: eve@example.com x', '<a@b.example>', 'a\u202e@b.example', 'a\u200b@b.example', Array.from({ length: 21 }, (_, one) => `a${one}@b.example`).join()]) assert.equal((await owner('forms', 'set_recipients', { form: 'contact', addresses })).status, 422, addresses)
   assert.equal((await owner('forms', 'set_recipients', { form: 'nothing', addresses: 'a@b.example' })).status, 422)
   assert.equal((await owner('forms', 'set_recipients', { form: 'contact', addresses: 'sam@harbour.example, ana@harbour.example,sam@harbour.example' })).status, 200)
-  for (const from of ['', 'Sam', 'Sam <sam@harbour.example>\nBcc: eve@example.com', 'a <b@c.example> <d@e.example>']) assert.equal((await owner('email', 'set_sender', { from })).status, 422, from)
+  for (const from of ['', 'Sam', 'Sam <sam@harbour.example>\nBcc: eve@example.com', 'a <b@c.example> <d@e.example>', 'Sam <sam\u202e@harbour.example>']) assert.equal((await owner('email', 'set_sender', { from })).status, 422, from)
   await owner('email', 'set_sender', { from: 'The Pier <pier@harbour.example>' })
   const next = await sent()
   assert.deepEqual([next.to, next.from], [['sam@harbour.example', 'ana@harbour.example'], 'The Pier <pier@harbour.example>'])
@@ -89,6 +89,15 @@ test('an owner changes who hears about a form and who emails come from, and nobo
   assert.match(screen, /The website’s code says office@harbour\.example/)
   assert.match(screen, /"sam@harbour\.example, ana@harbour\.example","Olive"/)
   assert.match(await see('email', { owner: true }), /"The Pier <pier@harbour\.example>","Olive"/)
+
+  // Someone who isn't an owner doesn't get to read them where the emails are listed either.
+  for (const seen of [await see('email'), await see('forms'), JSON.stringify((await site.tool('email', 'list_sent')).body)]) assert.doesNotMatch(seen, /sam@harbour|office@harbour/)
+  assert.match(await see('email'), /2 addresses/)
+  // Only a change is a line in the history.
+  await owner('forms', 'set_recipients', { form: 'contact', addresses: 'sam@harbour.example ana@harbour.example' })
+  await owner('forms', 'follow_code', { form: 'quiet' })
+  assert.equal((await see('forms', { owner: true })).match(/"Olive"/g)!.length, 1)
+  assert.doesNotMatch(await see('forms', { owner: true, params: { form: 'quiet' } }), /"Olive"/)
 
   // With nobody to tell, an answer isn't waiting for an email.
   await owner('forms', 'stop_emails', { form: 'contact' })

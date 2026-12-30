@@ -121,7 +121,7 @@ export const contact = defineForm({
 })
 ```
 
-An owner can change who gets it under **Forms** in the admin, without touching the code. That wins from then on, until they choose **Use what the code says**. Whoever is on that list reads everything that people write in the form, so only owners can change it, an agent can’t, and the screen shows who changed it and when.
+An owner can change who gets it under **Forms** in the admin, without touching the code. That wins from then on, until they choose **Use what the code says**. Whoever is on that list reads everything that people write in the form. So only an owner can see or change it, no agent gets a tool for it, and the screen shows who changed it and when. It belongs to the form’s name in `forms({ … })`, so a new name starts with what the code says again. So does going back to a build from before Wiblet had this.
 
 An answer to that email goes to whoever filled in the form, if the form asks for their address. If an email can’t be sent, the answer is still kept, and **Forms** says why and can send it again.
 

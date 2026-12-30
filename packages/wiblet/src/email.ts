@@ -2,7 +2,7 @@
 import { definePlugin, offer, sendsEmail, type Email, type Plugin, type PluginContext } from './index.ts'
 
 const API = 'https://api.resend.com'
-const ADDRESS = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/
+const ADDRESS = /^[^\s@<>\p{C}]+@[^\s@<>\p{C}]+\.[^\s@<>\p{C}]+$/u
 /** An address, or a name and then an address in < >. */
 const canSendFrom = (given: string) => given.length <= 200 && /^[^\p{C}<>]*(<[^<>]+>)?$/u.test(given.trim()) && ADDRESS.test(/<([^<>]+)>\s*$/.exec(given)?.[1] ?? given.trim())
 /** How many days the list of what was sent goes back. It never has what an email said. */
@@ -22,10 +22,14 @@ const sentIn = ({ database }: PluginContext) => ({
   list: async () => (await database<{ at: Date; recipients: string; subject: string; trouble: string | null }>`SELECT * FROM sent ORDER BY at DESC, id DESC LIMIT 50`).map((row): Sent => ({ at: row.at.toISOString(), to: row.recipients, subject: row.subject, ...(row.trouble && { trouble: row.trouble }) })),
 })
 
+/** For whoever isn't an owner. It may be the people who read everything that visitors write. */
+const howMany = (to: string) => { const many = to.split(', ').length; return `${many} address${many > 1 ? 'es' : ''}` }
+
 /** What to do about it, for the troubles that people run into. */
 function explain(status: number, name: string, message: string) {
   if (status === 401 || name === 'suspended_api_key' || name === 'restricted_api_key') return `Resend didn’t take the key in RESEND_API_KEY. ${message}`
   if (status === 403) return `Resend won’t send from this address yet. Verify its domain in Resend first. ${message}`
+  if (name === 'invalid_idempotent_request') return 'Resend has this one already, from before something about it changed. It went to whoever got these emails then, and won’t go again.'
   if (name.endsWith('_quota_exceeded')) return `This Resend account has sent all it can for now. ${message}`
   return `Resend answered with an error (${status}). ${message}`
 }
@@ -42,7 +46,7 @@ export function email({ from, replyTo, api = API }: {
 
   /** Who it's from now, and the last changes to that. */
   async function sender({ database }: PluginContext) {
-    const changes = await database<{ sender: string | null; changed_by: string; at: Date }>`SELECT * FROM senders ORDER BY id DESC LIMIT 10`
+    const changes = await database<{ sender: string | null; changed_by: string; at: Date }>`SELECT * FROM senders ORDER BY id DESC LIMIT 50`
     return { now: changes[0]?.sender ?? from, isOwn: !!changes[0]?.sender, changes }
   }
 
@@ -83,22 +87,22 @@ export function email({ from, replyTo, api = API }: {
         ] : []),
         ...(trouble(context) ? [] : [{ kind: 'form' as const, tool: 'send_test', label: 'Send a test', fields: [{ name: 'to', label: 'Try it', help: 'An address to send a short test to.' }] }]),
         { kind: 'heading', text: 'Sent lately' },
-        { kind: 'table', columns: ['To', 'Subject', 'When', ''], empty: 'Nothing has been sent yet.', rows: (await sentIn(context).list()).map((one) => ({ cells: [one.to, one.subject, { text: one.at, quiet: true }, one.trouble ?? 'Sent'] })) },
+        { kind: 'table', columns: ['To', 'Subject', 'When', ''], empty: 'Nothing has been sent yet.', rows: (await sentIn(context).list()).map((one) => ({ cells: [owner ? one.to : howMany(one.to), one.subject, { text: one.at, quiet: true }, one.trouble ?? 'Sent'] })) },
       ] },
     },
     tools: {
-      list_sent: { title: 'List what was emailed', description: 'Lists the last 50 emails that the website sent or tried to, with why one didn’t go. It doesn’t have what they said.', level: 'edit', run: async (context) => ({ from: (await sender(context)).now, ...(trouble(context) && { trouble: trouble(context) }), sent: await sentIn(context).list() }) },
+      list_sent: { title: 'List what was emailed', description: 'Lists the last 50 emails that the website sent or tried to, with why one didn’t go. It doesn’t have what they said, or who got them.', level: 'edit', run: async (context) => ({ from: (await sender(context)).now, ...(trouble(context) && { trouble: trouble(context) }), sent: (await sentIn(context).list()).map((one) => ({ ...one, to: howMany(one.to) })) }) },
       set_sender: {
         title: 'Change who emails are from', description: 'Sends the website’s emails from this address from now on, whatever its code says.', level: 'publish', onlyOwners: true,
         input: { from: { type: 'text', description: 'Such as "The Harbour <hello@example.com>"' } },
-        run: async ({ database }, { from: given }, by) => {
+        run: async (context, { from: given }, by) => {
           const next = String(given).trim()
           if (!canSendFrom(next)) throw new Error('Write an address, such as The Harbour <hello@example.com>.')
-          await database`INSERT INTO senders (sender, changed_by) VALUES (${next}, ${by})`
+          if (next !== (await sender(context)).changes[0]?.sender) await context.database`INSERT INTO senders (sender, changed_by) VALUES (${next}, ${by})`
           return { from: next }
         },
       },
-      follow_code: { title: 'Send from the code’s address', description: 'Sends the website’s emails from the address in its code again.', level: 'publish', onlyOwners: true, run: async ({ database }, _, by) => { await database`INSERT INTO senders (sender, changed_by) VALUES (NULL, ${by})`; return { from } } },
+      follow_code: { title: 'Send from the code’s address', description: 'Sends the website’s emails from the address in its code again.', level: 'publish', onlyOwners: true, run: async (context, _, by) => { if ((await sender(context)).isOwn) await context.database`INSERT INTO senders (sender, changed_by) VALUES (NULL, ${by})`; return { from } } },
       send_test: {
         title: 'Send a test email', description: 'Sends one short email that says it’s a test, to see that sending works. Only send it to an address that the person gave you.', level: 'publish',
         input: { to: { type: 'text', description: 'The address to send it to' } },

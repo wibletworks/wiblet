@@ -74,7 +74,7 @@ export function Form<Names extends string>({ form, className }: { form: FormDefi
 }
 
 interface Answer { id: string; form: string; page: string; at: string; values: Record<string, string>; spam: boolean; /** How telling someone about it went. */ email?: string }
-const ADDRESS = /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:".]+$/
+const ADDRESS = /^[^\s@<>(),;:"\p{C}]+@[^\s@<>(),;:"\p{C}]+\.[^\s@<>(),;:".\p{C}]+$/u
 const EMAILED = 'Sent'
 const PENDING = 'Not sent yet'
 /** The newest are enough to find one that isn't spam after all. */
@@ -91,7 +91,7 @@ const fromRow = ({ at, answers, email, ...row }: Row): Answer => ({ ...row, at: 
 interface Change { addresses: string[] | null; changed_by: string; at: Date }
 /** Who hears about a form now, and the last changes to that. */
 async function hearing({ database }: PluginContext, form: FormDefinition) {
-  const changes = await database<Change>`SELECT * FROM recipients WHERE form = ${form.id} ORDER BY id DESC LIMIT 10`
+  const changes = await database<Change>`SELECT * FROM recipients WHERE form = ${form.id} ORDER BY id DESC LIMIT 50`
   const inCode = [form.notify ?? []].flat()
   return { to: changes[0]?.addresses ?? inCode, inCode, isOwn: !!changes[0]?.addresses, changes }
 }
@@ -174,7 +174,8 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
 
   async function change(context: PluginContext, id: string, addresses: string[] | null, by: string) {
     const form = find(id)
-    await context.database`INSERT INTO recipients (form, addresses, changed_by) VALUES (${form.id}, ${addresses && JSON.stringify(addresses)}, ${by})`
+    const { changes: [last] } = await hearing(context, form)
+    if (JSON.stringify(last?.addresses ?? null) !== JSON.stringify(addresses)) await context.database`INSERT INTO recipients (form, addresses, changed_by) VALUES (${form.id}, ${addresses && JSON.stringify(addresses)}, ${by})`
     return { form: form.id }
   }
 
