@@ -63,7 +63,7 @@ export function openTogether(store: Store, changed: () => void, moved = () => {}
     return one
   }
 
-  /** Every change comes through here: it's kept first, and then everyone else gets it. */
+  /** Every change comes through here: it's on its way to the database first, and then everyone else gets it. */
   function keep(page: string, update: Uint8Array, who: Who | undefined) {
     const { doc, fields, screens } = drafts.get(page)!
     store.saveDocument(page, Y.encodeStateAsUpdate(doc))
@@ -168,7 +168,9 @@ export function openTogether(store: Store, changed: () => void, moved = () => {}
           if (kind === SAY.update) {
             const count = readVarUint(from)
             Y.applyUpdate(one.doc, readVarUint8Array(from), { by, screen } satisfies Who)
-            return send(message(page, SAY.saved, count, revisionOf(page)))
+            const revision = revisionOf(page)
+            // It isn't saved until the database says so, and typing doesn't wait for that.
+            return void store.settled().then(() => send(message(page, SAY.saved, count, revision)), () => undefined)
           }
           if (kind === SAY.here) {
             const update = readVarUint8Array(from)

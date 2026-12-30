@@ -122,6 +122,7 @@ async function look(context: Context) {
   let status: WebsiteStatus = { url: website.url, on: true }
   let here: Local | undefined
   try {
+    const before = store.liveVersions()
     const { site, live, codeVersion, local } = await website.describe()
     // Versions this admin never sent, such as after it lost its database.
     for (const [page, version] of Object.entries(live)) {
@@ -138,7 +139,7 @@ async function look(context: Context) {
     }
     for (const one of [...site.pages, ...site.collections ?? []]) one.start = await startFromLibrary(context, one.title, codeVersion, one.start) as Content
     store.saveWebsite(site)
-    store.matchWebsite(live)
+    await store.matchWebsite(live, before)
     status.codeVersion = codeVersion
     here = local
     if (local) status.folder = local.folder
@@ -267,8 +268,9 @@ async function goLive(context: Context, { id: page, path }: Item, content: Conte
   await context.deploys?.drawing.tryOut(page, content, release.slug)
   for (const id of new Set(mediaIn(content))) await sendMedia(context.website, context.media, id)
   context.store.addVersion(page, release)
+  await context.store.saved()
   await context.website.publish(page, release)
-  context.store.setLive(page, release.version)
+  context.store.setLive(page, release)
   // One that's kept out of search is nobody's news.
   wentLive(context, content.seo_hidden === true ? old : [path, ...old])
 }
@@ -557,7 +559,7 @@ export const operations = {
     run: async (context, input) => {
       await open(context, input.page)
       const live = context.store.live(input.page)?.version
-      return { versions: context.store.versions(input.page).map(({ version, publishedAt, by }): VersionSummary => ({ version, publishedAt, by, live: version === live })) }
+      return { versions: (await context.store.versions(input.page)).map(({ version, publishedAt, by }): VersionSummary => ({ version, publishedAt, by, live: version === live })) }
     },
   }),
   restore_version: operation({
@@ -568,7 +570,7 @@ export const operations = {
       const now = await open(context, input.page)
       editable(now.page)
       sameRevision(input.revision, now.revision)
-      const old = context.store.version(input.page, input.version)
+      const old = await context.store.version(input.page, input.version)
       if (!old) throw new Problem('not_found', 'That version of the page doesn’t exist. page_history lists the ones that do.')
       const content = tidy(now.page.fields, old.content, now.page.start)
       if (!sameContent(content, now.draft)) write(context, now.page, content)
@@ -645,37 +647,37 @@ export const operations = {
     description: 'Lists everyone who can sign in to the admin, and the invites that nobody has used yet. Each person has a name; an email address is shown only to an owner, and for your own account. If signIn is false, nobody has made an account, and the admin is open to anyone on the computer it runs on.',
     input: {},
     reads: true,
-    run: async ({ people, owner, self }) => ({ signIn: people.signIn(), people: people.list({ owner, id: self }), invites: people.invites() }),
+    run: async ({ people, owner, self }) => ({ signIn: await people.signIn(), people: await people.list({ owner, id: self }), invites: await people.invites() }),
   }),
   invite_person: operation({
     title: 'Invite someone',
     description: 'Makes a link that lets one person make an account. They can then do everything in the admin, publishing included, except for what only owners do. It works once, for 7 days. Wiblet doesn’t send it, so give it to them privately. Only an owner can do this.',
     input: { name: z.string().describe('Who it’s for') },
-    run: async (context, input) => { onlyOwner(context); return { name: input.name.trim(), link: `${context.address}/join#${context.people.invite(input.name, context.by)}` } },
+    run: async (context, input) => { onlyOwner(context); return { name: input.name.trim(), link: `${context.address}/join#${await context.people.invite(input.name, context.by)}` } },
   }),
   cancel_invite: operation({
     title: 'Cancel an invite',
     description: 'Stops an invite that nobody has used yet from working.',
     input: { invite: z.string().describe('The id of the invite, from list_people') },
-    run: async (context, input) => { onlyOwner(context); context.people.cancelInvite(input.invite); return { cancelled: input.invite } },
+    run: async (context, input) => { onlyOwner(context); await context.people.cancelInvite(input.invite); return { cancelled: input.invite } },
   }),
   new_password_link: operation({
     title: 'Make a new password link',
     description: 'Makes a link that lets someone choose a new password, such as when they’ve forgotten theirs. It works once, for 7 days, and signs them out everywhere else when they use it. Whoever has it can sign in as them, so give it only to them. Only an owner can do this.',
     input: { person: z.string().describe('The id of the person, from list_people') },
-    run: async (context, input) => { onlyOwner(context); const { name, token } = context.people.passwordLink(input.person, context.by); return { name, link: `${context.address}/join#${token}` } },
+    run: async (context, input) => { onlyOwner(context); const { name, token } = await context.people.passwordLink(input.person, context.by); return { name, link: `${context.address}/join#${token}` } },
   }),
   remove_person: operation({
     title: 'Remove someone',
     description: 'Takes away someone’s account and signs them out everywhere at once. What they wrote and published stays. They need a new invite to come back. Only an owner can do this.',
     input: { person: z.string().describe('The id of the person, from list_people') },
-    run: async (context, input) => { onlyOwner(context); return { removed: context.people.remove(input.person).name } },
+    run: async (context, input) => { onlyOwner(context); return { removed: (await context.people.remove(input.person)).name } },
   }),
   set_owner: operation({
     title: 'Choose who’s an owner',
     description: 'Makes someone an owner, or stops them being one. Owners decide who can sign in and how. There’s always at least one.',
     input: { person: z.string().describe('The id of the person, from list_people'), owner: z.boolean() },
-    run: async (context, input) => { onlyOwner(context); const { id, name, owner } = context.people.setOwner(input.person, input.owner); return { id, name, owner } },
+    run: async (context, input) => { onlyOwner(context); const { id, name, owner } = await context.people.setOwner(input.person, input.owner); return { id, name, owner } },
   }),
   deploys: operation({
     title: 'Show deploys',
@@ -778,8 +780,10 @@ export async function run(context: Context, name: string, input: unknown): Promi
   if (context.level && !reaches(context.level, levelOf(chosen))) throw new Problem('not_allowed', `Whoever connected you didn’t let you do this. You can ${context.level === 'read' ? 'only look' : 'change drafts, but not what visitors see'}.`)
   const parsed = z.object(chosen.input as z.ZodRawShape).strict().safeParse(input ?? {})
   if (!parsed.success) throw new Problem('invalid', parsed.error.issues.map((issue) => `${issue.path.join('.') || 'input'}: ${issue.message}`).join('. '))
+  // It has to be able to remember what it changes for visitors.
+  if ('goesLive' in chosen) await context.store.sure()
   const answer = await (chosen.run as (context: Context, input: unknown) => Promise<unknown>)(context, parsed.data)
-  if (!('reads' in chosen)) context.changed?.()
+  if (!('reads' in chosen)) { context.changed?.(); await context.store.saved() }
   const { page: on } = parsed.data as { page?: string }
   if (context.level && on) context.together.here(on, context.by)
   return answer

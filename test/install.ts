@@ -1,14 +1,18 @@
 // A whole Wiblet for one test: the docs website, an admin with an empty database, and folders that go away afterwards.
 import { execFileSync, spawn } from 'node:child_process'
+import { createHash, randomUUID } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { TestContext } from 'node:test'
+import { after, type TestContext } from 'node:test'
 import pg from 'pg'
 import { startLocalDatabase } from 'wiblet/local-database'
 import { startSite } from 'wiblet/site'
+import { openAdminDatabase, type DatabasePlace } from '../apps/admin/src/database.ts'
+import { openKeeping } from '../apps/admin/src/keeping.ts'
 import { startAdmin } from '../apps/admin/src/server.ts'
+import { openStore } from '../apps/admin/src/store.ts'
 
 const root = join(import.meta.dirname, '..')
 // The tests of the screens put a browser's own in its place, which has cookies.
@@ -18,11 +22,14 @@ export const keys = { site: 'site-key-for-tests', agent: 'agent-key-for-tests' }
 export async function install(test: TestContext, website = join(root, 'sites/docs')) {
   const folder = mkdtempSync(join(tmpdir(), 'wiblet-'))
   const openSite = (port = 0) => startSite({ root: website, port, key: keys.site, data: folder, watch: false })
-  const openAdmin = (websiteUrl: string, database = join(folder, 'admin.db'), site = keys.site, library = join(folder, 'library'), more: Partial<Parameters<typeof startAdmin>[0]> = {}) =>
-    startAdmin({ port: 0, ...more, websiteUrl, keys: { ...keys, site }, database, media: library, guides: join(root, 'docs'), screens: join(root, 'apps/admin/dist') })
+  /** Each name is a database of its own, and :memory: is a new one every time. */
+  const placeOf = async (name: string): Promise<DatabasePlace> => ({ url: await sharedDatabase(), schema: `admin_${name === ':memory:' ? randomUUID().slice(0, 8) : createHash('sha256').update(folder + name).digest('hex').slice(0, 12)}` })
+  const openAdmin = async (websiteUrl: string, database = 'admin', site = keys.site, library = join(folder, 'library'), more: Partial<Parameters<typeof startAdmin>[0]> = {}) =>
+    startAdmin({ port: 0, websiteUrl, keys: { ...keys, site }, database: await placeOf(database), media: library, guides: join(root, 'docs'), screens: join(root, 'apps/admin/dist'), ...more })
 
   const it = {
     folder,
+    placeOf,
     site: await openSite(),
     admin: undefined as unknown as Awaited<ReturnType<typeof openAdmin>>,
     openAdmin,
@@ -72,8 +79,22 @@ export function addPackages(folder: string) {
   for (const name of readdirSync(join(root, 'node_modules'))) if (name !== 'wiblet' && !name.startsWith('@wiblet') && !name.startsWith('.')) symlinkSync(join(root, 'node_modules', name), join(packages, name))
 }
 
+/** One database for all the admins in a file of tests, each in a schema of its own. It takes a second or two to start. */
+let shared: Promise<string> | undefined
+const endings: (() => Promise<void> | void)[] = []
+export const sharedDatabase = () => (shared ??= openDatabaseFor({ after: (done) => { endings.push(done) } }))
+after(async () => { for (const end of endings) await end() })
+
+/** What an admin remembers, without the admin. */
+export async function openRemembering(test: TestContext, schema = `admin_${randomUUID().slice(0, 8)}`) {
+  const database = openAdminDatabase({ url: await sharedDatabase(), schema })
+  const keeping = await openKeeping({ database, lost: () => {} })
+  test.after(() => keeping.stop())
+  return { ask: database.ask, keeping, store: await openStore(keeping) }
+}
+
 /** A database for one test. TEST_POSTGRES names a real server to try everything on, in place of the one that comes with Wiblet. */
-export async function openDatabaseFor(test: TestContext) {
+export async function openDatabaseFor(test: { after: (done: () => Promise<void> | void) => void }) {
   const { TEST_POSTGRES: server } = process.env
   if (!server) {
     const folder = mkdtempSync(join(tmpdir(), 'wiblet-database-'))

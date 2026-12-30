@@ -1,6 +1,6 @@
 // The agents and tools that may use Wiblet over MCP. Each one belongs to a person, and stops working when it's removed or the person is.
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
-import type { DatabaseSync } from 'node:sqlite'
+import type { Database } from 'wiblet'
 import type { Me } from './people.ts'
 import { Problem } from './problem.ts'
 
@@ -26,58 +26,56 @@ const DAY = 24 * 60 * 60_000
 /** One that signed in can stay away this long before it has to again. */
 export const STAYS = 90 * DAY
 const digest = (token: string) => createHash('sha256').update(token).digest('hex')
-const now = () => new Date().toISOString()
 
 /** The first key is one that an older Wiblet made. It goes in the list with the rest, once. On a server, an agent has to be someone's. */
-export function openAccess(db: DatabaseSync, firstKey?: string, needsPerson = false) {
-  const isNew = !db.prepare(`SELECT 1 FROM sqlite_master WHERE name = 'agents'`).get()
-  db.exec('CREATE TABLE IF NOT EXISTS agents (id TEXT PRIMARY KEY, person TEXT REFERENCES people ON DELETE CASCADE, name TEXT NOT NULL, level TEXT NOT NULL, token TEXT UNIQUE, made_at TEXT NOT NULL, last_used TEXT)')
-  type Row = Record<string, string | null>
+export async function openAccess(ask: Database, firstKey?: string, needsPerson = false) {
+  interface Row { id: string; person: string | null; whose: string | null; name: string; level: Level; token: string | null; made_at: Date; last_used: Date | null }
   const SELECT = 'SELECT agents.*, people.name AS whose FROM agents LEFT JOIN people ON people.id = agents.person'
   const read = (row: Row): AgentRow => ({
-    id: row.id!, name: row.name!, level: row.level as Level, kind: row.token ? 'token' : 'signed_in', madeAt: row.made_at!,
-    ...(row.person && { person: { id: row.person, name: row.whose! } }), ...(row.last_used && { lastUsed: row.last_used }),
+    id: row.id, name: row.name, level: row.level, kind: row.token ? 'token' : 'signed_in', madeAt: row.made_at.toISOString(),
+    ...(row.person && { person: { id: row.person, name: row.whose! } }), ...(row.last_used && { lastUsed: row.last_used.toISOString() }),
   })
-  const one = (where: string, value: string) => { const row = db.prepare(`${SELECT} WHERE ${where} = ?`).get(value) as Row | undefined; return row && (row.person || !needsPerson) ? read(row) : undefined }
-  function add(name: string, level: Level, person: string | null, token: string | null) {
+  const one = async (where: 'agents.id' | 'agents.token', value: string) => { const [row] = await ask.query<Row>(`${SELECT} WHERE ${where} = $1`, [value]); return row && (row.person || !needsPerson) ? read(row) : undefined }
+  async function add(name: string, level: Level, person: string | null, token: string | null) {
     const called = name.trim()
     if (!called || called.length > 60) throw new Problem('invalid', 'Give it a name, up to 60 letters.')
     const id = randomUUID()
-    db.prepare('INSERT INTO agents VALUES (?, ?, ?, ?, ?, ?, NULL)').run(id, person, called, level, token, now())
+    await ask`INSERT INTO agents VALUES (${id}, ${person}, ${called}, ${level}, ${token}, now(), NULL)`
     return id
   }
-  if (isNew && firstKey) add('Agent', 'publish', (db.prepare('SELECT id FROM people WHERE owner = 1 ORDER BY made_at').get() as Row | undefined)?.id ?? null, digest(firstKey))
+  if (firstKey && (await ask`INSERT INTO kept VALUES ('first_key', 'true') ON CONFLICT DO NOTHING RETURNING name`).length && !(await ask`SELECT FROM agents LIMIT 1`).length) {
+    await add('Agent', 'publish', (await ask<{ id: string }>`SELECT id FROM people WHERE owner ORDER BY made_at LIMIT 1`)[0]?.id ?? null, digest(firstKey))
+  }
 
   return {
     /** Someone sees their own, and an owner sees everyone's. */
-    list(me: Me): AgentRow[] {
+    async list(me: Me): Promise<AgentRow[]> {
       // Whoever these were for has to sign in again anyway, or never came back to finish.
-      db.prepare('DELETE FROM agents WHERE token IS NULL AND (last_used < ? OR (last_used IS NULL AND made_at < ?))').run(new Date(Date.now() - STAYS).toISOString(), new Date(Date.now() - DAY).toISOString())
-      return (db.prepare(`${SELECT} ORDER BY agents.made_at DESC`).all() as Row[]).map(read).filter(({ person }) => me.owner || person?.id === me.id)
+      await ask`DELETE FROM agents WHERE token IS NULL AND (last_used < ${new Date(Date.now() - STAYS)} OR (last_used IS NULL AND made_at < ${new Date(Date.now() - DAY)}))`
+      return (await ask.query<Row>(`${SELECT} ORDER BY agents.made_at DESC`)).map(read).filter(({ person }) => me.owner || person?.id === me.id)
     },
     find: (id: string) => one('agents.id', id),
     findByToken: (token: string) => one('agents.token', digest(token)),
     /** For one that signs in. The one that this person had by that name is it too, from the last time, so that goes. */
-    signIn(name: string, level: Level, me: Me) {
-      const id = add(name, level, me.id || null, null)
-      const before = db.prepare('SELECT id FROM agents WHERE token IS NULL AND name = ? AND person IS ? AND id <> ?').all(name.trim(), me.id || null, id) as { id: string }[]
-      for (const one of before) db.prepare('DELETE FROM agents WHERE id = ?').run(one.id)
+    async signIn(name: string, level: Level, me: Me) {
+      const id = await add(name, level, me.id || null, null)
+      const before = await ask<{ id: string }>`DELETE FROM agents WHERE token IS NULL AND name = ${name.trim()} AND person IS NOT DISTINCT FROM ${me.id || null} AND id <> ${id} RETURNING id`
       return { id, before: before.map((one) => one.id) }
     },
     /** Makes a token, which is only ever shown now. */
-    makeToken(name: string, level: Level, me: Me) {
+    async makeToken(name: string, level: Level, me: Me) {
       const token = `wiblet_${randomBytes(32).toString('base64url')}`
-      add(name, level, me.id || null, digest(token))
+      await add(name, level, me.id || null, digest(token))
       return token
     },
-    used({ id, lastUsed }: AgentRow) { if (!lastUsed || Date.now() - Date.parse(lastUsed) > 60_000) db.prepare('UPDATE agents SET last_used = ? WHERE id = ?').run(now(), id) },
-    remove(id: string, me: Me) {
-      const found = one('agents.id', id)
+    async used({ id, lastUsed }: AgentRow) { if (!lastUsed || Date.now() - Date.parse(lastUsed) > 60_000) await ask`UPDATE agents SET last_used = now() WHERE id = ${id}` },
+    async remove(id: string, me: Me) {
+      const found = await one('agents.id', id)
       if (!found || !(me.owner || found.person?.id === me.id)) throw new Problem('not_found', 'That agent has already been removed.')
-      db.prepare('DELETE FROM agents WHERE id = ?').run(id)
+      await ask`DELETE FROM agents WHERE id = ${id}`
     },
     /** What was connected before anyone signed in belongs to whoever turned sign-in on. */
-    adopt: (person: string) => { db.prepare('UPDATE agents SET person = ? WHERE person IS NULL').run(person) },
+    adopt: async (person: string) => { await ask`UPDATE agents SET person = ${person} WHERE person IS NULL` },
   }
 }
-export type Access = ReturnType<typeof openAccess>
+export type Access = Awaited<ReturnType<typeof openAccess>>

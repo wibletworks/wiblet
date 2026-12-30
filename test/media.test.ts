@@ -6,9 +6,8 @@ import { test } from 'node:test'
 import sharp from 'sharp'
 import { openMedia } from 'wiblet/media'
 import { run, type Context } from '../apps/admin/src/operations.ts'
-import { openStore } from '../apps/admin/src/store.ts'
 import { openTogether } from '../apps/admin/src/together.ts'
-import { install, keys } from './install.ts'
+import { openRemembering, install, keys } from './install.ts'
 
 const picture = (width = 60, height = 40, color = '#f04426') => sharp({ create: { width, height, channels: 3, background: color } })
 type It = Awaited<ReturnType<typeof install>>
@@ -136,14 +135,13 @@ test('a starting picture that isn’t there leaves the slot empty and says so', 
   const fields = { photo: { kind: 'media', label: 'Photo' } }
   const page = (id: string, src: string) => ({ id, title: id, path: `/${id}`, fields, start: { photo: { src, alt: 'x' } } })
   const website = { url: 'http://localhost:1', startPicture: async () => undefined, describe: async () => ({ site: { name: 'x', pages: [page('a', '/gone.jpg'), page('b', 'https://elsewhere.example/x.jpg')], collections: [] }, live: {}, codeVersion: 1 }) }
-  const store = openStore(':memory:')
+  const { store } = await openRemembering(t)
   const together = openTogether(store, () => {})
   t.after(() => together.stop())
   const context = { store, together, media: openMedia(join('/nowhere')), website, startPictures: new Map(), guides: '', by: 'You' } as unknown as Context
   for (const id of ['a', 'b', 'a']) assert.deepEqual((await run(context, 'get_page', { page: id }) as any).draft, { photo: { id: '', alt: '' } })
   assert.equal(warned.length, 2, 'once each')
   assert.match(warned[0]!, /“a” starts with a picture that didn’t load, \/gone\.jpg/)
-  store.close()
 })
 
 test('each kind of picture works, and anything else is refused with a reason', async (t) => {

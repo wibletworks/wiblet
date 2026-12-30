@@ -66,7 +66,8 @@ if (import.meta.main) {
   const taken = createServer((one) => one.destroy())
   await new Promise<void>((done, failed) => { taken.once('error', failed); taken.listen(mark, done) })
   const [{ PGlite }, { PGLiteSocketServer }] = await Promise.all([import('@electric-sql/pglite'), import('@electric-sql/pglite-socket')])
-  const database = await PGlite.create(folder)
+  // It sets itself up for something larger. This takes about 200 MB less.
+  const database = await PGlite.create(folder, { startParams: [...PGlite.defaultStartParams, '-c', 'shared_buffers=8MB', '-c', 'wal_buffers=1MB'] })
   const server = new PGLiteSocketServer({ db: database, path, maxConnections: 50 })
   await server.start()
   process.send?.('ready')
