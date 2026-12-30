@@ -44,7 +44,9 @@ test('a new website runs, checks, builds and is edited in Wiblet from its own fo
   it.admin = await it.openAdmin(website.url, join(place, 'admin.db'), JSON.parse(readFileSync(join(folder, '.wiblet/keys.json'), 'utf8')).site)
   assert.equal((await it.call('save_draft', { page: 'home', revision: 0, changes: { heading: 'Edited in Wiblet' } })).status, 200)
   assert.equal((await it.call('publish_page', { page: 'home', revision: 1 })).status, 200)
-  const live = await visit()
+  // The person building it may see the draft for a moment longer.
+  let live = await visit()
+  for (let tries = 0; tries < 100 && !live.includes('"state":"live"'); tries++) { await new Promise((done) => setTimeout(done, 30)); live = await visit() }
   assert.match(live, /^200 .*<h1[^>]*>Edited in Wiblet<\/h1>.*"state":"live"/s)
 
   execFileSync(process.execPath, [own, 'build'], { cwd: folder })

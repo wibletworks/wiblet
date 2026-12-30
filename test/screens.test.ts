@@ -636,8 +636,20 @@ test('someone turns on sign-in, invites someone, and sees them by name', async (
   assert.ok(screen.document.querySelector('.editor'), 'the page is still open under it')
   await screen.type('Password', 'a new long password')
   await screen.type('Email address', 'sam@example.com')
+  // One more look at who is signed in starts before that, and its answer comes back after it.
+  const through = globalThis.fetch
+  let late: (() => void) | undefined
+  globalThis.fetch = async (path, options) => {
+    const answer = await through(path, options)
+    if (path === '/api/me' && !late) await new Promise<void>((done) => { late = done })
+    return answer
+  }
+  await screen.until('the late look', () => late)
   await screen.press('Sign in')
   await screen.until('the page again', () => !screen.document.querySelector('.door'))
+  late!()
+  await new Promise((done) => setTimeout(done, 200))
+  assert.ok(!screen.document.querySelector('.door'), 'the sign-in box stays away')
   await screen.until('Kim is still here', () => screen.document.querySelector('.who .badge')?.textContent === 'KP')
 })
 
