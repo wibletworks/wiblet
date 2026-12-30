@@ -271,8 +271,21 @@ function ListBox({ field, value, at, editing }: OneProps<ListField | SectionsFie
   const ids = view.lists.get(at)?.ids ?? []
   const [choosing, setChoosing] = useState(false)
   const full = !!field.max && value.length >= field.max
+  const box = useRef<HTMLFieldSetElement>(null)
+  // The button that was pressed can go away, and whoever uses the keyboard goes on from somewhere close to it.
+  const goTo = useRef<{ was: string; item?: number; bin?: boolean }>(undefined)
+  const now = ids.join()
+  useEffect(() => {
+    if (!goTo.current || choosing || goTo.current.was === now) return
+    const { item = -1, bin } = goTo.current
+    goTo.current = undefined
+    const one = box.current?.querySelector('ol')?.children[Math.min(item, ids.length - 1)]
+    const [header, ...its] = one?.children ?? []
+    const place = bin ? header?.lastElementChild : ['input, textarea, select, [contenteditable=true]', 'button:not(:disabled)'].flatMap((kinds) => its.map((part) => part.querySelector(kinds))).find(Boolean)
+    ;((place ?? box.current?.lastElementChild) as HTMLElement | undefined)?.focus()
+  })
   return (
-    <fieldset className="field list" data-field={at}>
+    <fieldset ref={box} className="field list" data-field={at}>
       <legend><Label field={field} /></legend>
       {field.help && <p className="help">{field.help}</p>}
       {value.length === 0 && <p className="none">No {field.kind === 'list' ? field.item : 'section'}s yet.</p>}
@@ -285,7 +298,7 @@ function ListBox({ field, value, at, editing }: OneProps<ListField | SectionsFie
                 <strong>{name}</strong>
                 <button type="button" className="tool" aria-label={`Move ${name} up`} title="Move up" disabled={index === 0} onClick={() => draft.move(view, at, index, index - 1)}><Icon name="up" /></button>
                 <button type="button" className="tool" aria-label={`Move ${name} down`} title="Move down" disabled={index === value.length - 1} onClick={() => draft.move(view, at, index, index + 1)}><Icon name="down" /></button>
-                <button type="button" className="tool" aria-label={`Remove ${name}`} title="Remove" onClick={() => draft.remove(view, at, index)}><Icon name="remove" /></button>
+                <button type="button" className="tool" aria-label={`Remove ${name}`} title="Remove" onClick={() => { goTo.current = { was: now, item: index, bin: true }; draft.remove(view, at, index) }}><Icon name="remove" /></button>
               </header>
               <Form fields={itemFields(field, item) ?? {}} content={item} at={`${at}.${index}.`} editing={editing} />
             </li>
@@ -296,8 +309,8 @@ function ListBox({ field, value, at, editing }: OneProps<ListField | SectionsFie
       {field.kind === 'list' ? <button type="button" className="button" disabled={full} onClick={() => draft.add(view, at)}><Icon name="add" /> Add {field.item}</button>
         : choosing ? (
           <div className="kinds" role="group" aria-label="Which section">
-            {Object.entries(field.of).map(([name, { title, help }], index) => <button key={name} type="button" className="button" autoFocus={!index} onClick={() => { setChoosing(false); draft.add(view, at, name) }}><strong>{title}</strong>{help && <span>{help}</span>}</button>)}
-            <button type="button" className="button" onClick={() => setChoosing(false)}>Cancel</button>
+            {Object.entries(field.of).map(([name, { title, help }], index) => <button key={name} type="button" className="button" autoFocus={!index} onClick={() => { goTo.current = { was: now, item: value.length }; setChoosing(false); draft.add(view, at, name) }}><strong>{title}</strong>{help && <span>{help}</span>}</button>)}
+            <button type="button" className="button" onClick={() => { goTo.current = { was: '' }; setChoosing(false) }}>Cancel</button>
           </div>
         ) : <button type="button" className="button" disabled={full} onClick={() => setChoosing(true)}><Icon name="add" /> Add a section</button>}
     </fieldset>

@@ -161,14 +161,15 @@ export class SharedDraft {
   type(text: Y.Text | undefined, saw: string, wrote: string, cursor?: number) { if (text) this.#mine(() => type(text, saw, wrote, cursor)) }
   /** Chooses something else, such as another picture, entry or day. */
   set({ slots }: View, path: string, value: MediaChoice | string | number | boolean) { const slot = slots.get(path); if (slot) this.#mine(() => writeField(slot.map, slot.name, slot.field, value)) }
+  // Each of these is a step of its own for undo, however quickly it's done.
   /** Adds one to a list, or a section of some kind. */
   add({ lists }: View, path: string, section?: string) {
     const list = lists.get(path)
     const [item] = list ? fit(list.field, [{ section }]) as Content[] : []
-    if (list && item) this.#mine(() => addItem(list, item))
+    if (list && item) { this.step(); this.#mine(() => addItem(list, item)) }
   }
-  move({ lists }: View, path: string, from: number, to: number) { const list = lists.get(path); if (list) this.#mine(() => moveItem(list, from, to)) }
-  remove({ lists }: View, path: string, index: number) { const list = lists.get(path); if (list) this.#mine(() => list.map.delete(list.ids[index]!)) }
+  move({ lists }: View, path: string, from: number, to: number) { const list = lists.get(path); if (list) { this.step(); this.#mine(() => moveItem(list, from, to)) } }
+  remove({ lists }: View, path: string, index: number) { const list = lists.get(path); if (list) { this.step(); this.#mine(() => list.map.delete(list.ids[index]!)) } }
   /** Goes back over what was done on this screen, or forward again. */
   back(again: boolean) { if (again) this.#undo.redo(); else this.#undo.undo() }
   /** Starts a new step for undo, such as when the cursor goes somewhere else. */

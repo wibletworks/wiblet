@@ -158,7 +158,7 @@ export function begin(doc: Y.Doc, fields: Fields, content: Content) {
 
 function writeList(map: Shared, field: Many, values: Content[], clean: boolean) {
   const old = itemsOf(map, field).map(([id, item]) => ({ id, item, content: readItem(field, item), used: false }))
-  const alike = (one: typeof old[number] | undefined, value: Content) => one && !one.used && one.content.section === (field.kind === 'sections' ? value.section : undefined)
+  const alike = (one: typeof old[number] | undefined, value: Content) => one && !one.used && (field.kind === 'list' || one.content.section === value.section)
   const take = (one: typeof old[number] | undefined) => { if (one) one.used = true; return one?.item }
   // The same item first, wherever it is now. Then whatever was in the same place, and then anything left.
   const found = values.map((value) => take(old.find((one) => !one.used && sameContent(one.content, value))))
@@ -205,8 +205,11 @@ export function moveItem({ map, ids }: { map: Shared; ids: string[] }, from: num
   const item = map.get(ids[from]!)
   if (!(item instanceof Y.Map)) return
   const all = inOrder(map).map(([, one]) => one).filter((one) => one !== item)
-  all.splice(to, 0, item)
-  const [before, after] = [all[to - 1], all[to + 1]]
+  // Sections of a kind that the code no longer has are in there too, and nobody sees them.
+  const next = map.get(ids.filter((_, index) => index !== from)[to] ?? '')
+  const at = next ? all.indexOf(next as Shared) : all.length
+  all.splice(at, 0, item)
+  const [before, after] = [all[at - 1], all[at + 1]]
   const place = before && after ? (placeOf(before) + placeOf(after)) / 2 : before ? placeOf(before) + 1 : placeOf(after!) - 1
   item.set(PLACE, place)
   if (before && place <= placeOf(before) || after && place >= placeOf(after)) all.forEach((one, at) => one.set(PLACE, at + 1))

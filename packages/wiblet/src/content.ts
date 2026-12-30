@@ -1,5 +1,5 @@
 // The rules for content. The admin and the website both use these, so they always agree.
-import type { Content, Field, Fields, Link, ListField, Media, RichContent, SectionsField, StartPicture } from './index.ts'
+import type { Content, Field, Fields, Link, ListField, Media, RichContent, Section, SectionsField, StartPicture } from './index.ts'
 import { everyBlock, linksOf, picturesOf, richOf, wordsOf, type Block } from './rich.ts'
 
 export interface ContentProblem {
@@ -62,7 +62,7 @@ export const isDay = (text: string) => /^[1-9]\d{3}-\d\d-\d\d$/.test(text) && ne
 export const isPicked = ({ kind }: Field) => kind === 'entry' || kind === 'toggle' || kind === 'date' || kind === 'number' || kind === 'choice'
 
 /** The fields that one item of a list has. Each kind of section has its own, and one that the code no longer has has none. */
-export const itemFields = (field: ListField | SectionsField, item: Content): Fields | undefined => (field.kind === 'list' ? field.fields : typeof item.section === 'string' && Object.hasOwn(field.of, item.section) ? field.of[item.section]!.fields as Fields : undefined)
+export const itemFields = (field: ListField | SectionsField, item: Content): Fields | undefined => (field.kind === 'list' ? field.fields : typeof item.section === 'string' && Object.hasOwn(field.of, item.section) ? field.of[item.section]!.fields : undefined)
 export const isMany = (field: Field | undefined): field is ListField | SectionsField => field?.kind === 'list' || field?.kind === 'sections'
 /** What one item of a list is called. */
 export const itemName = (field: ListField | SectionsField) => (field.kind === 'list' ? field.item : 'section')
@@ -137,7 +137,7 @@ export function richStart(markdown: string) {
 export function forPage(fields: Fields, content: Content): Content {
   return Object.fromEntries(Object.entries(fields).map(([name, field]) => {
     if (field.kind === 'list') return [name, (content[name] as Content[]).map((item) => forPage(field.fields, item))]
-    if (field.kind === 'sections') return [name, (content[name] as Content[]).map((item) => { const { fields, component } = field.of[item.section as string]!; return { section: item.section, content: forPage(fields as Fields, item), component } })]
+    if (field.kind === 'sections') return [name, (content[name] as Content[]).map((item) => { const { fields, component } = field.of[item.section as string] as Section; return { section: item.section, content: forPage(fields, item), component } })]
     if (field.kind === 'richText') return [name, richForPage(content[name] as string)]
     if (field.kind === 'date' || field.kind === 'number' || field.kind === 'choice') return [name, content[name] === '' ? undefined : content[name]]
     if (field.kind !== 'media') return [name, content[name]]

@@ -35,8 +35,8 @@ export const hero = defineSection({
 })
 export const faq = defineSection({
   title: 'Questions',
-  fields: { intro: field.richText({ label: 'Introduction', optional: true }), questions: field.list({ label: 'Questions', item: 'question', fields: { question: field.text({ label: 'Question' }), answer: field.longText({ label: 'Answer' }) } }) },
-  component: ({ content }) => <section><RichText content={content.intro} /><dl>{content.questions.map((one, index) => <div key={index}><dt>{one.question}</dt><dd>{one.answer}</dd></div>)}</dl></section>,
+  fields: { intro: field.richText({ label: 'Introduction', optional: true }), questions: field.list({ label: 'Questions', item: 'question', fields: { question: field.text({ label: 'Question' }), answer: field.longText({ label: 'Answer' }), more: field.richText({ label: 'More', optional: true }) } }) },
+  component: ({ content }) => <section><RichText content={content.intro} /><dl>{content.questions.map((one, index) => <div key={index}><dt>{one.question}</dt><dd>{one.answer}<RichText content={one.more} /></dd></div>)}</dl></section>,
 })
 
 export default defineSite({

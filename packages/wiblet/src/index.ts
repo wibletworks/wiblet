@@ -51,10 +51,12 @@ export interface ListField<F extends Record<string, SimpleField> = Record<string
   max?: number
   fields: F
 }
+/** What there is to know about a kind of section without its React. */
+export interface SectionKind<F extends Fields = Fields> { title: string; /** One line for whoever is choosing one. */ help?: string; fields: F; start: Content }
 /** A part of a page, built once in React and used wherever someone wants it. */
-export interface Section<F extends Fields = Fields> { title: string; /** One line for whoever is choosing one. */ help?: string; fields: F; start: Content; component: ComponentType<{ content: any }> }
+export interface Section<F extends Fields = Fields> extends SectionKind<F> { component: ComponentType<{ content: any }> }
 /** Sections of a page, of any of these kinds and in any order. */
-export interface SectionsField<Kinds extends Record<string, Section<any>> = Record<string, Section<any>>> extends Common { kind: 'sections'; max?: number; of: Kinds }
+export interface SectionsField<Kinds extends Record<string, SectionKind> = Record<string, SectionKind>> extends Common { kind: 'sections'; max?: number; of: Kinds }
 export type Field = SimpleField | ListField | SectionsField
 export type Fields = Record<string, Field>
 
@@ -65,7 +67,7 @@ export interface Media { src: string; srcSet?: string; alt: string; width?: numb
 export interface RichContent { readonly blocks: Block<Media>[]; /** The words alone. */ readonly text: string }
 export type RichBlock = Block<Media>
 /** One section, as the page's code gets it. <Sections> draws them all, or the code goes through them itself. */
-export type SectionOf<Kinds extends Record<string, Section<any>>> = { [K in keyof Kinds]: { section: K; content: ContentOf<Kinds[K]['fields']>; component: ComponentType<{ content: any }> } }[keyof Kinds]
+export type SectionOf<Kinds extends Record<string, SectionKind>> = { [K in keyof Kinds]: { section: K; content: ContentOf<Kinds[K]['fields']>; component: ComponentType<{ content: any }> } }[keyof Kinds]
 type ValueOf<F> = F extends SectionsField<infer S> ? SectionOf<S>[] : F extends ListField<infer I> ? ContentOf<I>[] : F extends RichTextField ? RichContent : F extends LinkField ? Link : F extends MediaField ? Media | undefined : F extends ToggleField ? boolean
   : F extends DateField ? string | undefined : F extends NumberField ? number | undefined : F extends ChoiceField<infer Names, infer Optional> ? Names | (true extends Optional ? undefined : never) : string
 export type ContentOf<F> = { [K in keyof F]: ValueOf<F[K]> }
@@ -365,7 +367,7 @@ export interface Local {
 }
 
 /** The fields without the React in them. */
-const described = (fields: Fields): Fields => Object.fromEntries(Object.entries(fields).map(([name, field]) => [name, field.kind === 'sections' ? { ...field, of: Object.fromEntries(Object.entries(field.of).map(([kind, { component: _, ...section }]) => [kind, section as Section])) } : field]))
+const described = (fields: Fields): Fields => Object.fromEntries(Object.entries(fields).map(([name, field]) => [name, field.kind === 'sections' ? { ...field, of: Object.fromEntries(Object.entries(field.of).map(([kind, { title, help, fields, start }]) => [kind, { title, ...(help && { help }), fields, start }])) } : field]))
 
 export const describeSite = (site: Site): SiteDescription => ({
   name: site.name,

@@ -296,7 +296,7 @@ export default definePage({
 - **`title` and `help`** are what people see when they choose one, and `start` is what a new one says.
 - **A section can hold a list,** but not sections of its own. No field in one can be called `section`.
 - **To draw something around each one,** go through them yourself: `content.sections.map(({ section, content, component: Component }, index) => <Component key={index} content={content} />)`.
-- **The name in `of` ties what people wrote to its kind,** so keep it. If you take a kind out of the code, the sections of that kind are no longer shown.
+- **The name in `of` ties what people wrote to its kind,** so keep it. If you take a kind out of the code, the sections of that kind go: visitors stop seeing them at once, and the next change to the page drops them from its draft. **History** still has each version that was live, for when the kind is back.
 
 ## Editing on the page
 

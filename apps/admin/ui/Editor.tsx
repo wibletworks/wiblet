@@ -188,7 +188,7 @@ function Who({ others }: { others: Other[] }) {
   )
 }
 
-const valueAt = (content: Content, path: string) => { const [name = '', index, part] = path.split('.'); return part === undefined ? content[name] : (content[name] as Content[])[Number(index)]?.[part] }
+const valueAt = (content: Content, path: string) => path.split('.').reduce<any>((value, part) => value?.[part], content)
 
 /** A page with nothing to fill in. It shows the page, and where to change it. */
 function CodePage({ page }: { page: Answer<'get_page'> }) {

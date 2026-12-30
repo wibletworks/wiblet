@@ -746,8 +746,9 @@ export const operations = {
       const linked = linkWords(says, input.words, input.to)
       if (linked === undefined) throw new Problem('invalid', `“${input.words}” isn’t there, or it’s a heading or a link already.`)
       const next = structuredClone(now.draft)
-      const [name = '', index, part = ''] = input.field.split('.')
-      if (index === undefined) next[name] = linked; else (next[name] as Content[])[Number(index)]![part] = linked
+      const [name = '', ...inside] = input.field.split('.')
+      const last = inside.pop()
+      if (last === undefined) next[name] = linked; else inside.reduce<any>((value, part) => value[part], next[name])[last] = linked
       context.together.change(input.page, now.page.fields, () => describe(context, now.page).draft, now.revision, { [name]: next[name] }, context.by, !!context.level)
       return details(context, input.page)
     },

@@ -1,6 +1,7 @@
 // The admin's API for scripts and other apps. It has the same list as MCP.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { test } from 'node:test'
 import { z } from 'zod'
 import { describeAnswers, FILE } from '../apps/admin/answers.ts'
@@ -93,11 +94,14 @@ test('the API says what each answer looks like, and that’s how it is', async (
   const ask = async (name: string, input: object = {}) => {
     const { status, body } = await its.ask(name, input)
     assert.equal(status, 200, `${name}: ${body.message}`)
+    check(name, body)
+    return body
+  }
+  const check = (name: string, body: unknown) => {
     const { schema } = JSON.parse(JSON.stringify(api.paths[`/api/${name}`].post.responses[200].content['application/json']).replaceAll('#/components/schemas/', '#/$defs/'), strict)
     assert.ok(Object.keys(schema).length, name)
     const { error } = z.fromJSONSchema({ ...schema, $defs: schemas }).safeParse(body)
     if (error) wrong.push(`${name}: ${error.message}`)
-    return body
   }
   const { id } = await ask('add_media', { name: 'dot.png', data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' })
   const entry = await ask('create_entry', { collection: 'posts', title: 'Described' })
@@ -108,6 +112,8 @@ test('the API says what each answer looks like, and that’s how it is', async (
   await ask('list_entries', { collection: 'posts' })
   await ask('page_history', { page: entry.id })
   await ask('preview_page', { page: entry.id })
+  // A page with sections.
+  check('get_page', (await (await install(t, join(import.meta.dirname, 'gigs'))).call('get_page', { page: 'visit' })).body)
   assert.deepEqual(wrong, [])
 })
 

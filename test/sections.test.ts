@@ -46,8 +46,21 @@ test('people and agents change sections at the same time, and one never turns in
   // The same place with another kind is a new one.
   write(contentOf(doc), fields, { parts: [{ section: 'quote', words: 'New' }] })
   assert.deepEqual(now().content, { parts: [{ section: 'quote', words: 'New' }] })
-  // While the code has no such kind, it isn't there.
+  // A field of a list can be called "section" too.
+  const plain: Fields = { rows: field.list({ label: 'Rows', item: 'row', fields: { section: field.text({ label: 'Section' }), words: field.text({ label: 'Words' }) } }) }
+  const other = new Y.Doc()
+  begin(other, plain, { rows: [{ section: 'A', words: 'Hello' }] })
+  const words = read(contentOf(other), plain).texts.get('rows.0.words')!
+  write(contentOf(other), plain, { rows: [{ section: 'B', words: 'Hello' }] })
+  words.insert(5, ' there')
+  assert.deepEqual(read(contentOf(other), plain).content, { rows: [{ section: 'B', words: 'Hello there' }] })
   assert.deepEqual(read(contentOf(doc), { parts: field.sections({ label: 'Parts', of: { hero } }) }).content, { parts: [] })
+  // And the arrows go by what people see.
+  const hidden = new Y.Doc()
+  begin(hidden, fields, { parts: [{ section: 'hero', heading: 'A', photo: NONE }, { section: 'quote', words: 'Gone' }, { section: 'hero', heading: 'B', photo: NONE }, { section: 'hero', heading: 'C', photo: NONE }] })
+  const fewer = { parts: field.sections({ label: 'Parts', of: { hero } }) }
+  const order = (from: number, to: number) => { moveItem(read(contentOf(hidden), fewer).lists.get('parts')!, from, to); return (read(contentOf(hidden), fewer).content.parts as any[]).map(({ heading }) => heading).join('') }
+  assert.deepEqual([order(0, 1), order(1, 0), order(0, 2), order(2, 1), order(1, 2)], ['BAC', 'ABC', 'BCA', 'BAC', 'BCA'])
 })
 
 test('the code is told what a section can’t be', () => {
@@ -58,7 +71,7 @@ test('the code is told what a section can’t be', () => {
   assert.throws(() => make(field.sections({ label: 'Parts', of: {} })), /needs at least one kind of section/)
   assert.throws(() => make(field.sections({ label: 'Parts', of: { odd: defineSection({ title: 'Odd', fields: { size: field.choice({ label: 'Size', options: {} as Record<string, string> }) }, component: () => null }) } })), /The field "size" of page "home" needs options/)
   const said = describeSite(make(field.sections({ label: 'Parts', of: { hero } })))
-  assert.deepEqual(Object.keys((said.pages[0]!.fields.parts as any).of.hero), ['start', 'title', 'fields'])
+  assert.deepEqual(Object.keys((said.pages[0]!.fields.parts as any).of.hero), ['title', 'fields', 'start'])
 })
 
 test('an agent builds a page from sections, and visitors, search engines and the API get it', async (t) => {
@@ -67,10 +80,10 @@ test('an agent builds a page from sections, and visitors, search engines and the
   const page = await ask('get_page', { page: 'visit' })
   assert.deepEqual(page.draft.parts, [{ section: 'hero', heading: 'Come and see us', photo: NONE }])
   assert.deepEqual([page.fields.parts.of.faq.title, page.fields.parts.of.hero.start], ['Questions', { heading: 'Say what this is' }])
-  const parts = [{ section: 'hero', heading: 'Visit us', photo: NONE }, { section: 'faq', intro: 'Ask *away*.', questions: [{ question: 'Is there parking?', answer: 'Yes, behind the hall.' }] }]
+  const parts = [{ section: 'hero', heading: 'Visit us', photo: NONE }, { section: 'faq', intro: 'Ask *away*.', questions: [{ question: 'Is there parking?', answer: 'Yes, behind the hall.', more: 'Or take the train.' }] }]
   const wrong = await it.call('save_draft', { page: 'visit', revision: page.revision, changes: { parts: [{ section: 'video' }] } })
   assert.deepEqual([wrong.status, wrong.body.problems[0].message], [422, '"section" has to be one of: hero, faq.'])
-  const saved = await ask('save_draft', { page: 'visit', revision: page.revision, changes: { parts } })
+  await ask('save_draft', { page: 'visit', revision: page.revision, changes: { parts } })
 
   // Each part of it can be clicked and typed in on the page.
   const { html } = await ask('preview_page', { page: 'visit' })
@@ -78,7 +91,10 @@ test('an agent builds a page from sections, and visitors, search engines and the
   assert.match(html, /<dt data-wiblet-field="parts\.1\.questions\.0\.question"[^>]*>Is there parking\?/)
   assert.match(html, /data-wiblet-field="parts\.1\.intro"/)
 
-  await ask('publish_page', { page: 'visit', revision: saved.revision })
+  const linked = await ask('link_words', { page: 'visit', field: 'parts.1.questions.0.more', words: 'the train', to: '/trains' })
+  assert.equal(linked.draft.parts[1].questions[0].more, 'Or take [the train](/trains).')
+
+  await ask('publish_page', { page: 'visit', revision: linked.revision })
   const live = (await it.visit('/visit')).html
   assert.ok(live.indexOf('Visit us') < live.indexOf('Is there parking?') && live.includes('<em>away</em>'))
   assert.match(live, /<meta name="description" content="Ask away\."/)
