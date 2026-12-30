@@ -111,16 +111,17 @@ async function signIn(address: string, name: string, level: Level, say: (link: s
 }
 
 /** Asks for things with a token that works, signing in when it has to. */
-export async function openConnection({ root, data, address, say }: Where, level: Level) {
+export async function openConnection({ root, data, address, say, once }: Where, level: Level) {
   const file = join(data, 'connection.json')
   const { WIBLET_TOKEN: given } = process.env
   let now = readFile<Connection>(file)
+  const others = once && now && now.address !== address
   if (now?.address !== address || LEVELS.indexOf(now.level) < LEVELS.indexOf(level)) now = undefined
-  // Leave to publish is only for this once, so it's never written down.
-  const keep = (next: Connection) => { if (level === 'publish') return (now = next); mkdirSync(data, { recursive: true }); writeFile(file, now = next); return next }
+  // Leave to publish is only for this once, so it's never written down. Neither is another Wiblet's, over the one that this website is connected to.
+  const keep = (next: Connection) => { if (level === 'publish' || others) return (now = next); mkdirSync(data, { recursive: true }); writeFile(file, now = next); return next }
   const renew = async () => {
     const next = now?.refresh && await askForTokens(address, now.client, { grant_type: 'refresh_token', refresh_token: now.refresh })
-    return keep(next || await signIn(address, `${basename(root)} on ${hostname().replace(/\.(local|lan)$/, '')}`.slice(0, 60), level, say))
+    return keep(next || await signIn(address, `${basename(root)} on ${hostname().replace(/\.(local|lan)$/, '')}`.slice(0, 45) + (level === 'publish' ? ', to publish' : ''), level, say))
   }
   return async (path: string, options: RequestInit = {}, seconds?: number) => {
     const ask = (token: string) => reach(address, path, { ...options, headers: { ...options.headers, authorization: `Bearer ${token}` } }, seconds)
@@ -138,6 +139,8 @@ export interface Where {
   data: string
   /** The Wiblet it belongs to. */
   address: string
+  /** The address was only given for this command. */
+  once?: boolean
   /** Called with the address to open, if someone has to sign in. */
   say: (link: string) => void
 }

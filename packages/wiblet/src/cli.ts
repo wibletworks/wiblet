@@ -106,17 +106,20 @@ if (command === 'init') {
     const odd = given.find((one) => one.startsWith('--') && !['--check', '--publish', '--replace'].includes(one))
     if (files.length !== 1 || odd) stop(`${odd ? `There’s no ${odd}. ` : ''}Use one of these:\n\n  npx wiblet import gear.json --check\n  npx wiblet import gear.json\n  npx wiblet import gear.json --publish\n\nAdd --replace to change the ones that are there already, and --to http://localhost:4700 for the Wiblet on this computer.`)
     const [check, publish] = [has('--check'), has('--publish')]
-    const { saved, published, failed } = await importEntries(from(address ?? needAddress(), publish && !check ? 'add entries and publish them' : 'add entries as drafts'), resolve(files[0]!), { check, publish, replace: has('--replace'), say: console.log })
+    const { saved, published, failed, waiting, down, unseen, stopped } = await importEntries({ ...from(address ?? needAddress(), publish && !check ? 'add entries and publish them' : 'add entries as drafts'), once: !!address }, resolve(files[0]!), { check, publish, replace: has('--replace'), say: console.log })
     const those = (does: string) => saved.filter((one) => one.does === does)
     const entries = (many: number) => `${many} ${many === 1 ? 'entry' : 'entries'}`
     if (check) console.log('Nothing is wrong with it, and nothing was saved. This is what it would do:')
     if (those('added').length) console.log(`${check ? 'Add' : 'Added'} ${entries(those('added').length)}${check || publish ? '' : ' as drafts'}.`)
     if (those('changed').length) console.log(`${check ? 'Change' : 'Changed'} ${entries(those('changed').length)}.`)
-    if (those('same').length) console.log(`${entries(those('same').length)} ${those('same').length === 1 ? 'says' : 'say'} the same already.`)
+    if (those('same').length) console.log(`${entries(those('same').length)} ${those('same').length === 1 ? 'says' : 'say'} the same already.${unseen ? ' Whether a picture’s file has changed wasn’t looked at. --replace sends them again.' : ''}`)
     if (those('kept').length) console.log(`${check ? 'Leave' : 'Left'} ${entries(those('kept').length)} that ${those('kept').length === 1 ? 'says' : 'say'} something else. To change ${those('kept').length === 1 ? 'it' : 'them'}, add --replace.\n${those('kept').map(({ id, differs }) => `  ${id}: ${differs?.join(', ')}`).join('\n')}`)
     const left = [...new Set(saved.flatMap((one) => one.left ?? []))]
     if (left.length) console.log(`The file doesn’t give every new entry these fields, so they say what the template starts with: ${left.join(', ')}.`)
     if (published.length) console.log(`Published ${entries(published.length)}.`)
+    if (waiting.length) console.log(`Visitors don’t see the newest draft of these, which this file didn’t change. Publish them in the admin, or add --replace:\n  ${waiting.join('\n  ')}`)
+    if (down.length) console.log(`Someone took these down, so they stay down. Publish them in the admin if they should come back:\n  ${down.join('\n  ')}`)
+    if (stopped) stop(`What was saved is still there, but publishing stopped. ${stopped}`)
     if (failed.length) stop(`${entries(failed.length)} didn’t go live, and ${failed.length === 1 ? 'is still a draft' : 'are still drafts'}:\n${failed.map(({ page, message, problems = [] }) => `  ${page}: ${problems.length ? problems.map((one) => `${one.field}, ${one.message}`).join(' ') : message}`).join('\n')}`)
   })
 } else if (command === 'update') {

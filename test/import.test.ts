@@ -26,6 +26,7 @@ test('many entries are saved together or not at all, and saving them again chang
   assert.match(wrong.body.message, /Nothing was saved, because 8 things need fixing/)
   assert.deepEqual(wrong.body.problems.map(({ field }: any) => field), ['Not good', 'twice', 'gone', 'no-title: title', 'odd: price', 'odd: colour', 'dear: price', 'breaks: breaks.0.minutes'])
   assert.deepEqual(await list(), [])
+  assert.match((await save([gig('long', { title: 'x'.repeat(3_000_000) })])).body.message, /too much at once/)
 
   const three = [gig('one', { title: ' One ', day: '2027-01-01', size: 'large' }), gig('two', { title: 'Two', price: 0 }), gig('three', { title: 'Three' })]
   const looked = (await save(three, { check: true })).body
@@ -46,6 +47,9 @@ test('many entries are saved together or not at all, and saving them again chang
   assert.equal(replaced.does, 'changed')
   assert.deepEqual([(await it.call('get_page', { page: 'gigs/two' })).body.draft.title, (await list()).length], ['Two', 3])
 
+  const twice = await save([gig('one', { title: 'A' }), gig('first', { title: 'B' })], { replace: true })
+  assert.match(twice.body.problems[0].message, /the same entry as another one here, because it moved to first/)
+
   // One that can't go live doesn't stop the others.
   const day = (await save([gig('two', { day: '2027-02-02', size: 'small' })], { replace: true })).body.entries[0]
   const both = { pages: [{ page: 'gigs/three', revision: made[2].revision }, { page: 'gigs/two', revision: day.revision }] }
@@ -56,6 +60,17 @@ test('many entries are saved together or not at all, and saving them again chang
   const { version } = (await it.call('page_history', { page: 'gigs/two' })).body.versions[0]
   await it.call('publish_pages', both)
   assert.equal((await it.call('page_history', { page: 'gigs/two' })).body.versions[0].version, version, 'it was live already')
+
+  // One that was taken down says so, for whoever would publish it again.
+  await it.call('take_down_page', { page: 'gigs/two' })
+  assert.deepEqual((await save([gig('two', { size: 'small' }), gig('three', { title: 'Three' })])).body.entries.map(({ takenDown }: any) => takenDown), [true, undefined])
+  await it.call('publish_page', { page: 'gigs/two', revision: day.revision })
+
+  // With the website off, what went live before that is still said.
+  await it.site.stop()
+  const off = (await it.call('publish_pages', both))
+  assert.deepEqual([off.status, off.body.pages?.map(({ published }: any) => published)], [200, [false, false]])
+  await it.restartSite()
 
   // An agent that may only change drafts can save them, and not publish.
   const { token } = (await it.call('agents', { name: 'Helper', level: 'edit' })).body
@@ -105,18 +120,24 @@ test('a JSON file and its pictures go in with one command', async (t) => {
   assert.match((await run(['--check'])).said, /2 entries say the same already/)
 
   const live = await run(['--publish'], publish)
-  assert.match(live.said, /2 entries say the same already\.\nPublished 2 entries\./)
+  assert.match(live.said, /2 entries say the same already\..*\nPublished 2 entries\./)
   assert.doesNotMatch(live.said, /Sending/)
   const { html } = await it.visit('/blog/red')
   assert.match(html, /<strong[^>]*>Red<\/strong> came from.*/)
   assert.match(html, /\/media\/red-[^"]+" [^>]*alt="Red"|alt="Red"[^>]*\/media\/red-/)
-  assert.match((await run(['--publish'], edit)).said, /2 entries say the same already\.\n$/)
+  assert.match((await run(['--publish'], edit)).said, /^2 entries say the same already\..*\n$/)
 
   write(post('red', 'Red', 'photos/blue.jpg'), post('green', 'Green', 'photos/red.jpg'))
-  assert.match((await run(['--publish'], edit)).said, /didn’t let you do this/)
+  const partly = await run(['--publish'], edit)
+  assert.equal(partly.code, 1)
+  assert.match(partly.said, /Added 1 entry\..*publishing stopped\. .*didn’t let you do this/s)
   const changed = await run(['--publish', '--replace'], publish)
   assert.match(changed.said, /Changed 1 entry\..*Published 2 entries\./s)
   assert.deepEqual(await count(), [3, 2])
+  await it.call('take_down_page', { page: 'posts/green' })
+  const down = await run(['--publish', '--replace'], publish)
+  assert.match(down.said, /they stay down.*\n {2}posts\/green/)
+  assert.equal((await it.visit('/blog/green')).status, 404)
   assert.match((await it.visit('/blog/red')).html, /\/media\/blue-/)
   assert.ok(!readFileSync(join(folder, 'package.json'), 'utf8').includes('localhost'))
 })
@@ -134,5 +155,9 @@ test('an agent on the same computer gives the pictures by their paths', async (t
   assert.match((await it.call('get_page', { page: 'posts/red' })).body.draft.picture.id, /^red-/)
   assert.equal((await save({ path, alt: 'Red' })).body.entries[0].does, 'same')
   assert.equal((await save({ path, alt: 'Red' }, { check: true })).body.entries[0].does, 'same')
+  // Only what comes from a file can't be compared yet.
+  const { id } = (await it.call('add_media', { name: 'blue.jpg', data: (await photo('#00f')).toString('base64') })).body
+  const mixed = await it.call('save_entries', { collection: 'posts', check: true, entries: [{ slug: 'red', content: { picture: { id, alt: 'Red' } } }, { slug: 'new', content: { title: 'New', picture: { path, alt: '' } } }] })
+  assert.deepEqual(mixed.body.entries.map(({ does, differs }: any) => [does, differs]), [['kept', ['picture']], ['added', undefined]])
   assert.equal((await save({ id: 'red-000000000000-9x9.jpg', alt: '' })).status, 422)
 })

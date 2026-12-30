@@ -42,7 +42,7 @@ Write a JSON file with everything for one collection. The old website’s export
 - **For search engines,** add `seo_title` and `seo_description`, if the old website had good ones.
 - **Another entry** goes by its id, such as `"brand": "brands/shure"`. Bring that collection first.
 
-A file can have up to 500 entries. Then, in the website’s folder, with the website and the admin running:
+A file can have up to 500 entries and 3 million characters. Make more files for the rest. Then, in the website’s folder, with the website and the admin running:
 
 ```sh
 npx wiblet import gear.json --check --to http://localhost:4700
@@ -53,8 +53,9 @@ Your browser asks you to let this computer in. Leave out `--to` if the website i
 
 - **`--check`** says what would happen, and saves nothing.
 - **Everything is checked before anything is saved.** If something is wrong, you get the whole list, by entry and field, and nothing has changed.
-- **They come in as drafts.** Add `--publish` to put them live too. Your browser asks for that each time. One that isn’t ready to go live stays a draft, and it says why.
-- **It’s safe to run again,** such as after it broke off halfway. What’s there already isn’t added twice. If someone has changed an entry since, it stays as they left it, and you hear which ones. Add `--replace` to change those to what the file says.
+- **They come in as drafts.** Add `--publish` to put them live too. Your browser asks for that each time. One that isn’t ready to go live stays a draft, and it says why. One that someone took down stays down.
+- **It’s safe to run again,** such as after it broke off halfway. What’s there already isn’t added twice. If someone has changed an entry since, it stays as they left it, and you hear which ones. Add `--replace` to change those to what the file says, and to send every picture again, such as after you’ve made some of them better.
+- **Publishing an entry publishes its whole draft.** If someone has changed a field that your file doesn’t mention, `--replace --publish` puts that live too.
 - **The last one published is the first in `useEntries`.** For another order, sort by a field of your own, such as a date.
 
 An agent can do the same with `save_entries` and `publish_pages`. With many entries, have it write the file and run the command.

@@ -356,6 +356,8 @@ const publish = (context: Context, page: string, revision: number) => inTurn(con
 })
 
 interface Given { slug: string; content: Content }
+/** Characters, of all the entries together. */
+const MOST_AT_ONCE = 3_000_000
 /** Changes what's in each media field, in lists too. */
 const mapMedia = (fields: Fields, content: Content, change: (value: unknown) => unknown): Content => Object.fromEntries(Object.entries(content).map(([name, value]) => {
   const field = Object.hasOwn(fields, name) ? fields[name] : undefined
@@ -364,21 +366,33 @@ const mapMedia = (fields: Fields, content: Content, change: (value: unknown) => 
 }))
 const fileOf = (value: unknown) => { const { path } = (value ?? {}) as { path?: unknown }; return typeof path === 'string' ? path : undefined }
 
-/** What saving these entries would do, and everything that's in the way. It changes nothing. */
-function planEntries(context: Context, site: SiteDescription, chosen: CollectionDescription, given: Given[], replace = false, /** Whether some pictures aren't in the library yet, so only what's said about them can be compared. */ blind = false) {
+/** The same content without which picture it is, wherever the given content names a file that isn't in the library yet. */
+function withoutFiles(fields: Fields, content: Content, given: Content): Content {
+  return Object.fromEntries(Object.entries(content).map(([name, value]) => {
+    const [field, from] = [fields[name], Object.hasOwn(given, name) ? given[name] : undefined]
+    if (field?.kind === 'media' && fileOf(from) !== undefined) return [name, { ...value as object, id: '' }]
+    return [name, field?.kind === 'list' && Array.isArray(from) ? (value as Content[]).map((one, index) => withoutFiles(field.fields, one, from[index] as Content ?? {})) : value]
+  }))
+}
+
+/** What saving these entries would do, and everything that's in the way. It changes nothing. files has the library's id for each picture that comes from a file, or nothing if it isn't there yet. */
+function planEntries(context: Context, site: SiteDescription, chosen: CollectionDescription, raw: Given[], files: Map<string, string>, replace = false) {
   const { store } = context
   const problems: ContentProblem[] = []
   const slugs = new Set<string>()
-  const ids = new Set(given.map(({ slug }) => `${chosen.id}/${slug}`))
+  const [seen, ids] = [new Set<string>(), new Set(raw.map(({ slug }) => `${chosen.id}/${slug}`))]
   const has = { entry: (id: string) => ids.has(id) || !!store.entry(id) && !store.entry(id)!.deletedAt, media: (id: string) => { const found = store.media(id); return !!found && !found.deletedAt } }
   const known = store.entries(chosen.id)
-  const look = (content: Content) => (blind ? mapMedia(chosen.fields, content, (value) => (value as { alt: string }).alt) : content)
-  const plans = given.flatMap(({ slug, content }) => {
+  const plans = raw.flatMap(({ slug, content: given }) => {
+    const content = mapMedia(chosen.fields, given, (value) => { const path = fileOf(value); return path === undefined ? value : { id: files.get(path) ?? '', alt: (value as { alt?: unknown }).alt ?? '' } })
+    const look = (one: Content) => (files.size && [...files.values()].includes('') ? withoutFiles(chosen.fields, one, given) : one)
     const wrong = (message: string, field = '') => { problems.push({ field: field ? `${slug}: ${field}` : slug, message }) }
     if (slugs.has(slug)) { wrong('This is here twice. Each entry needs an address of its own.'); return [] }
     slugs.add(slug)
     // One that moved since it was first saved is still the same entry.
     const row = known.find((one) => one.slug === slug) ?? store.entry(`${chosen.id}/${slug}`)
+    if (row && seen.has(row.id)) { wrong(`This is the same entry as another one here, because it moved to ${row.slug}.`); return [] }
+    if (row) seen.add(row.id)
     if (row?.deletedAt) { wrong('This entry was deleted. Bring it back with undelete_entry, or give the new one another address.'); return [] }
     if (!row) try { checkSlug(context, site, chosen, slug) } catch (error) { wrong((error as Error).message); return [] }
     const item = entryItem(chosen, row?.id ?? `${chosen.id}/${slug}`, row?.slug ?? slug)
@@ -478,7 +492,7 @@ export const operations = {
   }),
   save_entries: operation({
     title: 'Save several entries',
-    description: 'Adds many entries to a collection at once, each with its content, as drafts. Everything is checked first, and if one thing is wrong, nothing is saved and you get a list of what to fix. An entry goes by its slug, so it’s safe to call again with the same ones: what’s there already is “same”. One that says something else is “kept” as it is, with the fields that differ, unless replace is true. content takes the fields that save_draft does. A media field is {"id", "alt"}, or {"path", "alt"} with the whole path of a file if the admin runs on the same computer as you. left names the fields that you didn’t give, which say what the template starts with. Then publish_pages makes them live. A path can go in check too. If the content is in files, npx wiblet import in the website’s folder does all of this from a JSON file.',
+    description: 'Adds many entries to a collection at once, each with its content, as drafts. Everything is checked first, and if one thing is wrong, nothing is saved and you get a list of what to fix. An entry goes by its slug, so it’s safe to call again with the same ones: what’s there already is “same”. One that says something else is “kept” as it is, with the fields that differ, unless replace is true. takenDown marks one that visitors could see before, so ask before you publish it again. content takes the fields that save_draft does. A media field is {"id", "alt"}, or {"path", "alt"} with the whole path of a file if the admin runs on the same computer as you. left names the fields that you didn’t give, which say what the template starts with. Then publish_pages makes them live. A path can go in check too, which doesn’t look at whether the picture itself is another one. If the content is in files, npx wiblet import in the website’s folder does all of this from a JSON file.',
     input: {
       collection,
       entries: z.array(z.object({ slug: z.string().describe('The last part of its address, such as first-post'), content: z.record(z.string(), z.unknown()).describe('The value of each field, by field name') })).min(1).max(500),
@@ -488,9 +502,11 @@ export const operations = {
     run: async (context, input) => {
       const { status, site } = await knownSite(context)
       const chosen = findCollection(site, input.collection, status)
+      // Everyone else waits while it reads them all, so it's a few seconds at most.
+      if (JSON.stringify(input.entries).length > MOST_AT_ONCE) throw new Problem('invalid', `That’s too much at once. Send at most ${MOST_AT_ONCE / 1_000_000} million characters, and the rest in another call or file.`)
       /** The library's id for each picture that comes from a file. */
       const files = new Map<string, string>()
-      const plan = () => planEntries(context, site, chosen, input.entries.map(({ slug, content }) => ({ slug, content: mapMedia(chosen.fields, content, (value) => { const path = fileOf(value); return path === undefined ? value : { id: files.get(path) ?? '', alt: (value as { alt?: unknown }).alt ?? '' } }) })), input.replace, files.size > 0 && !!input.check)
+      const plan = () => planEntries(context, site, chosen, input.entries, files, input.replace)
       for (const { content } of input.entries) mapMedia(chosen.fields, content, (value) => { const path = fileOf(value); if (path !== undefined) files.set(path, ''); return value })
       let plans = plan()
       if (files.size && !input.check) {
@@ -505,18 +521,27 @@ export const operations = {
         // Someone may have changed something meanwhile.
         plans = plan()
       }
-      // Nothing waits from here to the end, so it's all of them or none.
-      if (!input.check) for (const { item, tidied, now, differs, does } of plans) {
-        if (does === 'added') {
+      if (!input.check) {
+        // Nothing waits here, so the new ones are all there or none is. Nobody has them open yet, so each is only its content.
+        for (const { item, tidied, does } of plans) if (does === 'added') {
           context.store.addEntry(item.id, context.by, item.path.slice(chosen.path.length + 1))
-          write(context, item, tidied)
-        } else if (does === 'changed') context.together.change(item.id, item.fields, () => describe(context, item).draft, now!.revision, Object.fromEntries(differs.map((name) => [name, tidied[name]])), context.by, !!context.level)
+          context.store.saveDraft(item.id, { content: tidied, revision: 1, editedBy: context.by, editedAt: new Date().toISOString() })
+        }
+        // These are joined with whatever someone is typing there. That takes longer, so everyone else gets a turn in between.
+        for (const one of plans) if (one.does === 'changed') {
+          const { item, tidied, now, differs } = one
+          await new Promise((done) => setImmediate(done))
+          const change = (from: number) => context.together.change(item.id, item.fields, () => describe(context, item).draft, from, Object.fromEntries(differs.map((name) => [name, tidied[name]])), context.by, !!context.level)
+          if (!change(now!.revision)) change(describe(context, item).revision)
+        }
       }
+      const takenDown = new Set<string>()
+      for (const { item, does } of plans) if (does !== 'added' && !context.store.live(item.id) && (await context.store.versions(item.id)).length) takenDown.add(item.id)
       return {
         ...(input.check && { check: 'Nothing was saved.' }),
         entries: plans.map(({ item, does, differs, left }) => {
           const { summary, revision } = describe(context, item)
-          return { id: item.id, path: item.path, does, state: summary.state, revision, ...(['kept', 'changed'].includes(does) && { differs }), ...(left.length && { left }) }
+          return { id: item.id, path: item.path, does, state: summary.state, revision, ...(takenDown.has(item.id) && { takenDown: true as const }), ...(['kept', 'changed'].includes(does) && { differs }), ...(left.length && { left }) }
         }),
       }
     },
@@ -587,9 +612,10 @@ export const operations = {
       const pages: { page: string; published: boolean; message?: string; problems?: ContentProblem[] }[] = []
       for (const one of input.pages) {
         try { await publish(context, one.page, one.revision); pages.push({ page: one.page, published: true }) } catch (error) {
-          // With the website away, the rest would only wait for it one by one.
-          if (!(error instanceof Problem) || ['website_off', 'website_refused'].includes(error.code)) throw error
+          if (!(error instanceof Problem)) throw error
           pages.push({ page: one.page, published: false, message: error.message, ...(error.problems && { problems: error.problems }) })
+          // With the website away, the rest would only wait for it one by one.
+          if (['website_off', 'website_refused'].includes(error.code)) { for (const { page } of input.pages.slice(pages.length)) pages.push({ page, published: false, message: error.message }); break }
         }
       }
       return { pages }
