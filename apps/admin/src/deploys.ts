@@ -1,6 +1,6 @@
 // Takes a website's code from its git repository to its visitors. Each new commit is built here and goes to the draft website by itself. Putting that same build live is someone's own step.
 import { spawn } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, createReadStream } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import { Readable } from 'node:stream'
@@ -62,6 +62,8 @@ function gitSaid(words: string) {
   if (lines.some((one) => /Permission denied|could not read Username|not found|does not exist|Authentication failed/i.test(one))) return ''
   return ` Git said: ${lines.find((one) => /^(fatal|error|ssh):/i.test(one)) ?? lines.at(-1)}`
 }
+
+const whichCode = ({ address, folder }: Repository) => createHash('sha256').update(`${address}\n${folder}`).digest('hex').slice(0, 16)
 
 export interface DeployOptions {
   store: Store
@@ -150,7 +152,7 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
     const branch = given.branch?.trim() || undefined
     if (branch && !/^[\w][\w./-]*$/.test(branch)) throw new Problem('invalid', 'That isn’t a branch’s name.')
     const folder = (given.folder ?? '').trim().replace(/^[./]+|\/+$/g, '')
-    if (folder && !/^[\w.-]+(\/[\w.-]+)*$/.test(folder) || folder.split('/').includes('..')) throw new Problem('invalid', 'Give the folder from the top of the repository, such as sites/main.')
+    if (folder && !/^[\w.-]+(\/[\w.-]+)*$/.test(folder) || folder.split('/').some((part) => part === '.' || part === '..')) throw new Problem('invalid', 'Give the folder from the top of the repository, such as sites/main.')
     await makeKey()
     let said = ''
     for (const one of [address, overSsh(address)]) {
@@ -175,6 +177,7 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
   async function forget() {
     store.keep('builds', undefined)
     rmSync(code, { recursive: true, force: true })
+    getting.clear()
     await clear()
   }
   /** Drops the builds that can't be put live any more. What the live website has stays, because drafts are drawn with it here. */
@@ -195,6 +198,8 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
     const step = (name: string, args: string[], cwd: string) => { heard(`\n$ ${name} ${args.join(' ')}\n`); return command(name, args, cwd, SLOWEST, heard) }
     const finish = (state: Build['state'], problems?: PageProblem[]) => { setBuild(id, { state, ...(state === 'failed' && { log: log.replaceAll(/\u001b\[[\d;]*m/g, '').trim() }), ...(problems?.length && { problems }) }); changed() }
     try {
+      // Nothing else is using it, so a lock is only left over from something that was stopped.
+      for (const name of ['shallow.lock', 'index.lock']) rmSync(join(code, '.git', name), { force: true })
       if (!existsSync(join(code, '.git'))) { rmSync(code, { recursive: true, force: true }); mkdirSync(code, { recursive: true }); await command('git', ['init', '-q'], code) }
       await step('git', ['fetch', '-q', '--depth', '1', '--', from.address, commit], code).catch(() => step('git', ['fetch', '-q', '--depth', '50', '--', from.address, `refs/heads/${from.branch}`], code))
       await command('git', ['checkout', '-q', '-f', commit], code)
@@ -213,7 +218,7 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
       const out = join(folder, 'dist')
       if (!existsSync(join(out, 'server.js'))) throw new Trouble('The build finished, but it made no dist/server.js. Its build command has to run wiblet build.')
       const about = JSON.parse(readFileSync(join(out, 'package.json'), 'utf8')) as { wiblet?: object }
-      writeFileSync(join(out, 'package.json'), JSON.stringify({ ...about, wiblet: { ...about.wiblet, commit, message, author } satisfies BuildAbout }, null, 2))
+      writeFileSync(join(out, 'package.json'), JSON.stringify({ ...about, wiblet: { ...about.wiblet, commit, message, author, from: whichCode(from) } satisfies BuildAbout }, null, 2))
       await command('tar', ['-czf', packed(id), '-C', out, '.'])
       const { problems } = await send(testing, id)
       await fillBuild()
@@ -334,17 +339,27 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
     return next
   }
   const source = openSource({ code, env: clean })
+  /** Commits that aren't here, such as one that's live from long ago, are got once. The repository takes one thing at a time, so that waits its turn. */
+  const getting = new Map<string, Promise<boolean>>()
+  function get(address: string, commit: string) {
+    const next = getting.get(commit) ?? (working ?? Promise.resolve()).then(() => command('git', ['fetch', '-q', '--depth', '1', '--', address, commit], code, MINUTE)).then(() => true, () => false)
+    if (!getting.has(commit)) { getting.set(commit, next); const turn = next.then(() => {}); working = turn; void turn.finally(() => { if (working === turn) working = undefined }) }
+    return Promise.race([next, wait(15_000, undefined, { ref: false })])
+  }
   /** Which commit a website runs, with its code at hand. */
   async function codeOf(on: 'draft' | 'live') {
     const from = repository()
     if (!from) throw new Problem('invalid', 'The website’s repository isn’t connected, so Wiblet doesn’t have its code. An owner can connect it on the Deploy screen.')
     const known = builds()
-    const commitOf = (state: HostState) => { const one = [...known, ...state.builds].find(({ id }) => id === state.now); return one?.commit ? { commit: one.commit, message: one.message ?? '' } : undefined }
-    const [draft, live] = await Promise.all([testing, website].map(async (one) => commitOf(await about(one))))
-    const chosen = on === 'live' ? live : draft
-    if (!chosen) throw new Problem('not_found', on === 'live' ? 'No build from the repository is live yet. Leave website out to read the draft one’s code.' : 'The draft website doesn’t run any code yet. Look at deploys to see how the first build is going.')
-    if (!await source.has(chosen.commit)) await command('git', ['fetch', '-q', '--depth', '1', '--', from.address, chosen.commit], code, MINUTE).catch(() => undefined)
-    return { ...chosen, folder: from.folder, about: { website: on, commit: chosen.commit, message: chosen.message, ...(draft && live && { sameOnBoth: draft.commit === live.commit }) } }
+    const [draft, live] = await Promise.all([about(testing), about(website)].map(async (asked) => {
+      const { now, builds: its, trouble: why } = await asked
+      const one = known.find(({ id }) => id === now) ?? its.find(({ id, from: whose }) => id === now && whose === whichCode(from))
+      return { now, why, ...(one?.commit && { commit: one.commit, message: one.message ?? '' }) }
+    }))
+    const { now, why, commit, message } = (on === 'live' ? live : draft)!
+    if (!commit) throw new Problem('not_found', now ? `The ${on} website runs a build that isn’t from the repository that’s connected now, so Wiblet can’t tell which code it has.` : (on === 'draft' && trouble.test) || why || (on === 'live' ? 'No code from the repository is live yet. Leave website out to read the draft one’s.' : 'The draft website doesn’t run any code yet. Look at deploys to see how the first build is going.'))
+    if (!await source.has(commit) && await get(from.address, commit) === undefined) throw new Problem('not_found', 'Wiblet is still getting that version of the code. Try again in a minute.')
+    return { commit, folder: from.folder, about: { website: on, commit, message, ...(draft!.commit && live!.commit && { sameOnBoth: draft!.commit === live!.commit }) } }
   }
   const drawing = openDrawing({
     website, live: () => store.liveVersions(), packed, data: join(data, 'drafts'), key: randomBytes(32).toString('base64url'), env: { ...clean(), ...standIns(process.env) } as NodeJS.ProcessEnv, secrets: () => testSecrets.values(),
