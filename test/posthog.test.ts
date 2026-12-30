@@ -85,6 +85,12 @@ test('the numbers show in the admin, for the whole website and for a page', asyn
   assert.deepEqual([asked.at(-1)!.values.path, asked.at(-1)!.query.includes('/hire')], ['/hire', false], 'a path is never part of the query')
   assert.deepEqual((await site.tool('posthog', 'visits')).body.answer.pages[1], { path: '/hire', views: 400, visitors: 90 })
 
+  // The same for one page, which an agent or a script asks for.
+  const { answer: page } = (await site.tool('posthog', 'page_visits', { path: '/hire', days: 7 })).body
+  assert.deepEqual(page, { path: '/hire', views: 400, visitors: 90, days: [{ day: today, views: 1200 }], from: [{ source: 'www.google.com', visitors: 120 }] })
+  for (const { query, values } of asked.slice(-3)) assert.deepEqual([/INTERVAL 7 DAY/.test(query), values, query.includes('/hire')], [true, { host: 'harbour.example', path: '/hire' }, false])
+  for (const input of [{ path: '/hire', days: 0 }, { path: '/hire', days: 1.5 }, { path: '/hire', days: '1 DAY) OR (1' }, { path: 'hire' }]) assert.equal((await site.tool('posthog', 'page_visits', input)).status, 422, JSON.stringify(input))
+
   status = 403
   const refused = await (await openWebsite(t, [posthog({ region: stand })], env)).screen('posthog')
   assert.match(JSON.stringify(refused.body), /needs the permission to read queries/)

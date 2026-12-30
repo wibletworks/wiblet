@@ -54,7 +54,7 @@ export const door = <Name extends keyof Doors>(name: Name, given: object = {}) =
 export const whoAmI = () => ask<Session>('/api/me')
 export interface SignInSettings { passwords: boolean; back: string; provider?: { name: string; issuer: string; clientId: string; domains: string } }
 export const signInSettings = (change?: object) => ask<SignInSettings>('/api/sign_in_settings', change)
-export interface AgentList { url: string; agents: AgentRow[]; tools: { title: string; level: Level }[]; /** One that was just made. */ token?: string }
+export interface AgentList { url: string; agents: AgentRow[]; tools: { name: string; title: string; level: Level; plugin?: string }[]; /** One that was just made. */ token?: string }
 /** What's connected over MCP, after a change if there is one. */
 export const agents = (change?: object) => ask<AgentList>('/api/agents', change)
 export type { Asking }

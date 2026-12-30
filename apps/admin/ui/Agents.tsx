@@ -75,8 +75,11 @@ export function Agents({ onServer = false }: { onServer?: boolean | undefined })
         </form>
       ) : <button type="button" className="button after" onClick={() => { setMaking({ name: '', level: 'publish' }); setMade(undefined) }}>Make a token</button>}
 
+      <h2>Use the API</h2>
+      <p>With a token, a script or another app can do the same as an agent, one request at a time. Each one is a POST to <code>{new URL('/api/', list.url).href}</code> and its name, such as <code>list_pages</code>. <a href="/api" target="_blank" rel="noreferrer">Open the description</a> to see them all, as OpenAPI that other tools can read. The guide “Using the API” has examples.</p>
+
       <h2>What an agent can do</h2>
-      <ul className="tools">{list.tools.map(({ title, level }) => <li key={title}>{title}{level === 'publish' && <span> (visitors see this)</span>}</li>)}</ul>
+      <ul className="tools">{list.tools.map(({ name, title, level, plugin }) => <li key={name}>{title}{plugin && <span>, from {plugin}</span>}{level === 'publish' && <span> (visitors see this)</span>}</li>)}</ul>
     </div>
   )
 }

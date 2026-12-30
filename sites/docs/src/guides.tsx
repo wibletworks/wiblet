@@ -13,6 +13,7 @@ import plugins from '../../../docs/plugins.md?raw'
 import servers from '../../../docs/two-servers.md?raw'
 import writing from '../../../docs/writing-a-plugin.md?raw'
 import signing from '../../../docs/signing-in.md?raw'
+import api from '../../../docs/using-the-api.md?raw'
 import agents from '../../../docs/connecting-an-agent.md?raw'
 
 interface Section { title: string; slug: string; level: number; /** Without the Markdown, for searching. */ words: string }
@@ -50,6 +51,7 @@ export const ALL: Guide[] = [
   guide('Start here', 'Using the admin', 'using-the-admin', admin),
   guide('Start here', 'Connecting an agent', 'connecting-an-agent', agents),
   guide('Start here', 'Moving a website', 'moving-a-website', moving),
+  guide('Start here', 'Using the API', 'using-the-api', api),
   guide('Add to it', 'Plugins', 'plugins', plugins),
   guide('Add to it', 'Writing a plugin', 'writing-a-plugin', writing),
   guide('Run it', 'Deploying a website', 'deploying', deploying),

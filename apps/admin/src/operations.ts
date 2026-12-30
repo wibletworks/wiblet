@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import type { CollectionDescription, Content, Fields, Local, PageDescription, Release, SiteDescription, Tool } from 'wiblet'
+import type { CollectionDescription, Content, Fields, Local, PageDescription, PluginDescription, Release, SiteDescription, Tool } from 'wiblet'
 import { isSafeHref, isSeo, isSlug, isStartPicture, mediaAt, mediaIn, mediaSize, publishProblems, richIn, sameContent, shapeProblems, slugFrom, tidy, type ContentProblem } from 'wiblet/content'
 import type { SecretState } from 'wiblet/secrets'
 import { mediaCheck, type openMedia } from 'wiblet/media'
@@ -305,6 +305,16 @@ export const toolInput = ({ input = {} }: Omit<Tool, 'run'>) => Object.fromEntri
   const kind = (type === 'number' ? z.number() : type === 'toggle' ? z.boolean() : z.string()).describe(description)
   return [name, optional ? kind.optional() : kind]
 }))
+
+/** What the website's plugins bring, by the name that agents and the API use for each, such as forms_list_answers. Wiblet's own names win. */
+export function pluginTools({ store }: Pick<Context, 'store'>) {
+  const all = new Map<string, { plugin: PluginDescription; name: string; tool: PluginDescription['tools'][string] }>()
+  for (const plugin of store.website()?.plugins ?? []) for (const [name, tool] of Object.entries(plugin.tools)) {
+    const called = `${plugin.name.replaceAll('-', '_')}_${name}`
+    if (!Object.hasOwn(operations, called) && !all.has(called)) all.set(called, { plugin, name, tool })
+  }
+  return all
+}
 
 const deploysOf = ({ deploys }: Context) => { if (!deploys) throw new Problem('invalid', 'Deploying is for an admin that runs on a server. On your own computer, the website follows its code by itself.'); return deploys }
 
@@ -1020,7 +1030,12 @@ export type OperationName = keyof Operations
 export const levelOf = (operation: object): Level => ('goesLive' in operation ? 'publish' : 'reads' in operation ? 'read' : 'edit')
 
 export async function run(context: Context, name: string, input: unknown): Promise<unknown> {
-  if (!Object.hasOwn(operations, name)) throw new Problem('not_found', `There is no operation called "${name}".`)
+  if (!Object.hasOwn(operations, name)) {
+    // One that has only just been added to the website's code isn't known yet.
+    const found = pluginTools(context).get(name) ?? (await look(context), pluginTools(context).get(name))
+    if (!found) throw new Problem('not_found', `There is no operation called "${name}".`)
+    return run(context, 'use_plugin', { plugin: found.plugin.name, tool: found.name, input: input ?? {} })
+  }
   const chosen = operations[name as OperationName]
   if (context.level && !reaches(context.level, levelOf(chosen))) throw new Problem('not_allowed', `Whoever connected you didn’t let you do this. You can ${context.level === 'read' ? 'only look' : 'change drafts, but not what visitors see'}.`)
   const parsed = z.object(chosen.input as z.ZodRawShape).strict().safeParse(input ?? {})

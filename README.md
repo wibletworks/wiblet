@@ -38,6 +38,7 @@ npx wiblet init ~/Developer/my-website
 - [Plugins](docs/plugins.md)
 - [Writing a plugin](docs/writing-a-plugin.md)
 - [Connecting an agent](docs/connecting-an-agent.md)
+- [Using the API](docs/using-the-api.md)
 - [The admin on a server](docs/on-a-server.md)
 - [Deploying a website](docs/deploying.md)
 - [The website and the admin on two servers](docs/two-servers.md)

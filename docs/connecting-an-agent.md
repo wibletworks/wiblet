@@ -35,7 +35,7 @@ If it says that it isn’t signed in, sign in again with `claude mcp login wible
 
 ## Use a token instead
 
-A script, or a tool that can’t open a browser, can send an access token. Press **Make a token** on the Agents screen, say what it’s for and what it can do, and copy it. Wiblet only shows it once. Send it with each request, as `Authorization: Bearer` and then the token.
+A script, or a tool that can’t open a browser, can send an access token. Press **Make a token** on the Agents screen, say what it’s for and what it can do, and copy it. Wiblet only shows it once. Send it with each request, as `Authorization: Bearer` and then the token. [Using the API](using-the-api.md) shows how a script does that.
 
 For Claude Code, put the token in `WIBLET_TOKEN` in your terminal, then run this. If Wiblet is in there already, run `claude mcp remove wiblet` first.
 
