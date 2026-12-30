@@ -1,4 +1,4 @@
-# Everything on one server: the live website, the admin and the test website. docs/deploying.md explains it.
+# Everything on one server: the live website, the admin and the draft website. docs/deploying.md explains it.
 # compose.website.yaml and compose.admin.yaml are the same things for a server each.
 name: wiblet-server
 

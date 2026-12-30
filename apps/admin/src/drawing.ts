@@ -37,7 +37,7 @@ const advice = (unset: string[] = []) => (unset.length ? `\n\nDrafts are drawn w
 
 /** What the admin's settings for this start with. */
 const STAND_IN = 'WIBLET_STAND_IN_'
-/** What the website's code finds where drafts are drawn, and on the test website, in place of the live website's settings. Whoever runs the admin gives them on purpose, and nothing else of the admin's gets there. */
+/** What the website's code finds where drafts are drawn, and on the draft website, in place of the live website's settings. Whoever runs the admin gives them on purpose, and nothing else of the admin's gets there. */
 export const standIns = (env: NodeJS.ProcessEnv) => Object.fromEntries(Object.entries(env).filter(([name]) => name.startsWith(STAND_IN) && !/^(WIBLET_|NODE_|PATH$|PORT$|HOST$|LD_)/.test(name.slice(STAND_IN.length))).map(([name, value]) => [name.slice(STAND_IN.length), value]))
 
 export function openDrawing({ website, live, packed, data: place, key, env, secrets = () => ({}), limits }: DrawingOptions) {

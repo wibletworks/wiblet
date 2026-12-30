@@ -1,11 +1,11 @@
-// Takes a website's code from its git repository to its visitors. Each new commit is built here and goes to the test website by itself. Putting that same build live is someone's own step.
+// Takes a website's code from its git repository to its visitors. Each new commit is built here and goes to the draft website by itself. Putting that same build live is someone's own step.
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, createReadStream } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import { Readable } from 'node:stream'
 import { setTimeout as wait } from 'node:timers/promises'
-import type { Fault } from 'wiblet'
+import type { Content, Fault } from 'wiblet'
 import { startHost, testLink, type BuildAbout, type HostState } from 'wiblet/host'
 import { startLocalDatabase } from 'wiblet/local-database'
 import { openSecrets } from 'wiblet/secrets'
@@ -30,7 +30,7 @@ export interface Build {
   state: 'building' | 'failed' | 'ready'
   /** The end of what the build said, if it failed. */
   log?: string
-  /** What went wrong on the test website. */
+  /** What went wrong on the draft website. */
   problems?: PageProblem[]
 }
 export interface Place { url: string; /** Which build it runs. */ now?: string; /** Why it can't be used. */ trouble?: string; /** What has gone wrong for visitors since it started. */ faults?: Fault[] }
@@ -67,16 +67,18 @@ export interface DeployOptions {
   media: ReturnType<typeof openMedia>
   /** The live website. */
   website: Website
-  /** Where the repository, the builds and the test website's content are kept. */
+  /** Where the repository, the builds and the draft website's content are kept. */
   data: string
-  /** Where people open the test website, and where it runs. */
+  /** Where people open the draft website, and where it runs. */
   test?: { address: string; port: number; host?: string | undefined } | undefined
   /** The admin is only for this computer, so a repository can be a folder on it. */
   here: boolean
   changed: () => void
+  /** What nobody has published yet, by page. */
+  drafts: () => Record<string, { content: Content; slug?: string }> | undefined
 }
 
-export function openDeploys({ store, media, website, data, test, here, changed }: DeployOptions) {
+export function openDeploys({ store, media, website, data, test, here, changed, drafts }: DeployOptions) {
   const limit = (name: string, otherwise: number) => Number(process.env[name]) || otherwise
   const repository = () => store.kept<Repository>('repository')
   /** The newest comes first. */
@@ -89,12 +91,12 @@ export function openDeploys({ store, media, website, data, test, here, changed }
   const packed = (id: string) => join(place, `${id}.tgz`)
   const keyFile = join(place, 'key')
   mkdirSync(place, { recursive: true, mode: 0o700 })
-  /** The test website's own. It has nothing to do with the live one's, so whoever has that key has no way into this server. */
+  /** The draft website's own. It has nothing to do with the live one's, so whoever has that key has no way into this server. */
   const testKeyFile = join(place, 'test-key')
   if (!existsSync(testKeyFile)) writeFileSync(testKeyFile, randomBytes(32).toString('base64url'), { mode: 0o600 })
   const testKey = readFileSync(testKeyFile, 'utf8').trim()
 
-  /** The test website keeps these, and drafts are drawn with them too. */
+  /** The draft website keeps these, and drafts are drawn with them too. */
   const testSecrets = openSecrets({ data: join(data, 'test'), key: testKey, env: standIns(process.env) })
 
   let host: Awaited<ReturnType<typeof startHost>> | undefined
@@ -142,7 +144,7 @@ export function openDeploys({ store, media, website, data, test, here, changed }
   }
 
   async function connect(given: { address: string; branch?: string | undefined; folder?: string | undefined }) {
-    if (!test) throw new Problem('invalid', 'The test website needs an address of its own first. Set WIBLET_TEST_ADDRESS to one, such as https://test.example.com, and start Wiblet again.')
+    if (!test) throw new Problem('invalid', 'The draft website needs an address of its own first. Set WIBLET_TEST_ADDRESS to one, such as https://test.example.com, and start Wiblet again.')
     const address = repositoryAddress(given.address, here)
     const branch = given.branch?.trim() || undefined
     if (branch && !/^[\w][\w./-]*$/.test(branch)) throw new Problem('invalid', 'That isn’t a branch’s name.')
@@ -229,7 +231,7 @@ export function openDeploys({ store, media, website, data, test, here, changed }
 
   /** Gives a website a build, unless it has it, and has it take over. */
   async function send(to: Website | undefined, id: string) {
-    if (!to) throw new Problem('website_off', trouble.test ?? 'The test website isn’t running.')
+    if (!to) throw new Problem('website_off', trouble.test ?? 'The draft website isn’t running.')
     const { builds } = await to.builds()
     if (builds.some((one) => one.id === id)) return to.useBuild(id)
     if (!existsSync(packed(id))) throw new Problem('not_found', 'That build isn’t here any more. Build it again.')
@@ -237,7 +239,7 @@ export function openDeploys({ store, media, website, data, test, here, changed }
   }
 
   let filled = ''
-  /** The test website shows what's live, with the new code. */
+  /** The draft website shows what's live, with the new code. */
   async function fillTest(again = false) {
     if (!testing) return
     const versions = JSON.stringify(store.liveVersions())
@@ -249,6 +251,29 @@ export function openDeploys({ store, media, website, data, test, here, changed }
     await testing.fill(published, await website.addresses().catch(() => ({ redirects: [], missing: [] })))
     await sendNeeded(testing, media, (await testing.describe()).needs)
     filled = versions
+    fillDrafts()
+  }
+
+  /** What the draft website has of the drafts. Without it, it gets them all. */
+  let drafted: Map<string, string> | undefined
+  let fillSoon: ReturnType<typeof setTimeout> | undefined
+  let filling: Promise<void> | undefined
+  /** It shows what nobody has published yet too, a moment after someone stops typing. */
+  function fillDrafts() {
+    fillSoon ??= setTimeout(() => {
+      fillSoon = undefined
+      filling = (filling ?? Promise.resolve()).then(async () => {
+        const all = testing && drafts()
+        if (!all || stopped || !(await testing!.builds()).now) return
+        const now = new Map(Object.entries(all).map(([id, one]) => [id, JSON.stringify(one)]))
+        const changes = Object.fromEntries([...new Set([...now.keys(), ...drafted?.keys() ?? []])].filter((id) => now.get(id) !== drafted?.get(id)).map((id) => [id, all[id] ?? null]))
+        if (drafted && !Object.keys(changes).length) return
+        for (const id of new Set(mediaIn(Object.values(changes)))) await sendMedia(testing!, media, id)
+        await testing!.fillDrafts(changes, !drafted)
+        drafted = now
+      // A build from before it could show drafts says that it doesn't know what this is.
+      }).catch(() => { drafted = undefined })
+    }, 1000).unref()
   }
 
   async function openTest() {
@@ -260,15 +285,16 @@ export function openDeploys({ store, media, website, data, test, here, changed }
       host = await startHost({ key: testKey, data: join(data, 'test'), port: test.port, host: test.host, test: test.address, env: { ...env, ...standIns(process.env), WIBLET_DATABASE_URL: own, ...(own === local?.url && { WIBLET_DATABASE_THROWAWAY: '1' }) } })
       testing = connectWebsite(host.url.replace('localhost', '127.0.0.1'), testKey, test.address)
       delete trouble.test
+      drafted = undefined
       // After the admin was put back from a backup, which leaves out what this website runs.
       const last = builds().find((one) => one.state === 'ready')
       if (last && existsSync(packed(last.id)) && !(await testing.builds()).now) await send(testing, last.id).then(() => fillTest(true), () => undefined)
     } catch (error) {
-      trouble.test = (error as { code?: string }).code === 'EADDRINUSE' ? `The test website can’t start, because something else is using port ${test.port}.` : `The test website can’t start. ${(error as Error).message}`
+      trouble.test = (error as { code?: string }).code === 'EADDRINUSE' ? `The draft website can’t start, because something else is using port ${test.port}.` : `The draft website can’t start. ${(error as Error).message}`
     }
   }
 
-  /** Looks for a new commit, builds it, and keeps the test website's content up to date. One at a time. */
+  /** Looks for a new commit, builds it, and keeps the draft website's content up to date. One at a time. */
   function look(rebuild = false): Promise<void> {
     const next = (working ?? Promise.resolve()).then(async () => {
       if (stopped) return
@@ -306,11 +332,11 @@ export function openDeploys({ store, media, website, data, test, here, changed }
     connect,
     /** Draws drafts, and tries out what's about to go live, so the live website doesn't have to. */
     drawing,
-    /** The test website, while it's running. */
+    /** The draft website, while it's running. */
     test: () => testing,
     /** Sets a secret there, or takes it away, and notes which pages fail with it. */
     async setTestSecret(name: string, value: string | null, by: string) {
-      if (!testing) throw new Problem('website_off', trouble.test ?? 'The test website isn’t running. Connect the website’s repository on the Deploy screen first.')
+      if (!testing) throw new Problem('website_off', trouble.test ?? 'The draft website isn’t running. Connect the website’s repository on the Deploy screen first.')
       const problems = await testing.setSecret(name, value, by)
       const { now } = await testing.builds()
       if (now) store.keep('builds', builds().map(({ problems: _, ...one }) => ({ ...one, ...(one.id === now ? problems.length && { problems } : _ && { problems: _ }) })))
@@ -349,12 +375,14 @@ export function openDeploys({ store, media, website, data, test, here, changed }
       await sendNeeded(website, media, (await website.describe()).needs)
       changed()
     },
-    /** What's live may have changed, so the test website may have to. */
+    /** What's live may have changed, so the draft website may have to. */
     /** After anything goes live, or the redirects change. */
     published(again = false) { void fillTest(again).catch(() => undefined) },
+    /** Someone changed a draft. */
+    drafted: fillDrafts,
     /** Settles once everything asked for so far is done. */
     idle: async () => { while (working) await working },
-    async stop() { stopped = true; clearTimeout(timer); stopping.abort(); drawing.stop(); await working?.catch(() => undefined); await host?.stop(); await local?.stop() },
+    async stop() { stopped = true; clearTimeout(timer); clearTimeout(fillSoon); stopping.abort(); drawing.stop(); await working?.catch(() => undefined); await filling; await host?.stop(); await local?.stop() },
   }
 }
 export type Deployments = ReturnType<typeof openDeploys>

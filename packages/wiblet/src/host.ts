@@ -15,7 +15,7 @@ export interface HostOptions {
   data: string
   port: number
   host?: string | undefined
-  /** This is a test website, opened at this address. Only people the admin sends can see it. */
+  /** This is a draft website, opened at this address. Only people the admin sends can see it. */
   test?: string | undefined
   /** What the website's code finds in its environment, if that isn't what this was started with. */
   env?: NodeJS.ProcessEnv
@@ -40,7 +40,7 @@ const wait = (time: number) => new Promise<undefined>((done) => setTimeout(done,
 
 const seal = (key: string, what: string, until: number) => `${until}.${createHmac('sha256', key).update(`${what} ${until}`).digest('base64url')}`
 const opens = (key: string, what: string, given = '') => { const until = Number(given.split('.')[0]); return until > Date.now() && sameKey(`Bearer ${given}`, seal(key, what, until)) }
-/** The address that lets someone into a test website. It works for five minutes, and then their browser stays let in for a week. */
+/** The address that lets someone into a draft website. It works for five minutes, and then their browser stays let in for a week. */
 export const testLink = (address: string, key: string) => `${address}/_wiblet/open?pass=${seal(key, 'open', Date.now() + 5 * MINUTE)}`
 const COOKIE = 'wiblet_test'
 
@@ -129,7 +129,7 @@ export async function startHost({ key, data: place, port, host, test, env = proc
     await Promise.all(asked)
     const next = await start(id, values)
     const problems = await check(next, !!values).catch(async (error) => { await next.stop(); throw error })
-    // On a test website you may want to see what's wrong. A page that was broken before a secret changed can stay so, because it may need another one too.
+    // On a draft website you may want to see what's wrong. A page that was broken before a secret changed can stay so, because it may need another one too.
     const before = values && running && problems.length ? new Set((await check(running, true).catch(() => [])).map(({ path }) => path)) : undefined
     if (problems.some(({ path, shows }) => shows || !before?.has(path)) && !test) {
       await next.stop()
@@ -250,12 +250,12 @@ export async function startHost({ key, data: place, port, host, test, env = proc
   /** Lets in whoever came from the admin. */
   function admit(request: IncomingMessage, response: ServerResponse, url: URL) {
     if (url.pathname === '/_wiblet/open') {
-      if (!opens(key, 'open', url.searchParams.get('pass') ?? '')) { page(response, 403, 'This link has run out', 'Open the test website from Wiblet’s admin again.'); return false }
+      if (!opens(key, 'open', url.searchParams.get('pass') ?? '')) { page(response, 403, 'This link has run out', 'Open the draft website from Wiblet’s admin again.'); return false }
       response.writeHead(303, { location: '/', 'cache-control': 'no-store', 'set-cookie': `${COOKIE}=${seal(key, 'seen', Date.now() + 7 * 24 * 60 * MINUTE)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${7 * 24 * 60 * 60}${test!.startsWith('https:') ? '; Secure' : ''}` }).end()
       return false
     }
     if (opens(key, 'seen', request.headers.cookie?.split('; ').find((one) => one.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1))) return true
-    page(response, 403, 'This is a test website', 'Open it from Wiblet’s admin, on the Deploy screen.')
+    page(response, 403, 'This is a draft website', 'Open it from Wiblet’s admin, on the Deploy screen.')
     return false
   }
 

@@ -96,8 +96,10 @@ export function connectWebsite(at: string, key: string, url = at) {
     /** A piece of a plugin's screen, which the website works out. */
     pluginScreen: async (plugin: string, screen: ScreenPlace, params: Params, owner: boolean) => (await read<{ blocks: Block[] }>(await ask('plugin', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ bridge: BRIDGE_VERSION, plugin, screen, params, owner }) }, 60))).blocks,
     usePlugin: async (plugin: string, tool: string, input: unknown, by: string, owner: boolean) => (await read<{ answer: unknown }>(await ask('plugin', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ bridge: BRIDGE_VERSION, plugin, tool, input, by, owner }) }, 60))).answer,
-    /** Puts all of the content on a test website at once. */
+    /** Puts all of the content on a draft website at once. */
     fill: (published: Record<string, Released>, { redirects }: Addresses) => call<object>('content', { published, redirects }),
+    /** Tells it what changed in the drafts, or with all, everything that's in them. One that's gone is null. */
+    fillDrafts: (drafts: Record<string, { content: Content; slug?: string } | null>, all: boolean) => call<object>('drafts', { drafts, all }),
     /** Where old addresses lead, and what visitors didn't find. The website keeps both. */
     addresses: () => call<Addresses>('addresses'),
     redirect: (change: { from: string; to: string | null; by: string } | { from: string; remove: true }) => call<Addresses>('redirect', change),

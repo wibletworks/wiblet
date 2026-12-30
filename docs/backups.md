@@ -7,7 +7,7 @@ Wiblet’s compose files make a backup every day by themselves. Copying it to an
 | | The website’s | The admin’s |
 | --- | --- | --- |
 | `….dump` | What its plugins keep, such as what visitors sent with a form | Drafts, the history, people, their agents and the settings |
-| `….tar.gz` | What’s published, its pictures, redirects and secrets, and its last few builds | The media library, the builds, the key for the repository, and the test website’s content |
+| `….tar.gz` | What’s published, its pictures, redirects and secrets, and its last few builds | The media library, the builds, the key for the repository, and the draft website’s content |
 
 Neither has `.env` in it, or `website.env` and `admin.env` if you made those. Keep a copy of them in a password manager, above all `WIBLET_SITE_KEY`: without it, nobody can open the website’s secrets, and you’d have to set each one again. Keep it apart from the backups, because together they give the secrets away.
 
