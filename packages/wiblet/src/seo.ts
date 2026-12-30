@@ -1,5 +1,5 @@
 // What search engines and share previews get for each page. It works with nothing filled in, from what the page already says. No files and no network.
-import { forPage, isSeo, richStart, shorten } from './content.ts'
+import { forPage, isSeo, richStart, shorten, tidy } from './content.ts'
 import type { Content, Fields, Media, SeoDefaults, Site } from './index.ts'
 import { isWrittenInCode, placeById, type Place, type Published } from './render.ts'
 
@@ -77,7 +77,7 @@ export function withHead(html: string, site: Site, place: Place, content: Conten
 /** Every page that visitors can see, and that isn't hidden from search. */
 export function openPages(site: Site, published: Published) {
   const places = [...Object.keys(site.pages), ...Object.keys(published).filter((id) => id.includes('/'))].flatMap((id) => placeById(site, id, published) ?? [])
-  return places.filter((place) => published[place.id] || isWrittenInCode(place)).filter((place) => { try { return !seoOf(place, { ...place.start, ...published[place.id]?.content }).hidden } catch { return false } })
+  return places.filter((place) => published[place.id] || isWrittenInCode(place)).filter((place) => { try { return !seoOf(place, tidy(place.fields, published[place.id]?.content ?? {}, place.start, true)).hidden } catch { return false } })
 }
 export function sitemap(site: Site, published: Published, origin: string) {
   const urls = openPages(site, published)

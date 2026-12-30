@@ -438,6 +438,19 @@ seo: (content) => ({ structured: { '@type': 'Event', name: content.title, startD
 
 Every page and collection with fields gets four more for this. Their names start with `seo_`, so yours can’t. Your component never sees them.
 
+## Let other programs read it
+
+A website can also give its pages and entries as data, to an app or another website. Say what, and for whom:
+
+```tsx
+export default defineSite({
+  // …
+  api: { gear: 'anyone', pages: 'key' },
+})
+```
+
+Then `/api/gear` has every piece of gear. [The website’s own API](using-the-api.md#the-websites-own-api) says how it works. Without `api`, there isn’t one.
+
 ## Ask for a key or a setting
 
 Code that needs a key, or anything else that differs from one server to another, lists it in the site and reads it from `process.env`:

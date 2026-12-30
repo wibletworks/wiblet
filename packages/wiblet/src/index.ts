@@ -1,7 +1,9 @@
 // What a website's code imports: fields, pages, collections and the site itself.
 import { createContext, useContext, type ComponentType, type ReactNode } from 'react'
+import { API_KEY, checkApi, type ApiAccess } from './api-rules.ts'
 import { checkPlugins, type Plugin, type PluginDescription, type SettingDescription, type Settings } from './plugins.ts'
 
+export type { ApiAccess } from './api-rules.ts'
 export * from './plugins.ts'
 export { RichText, type RichParts } from './rich-text.ts'
 export type { Database, TableChange } from './tables.ts'
@@ -239,6 +241,8 @@ export interface Site {
   plugins?: Plugin[]
   /** Addresses of the website's own for what plugins show visitors, such as { '/basket': 'shop/basket' }: the plugin's name and its route. The one under /_plugins/ keeps working. */
   pluginAddresses?: Record<string, string>
+  /** What other programs can ask this website for, at /api: 'pages', a collection's name, or a plugin's tool such as 'posthog/page_visits'. 'anyone' can, or only whoever sends the website's key, WEBSITE_API_KEY. What isn't here isn't in the API. */
+  api?: Record<string, ApiAccess>
   /** What the website's own code reads from process.env, such as a shop's key, so the admin can ask an owner for it. */
   settings?: Settings
 }
@@ -277,6 +281,8 @@ export function defineSite(site: Site): Site {
     }
   }
   checkPlugins(site)
+  checkApi(site)
+  if (Object.values(site.api ?? {}).includes('key')) site.settings = { ...site.settings, [API_KEY]: { label: 'a long key that you make up, for programs that use this website’s API', optional: true } }
   for (const path of Object.keys(site.pluginAddresses ?? {})) {
     const page = Object.keys(site.pages).find((id) => site.pages[id]!.path === path)
     if (page) throw new Error(`The address ${path} in pluginAddresses is where page "${page}" is. Change one of them`)
