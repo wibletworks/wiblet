@@ -14,6 +14,7 @@ import { mediaIn } from 'wiblet/content'
 import { sendMedia, sendNeeded } from './media.ts'
 import { openDrawing, standIns } from './drawing.ts'
 import { Problem } from './problem.ts'
+import { openSource } from './source.ts'
 import type { Store } from './store.ts'
 import { connectWebsite, type Website } from './website.ts'
 
@@ -332,6 +333,19 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
     void next.finally(() => { if (working === next) working = undefined })
     return next
   }
+  const source = openSource({ code, env: clean })
+  /** Which commit a website runs, with its code at hand. */
+  async function codeOf(on: 'draft' | 'live') {
+    const from = repository()
+    if (!from) throw new Problem('invalid', 'The website’s repository isn’t connected, so Wiblet doesn’t have its code. An owner can connect it on the Deploy screen.')
+    const known = builds()
+    const commitOf = (state: HostState) => { const one = [...known, ...state.builds].find(({ id }) => id === state.now); return one?.commit ? { commit: one.commit, message: one.message ?? '' } : undefined }
+    const [draft, live] = await Promise.all([testing, website].map(async (one) => commitOf(await about(one))))
+    const chosen = on === 'live' ? live : draft
+    if (!chosen) throw new Problem('not_found', on === 'live' ? 'No build from the repository is live yet. Leave website out to read the draft one’s code.' : 'The draft website doesn’t run any code yet. Look at deploys to see how the first build is going.')
+    if (!await source.has(chosen.commit)) await command('git', ['fetch', '-q', '--depth', '1', '--', from.address, chosen.commit], code, MINUTE).catch(() => undefined)
+    return { ...chosen, folder: from.folder, about: { website: on, commit: chosen.commit, message: chosen.message, ...(draft && live && { sameOnBoth: draft.commit === live.commit }) } }
+  }
   const drawing = openDrawing({
     website, live: () => store.liveVersions(), packed, data: join(data, 'drafts'), key: randomBytes(32).toString('base64url'), env: { ...clean(), ...standIns(process.env) } as NodeJS.ProcessEnv, secrets: () => testSecrets.values(),
     limits: { page: limit('WIBLET_PREVIEW_TIMEOUT', 8000), everything: limit('WIBLET_TRY_TIMEOUT', MINUTE), memory: limit('WIBLET_PREVIEW_MEMORY', 512), quiet: limit('WIBLET_PREVIEW_IDLE', MINUTE) },
@@ -343,6 +357,9 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
   const about = async (one: Website | undefined): Promise<HostState & { trouble?: string }> => { try { return await one!.builds() } catch (error) { return { builds: [], trouble: error instanceof Problem ? error.message : 'It isn’t running.' } } }
   return {
     connect,
+    /** The website's files, as they are in the commit that one of its websites runs. */
+    async listSource(on: 'draft' | 'live', inside?: string) { const { commit, folder, about } = await codeOf(on); return { ...about, ...await source.list(commit, folder, inside) } },
+    async readSource(on: 'draft' | 'live', path: string, from?: number) { const { commit, folder, about } = await codeOf(on); return { ...about, ...await source.read(commit, folder, path, from) } },
     /** Draws drafts, and tries out what's about to go live, so the live website doesn't have to. */
     drawing,
     /** The draft website, while it's running. */

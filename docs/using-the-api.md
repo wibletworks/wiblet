@@ -55,6 +55,17 @@ const saved = await wiblet('save_draft', { page: 'home', revision: page.revision
 await wiblet('publish_page', { page: 'home', revision: saved.revision })
 ```
 
+## Read the website’s code
+
+On a server, a script can read the files behind the website, as they are in git. It never changes them.
+
+```ts
+const { commit, files } = await wiblet('list_source', { folder: 'src/pages' })
+const home = await wiblet('read_source', { path: 'src/pages/home.tsx', website: 'live' })
+```
+
+Both say which commit they read. Leave out `website` for the draft website’s code, which is the newest that builds.
+
 ## Use a plugin
 
 Each of the website’s [plugins](plugins.md) adds its own actions, with the plugin’s name in front. With the [PostHog plugin](plugins.md#posthog), this gives how one page did in the last week:
