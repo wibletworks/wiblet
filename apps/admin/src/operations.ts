@@ -476,7 +476,7 @@ export const operations = {
         pages: site?.pages.map((one) => describe(context, one).summary) ?? [],
         collections: site?.collections?.map((one) => ({ id: one.id, title: one.title, item: one.item, path: one.path, entries: entriesOf(context, one).length })) ?? [],
         settings: site?.settings ?? [],
-        plugins: site?.plugins?.map(({ name, title, screens, settings, reads }) => ({ name, title, screens, settings, ...(reads && { reads }) })) ?? [],
+        plugins: site?.plugins?.map(({ name, title, screens, pages = [], settings, reads }) => ({ name, title, screens, pages, settings, ...(reads && { reads }) })) ?? [],
       }
     },
   }),
@@ -991,13 +991,13 @@ export const operations = {
   plugin_screen: operation({
     title: 'Show a part of a plugin’s screen',
     description: 'Gives what a plugin shows in the admin, as data.',
-    input: { plugin: z.string(), place: z.enum(['menu', 'seo', 'page']), params: z.record(z.string(), z.string()).optional() },
+    input: { plugin: z.string(), place: z.enum(['menu', 'start', 'seo', 'page']), page: z.string().optional(), params: z.record(z.string(), z.string()).optional() },
     reads: true,
     screens: true,
     run: async (context, input) => {
       // What visitors sent isn't for someone who was only let in to look at the website.
       if (context.level && !reaches(context.level, 'edit')) throw new Problem('not_allowed', 'You were only let in to look at the website, and not at what its plugins keep.')
-      return { blocks: await context.website.pluginScreen(input.plugin, input.place, input.params ?? {}, isOwner(context)) }
+      return { blocks: await context.website.pluginScreen(input.plugin, input.place, input.page, input.params ?? {}, isOwner(context)) }
     },
   }),
   use_plugin: operation({

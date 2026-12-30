@@ -1,6 +1,6 @@
 // Draws what a plugin says. The plugin runs with the website, so all that gets here is words and numbers.
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import type { Act, Block, Cell, Params, ScreenPlace } from 'wiblet'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import type { Act, Block, Cell, Params, ScreenPlace, Target } from 'wiblet'
 import { call, type Answer, type ApiError } from './api.ts'
 import { ago, exactly, Notice, useRepeating } from './parts.tsx'
 
@@ -9,13 +9,16 @@ const said = (text: string, short = false) => (isTime(text) ? <time dateTime={te
 
 type Described = Answer<'list_pages'>['plugins'][number]
 
-export function PluginScreen({ plugin }: { plugin: Described }) {
+/** Where a page is in the admin. What it's asked to show is in its address, so it can be linked to, and Back works. */
+export interface Place { path: string; search: string; go: (to: string) => void }
+
+export function PluginScreen({ plugin, page, at }: { plugin: Described; page: string | undefined; at: Place }) {
   return (
     <div className="screen">
-      <h1>{plugin.title}</h1>
+      <h1>{plugin.pages.find(({ name }) => name === page)?.title ?? plugin.title}</h1>
       <Setup plugin={plugin} />
-      <PluginPart plugin={plugin.name} place="menu" />
-      {plugin.reads && <p className="when">Its code can also read {plugin.reads.map((one, index) => <span key={one}>{index > 0 && ', '}{one === 'content' ? 'everything that’s published' : <code>{one}</code>}</span>)}.</p>}
+      <PluginPart plugin={plugin.name} place="menu" page={page} at={at} />
+      {!page && plugin.reads && <p className="when">Its code can also read {plugin.reads.map((one, index) => <span key={one}>{index > 0 && ', '}{one === 'content' ? 'everything that’s published' : <code>{one}</code>}</span>)}.</p>}
     </div>
   )
 }
@@ -26,17 +29,26 @@ export function Setup({ plugin: { title, settings } }: { plugin: Described }) {
   return missing.length > 0 && <Notice title={`${title} isn’t set up yet`}><p>It needs {missing.map(({ name, label }, index) => <span key={name}>{index > 0 && ', and '}<code>{name}</code>, {label}</span>)}. Set {missing.length > 1 ? 'them' : 'it'} under <a href="/secrets">Secrets</a>.</p></Notice>
 }
 
-export function PluginPart({ plugin, place, params: first = {}, quiet }: { plugin: string; place: ScreenPlace; params?: Params; /** Shows nothing until there's something to show. */ quiet?: boolean }) {
-  const [params, setParams] = useState<Params>(first)
+const NONE: Params = {}
+export function PluginPart({ plugin, place, page, at, params: always = NONE, quiet }: { plugin: string; place: ScreenPlace; page?: string | undefined; /** Without it, what's open is only known here. */ at?: Place; /** Goes along each time. */ params?: Params; /** Shows nothing until there's something to show. */ quiet?: boolean }) {
+  const [inside, setInside] = useState<Params>(NONE)
+  const params = at ? Object.fromEntries(new URLSearchParams(at.search)) : inside
+  const key = JSON.stringify(params)
   // What shows stays with where it's from, so a box never gets another part's words, or saves its own there.
   const [shown, setShown] = useState<{ blocks: Block[]; key: string }>()
   const blocks = shown?.blocks
   const [failure, setFailure] = useState<ApiError>()
   const [busy, setBusy] = useState(false)
   const asked = useRef(0)
-  const look = (next = params) => { const mine = ++asked.current; return call('plugin_screen', { plugin, place, params: { ...first, ...next } }).then((answer) => { if (mine === asked.current) { setShown({ blocks: answer.blocks, key: JSON.stringify(next) }); setFailure(undefined) } }, (error) => { if (mine === asked.current) setFailure(error) }) }
+  const look = () => { const mine = ++asked.current; return call('plugin_screen', { plugin, place, ...(page && { page }), params: { ...always, ...params } }).then((answer) => { if (mine === asked.current) { setShown({ blocks: answer.blocks, key }); setFailure(undefined) } }, (error) => { if (mine === asked.current) setFailure(error) }) }
   useRepeating(() => { if (!busy) void look() }, 20)
-  const open = (next: Params) => { setParams(next); void look(next) }
+  const opened = useRef(key)
+  useEffect(() => { if (opened.current !== key) { opened.current = key; void look() } }, [key])
+  const lead: Lead = ({ open = NONE, to }) => {
+    const search = new URLSearchParams(open).toString()
+    const path = to === undefined ? at?.path : `/plugins/${plugin}${to === 'menu' ? '' : `/${to}`}`
+    return path ? { href: path + (search && `?${search}`) } : { onClick: () => setInside(open) }
+  }
   const use = async (tool: string, input: Record<string, unknown> = {}) => {
     setBusy(true)
     setFailure(undefined)
@@ -52,8 +64,8 @@ export function PluginPart({ plugin, place, params: first = {}, quiet }: { plugi
   if (!blocks) return failure ? <Notice tone="stop" title="This didn’t load"><p>{failure.message}</p></Notice> : <div className="waiting" />
   return (
     <div className={place === 'page' ? 'plugin of-page' : 'plugin'}>
-      {failure && <Notice tone="stop" title="That didn’t work"><p>{failure.message}</p>{Object.keys(params).length > 0 && <button type="button" className="button" onClick={() => open({})}>Go back</button>}</Notice>}
-      {blocks.map((block, index) => <Piece key={`${shown!.key} ${index}`} block={block} open={open} use={use} busy={busy} />)}
+      {failure && <Notice tone="stop" title="That didn’t work"><p>{failure.message}</p>{Object.keys(params).length > 0 && <Leading className="button" {...lead({})}>Go back</Leading>}</Notice>}
+      {blocks.map((block, index) => <Piece key={`${shown!.key} ${index}`} block={block} lead={lead} use={use} busy={busy} />)}
     </div>
   )
 }
@@ -66,33 +78,37 @@ function save({ name, text }: { name: string; text: string }) {
   setTimeout(() => URL.revokeObjectURL(link.href), 10_000)
 }
 
-interface PieceProps { open: (params: Params) => void; use: (tool: string, input?: Record<string, unknown>) => Promise<boolean>; busy: boolean }
-function Piece({ block, open, use, busy }: PieceProps & { block: Block }) {
+type Lead = (target: Target) => { href: string } | { onClick: () => void }
+/** A link, or a button where there's no address to go to. */
+const Leading = ({ href, onClick, current, ...rest }: { href?: string; onClick?: () => void; current?: boolean; className?: string; children: ReactNode }) => (href ? <a href={href} aria-current={current ? 'page' : undefined} {...rest} /> : <button type="button" aria-pressed={current} onClick={onClick} {...rest} />)
+
+interface PieceProps { lead: Lead; use: (tool: string, input?: Record<string, unknown>) => Promise<boolean>; busy: boolean }
+function Piece({ block, lead, use, busy }: PieceProps & { block: Block }) {
   if (block.kind === 'heading') return <h2>{block.text}</h2>
   if (block.kind === 'text') return <p>{said(block.text)}</p>
-  if (block.kind === 'notice') return <Notice tone={block.tone ?? 'warning'} title={block.title}>{block.text && <p>{block.text}</p>}</Notice>
+  if (block.kind === 'notice') return <Notice tone={block.tone ?? 'warning'} title={block.title}>{block.text && <p>{block.text}</p>}{block.link && <Leading className="button" {...lead(block.link)}>{block.link.label}</Leading>}</Notice>
   if (block.kind === 'numbers') return <dl className="numbers">{block.items.map((one) => <div key={one.label}><dt>{one.label}</dt><dd>{one.value}</dd>{one.note && <dd className="when">{one.note}</dd>}</div>)}</dl>
-  if (block.kind === 'links') return <nav className="tabs" aria-label={block.label}>{block.items.map((one) => <button key={one.label} type="button" aria-pressed={!!one.current} onClick={() => open(one.open)}>{one.label}</button>)}</nav>
+  if (block.kind === 'links') return <nav className="tabs" aria-label={block.label}>{block.items.map((one) => <Leading key={one.label} current={!!one.current} {...lead(one)}>{one.label}</Leading>)}</nav>
   if (block.kind === 'details') return <dl className="answer">{block.items.map((one) => <div key={one.label}><dt>{one.label}</dt><dd>{said(one.value)}</dd></div>)}</dl>
   if (block.kind === 'acts') return <div className="actions after">{block.items.map((one) => <Doing key={one.label} act={one} use={use} busy={busy} />)}</div>
   if (block.kind === 'form') return <Asking block={block} use={use} busy={busy} />
   if (block.kind === 'chart') return <Chart block={block} />
+  if (block.kind === 'bars') return <Bars block={block} />
   if (block.kind !== 'table') return null
   if (!block.rows.length) return <p className="quiet">{block.empty ?? 'Nothing yet.'}</p>
   return (
     <div className="wide"><table>
       <thead><tr>{block.columns.map((one) => <th key={one} scope="col">{one}</th>)}</tr></thead>
       <tbody>{block.rows.map((row, index) => (
-        <tr key={index}>{row.cells.map((cell, at) => <td key={at}><Inside cell={cell} open={open} /></td>)}{row.acts && <td><div className="actions">{row.acts.map((one) => <Doing key={one.label} act={one} use={use} busy={busy} />)}</div></td>}</tr>
+        <tr key={index}>{row.cells.map((cell, at) => <td key={at}><Inside cell={cell} lead={lead} /></td>)}{row.acts && <td><div className="actions">{row.acts.map((one) => <Doing key={one.label} act={one} use={use} busy={busy} />)}</div></td>}</tr>
       ))}</tbody>
     </table></div>
   )
 }
 
-function Inside({ cell, open }: { cell: Cell; open: PieceProps['open'] }) {
+function Inside({ cell, lead }: { cell: Cell; lead: Lead }) {
   if (typeof cell === 'string') return said(cell, true)
-  const to = cell.open
-  if (to) return <button type="button" className="plain" onClick={() => open(to)}>{said(cell.text, true)}</button>
+  if (cell.open || cell.to !== undefined) return <Leading className="plain" {...lead(cell)}>{said(cell.text, true)}</Leading>
   if (cell.page) return <a href={`/pages/${encodeURIComponent(cell.page)}`}>{cell.text}</a>
   return cell.quiet ? <span className="when">{said(cell.text, true)}</span> : said(cell.text, true)
 }
@@ -117,6 +133,17 @@ function Asking({ block, use, busy }: { block: Block & { kind: 'form' }; use: Pi
       {block.fields.map(({ name, label, help, value }) => <div key={name} className="field"><label htmlFor={`plugin-${name}`}>{label}</label>{help && <p className="help" id={`plugin-${name}-help`}>{help}</p>}<input key={value} id={`plugin-${name}`} name={name} defaultValue={value} required aria-describedby={help && `plugin-${name}-help`} /></div>)}
       <div className="actions"><button type="submit" className="button main" disabled={busy}>{block.label}</button>{done && <span role="status">Done</span>}</div>
     </form>
+  )
+}
+
+/** The longest is as wide as there's room for, and the others go by that. */
+function Bars({ block: { label, items, empty = 'Nothing yet.' } }: { block: Block & { kind: 'bars' } }) {
+  const most = Math.max(...items.map(({ value }) => value), 1)
+  return (
+    <figure className="bars">
+      <figcaption>{label}</figcaption>
+      {items.length ? <dl>{items.map((one) => <div key={one.label}><dt>{one.label}</dt><dd>{one.value.toLocaleString()}{one.note && <span className="when">{one.note}</span>}</dd><dd className="bar" aria-hidden="true"><span style={{ width: `${Math.max(0, one.value) / most * 100}%` }} /></dd></div>)}</dl> : <p className="quiet">{empty}</p>}
+    </figure>
   )
 }
 

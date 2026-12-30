@@ -92,7 +92,10 @@ Each step gets used on Wiblet’s own docs website before the next one starts.
     - **Done:** one list for the screens, MCP and HTTP. Each action is defined once, and a plugin’s join by themselves, such as one page’s visits from PostHog. It describes itself as OpenAPI, and an agent’s token works for it
     - **Done:** what each action gives, described too, with TypeScript types made from it
     - **Done:** a website’s own API, for what’s published and what its plugins offer. It works while the admin is off, and it’s private unless the website’s code says otherwise
-14. Pages that plugins add to the admin, dashboards that an agent can build there, and page sections that people and agents can add, fill in and reorder
+14. The admin, built up by plugins and agents:
+    - **Done:** pages that plugins add to the admin, with addresses of their own, and places for them in the admin’s own screens. Forms has an overview, answers, results and who gets emails
+    - Dashboards that an agent can build there
+    - Page sections that people and agents can add, fill in and reorder
 
 ## Not in the first version
 

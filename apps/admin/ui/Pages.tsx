@@ -1,4 +1,5 @@
 import type { Answer } from './api.ts'
+import { PluginPart } from './Plugin.tsx'
 import { Notice, PageList, websiteTrouble } from './parts.tsx'
 
 export function Pages({ site, retry }: { site: Answer<'list_pages'> | undefined; retry: () => void }) {
@@ -15,6 +16,7 @@ export function Pages({ site, retry }: { site: Answer<'list_pages'> | undefined;
       )}
       {website.older && <Notice title="The website is running older code"><p>{website.older}</p></Notice>}
       {website.on && !pages.length && <p>This website’s code has no pages yet. <a href={`${website.url}/guides/building-a-website`} target="_blank" rel="noreferrer">See how to add one</a>.</p>}
+      {site.plugins.filter((one) => one.screens.includes('start')).map((one) => <PluginPart key={one.name} plugin={one.name} place="start" quiet />)}
       {pages.length > 0 && <PageList pages={pages} />}
     </div>
   )

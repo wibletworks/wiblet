@@ -215,9 +215,9 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
       return send(response, 200, {})
     }
     if (action === 'plugin') {
-      const { plugin = '', tool, input = {}, screen = 'menu', params = {}, by = 'Someone', owner } = body
+      const { plugin = '', tool, input = {}, screen = 'menu', page, params = {}, by = 'Someone', owner } = body
       try {
-        const answer = tool ? await plugins.tool(site, plugin, tool, input, by, owner === true) : await plugins.screen(site, plugin, screen, params, owner === true)
+        const answer = tool ? await plugins.tool(site, plugin, tool, input, by, owner === true) : await plugins.screen(site, plugin, screen, params, owner === true, page)
         return answer ? send(response, 200, clean(tool ? answer : { blocks: answer })) : send(response, 404, { message: 'This website’s plugins don’t have that.' })
       } catch (error) {
         // The admin asks again and again while a screen is open, so the log only says it when it's news.

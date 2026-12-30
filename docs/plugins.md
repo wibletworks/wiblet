@@ -119,7 +119,13 @@ import { Form } from 'wiblet/forms'
 
 It’s kept in [the website’s database](deploying.md#the-websites-database). It stays through new builds, and through going back to an older one. **[Back it up](backups.md).** It’s the only place these are.
 
-In the admin, **Forms** lists the answers. Open one to read all of it, delete it, or say whether it’s spam. **Download as a spreadsheet** gives a CSV file.
+In the admin, **Forms** lists every form in the website’s code, with how many people sent it, when the last one did and from which pages. Under it are:
+
+- **Answers:** what people wrote. Open one to read all of it, delete it, or say whether it’s spam. **Download as a spreadsheet** gives a CSV file.
+- **Results:** how many came each day, and how often each choice was picked.
+- **Emails:** who hears about each answer.
+
+A page that people have sent a form from also says so in its editor. Agents get the same with `forms_list_forms`, `forms_results` and `forms_list_answers`.
 
 - **Spam:** what a machine probably sent goes in its own list, so nothing real is lost. A form also stops for a moment if more than 30 arrive in a minute.
 - **Deleting old ones:** `forms({ forms, keepDays: 180 })` does that by itself. Without it, they stay until someone deletes them.
@@ -139,7 +145,7 @@ export const contact = defineForm({
 })
 ```
 
-An owner can change who gets it under **Forms** in the admin, without touching the code. That wins from then on, until they choose **Use what the code says**. Whoever is on that list reads everything that people write in the form. So only an owner can see or change it, no agent gets a tool for it, and the screen shows who changed it and when. It belongs to the form’s name in `forms({ … })`, so a new name starts with what the code says again. So does going back to a build from before Wiblet had this.
+An owner can change who gets it under **Forms**, then **Emails**, in the admin, without touching the code. That wins from then on, until they choose **Use what the code says**. Whoever is on that list reads everything that people write in the form. So only an owner can see or change it, no agent gets a tool for it, and the screen shows who changed it and when. It belongs to the form’s name in `forms({ … })`, so a new name starts with what the code says again. So does going back to a build from before Wiblet had this.
 
 An answer to that email goes to whoever filled in the form, if the form asks for their address. If an email can’t be sent, the answer is still kept, and **Forms** says why and can send it again.
 

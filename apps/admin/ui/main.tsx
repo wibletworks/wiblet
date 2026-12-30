@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useRef, useState, type MouseEvent } from 'react'
+import { Fragment, StrictMode, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { call, door, signedOut, whoAmI, type Answer, type ApiError, type Session } from './api.ts'
 import { Agents } from './Agents.tsx'
@@ -17,20 +17,20 @@ import { Join, SignIn } from './SignIn.tsx'
 
 /** Follows links inside the admin without loading it again. */
 function usePath() {
-  const [path, setPath] = useState(location.pathname)
+  const [{ path, search }, set] = useState({ path: location.pathname, search: location.search })
   useEffect(() => {
-    const moved = () => setPath(location.pathname)
+    const moved = () => set({ path: location.pathname, search: location.search })
     addEventListener('popstate', moved)
     return () => removeEventListener('popstate', moved)
   }, [])
-  const go = (to: string) => { history.pushState(null, '', to); setPath(to) }
+  const go = (to: string) => { history.pushState(null, '', to); set({ path: location.pathname, search: location.search }) }
   const follow = (event: MouseEvent) => {
     const link = (event.target as Element).closest('a')
     if (!link || link.target || link.origin !== location.origin || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     event.preventDefault()
-    go(link.pathname)
+    go(link.pathname + link.search)
   }
-  return { path, follow, go }
+  return { path, search, follow, go }
 }
 
 export function App() {
@@ -74,7 +74,7 @@ export function App() {
 }
 
 function Admin({ session, changed, signOut }: { session: Session & { me: NonNullable<Session['me']> }; changed: (session: Session) => void; signOut: () => void }) {
-  const { path, follow, go } = usePath()
+  const { path, search, follow, go } = usePath()
   const [site, setSite] = useState<Answer<'list_pages'>>()
   const [failure, setFailure] = useState<ApiError>()
   const refresh = () => { call('list_pages', {}).then((answer) => { setSite(answer); setFailure(undefined) }, setFailure) }
@@ -84,7 +84,8 @@ function Admin({ session, changed, signOut }: { session: Session & { me: NonNull
   const pageId = /^\/pages\/([^/]+)$/.exec(path)?.[1]
   const editing = pageId && decodeURIComponent(pageId)
   const collectionId = /^\/collections\/([^/]+)$/.exec(path)?.[1] ?? (editing && editing.includes('/') ? editing.split('/')[0] : undefined)
-  const plugin = site?.plugins.find((one) => path === `/plugins/${one.name}` && one.screens.includes('menu'))
+  const [, pluginName, pluginPage] = /^\/plugins\/([^/]+)(?:\/([^/]+))?$/.exec(path) ?? []
+  const plugin = site?.plugins.find((one) => one.name === pluginName && one.screens.includes('menu') && (!pluginPage || one.pages.some(({ name }) => name === pluginPage)))
   const website = site?.website
   const needsSecrets = path === '/secrets' || [...site?.settings ?? [], ...site?.plugins.flatMap((one) => one.settings) ?? []].length > 0
   // On a narrow screen the menu slides, so this brings the current place into it.
@@ -100,7 +101,10 @@ function Admin({ session, changed, signOut }: { session: Session & { me: NonNull
           {site?.collections.map((one) => <a key={one.id} href={`/collections/${one.id}`} aria-current={collectionId === one.id ? 'page' : undefined}><Icon name="entries" /> {one.title}</a>)}
           <a href="/media" aria-current={path === '/media' ? 'page' : undefined}><Icon name="media" /> Media</a>
           <a href="/seo" aria-current={/^\/seo(\/|$)/.test(path) ? 'page' : undefined}><Icon name="search" /> SEO</a>
-          {site?.plugins.filter((one) => one.screens.includes('menu')).map((one) => <a key={one.name} href={`/plugins/${one.name}`} aria-current={path === `/plugins/${one.name}` ? 'page' : undefined}><Icon name="plugin" /> {one.title}</a>)}
+          {site?.plugins.filter((one) => one.screens.includes('menu')).map((one) => <Fragment key={one.name}>
+            <a href={`/plugins/${one.name}`} aria-current={path === `/plugins/${one.name}` ? 'page' : undefined}><Icon name="plugin" /> {one.title}</a>
+            {one === plugin && one.pages.map(({ name, title }) => <a key={name} className="under" href={`/plugins/${one.name}/${name}`} aria-current={pluginPage === name ? 'page' : undefined}>{title}</a>)}
+          </Fragment>)}
           {session.onServer && <a href="/deploy" aria-current={path === '/deploy' ? 'page' : undefined}><Icon name="deploy" /> Deploy</a>}
           {(session.onServer || needsSecrets) && <a href="/secrets" aria-current={path === '/secrets' ? 'page' : undefined}><Icon name="secret" /> Secrets</a>}
           <a href="/agents" aria-current={path === '/agents' ? 'page' : undefined}><Icon name="agent" /> Agents</a>
@@ -118,7 +122,7 @@ function Admin({ session, changed, signOut }: { session: Session & { me: NonNull
       <main>
         {/* A page that's open says what it means for the draft. */}
         {failure && !(editing && failure.code === 'database_off') && <Notice tone="stop" title="The admin has a problem"><p>{failure.message}</p></Notice>}
-        {path === '/deploy' && session.onServer ? <Deploy owner={session.me.owner} /> : path === '/secrets' ? <Secrets owner={session.me.owner} /> : path === '/agents' ? <Agents onServer={session.onServer} onlyHere={session.onlyHere} /> : /^\/seo(\/titles|\/redirects|\/plugins\/[\w-]+)?$/.test(path) ? <Seo path={path} owner={session.me.owner} plugins={site?.plugins.filter((one) => one.screens.includes('seo')) ?? []} /> : plugin ? <PluginScreen key={plugin.name} plugin={plugin} /> : path === '/media' ? <MediaScreen /> : path === '/people' ? <People session={session} changed={changed} signOut={signOut} /> : editing ? <Editor key={editing} id={editing} go={go} me={session.me} plugins={site?.plugins.filter((one) => one.screens.includes('page')).map((one) => one.name)} /> : collectionId ? <CollectionScreen key={collectionId} id={collectionId} go={go} /> : path === '/' ? <Pages site={site} retry={refresh} /> : (
+        {path === '/deploy' && session.onServer ? <Deploy owner={session.me.owner} /> : path === '/secrets' ? <Secrets owner={session.me.owner} /> : path === '/agents' ? <Agents onServer={session.onServer} onlyHere={session.onlyHere} /> : /^\/seo(\/titles|\/redirects|\/plugins\/[\w-]+)?$/.test(path) ? <Seo path={path} search={search} go={go} owner={session.me.owner} plugins={site?.plugins.filter((one) => one.screens.includes('seo')) ?? []} /> : plugin ? <PluginScreen key={path} plugin={plugin} page={pluginPage} at={{ path, search, go }} /> : path === '/media' ? <MediaScreen /> : path === '/people' ? <People session={session} changed={changed} signOut={signOut} /> : editing ? <Editor key={editing} id={editing} go={go} me={session.me} plugins={site?.plugins.filter((one) => one.screens.includes('page')).map((one) => one.name)} /> : collectionId ? <CollectionScreen key={collectionId} id={collectionId} go={go} /> : path === '/' ? <Pages site={site} retry={refresh} /> : (
           <div className="screen"><h1>There’s nothing at this address</h1><p><a href="/">Go to your pages</a></p></div>
         )}
       </main>

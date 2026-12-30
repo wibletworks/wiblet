@@ -3,7 +3,7 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import type { SeoPage, SeoProblem, SeoReport } from '../src/seo.ts'
 import { call, type Answer, type ApiError } from './api.ts'
 import { ago, Icon, Notice, State, useRepeating } from './parts.tsx'
-import { PluginPart, Setup } from './Plugin.tsx'
+import { PluginPart, Setup, type Place } from './Plugin.tsx'
 
 type Addresses = Answer<'list_redirects'>
 
@@ -15,7 +15,7 @@ const Top = ({ path, plugins, children }: { path: string; plugins: Plugins; chil
   <nav className="tabs" aria-label="SEO">{[...TABS, ...plugins.map((one) => [ofPlugin(one.name), one.title] as const)].map(([to, name]) => <a key={to} href={to} aria-current={path === to ? 'page' : undefined}>{name}</a>)}</nav>
 </>
 
-export function Seo({ path, owner, plugins }: { path: string; owner: boolean; /** The ones that add to this. */ plugins: Plugins }) {
+export function Seo({ path, search, go, owner, plugins }: Place & { owner: boolean; /** The ones that add to this. */ plugins: Plugins }) {
   const [report, setReport] = useState<SeoReport>()
   const [failure, setFailure] = useState<ApiError>()
   const [busy, setBusy] = useState(false)
@@ -23,7 +23,7 @@ export function Seo({ path, owner, plugins }: { path: string; owner: boolean; /*
   useRepeating(() => { if (!busy) call('seo_report', {}).then(setReport, setFailure) }, 10)
   if (path === '/seo/redirects') return <Redirects plugins={plugins} />
   const plugin = plugins.find((one) => path === ofPlugin(one.name))
-  if (plugin) return <div className="screen"><Top path={path} plugins={plugins} /><Setup plugin={plugin} /><PluginPart key={plugin.name} plugin={plugin.name} place="seo" /></div>
+  if (plugin) return <div className="screen"><Top path={path} plugins={plugins} /><Setup plugin={plugin} /><PluginPart key={plugin.name} plugin={plugin.name} place="seo" at={{ path, search, go }} /></div>
   return (
     <div className="screen">
       <Top path={path} plugins={plugins}>{path === '/seo' && report && <button type="button" className="button" disabled={busy || report.checking} onClick={() => void act(call('check_site', {}))}>{busy || report.checking ? 'Checking…' : 'Check now'}</button>}</Top>

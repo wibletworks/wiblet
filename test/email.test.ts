@@ -34,7 +34,7 @@ test('a form tells someone by email, through whatever sends it', async (t) => {
   // One that Resend refuses is kept, says why, and can go again.
   await fill(site.url)
   await until(async () => /Verify its domain in Resend first/.test((await site.tool('forms', 'list_answers', { form: 'contact' })).body.answer.answers[0].email))
-  assert.match(JSON.stringify((await site.screen('forms')).body), /One answer wasn’t emailed/)
+  assert.match(JSON.stringify((await site.screen('forms')).body), /One answer to “Contact” wasn’t emailed/)
   const { answers: [failed] } = (await site.tool('forms', 'list_answers', { form: 'contact' })).body.answer
   assert.equal((await site.tool('forms', 'send_again', { id: failed.id })).body.answer.email, 'Sent')
 
@@ -53,7 +53,7 @@ test('answers are kept when email isn’t set up, and the admin says so', async 
     await fill(site.url)
     await until(async () => !!(await site.tool('forms', 'list_answers', { form: 'contact' })).body.answer.answers[0]?.email)
     assert.ok((await site.tool('forms', 'list_answers', { form: 'contact' })).body.answer.answers[0].email.startsWith(why))
-    assert.match(JSON.stringify((await site.screen('forms')).body), new RegExp(`Nobody gets an email about these.*${why.slice(0, 12)}`))
+    assert.match(JSON.stringify((await site.screen('forms')).body), new RegExp(`Nobody gets an email about “Contact”.*${why.slice(0, 12)}`))
   }
   const site = await openWebsite(t, [email({ from: 'a@b.example', api: 'http://127.0.0.1:9' })], { RESEND_API_KEY: 'x' }, { test: true })
   assert.match((await site.tool('email', 'send_test', { to: 'a@b.example' })).body.message, /draft website doesn’t send email/)
@@ -66,12 +66,12 @@ test('an owner changes who hears about a form and who emails come from, and nobo
   const plugins = [forms({ forms: { contact: contact(), quiet: defineForm({ title: 'Quiet', fields: { name: { kind: 'text', label: 'Name' } } }) } }), email({ from: 'The Harbour <hello@harbour.example>', api: resend })]
   const site = await openWebsite(t, plugins, { RESEND_API_KEY: 're_secret' })
   const owner = (plugin: string, tool: string, input: object = {}) => site.ask({ plugin, tool, input, by: 'Olive', owner: true })
-  const see = async (plugin: string, more: object = {}) => JSON.stringify((await site.ask({ plugin, screen: 'menu', params: {}, ...more })).body.blocks)
+  const see = async (plugin: string, page?: string, more: object = {}) => JSON.stringify((await site.ask({ plugin, ...(page ? { page } : { screen: 'menu' }), params: {}, ...more })).body.blocks)
   const sent = async () => { const before = got.length; await fill(site.url); await until(async () => got.length > before); return got.at(-1) }
 
   // Someone who isn't an owner sees no addresses and can't change them, whichever admin asks.
-  assert.match(await see('forms', { owner: true }), /office@harbour\.example/)
-  assert.doesNotMatch(await see('forms'), /office@harbour\.example|set_recipients/)
+  assert.match(await see('forms', 'emails', { owner: true }), /office@harbour\.example/)
+  assert.doesNotMatch(await see('forms', 'emails'), /office@harbour\.example|set_recipients/)
   assert.doesNotMatch(await see('email'), /set_sender/)
   for (const [plugin, tool, input] of [['forms', 'set_recipients', { form: 'contact', addresses: 'eve@example.com' }], ['forms', 'stop_emails', { form: 'contact' }], ['forms', 'follow_code', { form: 'contact' }], ['email', 'set_sender', { from: 'eve@example.com' }], ['email', 'follow_code', {}]] as const) {
     for (const more of [{}, { owner: 'yes' }, { owner: false }]) { const { status, body } = await site.ask({ plugin, tool, input, by: 'Eve', ...more }); assert.equal(status, 422); assert.match(body.message, /Only an owner/) }
@@ -85,19 +85,19 @@ test('an owner changes who hears about a form and who emails come from, and nobo
   await owner('email', 'set_sender', { from: 'The Pier <pier@harbour.example>' })
   const next = await sent()
   assert.deepEqual([next.to, next.from], [['sam@harbour.example', 'ana@harbour.example'], 'The Pier <pier@harbour.example>'])
-  const screen = await see('forms', { owner: true })
+  const screen = await see('forms', 'emails', { owner: true })
   assert.match(screen, /The website’s code says office@harbour\.example/)
   assert.match(screen, /"sam@harbour\.example, ana@harbour\.example","Olive"/)
-  assert.match(await see('email', { owner: true }), /"The Pier <pier@harbour\.example>","Olive"/)
+  assert.match(await see('email', undefined, { owner: true }), /"The Pier <pier@harbour\.example>","Olive"/)
 
   // Someone who isn't an owner doesn't get to read them where the emails are listed either.
-  for (const seen of [await see('email'), await see('forms'), JSON.stringify((await site.tool('email', 'list_sent')).body)]) assert.doesNotMatch(seen, /sam@harbour|office@harbour/)
+  for (const seen of [await see('email'), await see('forms', 'emails'), await see('forms'), await see('forms', undefined, { owner: true }), JSON.stringify((await site.tool('email', 'list_sent')).body)]) assert.doesNotMatch(seen, /sam@harbour|office@harbour/)
   assert.match(await see('email'), /2 addresses/)
   // Only a change is a line in the history.
   await owner('forms', 'set_recipients', { form: 'contact', addresses: 'sam@harbour.example ana@harbour.example' })
   await owner('forms', 'follow_code', { form: 'quiet' })
-  assert.equal((await see('forms', { owner: true })).match(/"Olive"/g)!.length, 1)
-  assert.doesNotMatch(await see('forms', { owner: true, params: { form: 'quiet' } }), /"Olive"/)
+  assert.equal((await see('forms', 'emails', { owner: true })).match(/"Olive"/g)!.length, 1)
+  assert.doesNotMatch(await see('forms', 'emails', { owner: true, params: { form: 'quiet' } }), /"Olive"/)
 
   // With nobody to tell, an answer isn't waiting for an email.
   await owner('forms', 'stop_emails', { form: 'contact' })
@@ -107,5 +107,5 @@ test('an owner changes who hears about a form and who emails come from, and nobo
   await owner('email', 'follow_code')
   const back = await sent()
   assert.deepEqual([back.to, back.from], [['office@harbour.example'], 'The Harbour <hello@harbour.example>'])
-  assert.match(await see('forms', { owner: true, params: { form: 'quiet' } }), /Nobody gets one now/)
+  assert.match(await see('forms', 'emails', { owner: true, params: { form: 'quiet' } }), /Nobody gets one now/)
 })
