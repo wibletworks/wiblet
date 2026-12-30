@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { WebSocket } from 'ws'
 import { startAdmin } from '../apps/admin/src/server.ts'
-import { install, keys } from './install.ts'
+import { askDatabase, install, keys, sharedDatabase } from './install.ts'
 
 const root = join(import.meta.dirname, '..')
 const ADDRESS = 'https://admin.example.com'
@@ -16,7 +16,7 @@ const PASSWORD = 'correct horse battery'
 
 async function openServer(t: TestContext) {
   const it = await install(t)
-  const admin = await startAdmin({ port: 0, address: ADDRESS, websiteUrl: it.site.url, websiteAddress: 'https://www.example.com', keys, database: join(it.folder, 'server.db'), media: join(it.folder, 'server'), guides: join(root, 'docs'), screens: join(root, 'apps/admin/dist') })
+  const admin = await startAdmin({ port: 0, address: ADDRESS, websiteUrl: it.site.url, websiteAddress: 'https://www.example.com', keys, database: await it.placeOf('server'), media: join(it.folder, 'server'), guides: join(root, 'docs'), screens: join(root, 'apps/admin/dist') })
   t.after(() => admin.stop().catch(() => undefined))
   const jar = new Map<string, string>()
   /** As it comes from what's in front of the admin. */
@@ -60,7 +60,7 @@ test('an admin on a server is shut until someone opens the link in its log', asy
 
   // Once someone has an account, starting again gives no link.
   await admin.stop()
-  const again = await startAdmin({ port: 0, address: ADDRESS, websiteUrl: it.site.url, keys, database: join(it.folder, 'server.db'), media: join(it.folder, 'server'), guides: join(root, 'docs'), screens: join(root, 'apps/admin/dist') })
+  const again = await startAdmin({ port: 0, address: ADDRESS, websiteUrl: it.site.url, keys, database: await it.placeOf('server'), media: join(it.folder, 'server'), guides: join(root, 'docs'), screens: join(root, 'apps/admin/dist') })
   assert.equal(again.firstLink, undefined)
   await again.stop()
 })
@@ -99,10 +99,9 @@ test('nobody can fill it up with half-finished sign-ins, or keep it busy with wr
   assert.ok(tries.some(({ status }) => status === 429) && tries.some(({ status }) => status === 401))
   assert.equal((await post('sign_in', { email: 'sam@example.com', password: PASSWORD })).status, 200, 'and it’s over in a moment')
   for (let index = 0; index < 520; index++) assert.equal((await post('/oauth/register', { client_name: `${index}`, redirect_uris: ['http://localhost/back'], token_endpoint_auth_method: 'none' })).status, 201)
-  const { DatabaseSync } = await import('node:sqlite')
-  const db = new DatabaseSync(join(it.folder, 'server.db'), { readOnly: true })
-  assert.ok(Number((db.prepare(`SELECT count(*) AS all_of_them FROM oauth WHERE model = 'Client'`).get() as { all_of_them: number }).all_of_them) <= 501)
-  db.close()
+  const { url, schema } = await it.placeOf('server')
+  const [{ clients }] = await askDatabase<{ clients: number }>(url!, `SELECT count(*)::int AS clients FROM ${schema}.oauth WHERE model = 'Client'`) as [{ clients: number }]
+  assert.ok(clients <= 501, String(clients))
 })
 
 test('it says what a server still needs, and doesn’t open to other computers by accident', async (t) => {
@@ -116,8 +115,8 @@ test('it says what a server still needs, and doesn’t open to other computers b
   })
   assert.match((await run({ HOST: '0.0.0.0', WIBLET_ADMIN_DATA: folder }))[1], /Other computers could open this admin/)
   assert.match((await run({ WIBLET_ADDRESS: 'http://admin.example.com' }))[1], /has to start with https/)
-  assert.match((await run({ WIBLET_ADDRESS: ADDRESS }))[1], /WIBLET_SITE_URL[\s\S]*WIBLET_SITE_KEY[\s\S]*WIBLET_DATA/)
-  const [code, said] = await run({ WIBLET_ADDRESS: ADDRESS, WIBLET_SITE_URL: 'http://localhost:1', WIBLET_SITE_KEY: 'a-key-for-the-test-that-is-long', WIBLET_DATA: folder })
+  assert.match((await run({ WIBLET_ADDRESS: ADDRESS }))[1], /WIBLET_SITE_URL[\s\S]*WIBLET_SITE_KEY[\s\S]*WIBLET_DATA[\s\S]*WIBLET_ADMIN_DATABASE_URL/)
+  const [code, said] = await run({ WIBLET_ADDRESS: ADDRESS, WIBLET_SITE_URL: 'http://localhost:1', WIBLET_SITE_KEY: 'a-key-for-the-test-that-is-long', WIBLET_DATA: folder, WIBLET_ADMIN_DATABASE_URL: await sharedDatabase() })
   assert.equal(code, 0, 'it stops by itself')
   assert.match(said, /https:\/\/admin\.example\.com\/join#[\w-]{43}[\s\S]*Admin {4}https:\/\/admin\.example\.com/)
 })

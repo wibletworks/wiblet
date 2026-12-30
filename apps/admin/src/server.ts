@@ -5,9 +5,12 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { extname, join, normalize } from 'node:path'
 import { listen, readJson, send } from 'wiblet/http'
 import { mediaOf } from 'wiblet/content'
+import { DatabaseOff } from 'wiblet/postgres'
 import type { Keys } from 'wiblet/keys'
 import { openMedia } from 'wiblet/media'
 import { isLevel, openAccess, type AgentRow } from './access.ts'
+import { openAdminDatabase, type DatabasePlace } from './database.ts'
+import { openKeeping } from './keeping.ts'
 import { openSeo } from './seo.ts'
 import { openDeploys } from './deploys.ts'
 import { openLive } from './live.ts'
@@ -42,8 +45,10 @@ export interface AdminOptions {
   /** Where to tell search engines about changes, for the tests. */
   indexNow?: string
   deploys?: { data: string; test?: { address: string; port: number } | undefined } | undefined
-  /** The SQLite file. */
-  database: string
+  /** Its Postgres database. */
+  database: DatabasePlace
+  /** Another admin has taken the database, so this one can't do anything any more. */
+  lost?: () => void
   /** The folder for the media library's files. */
   media: string
   /** The folder of Wiblet's guides. */
@@ -54,23 +59,31 @@ export interface AdminOptions {
   owner?: string | undefined
 }
 
-export async function startAdmin({ port, host: listenOn, address, websiteUrl, websiteAddress, deploys: deploying, indexNow, keys, database, media: folder, guides, screens, owner }: AdminOptions) {
-  const store = openStore(database)
+export async function startAdmin({ port, host: listenOn, address, websiteUrl, websiteAddress, deploys: deploying, indexNow, keys, database: place, lost, media: folder, guides, screens, owner }: AdminOptions) {
+  // Something may be looking after this server, and wants to know that it's there while it still waits for the database.
+  let answer: (request: IncomingMessage, response: ServerResponse) => void = ({ url }, response) => (url === '/health' ? send(response, 200, { ok: true }) : send(response, 503, { message: 'Wiblet is still starting. Try again in a moment.' }))
+  const server = createServer((request, response) => answer(request, response))
+  const url = await listen(server, port, listenOn)
+  const database = openAdminDatabase(place)
+  const { ask } = database
+  let gone = false
+  const keeping = await openKeeping({ database, lost: () => { gone = true; lost?.() } }).catch(async (error: unknown) => { server.close(); server.closeAllConnections(); await database.stop(); throw error })
+  const store = await openStore(keeping)
   const media = openMedia(folder)
   const website = connectWebsite(websiteUrl, keys.site, websiteAddress)
   const changed = () => { live.changed(); local.changed() }
   const together = openTogether(store, changed, () => local.changed())
   const local = openLocal(website, media, () => openDrafts({ store, website }), together.people)
-  const people = openPeople(store.db, (id) => live.left(id))
-  const deploys = address && deploying ? openDeploys({ db: store.db, store, media, website, siteKey: keys.site, data: deploying.data, test: deploying.test && { ...deploying.test, host: listenOn }, here: new URL(address).hostname === 'localhost', changed }) : undefined
-  const seo = openSeo({ db: store.db, website, siteKey: keys.site, everything: () => everything(as('Wiblet')), changed, indexNow })
+  const people = openPeople(ask, (id) => live.left(id))
+  const deploys = address && deploying ? openDeploys({ store, media, website, siteKey: keys.site, data: deploying.data, test: deploying.test && { ...deploying.test, host: listenOn }, here: new URL(address).hostname === 'localhost', changed }) : undefined
+  const seo = openSeo({ store, website, siteKey: keys.site, everything: () => everything(as('Wiblet')), changed, indexNow })
   const context = { deploys, seo, store, people, together, media, startPictures: new Map<string, string | undefined>(), website, guides, changed, onServer: !!address }
   const addressOf = ({ headers: { host } }: IncomingMessage) => address ?? `http://${host}`
   const as = (by: string, at = '', owner = false, self?: string): Context => ({ ...context, by, owner, self, address: at })
-  const access = openAccess(store.db, address ? undefined : keys.agent, !!address)
+  const access = await openAccess(ask, address ? undefined : keys.agent, !!address)
   /** What an agent's changes are by. */
   const nameOf = ({ name, person }: AgentRow) => (person ? `${name} for ${person.name}` : name)
-  const provider = openProvider(() => people.settings().provider)
+  const provider = openProvider(async () => (await people.settings()).provider)
   /** What to say to someone whose sign-in elsewhere didn't work, once they're back. */
   const problems = new Map<string, string>()
 
@@ -85,12 +98,12 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
   /** Without a value, it's forgotten. */
   const remember = (response: ServerResponse, name: string, value = '', seconds = 0) => response.appendHeader('set-cookie', `${name}=${value}; Path=/; HttpOnly; SameSite=Lax;${address?.startsWith('https:') ? ' Secure;' : ''} Max-Age=${value ? seconds : 0}`)
   const trip = `${cookie}_trip`
-  const oauth = openOAuth(store.db, access, cookie, keys.site, addressOf)
-  const who = (request: IncomingMessage): Me | undefined => (address || people.signIn() ? people.who(session(request)) : { id: '', name: owner ?? 'You', owner: true })
+  const oauth = openOAuth(ask, access, cookie, keys.site, addressOf)
+  const who = async (request: IncomingMessage): Promise<Me | undefined> => (address || await people.signIn() ? people.who(session(request)) : { id: '', name: owner ?? 'You', owner: true })
   const words = <Name extends string>(given: unknown, ...names: Name[]) => Object.fromEntries(names.map((name) => { const value = (given as Record<string, unknown> | null)?.[name]; return [name, typeof value === 'string' ? value : ''] })) as Record<Name, string>
-  function enter(request: IncomingMessage, response: ServerResponse, token: string) {
-    const before = who(request)
-    people.leave(session(request))
+  async function enter(request: IncomingMessage, response: ServerResponse, token: string) {
+    const before = await who(request)
+    await people.leave(session(request))
     remember(response, cookie, token, 30 * 24 * 60 * 60)
     // Every open screen has to show who it is again.
     live.left(before?.id ?? '')
@@ -100,21 +113,22 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
 
   /** Signing in and out, which has to work for someone who isn't. */
   async function door(request: IncomingMessage, response: ServerResponse, action: string) {
-    const now = (me = who(request)) => {
-      const { provider, passwords } = people.settings()
-      return { signIn: !!address || people.signIn(), passwords, ...(address && { onServer: true as const, ...(!people.signIn() && { nobodyYet: true as const }) }), ...(provider && { provider: provider.name }), ...(me && { me: { ...me, connected: people.isConnected(me.id) } }) }
+    const now = async (given?: Me) => {
+      const me = given ?? await who(request)
+      const [{ provider, passwords }, signIn] = [await people.settings(), await people.signIn()]
+      return { signIn: !!address || signIn, passwords, ...(address && { onServer: true as const, ...(!signIn && { nobodyYet: true as const }) }), ...(provider && { provider: provider.name }), ...(me && { me: { ...me, connected: await people.isConnected(me.id) } }) }
     }
     if (action === 'me') {
       const id = read(request, trip)
       const problem = id && problems.get(id)
       if (problem) { problems.delete(id); remember(response, trip) }
-      return send(response, 200, { ...now(), ...(problem && { problem }) })
+      return send(response, 200, { ...await now(), ...(problem && { problem }) })
     }
     const given = await readJson(request, 10_000) ?? {}
     const { token, ...details } = words(given, 'token', 'name', 'email', 'password') satisfies Details & { token: string }
-    if (action === 'link') return send(response, 200, people.link(token))
+    if (action === 'link') return send(response, 200, await people.link(token))
     if (action === 'elsewhere') {
-      const connecting = (given as { connect?: unknown }).connect === true ? who(request)?.id : undefined
+      const connecting = (given as { connect?: unknown }).connect === true ? (await who(request))?.id : undefined
       // Someone may be on their way to approve an agent.
       const to = /^\/approve\/[\w-]+$/.exec(words(given, 'to').to)?.[0]
       const { id, url } = await provider.leave(`${addressOf(request)}/signed-in`, { invite: token || undefined, me: connecting, to })
@@ -122,18 +136,19 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
       return send(response, 200, { url })
     }
     if (action === 'sign_out') {
-      const before = who(request)
-      people.leave(session(request))
+      const before = await who(request)
+      await people.leave(session(request))
       if (before) live.left(before.id)
       remember(response, cookie)
       return send(response, 200, {})
     }
     if (action === 'start' && address) throw new Problem('not_allowed', 'On a server, the first account is made with the link in Wiblet’s log.')
-    const isFirst = !people.signIn()
+    const isFirst = !(await people.signIn())
     const next = await (action === 'sign_in' ? people.enter(details.email, details.password) : action === 'start' ? people.start(details) : people.useLink(token, details))
-    if (isFirst) access.adopt(people.who(next)!.id)
-    enter(request, response, next)
-    return send(response, 200, now(people.who(next)))
+    const me = await people.who(next)
+    if (isFirst && me) await access.adopt(me.id)
+    await enter(request, response, next)
+    return send(response, 200, await now(me))
   }
 
   /** Someone is back from signing in elsewhere. */
@@ -143,8 +158,8 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
     try {
       const { claims, to, ...why } = await provider.arrive(id, new URL(request.url!, 'http://admin').search)
       location = to ?? '/'
-      if (why.me && who(request)?.id !== why.me) throw new Problem('signed_out', 'You were signed out in the meantime. Sign in, then connect it again.')
-      enter(request, response, people.enterWith(claims, why))
+      if (why.me && (await who(request))?.id !== why.me) throw new Problem('signed_out', 'You were signed out in the meantime. Sign in, then connect it again.')
+      await enter(request, response, await people.enterWith(claims, why))
       remember(response, trip)
     } catch (error) {
       if (!(error instanceof Problem)) throw error
@@ -156,23 +171,23 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
 
   /** How people sign in. An agent can't see or change this, because it has the provider's secret in it. */
   async function settings(request: IncomingMessage, response: ServerResponse, me: Me) {
-    if (!me.owner || !people.signIn()) throw new Problem('not_allowed', 'Only an owner can change how people sign in.')
+    if (!me.owner || !(await people.signIn())) throw new Problem('not_allowed', 'Only an owner can change how people sign in.')
     if (request.method === 'POST') {
       const given = (await readJson(request, 10_000) ?? {}) as { passwords?: unknown; domains?: unknown; remove?: unknown }
-      if (typeof given.passwords === 'boolean') people.setPasswords(given.passwords, me.id)
-      else if (given.remove) people.setProvider(undefined, me.id)
+      if (typeof given.passwords === 'boolean') await people.setPasswords(given.passwords, me.id)
+      else if (given.remove) await people.setProvider(undefined, me.id)
       else {
         const { name, issuer, clientId, clientSecret } = words(given, 'name', 'issuer', 'clientId', 'clientSecret')
-        const before = people.settings().provider
+        const before = (await people.settings()).provider
         const next: Provider = { name: name.trim(), issuer: issuer.trim(), clientId: clientId.trim(), clientSecret: clientSecret.trim() || before?.clientSecret || '', domains: words(given, 'domains').domains.toLowerCase().split(/[\s,]+/).map((one) => one.replace(/^@/, '')).filter(Boolean) }
         if (!next.name || !next.issuer || !next.clientId || !next.clientSecret) throw new Problem('invalid', 'Fill in the name, the address, the client ID and the client secret.')
         const wrong = next.domains.find((one) => !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(one))
         if (wrong) throw new Problem('invalid', `“${wrong}” isn’t the end of an email address, such as example.com.`)
-        people.setProvider(await provider.check(next))
+        await people.setProvider(await provider.check(next))
       }
       changed()
     }
-    const { provider: now, passwords } = people.settings()
+    const { provider: now, passwords } = await people.settings()
     return send(response, 200, { passwords, back: `${addressOf(request)}/signed-in`, ...(now && { provider: { name: now.name, issuer: now.issuer, clientId: now.clientId, domains: now.domains.join(', ') } }) })
   }
 
@@ -182,13 +197,13 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
     if (request.method === 'POST') {
       const given = await readJson(request, 10_000)
       const { name, level, remove } = words(given, 'name', 'level', 'remove')
-      if (remove) { access.remove(remove, me); oauth.forget(remove) }
+      if (remove) { await access.remove(remove, me); await oauth.forget(remove) }
       else if (!isLevel(level)) throw new Problem('invalid', 'Choose what it can do.')
-      else token = access.makeToken(name, level, me)
+      else token = await access.makeToken(name, level, me)
       changed()
     }
     return send(response, 200, {
-      url: `${addressOf(request)}/mcp`, agents: access.list(me), ...(token && { token }),
+      url: `${addressOf(request)}/mcp`, agents: await access.list(me), ...(token && { token }),
       tools: Object.values(operations).map((one) => ({ title: one.title, level: levelOf(one) })),
     })
   }
@@ -196,7 +211,7 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
   /** Someone says yes or no to an agent that wants to sign in. */
   async function approve(request: IncomingMessage, response: ServerResponse) {
     if (!isOurs(request) || !request.headers.origin) return send(response, 403, { message: 'This came from another website.' })
-    const me = who(request)
+    const me = await who(request)
     if (!me) throw new Problem('signed_out', 'Sign in to carry on.')
     const given = await readJson(request, 10_000)
     const { answer, name, level } = words(given, 'answer', 'name', 'level')
@@ -224,7 +239,7 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
     if (path === '/mcp' || (/^Bearer /i.test(request.headers.authorization ?? '') && (operation || picture))) {
       const agent = await oauth.find(request)
       if (!agent) return oauth.refuse(request, response)
-      access.used(agent)
+      await access.used(agent)
       if (picture && request.method === 'GET') return showPicture(request, response, picture)
       if (request.method !== 'POST') return response.writeHead(405, { allow: 'POST' }).end()
       const given = await readJson(request, LARGEST_REQUEST)
@@ -241,7 +256,7 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
       const json = request.method === 'POST' && request.headers['content-type'] === 'application/json'
       const action = path.slice(5)
       if ((action === 'me' && request.method === 'GET') || (json && ['sign_in', 'sign_out', 'start', 'link', 'join', 'elsewhere'].includes(action))) return door(request, response, action)
-      const me = who(request)
+      const me = await who(request)
       if (!me) throw new Problem('signed_out', 'Sign in to carry on.')
       if (action === 'sign_in_settings' && (json || request.method === 'GET')) return settings(request, response, me)
       if (action === 'agents' && (json || request.method === 'GET')) return agents(request, response, me)
@@ -250,7 +265,7 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
     }
 
     if (path === '/signed-in' && request.method === 'GET') return back(request, response)
-    if (picture && request.method === 'GET') return who(request) ? showPicture(request, response, picture) : response.writeHead(401).end()
+    if (picture && request.method === 'GET') return await who(request) ? showPicture(request, response, picture) : response.writeHead(401).end()
 
     const asset = join(screens, normalize(path))
     const file = extname(path) && existsSync(asset) ? asset : join(screens, 'index.html')
@@ -259,21 +274,24 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
     response.end(readFileSync(file))
   }
 
-  const server = createServer((request, response) => {
+  const live = openLive(server, async (request) => (isHere(request) && isOurs(request) ? who(request) : undefined), () => together, (page) => run(as('You'), 'get_page', { page }))
+  const firstLink = address && !(await people.signIn()) ? `${address}/join#${await people.firstLink()}` : undefined
+  answer = (request, response) => {
+    if (gone) return send(response, 503, { message: 'Another Wiblet admin is using this one’s database now, so this one has stopped.' })
     handle(request, response).catch((error: unknown) => {
       if (response.headersSent) return response.end()
       if (error instanceof Problem) return send(response, STATUS[error.code], { code: error.code, message: error.message, problems: error.problems })
+      if (error instanceof DatabaseOff) return send(response, 503, { code: 'database_off', message: error.message })
       if (error instanceof SyntaxError || error instanceof URIError) return send(response, 400, { message: 'That request can’t be read.' })
       console.error(error)
       send(response, 500, { message: 'Wiblet hit a fault of its own. Its terminal shows more.' })
     })
-  })
-  const live = openLive(server, (request) => (isHere(request) && isOurs(request) ? who(request) : undefined), () => together, (page) => run(as('You'), 'get_page', { page }))
+  }
   return {
-    url: await listen(server, port, listenOn),
+    url,
     /** For whoever can read a server's log: a link to make the first account with, until someone has. */
-    firstLink: address && !people.signIn() ? `${address}/join#${people.firstLink()}` : undefined,
+    firstLink,
     deploys,
-    stop: async () => { await deploys?.stop(); local.stop(); await seo.stop(); live.stop(); server.closeAllConnections(); await new Promise((done) => server.close(done)); together.stop(); store.close() },
+    stop: async () => { await deploys?.stop(); local.stop(); await seo.stop(); live.stop(); server.closeAllConnections(); await new Promise((done) => server.close(done)); together.stop(); await keeping.stop() },
   }
 }
