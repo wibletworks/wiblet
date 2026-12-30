@@ -7,10 +7,12 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { test, type TestContext } from 'node:test'
 import { openAccess } from '../apps/admin/src/access.ts'
+import { before as findBefore } from '../apps/admin/src/before.ts'
 import { openAdminDatabase } from '../apps/admin/src/database.ts'
 import { openKeeping } from '../apps/admin/src/keeping.ts'
 import { openPeople } from '../apps/admin/src/people.ts'
 import { openStore } from '../apps/admin/src/store.ts'
+import { startLocalDatabase } from 'wiblet/local-database'
 import { askDatabase, install, openRemembering, sharedDatabase } from './install.ts'
 import { openTab } from './tab.ts'
 
@@ -80,10 +82,10 @@ test('everything in an old SQLite file comes across, once', async (t) => {
     INSERT INTO builds VALUES ('b1', 'aaa', 'First', 'Sam', '2026-12-01T10:00:00+11:00', '2026-12-01T10:00:00.000Z', 'failed', 'It broke', NULL), ('b2', 'bbb', 'Second', 'Sam', '2026-12-02T10:00:00+11:00', '2026-12-02T10:00:00.000Z', 'ready', NULL, '[{"page":"home"}]');
   `)
   old.close()
-  const before = readFileSync(file)
+  const asItWas = readFileSync(file)
   const said: unknown[] = []
   t.mock.method(console, 'log', (words: unknown) => said.push(words))
-  const place = { ...await it.placeOf('came'), old: file }
+  const place = { ...await it.placeOf('came'), old: findBefore(it.folder, true) }
   const start = async () => { const database = openAdminDatabase(place); const keeping = await openKeeping({ database, lost: () => {} }); return { keeping, store: await openStore(keeping), people: openPeople(database.ask), access: await openAccess(database.ask, 'an old key') } }
   const { keeping, store, people, access } = await start()
   assert.equal(store.website()!.name, 'Harbour')
@@ -106,7 +108,27 @@ test('everything in an old SQLite file comes across, once', async (t) => {
   const again = await start()
   assert.equal(again.store.draft('home')!.revision, 8, 'it isn’t brought a second time')
   await again.keeping.stop()
-  assert.deepEqual(readFileSync(file), before, 'the file is as it was')
+  assert.deepEqual(readFileSync(file), asItWas, 'the file is as it was')
+})
+
+test('an admin’s folder from your own computer can move to a server', async (t) => {
+  const it = await install(t)
+  await it.admin.stop()
+  const local = await startLocalDatabase(join(it.folder, 'admin-database'))
+  it.admin = await it.openAdmin(it.site.url, 'here', undefined, undefined, { database: { url: local.url } })
+  const { body: page } = await it.call('get_page', { page: 'home' })
+  const { body: draft } = await it.call('save_draft', { page: 'home', revision: page.revision, changes: { heading: 'From home' } })
+  assert.equal((await it.call('publish_page', { page: 'home', revision: draft.revision })).status, 200)
+  await it.call('start', { name: 'Sam', email: 'sam@example.com', password: 'correct horse battery' })
+  await it.admin.stop()
+  await local.stop()
+
+  t.mock.method(console, 'log', () => {})
+  it.admin = await it.openAdmin(it.site.url, 'there', undefined, undefined, { database: { ...await it.placeOf('there'), old: findBefore(it.folder, false) } })
+  const { cookie } = await it.call('sign_in', { email: 'sam@example.com', password: 'correct horse battery' })
+  const { body: now } = await it.call('get_page', { page: 'home' }, { cookie })
+  assert.deepEqual([now.draft.heading, now.state, now.revision], ['From home', 'live', draft.revision])
+  assert.equal((await it.call('page_history', { page: 'home' }, { cookie })).body.versions.length, 1)
 })
 
 test('if something in the old file doesn’t fit, nothing comes and Wiblet says so', async (t) => {
@@ -116,7 +138,7 @@ test('if something in the old file doesn’t fit, nothing comes and Wiblet says 
   old.exec(`CREATE TABLE drafts (page TEXT, content TEXT, revision INTEGER, edited_by TEXT, edited_at TEXT); INSERT INTO drafts VALUES ('home', '{}', 1, 'Sam', '2026-12-01T10:00:00.123Z'), ('about', 'private words', 1, 'Sam', '2026-12-01')`)
   old.close()
   const place = await it.placeOf('odd')
-  const database = openAdminDatabase({ ...place, old: file })
+  const database = openAdminDatabase({ ...place, old: findBefore(it.folder, true) })
   t.after(() => database.stop())
   await assert.rejects(database.prepare(), (error: Error) => /nothing has changed\. It stopped at something in drafts/.test(error.message) && !error.message.includes('private words'))
   assert.equal((await askDatabase(place.url!, `SELECT FROM pg_namespace WHERE nspname = '${place.schema}'`)).length, 0)

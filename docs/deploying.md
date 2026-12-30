@@ -24,6 +24,7 @@ WIBLET_ADDRESS=https://admin.example.com
 WIBLET_SITE_ADDRESS=https://www.example.com
 WIBLET_TEST_ADDRESS=https://test.example.com
 WIBLET_DATABASE_PASSWORD=…                       # From: openssl rand -hex 32
+WIBLET_ADMIN_DATABASE_PASSWORD=…                 # Another one
 ```
 
 Then start it, and read the admin’s log for the link that makes the first account:
@@ -134,7 +135,7 @@ The website’s container takes `WIBLET_SITE_KEY`, `WIBLET_SITE_ADDRESS`, `WIBLE
 
 `WIBLET_SITE_ADDRESS` is the address the sitemap and each page’s canonical link point at. Give it before the website goes live: until it has one, the website leaves those out rather than taking the address from the `Host` a request carries, so no one can point your pages at another domain.
 
-The admin’s container also takes these, for [drawing drafts](#nothing-is-published-that-would-break-the-website):
+[The admin’s own](on-a-server.md#settings) are in its guide. Its container also takes these, for [drawing drafts](#nothing-is-published-that-would-break-the-website):
 
 | Setting | What it’s for | Unless you say |
 | --- | --- | --- |

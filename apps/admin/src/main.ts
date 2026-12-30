@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { localKeys } from 'wiblet/keys'
 import { startLocalDatabase } from 'wiblet/local-database'
 import { startOrExplain } from 'wiblet/terminal'
+import { before } from './before.ts'
 import { openAdminDatabase } from './database.ts'
 import { openPeople } from './people.ts'
 import { startAdmin } from './server.ts'
@@ -37,7 +38,7 @@ if (!address && !['127.0.0.1', 'localhost'].includes(host)) stop('Other computer
 const data = env.WIBLET_ADMIN_DATA ?? (address ? env.WIBLET_DATA! : join(root, '.wiblet'))
 /** Says where the database that comes with Wiblet is, while an admin runs it. */
 const running = join(data, 'admin-database.url')
-const place = (url: string) => ({ url, old: join(data, 'wiblet.db') })
+const place = (url: string) => ({ url, old: before(data, !env.WIBLET_ADMIN_DATABASE_URL) })
 /** On your own computer there's nothing to install. */
 async function openPlace() {
   if (env.WIBLET_ADMIN_DATABASE_URL) return { ...place(env.WIBLET_ADMIN_DATABASE_URL), stop: async () => {} }

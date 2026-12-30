@@ -1,9 +1,13 @@
-// Reads the SQLite file that the admin used to keep everything in, as rows for the tables it has now.
+// What an admin kept somewhere else before, as rows for the tables it has now: in the SQLite file from before there was Postgres, or in the database that comes with Wiblet, when it moves to a server.
 import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { startLocalDatabase } from 'wiblet/local-database'
+import { openAdminDatabase } from './database.ts'
 
 type Value = string | number | Uint8Array | null
 type Row = Record<string, Value>
 export interface OldRow { table: string; row: Record<string, unknown> }
+export interface Before { /** Where it is, to tell people. */ where: string; rows: () => Iterable<OldRow> | AsyncIterable<OldRow> }
 
 /** The tables that are the same as they were, in an order where nothing points at what isn't there yet. */
 const SAME: Record<string, string[]> = {
@@ -22,8 +26,26 @@ const SAME: Record<string, string[]> = {
   oauth: ['model', 'id', 'says', 'agent', 'granted', 'client', 'made_at', 'until'],
 }
 
-export function* oldRows(file: string): Generator<OldRow> {
-  if (!existsSync(file)) return
+/** The newest that there is in the admin's folder, for a database that has nothing in it yet. */
+export function before(data: string, isLocal: boolean): Before | undefined {
+  const [folder, file] = [join(data, 'admin-database'), join(data, 'wiblet.db')]
+  if (!isLocal && existsSync(folder)) return { where: folder, rows: () => fromLocal(folder) }
+  if (existsSync(file)) return { where: file, rows: () => fromSqlite(file) }
+}
+
+async function* fromLocal(folder: string): AsyncGenerator<OldRow> {
+  const { url, stop } = await startLocalDatabase(folder)
+  const database = openAdminDatabase({ url })
+  try {
+    await database.prepare()
+    for (const [table, columns] of [...Object.entries(SAME), ['kept', ['name', 'says']] as const]) {
+      const rows = await database.ask.query<Record<string, unknown>>(`SELECT ${columns.join(', ')} FROM ${table}${/^(versions|entries|media|oauth)$/.test(table) ? ' ORDER BY number' : ''}`)
+      for (const row of rows) if (row.name !== 'holder' || table !== 'kept') yield { table, row: Object.fromEntries(Object.entries(row).map(([name, value]) => [name, /^(content|says|provider)$/.test(name) && value !== null ? JSON.stringify(value) : value])) }
+    }
+  } finally { await database.stop(); await stop() }
+}
+
+export function* fromSqlite(file: string): Generator<OldRow> {
   const { DatabaseSync } = process.getBuiltinModule('node:sqlite')
   const old = new DatabaseSync(file, { readOnly: true })
   try {

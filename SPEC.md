@@ -29,6 +29,8 @@ What’s published is in files that the website has a copy of, so pages need no 
 - **Tables only get added to,** in numbered steps that run before a build goes live, so going back to an older build works.
 - **Nothing to install locally.** Wiblet brings a small Postgres for your own computer and the test website. A live website needs a server, and only if a plugin keeps something.
 
+The admin has another Postgres database, for drafts, history, people and agents. The website never needs it. One admin uses it at a time, and it works from memory and saves each change in order, so nothing that people type together waits for the database.
+
 ## Build order
 
 Each step gets used on Wiblet’s own docs website before the next one starts.
@@ -51,6 +53,7 @@ Each step gets used on Wiblet’s own docs website before the next one starts.
    - **Done:** media from the command line, used in code by name with types
    - **Done:** deploying from the website’s git repository: a push to `main` updates test, and going live is a separate step
    - **Done:** drafts drawn beside the admin with the live code, and every publish tried out there first
+   - **Done:** the admin’s own Postgres database, apart from the website’s
 9. SEO:
    - **Done:** titles, descriptions, share pictures, the sitemap and robots.txt from the page’s own words, with advice before publishing. Canonical links and the sitemap use the website’s configured address, not the one a request carries, and are left out until an address is set
    - **Done:** redirects that appear by themselves when something moves, and a list of the addresses that visitors don’t find

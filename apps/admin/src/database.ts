@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto'
 import type pg from 'pg'
 import { askWith, clean, openPool, plainly, quote } from 'wiblet/postgres'
-import { oldRows } from './sqlite.ts'
+import type { Before } from './before.ts'
 
 /** Each is made once, in this order. Add to the end, and never change one. */
 const CHANGES = [`
@@ -29,8 +29,8 @@ export interface DatabasePlace {
   url: string | undefined
   /** Its tables are all in here. */
   schema?: string | undefined
-  /** The SQLite file that the admin used to keep all of this in. It's copied across once, and left as it is. */
-  old?: string | undefined
+  /** Where the admin kept all of this before. It's copied across once, into a database with nothing in it, and left as it is. */
+  old?: Before | undefined
 }
 
 /** What was changed says something that this Wiblet doesn't know. */
@@ -57,15 +57,15 @@ export function openAdminDatabase({ url, schema = 'wiblet_admin', old }: Databas
     }
     if (done || !old) return
     let come = 0
-    for (const { table, row } of oldRows(old)) {
+    for await (const { table, row } of old.rows()) {
       const names = Object.keys(row)
       try { await one.query(`INSERT INTO ${quote(table)} (${names.map(quote).join(', ')}) VALUES (${names.map((_, index) => `$${index + 1}`).join(', ')})`, Object.values(row).map(clean)) } catch (error) {
         // All of it comes, or none does. Nobody should find out later that a page didn't.
-        throw new Error(`Wiblet couldn’t bring what’s in ${old} to its new database, so it hasn’t started and nothing has changed. It stopped at something in ${table}: ${plainly(error).message}`)
+        throw new Error(`Wiblet couldn’t bring what’s in ${old.where} to its new database, so it hasn’t started and nothing has changed. It stopped at something in ${table}: ${plainly(error).message}`)
       }
       come++
     }
-    if (come) console.log(`Brought everything from ${old} to the admin’s Postgres database. That file is still there, as it was, and isn’t used any more.`)
+    if (come) console.log(`Brought everything from ${old.where} to the admin’s Postgres database. That’s still there, as it was, and isn’t used any more.`)
   })
 
   return { ask: askWith(run), run, prepare, line: pool.line, number, stop: pool.stop }
