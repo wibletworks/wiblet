@@ -1106,6 +1106,14 @@ test('an owner changes who hears about a form, and one form’s addresses never 
   await shows('bookings@gigs.example')
   await screen.press('Save')
   await screen.sees('Done')
+  // Going on to another while it's still saving leaves you on that one.
+  await screen.press('Save')
+  await screen.follow('Hire the room')
+  await shows('office@gigs.example')
+  await new Promise((done) => setTimeout(done, 500))
+  await shows('office@gigs.example')
+  await screen.follow('Play here')
+  await shows('bookings@gigs.example')
   assert.deepEqual([await recipients('hire'), await recipients('play')], ['"office@gigs.example"', '"bookings@gigs.example"'])
 
   await screen.follow('Hire the room')

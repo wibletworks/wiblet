@@ -41,6 +41,9 @@ export function PluginPart({ plugin, place, page, at, params: always = NONE, qui
   const [busy, setBusy] = useState(false)
   const asked = useRef(0)
   const look = () => { const mine = ++asked.current; return call('plugin_screen', { plugin, place, ...(page && { page }), params: { ...always, ...params } }).then((answer) => { if (mine === asked.current) { setShown({ blocks: answer.blocks, key }); setFailure(undefined) } }, (error) => { if (mine === asked.current) setFailure(error) }) }
+  // What's open may have changed by the time that something is done.
+  const latest = useRef(look)
+  latest.current = look
   useRepeating(() => { if (!busy) void look() }, 20)
   const opened = useRef(key)
   useEffect(() => { if (opened.current !== key) { opened.current = key; void look() } }, [key])
@@ -56,15 +59,16 @@ export function PluginPart({ plugin, place, page, at, params: always = NONE, qui
       const answer = await call('use_plugin', { plugin, tool, input }) as { file?: { name: string; text: string } }
       if (answer.file) save(answer.file)
       // What it was about may be gone now.
-      await look().then(() => undefined)
+      await latest.current()
       return true
     } catch (error) { setFailure(error as ApiError); return false } finally { setBusy(false) }
   }
   if (quiet && !blocks?.length) return null
-  if (!blocks) return failure ? <Notice tone="stop" title="This didn’t load"><p>{failure.message}</p></Notice> : <div className="waiting" />
+  const back = Object.keys(params).length > 0 && <Leading className="button" {...lead({})}>Go back</Leading>
+  if (!blocks) return failure ? <Notice tone="stop" title="This didn’t load"><p>{failure.message}</p>{back}</Notice> : <div className="waiting" />
   return (
     <div className={place === 'page' ? 'plugin of-page' : 'plugin'}>
-      {failure && <Notice tone="stop" title="That didn’t work"><p>{failure.message}</p>{Object.keys(params).length > 0 && <Leading className="button" {...lead({})}>Go back</Leading>}</Notice>}
+      {failure && <Notice tone="stop" title="That didn’t work"><p>{failure.message}</p>{back}</Notice>}
       {blocks.map((block, index) => <Piece key={`${shown!.key} ${index}`} block={block} lead={lead} use={use} busy={busy} />)}
     </div>
   )

@@ -109,8 +109,8 @@ test('people are invited, show by name, and can be removed', async (t) => {
   const recipients = { plugin: 'forms', tool: 'set_recipients', input: { form: 'feedback', addresses: 'eve@example.com' } }
   assert.equal((await phone.post('use_plugin', recipients)).status, 403)
   assert.equal((await sam.post('use_plugin', recipients)).status, 200)
-  assert.doesNotMatch(JSON.stringify((await phone.post('plugin_screen', { plugin: 'forms', place: 'menu' })).body), /eve@example/)
-  assert.match(JSON.stringify((await sam.post('plugin_screen', { plugin: 'forms', place: 'menu' })).body), /eve@example\.com/)
+  assert.doesNotMatch(JSON.stringify((await phone.post('plugin_screen', { plugin: 'forms', place: 'menu', page: 'emails' })).body), /eve@example/)
+  assert.match(JSON.stringify((await sam.post('plugin_screen', { plugin: 'forms', place: 'menu', page: 'emails' })).body), /eve@example\.com/)
 
   // There's always an owner. Someone who's removed is out at once, open screens included.
   const samId = (await sam.me()).me.id

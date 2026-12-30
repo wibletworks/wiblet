@@ -421,7 +421,7 @@ td .plain { text-align: left; }
   .people li > :is(.when, .actions) { grid-column: 2; }
   .titles li { grid-template-columns: minmax(0, 1fr); }
   .app main { margin: 0; border-width: 1px 0 0; border-radius: 0; }
-  .button, .tabs button { min-height: 44px; }
+  .button, .tabs button, .plugin .tabs a { min-height: 44px; }
   .tool { width: 44px; height: 44px; }
   .format .tool { width: 40px; height: 40px; }
   .field :is(input, textarea, select) { min-height: 46px; font-size: 16px; }

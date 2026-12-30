@@ -148,6 +148,7 @@ const cell = (value: string) => `"${(/^[=+\-@\t\r]/.test(value) ? `'${value}` : 
 /** What visitors send faster than this is a machine. */
 const FASTEST = 2000
 const PER_MINUTE = 30
+const DAY = 24 * 60 * 60_000
 
 export function forms({ forms: all, keepDays }: { /** Each form under its name, which ties it to its answers. */ forms: Record<string, FormDefinition<any>>; /** Deletes answers once they're this old. Without it, they stay until someone deletes them. */ keepDays?: number }): Plugin {
   for (const [id, form] of Object.entries(all)) form.id = id
@@ -179,43 +180,51 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
     return { form: form.id }
   }
 
+  /** The first of the last 30 days, which are days in UTC. */
+  const firstDay = () => new Date(Math.floor(Date.now() / DAY - 29) * DAY).toISOString()
   /** Every form in the website's code, and how it's doing. Spam isn't counted. */
-  async function overview({ database }: PluginContext) {
-    const rows = await database<{ form: string; answers: number; lately: number; last: Date; pages: string[] }>`SELECT form, count(*)::int AS answers, (count(*) FILTER (WHERE at > now() - interval '30 days'))::int AS lately, max(at) AS last, array_agg(DISTINCT page) AS pages FROM answers WHERE NOT spam GROUP BY form`
-    return Object.entries(all).map(([form, { title }]) => { const one = rows.find((row) => row.form === form); return { form, title, answers: one?.answers ?? 0, last30Days: one?.lately ?? 0, ...(one && { last: one.last.toISOString() }), pages: one?.pages ?? [] } })
+  async function overview({ database, site }: PluginContext) {
+    // Where it was sent from is what the visitor's browser said, so only pages that are there count.
+    const there = new Set(site.pages().map(({ path }) => path))
+    const rows = await database<{ form: string; answers: number; lately: number; last: Date; pages: string[] }>`SELECT form, count(*)::int AS answers, (count(*) FILTER (WHERE at >= ${firstDay()}))::int AS lately, max(at) AS last, array_agg(DISTINCT page) AS pages FROM answers WHERE NOT spam GROUP BY form`
+    return Object.entries(all).map(([form, { title }]) => { const one = rows.find((row) => row.form === form); return { form, title, answers: one?.answers ?? 0, last30Days: one?.lately ?? 0, ...(one && { last: one.last.toISOString() }), pages: one?.pages.filter((path) => there.has(path)) ?? [] } })
   }
   /** How often each choice was made, and how many came each day. */
   async function results({ database }: PluginContext, form: FormDefinition) {
-    const [{ all: answers, lately }] = await database<{ all: number; lately: number }>`SELECT count(*)::int AS all, (count(*) FILTER (WHERE at > now() - interval '30 days'))::int AS lately FROM answers WHERE form = ${form.id} AND NOT spam` as [{ all: number; lately: number }]
-    const byDay = new Map((await database<{ day: string; many: number }>`SELECT to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day, count(*)::int AS many FROM answers WHERE form = ${form.id} AND NOT spam AND at > now() - interval '30 days' GROUP BY day`).map(({ day, many }) => [day, many]))
+    const [{ all: answers, lately }] = await database<{ all: number; lately: number }>`SELECT count(*)::int AS all, (count(*) FILTER (WHERE at >= ${firstDay()}))::int AS lately FROM answers WHERE form = ${form.id} AND NOT spam` as [{ all: number; lately: number }]
+    const byDay = new Map((await database<{ day: string; many: number }>`SELECT to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day, count(*)::int AS many FROM answers WHERE form = ${form.id} AND NOT spam AND at >= ${firstDay()} GROUP BY day`).map(({ day, many }) => [day, many]))
     const picked = await database<{ field: string; value: string; many: number }>`SELECT field, value, count(*)::int AS many FROM answers, jsonb_each_text(answers.answers) AS one(field, value) WHERE form = ${form.id} AND NOT spam AND field = ANY(${Object.entries(form.fields).filter(([, { kind }]) => kind === 'choice' || kind === 'tick').map(([name]) => name)}) GROUP BY field, value ORDER BY many DESC`
     return {
       form: form.id, title: form.title, answers, last30Days: lately,
-      days: Array.from({ length: 30 }, (_, index) => { const day = new Date(Date.now() - (29 - index) * 24 * 60 * 60_000).toISOString().slice(0, 10); return { day, answers: byDay.get(day) ?? 0 } }),
+      days: Array.from({ length: 30 }, (_, index) => { const day = new Date(Date.now() - (29 - index) * DAY).toISOString().slice(0, 10); return { day, answers: byDay.get(day) ?? 0 } }),
       choices: Object.entries(form.fields).flatMap(([field, { label, ...one }]) => {
         const many = (value: string) => picked.find((row) => row.field === field && row.value === value)?.many ?? 0
         if (one.kind === 'tick') return [{ field, label, picked: [{ choice: 'Ticked', answers: many('yes') }, { choice: 'Not ticked', answers: answers - many('yes') }] }]
-        // One that the code no longer offers was still picked.
-        return one.kind === 'choice' ? [{ field, label, picked: [...new Set([...one.options, ...picked.filter((row) => row.field === field && row.value).map(({ value }) => value)])].map((choice) => ({ choice, answers: many(choice) })) }] : []
+        if (one.kind !== 'choice') return []
+        // What isn't one of them now is only counted, because it may be from when people typed this themselves.
+        const others = picked.filter((row) => row.field === field && row.value && !one.options.includes(row.value)).reduce((sum, row) => sum + row.many, 0)
+        return [{ field, label, picked: [...one.options.map((choice) => ({ choice, answers: many(choice) })), ...(others ? [{ choice: 'Something the form no longer offers', answers: others }] : [])] }]
       }),
     }
   }
 
   /** Why nobody hears about these forms, or didn't about some of what came. */
-  async function troubles(context: PluginContext, forms = Object.values(all)): Promise<Block[]> {
+  async function troubles(context: PluginContext, forms = Object.values(all), /** Leads to the answers. */ linked = true): Promise<Block[]> {
     const told: FormDefinition[] = []
     for (const form of forms) if ((await hearing(context, form)).to.length) told.push(form)
     const why = context.use(sendsEmail) ? context.use(sendsEmail)!.trouble() : 'No plugin that sends email is set up.'
-    if (why) return told.length ? [{ kind: 'notice', title: `Nobody gets an email about ${told.map(({ title }) => `“${title}”`).join(', ').replace(/, (?=[^,]*$)/, ' or ')}`, text: `${why} Every answer is still kept here.` }] : []
+    if (why) return told.length ? [{ kind: 'notice', title: `Nobody gets an email about ${new Intl.ListFormat('en', { type: 'disjunction' }).format(told.map(({ title }) => `“${title}”`))}`, text: `${why} Every answer is still kept here.` }] : []
     const unsent = await Promise.all(told.map((form) => answersIn(context).unsent(form.id)))
-    return told.flatMap(({ id, title }, index): Block[] => (unsent[index] ? [{ kind: 'notice', title: `${unsent[index] === 1 ? 'One answer' : `${unsent[index]} answers`} to “${title}” ${unsent[index] === 1 ? 'wasn’t' : 'weren’t'} emailed`, text: 'Open one to see why, and to send it again. They’re all kept here.', ...(forms.length > 1 && { link: { label: 'See the answers', to: 'answers', open: { form: id } } }) }] : []))
+    return told.flatMap(({ id, title }, index): Block[] => (unsent[index] ? [{ kind: 'notice', title: `${unsent[index] === 1 ? 'One answer' : `${unsent[index]} answers`} to “${title}” ${unsent[index] === 1 ? 'wasn’t' : 'weren’t'} emailed`, text: 'Open one to see why, and to send it again. They’re all kept here.', ...(linked && { link: { label: 'See the answers', to: 'answers', open: { form: id } } }) }] : []))
   }
   const none: Block = { kind: 'text', text: 'This website’s code has no forms yet.' }
   /** Which form a page is about, to choose another. */
   const choose = (now: FormDefinition): Block => { const names = Object.values(all); return names.length > 1 ? { kind: 'links', label: 'Forms', items: names.map(({ id, title }) => ({ label: title, open: { form: id }, current: id === now.id })) } : { kind: 'heading', text: now.title } }
   const first = Object.keys(all)[0]
 
-  const menu: Screen = async (context) => {
+  const menu: Screen = async (context, params, who) => {
+    // An admin from before there were pages asks for all of it here.
+    if (params.form) return answersPage(context, params, who)
     tidy(context)
     if (!first) return [none]
     const forms = await overview(context)
@@ -251,11 +260,11 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
       ]
     }
     const spam = view === 'spam'
-    const rows = await answers.list(form.id, spam, before)
+    const rows = await answers.list(form.id, spam, before && !Number.isNaN(Date.parse(before)) ? before : undefined)
     const shown = Object.entries(form.fields).filter(([, { kind }]) => kind !== 'tick').slice(0, 3)
     return [
       choose(form),
-      ...await troubles(context, [form]),
+      ...await troubles(context, [form], false),
       { kind: 'links', label: 'Show', items: [{ label: `Answers (${await answers.count(form.id, false)})`, open: { form: form.id }, current: !spam }, { label: `Spam (${await answers.count(form.id, true)})`, open: { form: form.id, view: 'spam' }, current: spam }] },
       { kind: 'table', columns: [...shown.map(([, { label }]) => label), 'Sent'], empty: spam ? 'No spam.' : 'Nobody has sent this yet.',
         rows: rows.map((one) => ({ cells: [...shown.map(([name], index) => { const text = one.values[name]?.slice(0, 120) || '–'; return index ? text : { text, open: { form: form.id, id: one.id } } }), { text: one.at, quiet: true as const }] })) },
@@ -341,11 +350,11 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
     },
     tools: {
       list_forms: {
-        title: 'List the forms', description: 'Lists every form on the website, with how many people sent it, when the last one did, and from which pages. Spam isn’t counted.', level: 'read',
+        title: 'List the forms', description: 'Lists every form on the website, with how many people sent it, when the last one did, and from which of the website’s pages. Spam isn’t counted.', level: 'read',
         run: async (context) => ({ forms: await overview(context) }),
       },
       results: {
-        title: 'Show how a form is doing', description: 'Gives how many people sent a form, on each of the last 30 days and in all, and how often each choice was picked. It never says what anyone wrote.', level: 'read',
+        title: 'Show how a form is doing', description: 'Gives how many people sent a form, on each of the last 30 days (in UTC) and in all, and how often each choice was picked. It never says what anyone wrote.', level: 'read',
         input: { form: { type: 'text', description: 'The form’s name, which list_forms gives' } },
         run: (context, { form }) => results(context, find(form)),
       },
