@@ -81,7 +81,7 @@ Then [invite people, or use the accounts you already have](signing-in.md), and [
 - **To update,** build the new version and start it with the same database and folder. The live website isn’t touched. An older Wiblet refuses a database that a newer one has changed, so keep a backup from before if you may want to go back.
 - **To bring what you have on your own computer,** stop Wiblet there and copy its admin folder to the server’s, before the admin first starts there. For a website in its own folder that’s `.wiblet/admin`, and for the docs website it’s `.wiblet` in Wiblet’s folder. When the server’s database has nothing in it yet, the admin copies everything from that folder into it, with the accounts and agents. Then delete `admin-database` from the folder.
 - **To work on the website with its real content,** [copy what’s live to your computer](building-a-website.md#run-the-whole-site-with-its-real-content).
-- **To check that it’s running,** ask for `/health`.
+- **To check that it’s running,** ask for `/health`, which answers as soon as the process is there. `/ready` answers with a 503 until people and agents can use the admin, so a script that starts it can wait for that: `until curl -fs http://localhost:4700/ready; do sleep 1; done`.
 - **Drafts are drawn on the admin’s server,** never by the live website, and everything is tried out there before it’s published. It needs no setup. [Deploying a website](deploying.md#nothing-is-published-that-would-break-the-website) says how it works, and the limits you can change.
 
 ## What isn’t here yet

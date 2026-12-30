@@ -13,6 +13,7 @@ export function Pages({ site, retry }: { site: Answer<'list_pages'> | undefined;
           <button type="button" className="button" onClick={retry}>Check again</button>
         </Notice>
       )}
+      {website.older && <Notice title="The website is running older code"><p>{website.older}</p></Notice>}
       {website.on && !pages.length && <p>This website’s code has no pages yet. <a href={`${website.url}/guides/building-a-website`} target="_blank" rel="noreferrer">See how to add one</a>.</p>}
       {pages.length > 0 && <PageList pages={pages} />}
     </div>

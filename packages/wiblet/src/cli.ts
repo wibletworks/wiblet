@@ -109,7 +109,7 @@ if (command === 'init') {
   if (unread.length) console.log(`There’s a .env file here, and npm start doesn’t read it, so ${unread.length > 1 ? 'these aren’t' : 'this isn’t'} set: ${unread.join(', ')}.\nTo start the website with it:  node --env-file=.env ${relative(root, process.argv[1]!)} start\n`)
   const { startLocalDatabase } = await import('./local-database.ts')
   const local = process.env.WIBLET_DATABASE_URL ? undefined : await startLocalDatabase(join(data, 'database'))
-  const [website] = runTogether([{ args: [join(await buildSite({ root }), 'server.js')], env: { PORT: port, WIBLET_SITE_KEY: localKeys(data).site, WIBLET_DATA: data, WIBLET_LOCAL: '1', ...(local && { WIBLET_DATABASE_URL: local.url }) } }])
+  const [website] = runTogether([{ args: [join(await buildSite({ root }), 'server.js')], env: { PORT: port, WIBLET_SITE_KEY: localKeys(data).site, WIBLET_DATA: data, WIBLET_LOCAL: '1', WIBLET_CODE: join(root, 'src'), ...(local && { WIBLET_DATABASE_URL: local.url }) } }])
   website!.on('exit', (code) => void Promise.resolve(local?.stop()).finally(() => process.exit(code ?? 0)))
 } else {
   console.log(HELP)

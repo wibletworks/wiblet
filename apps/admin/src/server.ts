@@ -60,7 +60,7 @@ export interface AdminOptions {
 }
 
 export async function startAdmin({ port, host: listenOn, address, websiteUrl, websiteAddress, deploys: deploying, indexNow, keys, database: place, lost, media: folder, guides, screens, owner }: AdminOptions) {
-  // Something may be looking after this server, and wants to know that it's there while it still waits for the database.
+  // Something may be looking after this server, and wants to know that it's there while it still waits for the database. /ready says when it can be used.
   let answer: (request: IncomingMessage, response: ServerResponse) => void = ({ url }, response) => (url === '/health' ? send(response, 200, { ok: true }) : send(response, 503, { message: 'Wiblet is still starting. Try again in a moment.' }))
   const server = createServer((request, response) => answer(request, response))
   const url = await listen(server, port, listenOn)
@@ -230,7 +230,7 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
   async function handle(request: IncomingMessage, response: ServerResponse) {
     const path = decodeURIComponent(new URL(request.url ?? '/', 'http://admin').pathname)
     // Whatever looks after a server asks this from inside, where the admin has another address.
-    if (path === '/health') return send(response, 200, { ok: true })
+    if (path === '/health' || path === '/ready') return send(response, 200, { ok: true })
     if (!isHere(request)) return send(response, 403, { message: `Open the admin at ${address ?? 'localhost'}.` })
 
     // An agent brings a token. The wiblet command does too, but it asks for one operation at a time, and for pictures.

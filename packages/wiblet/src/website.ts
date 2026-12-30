@@ -48,6 +48,8 @@ export interface WebsiteOptions {
   local?: boolean
   /** Whether it draws drafts. A website on a server doesn't, because a slow one would hold up its visitors. The admin has a process of its own for that. */
   preview?: boolean
+  /** Whether its code has changed since it was built, if this is a build that someone is trying beside its code. */
+  older?: (() => boolean) | undefined
   /** On your own computer only. */
   dev?: {
     /** Finishes each page, with where it stands. */
@@ -64,7 +66,7 @@ export interface WebsiteOptions {
   }
 }
 
-export function createWebsite({ load, key, data, changes = () => 0, address, env = settings, database: databaseUrl, throwaway, test, dev, local, preview = true }: WebsiteOptions) {
+export function createWebsite({ load, key, data, changes = () => 0, address, env = settings, database: databaseUrl, throwaway, test, dev, local, older, preview = true }: WebsiteOptions) {
   // Different whenever the code might be, so the admin knows to draw its preview again.
   const started = Date.now()
   let published = readPublished(data)
@@ -159,7 +161,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     const site = await known()
     if (action === 'site' && request.method === 'GET') {
       const needs = mediaInCode().filter((id) => !media.has(id))
-      return send(response, 200, { bridge: BRIDGE_VERSION, site: { ...describeSite(site), ...(site.plugins?.length && { plugins: plugins.describe(site) }), ...(site.settings && { settings: describeSettings(site.settings, env) }) }, ...(needs.length && { needs }), ...(faults.size && { faults: [...faults.values()].reverse() }), codeVersion: started + changes(), live: Object.fromEntries(Object.entries(published).map(([id, { version }]) => [id, version])), ...(dev && { local: { started, ...dev.where(site) } satisfies Local }) })
+      return send(response, 200, { bridge: BRIDGE_VERSION, site: { ...describeSite(site), ...(site.plugins?.length && { plugins: plugins.describe(site) }), ...(site.settings && { settings: describeSettings(site.settings, env) }) }, ...(needs.length && { needs }), ...(faults.size && { faults: [...faults.values()].reverse() }), codeVersion: started + changes(), ...(older?.() && { older: true as const }), live: Object.fromEntries(Object.entries(published).map(([id, { version }]) => [id, version])), ...(dev && { local: { started, ...dev.where(site) } satisfies Local }) })
     }
     if (action === 'check' && request.method === 'GET') {
       const trouble = await prepare(site)

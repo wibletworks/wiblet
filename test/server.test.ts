@@ -51,6 +51,7 @@ test('an admin on a server is shut until someone opens the link in its log', asy
   assert.equal((await post('/mcp', {}, { headers: { authorization: `Bearer ${keys.agent}` } })).status, 401)
   assert.equal((await go('/api/me', { headers: { host: 'localhost:4700' } })).status, 403)
   assert.equal((await go('/health', { headers: { host: '10.0.0.3:4700' } })).status, 200)
+  assert.equal((await go('/ready', { headers: { host: '10.0.0.3:4700' } })).status, 200)
 
   assert.deepEqual((await post('link', { token: admin.firstLink!.split('#')[1] })).json().for, 'first')
   const made = await first()

@@ -72,6 +72,8 @@ export interface WebsiteStatus {
   refused?: true
   message?: string
   codeVersion?: number
+  /** What to do about it, if its code has changed since it was built. Only on someone's own computer. */
+  older?: string
   /** The folder that the website runs from, if it runs from its code on this computer. */
   folder?: string
 }
@@ -118,6 +120,8 @@ async function startFromLibrary(context: Context, title: string, codeVersion: nu
   return { id: id ?? '', alt: id ? value.alt : '' }
 }
 
+const OLDER = 'The website is running a build from before its code last changed. Stop npm start in its folder and run it again to see the change here, or use npm run dev, which follows the code.'
+
 /** Asks the website what it has. If it's off, carries on with what it said last time. */
 async function look(context: Context) {
   const { store, media, website } = context
@@ -125,7 +129,7 @@ async function look(context: Context) {
   let here: Local | undefined
   try {
     const before = store.liveVersions()
-    const { site, live, codeVersion, local } = await website.describe()
+    const { site, live, codeVersion, local, older } = await website.describe()
     // Versions this admin never sent, such as after it lost its database.
     for (const [page, version] of Object.entries(live)) {
       if (store.knows(version)) continue
@@ -143,6 +147,7 @@ async function look(context: Context) {
     store.saveWebsite(site)
     await store.matchWebsite(live, before)
     status.codeVersion = codeVersion
+    if (older) status.older = OLDER
     here = local
     if (local) status.folder = local.folder
   } catch (error) {
@@ -190,9 +195,9 @@ async function knownSite(context: Context) {
   return { status, site, code }
 }
 
-function findCollection(site: SiteDescription, id: string) {
+function findCollection(site: SiteDescription, id: string, { older }: Partial<WebsiteStatus> = {}) {
   const collection = site.collections?.find((one) => one.id === id)
-  if (!collection) throw new Problem('not_found', `There is no collection with the id "${id}". ${site.collections?.length ? `The collections are: ${site.collections.map((one) => one.id).join(', ')}.` : 'This website’s code has none.'}`)
+  if (!collection) throw new Problem('not_found', `There is no collection with the id "${id}". ${site.collections?.length ? `The collections are: ${site.collections.map((one) => one.id).join(', ')}.` : 'This website’s code has none.'}${older ? ` ${older}` : ''}`)
   return collection
 }
 
@@ -201,12 +206,12 @@ async function open(context: Context, id: string, needsWebsite = false) {
   if (needsWebsite && !status.on) throw new Problem(status.refused ? 'website_refused' : 'website_off', status.message!)
   let item: Item | undefined = site.pages.find((one) => one.id === id)
   if (!item && id.includes('/')) {
-    const collection = findCollection(site, id.split('/')[0]!)
+    const collection = findCollection(site, id.split('/')[0]!, status)
     const entry = context.store.entry(id)
     if (!entry || entry.deletedAt) throw new Problem('not_found', `There is no ${collection.item} with the id "${id}". ${entry ? 'It was deleted, and undelete_entry brings it back.' : 'list_entries lists the ones there are.'}`)
     item = entryItem(collection, id, entry.slug)
   }
-  if (!item) throw new Problem('not_found', `There is no page with the id "${id}". The pages are: ${site.pages.map((one) => one.id).join(', ')}.`)
+  if (!item) throw new Problem('not_found', `There is no page with the id "${id}". The pages are: ${site.pages.map((one) => one.id).join(', ')}.${status.older ? ` ${status.older}` : ''}`)
   return { page: item, site, status, code: code[item.collection?.id ?? item.id], ...describe(context, item) }
 }
 
@@ -381,7 +386,7 @@ export const operations = {
     reads: true,
     run: async (context, input) => {
       const { status, site } = await knownSite(context)
-      const { id, title, item, path, ...chosen } = findCollection(site, input.collection)
+      const { id, title, item, path, ...chosen } = findCollection(site, input.collection, status)
       const whole = { id, title, item, path, ...chosen }
       return { website: status, collection: { id, title, item, path }, entries: entriesOf(context, whole), deleted: entriesOf(context, whole, true) }
     },
@@ -391,8 +396,8 @@ export const operations = {
     description: 'Adds an entry to a collection, as a draft made from the collection’s template. Visitors see nothing until publish_page. The address comes from the title unless you give a slug, and move_entry can change it later.',
     input: { collection, title: z.string().describe('Its title'), slug: z.string().optional().describe('The last part of its address, such as first-post') },
     run: async (context, input) => {
-      const { site } = await knownSite(context)
-      const chosen = findCollection(site, input.collection)
+      const { status, site } = await knownSite(context)
+      const chosen = findCollection(site, input.collection, status)
       if (!input.title.trim()) throw new Problem('invalid', `Give the ${chosen.item} a title.`)
       if (input.slug !== undefined) checkSlug(context, site, chosen, input.slug)
       const wanted = input.slug ?? (slugFrom(input.title) || chosen.item.toLowerCase().replaceAll(/[^a-z0-9]+/g, '-'))

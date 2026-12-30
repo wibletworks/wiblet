@@ -58,6 +58,15 @@ test('a new website runs, checks, builds and is edited in Wiblet from its own fo
   const tried = await startAlone(t, [own, 'start'], { WIBLET_SITE_PORT: '0' }, folder)
   assert.match(tried.said(), /npm start doesn’t read it, so these aren’t set: MAIL_KEY, SHOP_KEY\./)
   assert.doesNotMatch(tried.said(), /secret|nowhere/)
+  // It doesn't follow the code, so once that's newer, people and agents hear that it isn't running it.
+  await it.admin.stop()
+  it.admin = await it.openAdmin(tried.url, join(place, 'admin.db'), JSON.parse(readFileSync(join(folder, '.wiblet/keys.json'), 'utf8')).site)
+  assert.equal((await it.call('list_pages')).body.website.older, undefined)
+  writeFileSync(join(folder, 'src/new.tsx'), '')
+  let seen = (await it.call('list_pages')).body.website
+  for (let tries = 0; tries < 60 && !seen.older; tries++) { await new Promise((done) => setTimeout(done, 100)); seen = (await it.call('list_pages')).body.website }
+  assert.match(seen.older, /running a build from before its code last changed/)
+  assert.match((await it.call('list_entries', { collection: 'gigs' })).body.message, /no collection with the id "gigs".*run it again/)
   await tried.stop()
   const told = await startAlone(t, ['--env-file=.env', own, 'start'], { WIBLET_SITE_PORT: '0' }, folder)
   assert.doesNotMatch(told.said(), /\.env/)

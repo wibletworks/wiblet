@@ -311,12 +311,13 @@ test('a second admin waits until the first has stopped', { skip: !process.env.TE
   const second = it.openAdmin(it.site.url, 'admin', undefined, undefined, { port }).then((one) => { ready = true; return one })
   const ask = (path: string) => fetch(`http://localhost:${port}${path}`).then(({ status }) => status, () => 0)
   await until('it’s there', async () => (await ask('/health')) === 200)
-  assert.equal(await ask('/api/me'), 503)
+  assert.deepEqual([await ask('/ready'), await ask('/api/me')], [503, 503])
   const { body: page } = await it.call('get_page', { page: 'home' })
   assert.equal((await it.call('save_draft', { page: 'home', revision: page.revision, changes: { heading: 'The last words' } })).status, 200)
   assert.equal(ready, false)
   await it.admin.stop()
   it.admin = await second
+  assert.equal(await ask('/ready'), 200)
   assert.equal((await it.call('get_page', { page: 'home' })).body.draft.heading, 'The last words')
 })
 
