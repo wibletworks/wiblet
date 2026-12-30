@@ -1,6 +1,7 @@
 // Who may use the admin. Nobody has to sign in until the first person makes an account, and from then on everybody does.
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto'
 import type { Database } from 'wiblet'
+import { clean } from 'wiblet/postgres'
 import { Problem } from './problem.ts'
 
 /** An owner decides who else may come in. Everyone can do the rest. */
@@ -57,7 +58,8 @@ async function matches(password: string, saved: string) {
 export interface Details { name: string; email: string; password: string }
 /** Names that Wiblet shows itself, so nobody can pass for them. */
 const isTaken = (name: string) => /^(agent|you)$/i.test(name.trim())
-const tidyEmail = (email: string) => email.trim().toLowerCase()
+/** As the database has it, so two ways to write one address don't get twice the tries. */
+const tidyEmail = (email: string) => (clean(email) as string).trim().toLowerCase()
 function check({ name, email, password }: Partial<Details>) {
   if (name !== undefined) {
     if (!name.trim() || name.trim().length > 60) throw new Problem('invalid', 'Give a name, up to 60 letters.')
