@@ -45,7 +45,7 @@ export async function startLocalDatabase(folder: string) {
   const tidy = () => rmSync(place, { recursive: true, force: true })
   process.once('exit', tidy)
   return {
-    url: `postgres://postgres@localhost/postgres?host=${encodeURIComponent(place)}`,
+    url: `postgres://postgres@localhost/postgres?sslmode=disable&host=${encodeURIComponent(place)}`,
     async stop() {
       if (stopped) return
       stopped = true

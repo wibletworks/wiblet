@@ -113,7 +113,8 @@ async function signIn(address: string, name: string, level: Level, say: (link: s
 /** Asks for things with a token that works, signing in when it has to. */
 export async function openConnection({ root, data, address, say, once, own }: Where, level: Level) {
   const file = join(data, 'connection.json')
-  const { WIBLET_TOKEN: given } = process.env
+  // That one is for the real website's Wiblet.
+  const given = own ? undefined : process.env.WIBLET_TOKEN
   let now = readFile<Connection>(file)
   const others = once && now && now.address !== address
   if (now?.address !== address || LEVELS.indexOf(now.level) < LEVELS.indexOf(level)) now = undefined

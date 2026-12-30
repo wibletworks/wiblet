@@ -55,13 +55,20 @@ const plainly = async (what: () => Promise<void>) => { try { await what() } catc
 /** Which Wiblet the website belongs to, or why that can't be read. */
 const belongsTo = () => { try { return addressOf(root) } catch (error) { return stop(`The wiblet address in package.json is wrong. ${(error as Error).message}`) } }
 
-const NO_ADMIN = `This website has no admin of its own yet. To add one, run this in Wiblet’s folder:  npx wiblet update ${JSON.stringify(root)}`
-const needAdminPort = () => needPort('Admin', 'WIBLET_ADMIN_PORT', Number(adminPort))
+const NO_ADMIN = existsSync(join(root, 'wiblet.tgz')) ? `This website has no admin of its own yet. To add one, run this in Wiblet’s folder:  npx wiblet update ${JSON.stringify(root)}` : 'This website has no admin of its own. To edit its content on this computer, run npm run dev in Wiblet’s folder.'
+/** Stops here if the website's port is taken, or the admin's. */
+async function needPorts(admin: unknown) {
+  if (admin && port === adminPort && port !== '0') stop(`The website and its admin can’t both have port ${port}. Give one of them another, such as: WIBLET_ADMIN_PORT=${Number(port) + 10}`)
+  await needPort('Website', 'WIBLET_SITE_PORT', Number(port))
+  if (admin) await needPort('Admin', 'WIBLET_ADMIN_PORT', Number(adminPort))
+}
+/** Says so when the database isn't the one on this computer, because what plugins keep then goes there. */
+const sayDatabase = (url: string | undefined) => { const at = url && URL.parse(url); if (at) console.log(`Database ${at.host}${at.pathname}, because WIBLET_DATABASE_URL says so. Plugins read and change what’s there.`) }
 /** The website's own admin, for this computer. It never works with a website anywhere else, whatever the terminal says. */
 function ownAdmin(...args: string[]): Part | undefined {
   const found = given.includes('--no-admin') ? undefined : adminIn(root)
   if (!found) { if (!given.includes('--no-admin')) console.log(NO_ADMIN); return }
-  return { args: [join(found, 'src/main.js'), ...args], env: { WIBLET_ADDRESS: '', WIBLET_ADMIN_DATABASE_URL: '', WIBLET_SITE_ADDRESS: '', WIBLET_SITE_URL: `http://localhost:${port}`, WIBLET_SITE_KEY: localKeys(data).site, WIBLET_ADMIN_DATA: join(data, 'admin') } }
+  return { args: [join(found, 'src/main.js'), ...args], env: { HOST: '127.0.0.1', WIBLET_ADDRESS: '', WIBLET_ADMIN_DATABASE_URL: '', WIBLET_SITE_ADDRESS: '', WIBLET_SITE_URL: `http://localhost:${port}`, WIBLET_SITE_KEY: localKeys(data).site, WIBLET_ADMIN_DATA: join(data, 'admin') } }
 }
 
 if (command === 'init') {
@@ -70,9 +77,8 @@ if (command === 'init') {
   await init(folder).catch((error: Error) => stop(error.message))
   console.log(`Your website is in ${folder}\n\nTo run it:\n\n  cd ${relative(root, folder) || '.'}\n  npm install\n  npm run dev`)
 } else if (command === 'dev' && !given.includes('--no-admin')) {
-  await needPort('Website', 'WIBLET_SITE_PORT', Number(port))
   const admin = ownAdmin()
-  if (admin) await needAdminPort()
+  await needPorts(admin)
   const parts: [string, Part][] = [['website', { args: [process.argv[1]!, 'dev', '--no-admin'] }], ...(admin ? [['admin', admin] as [string, Part]] : [])]
   runTogether(parts.map(([, part]) => part)).forEach((child, index) => child.on('exit', (code) => {
     if (parts.length === 1) process.exit(code ?? 0)
@@ -81,9 +87,12 @@ if (command === 'init') {
 } else if (command === 'dev') {
   // Said before React loads, because whatever started this may have just built something for production, and React then leaves out what the preview needs.
   process.env.NODE_ENV = 'development'
+  // Only the website's own .env can name another database, because a terminal may still have a real server's.
+  delete process.env.WIBLET_DATABASE_URL
   const { startSite } = await import('./site.ts')
   const address = belongsTo()
   await startOrExplain('Website', 'WIBLET_SITE_PORT', () => startSite({ root, port: Number(port), key: localKeys(data).site, data }))
+  sayDatabase(process.env.WIBLET_DATABASE_URL)
   const last = lastCopy(data)
   if (last && (!address || last.address === address)) {
     console.log(`Content  from ${new URL(last.address).host}, copied ${new Date(last.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}. To copy it again:  npx wiblet pull`)
@@ -152,9 +161,9 @@ if (command === 'init') {
   const [child] = runTogether([ownAdmin('password', ...given) ?? process.exit(1)])
   child!.on('exit', (code) => process.exit(code ?? 1))
 } else if (command === 'start') {
-  await needPort('Website', 'WIBLET_SITE_PORT', Number(port))
   const admin = ownAdmin()
-  if (admin) await needAdminPort()
+  await needPorts(admin)
+  sayDatabase(process.env.WIBLET_DATABASE_URL)
   // Only npm run dev reads it, because a server has no such file. Its names are said and never its values. In a file that's written wrong, part of a key can look like a name.
   const file = join(root, '.env')
   const unread = existsSync(file) ? Object.keys(parseEnv(readFileSync(file, 'utf8'))).filter((name) => process.env[name] === undefined) : []

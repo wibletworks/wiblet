@@ -11,6 +11,8 @@ export async function makePackage(folder: string) {
   // Node won't run TypeScript from inside node_modules.
   for (const name of readdirSync(join(here, 'src'))) writeFileSync(join(folder, 'src', name.replace(/\.ts$/, '.js')), stripTypeScriptTypes(readFileSync(join(here, 'src', name), 'utf8')).replaceAll(/(from |import\()'(\.\/[\w-]+)\.ts'/g, "$1'$2.js'"))
   await build({ root: join(here, 'ui'), logLevel: 'error', build: { outDir: join(folder, 'dist') } })
+  // The screens are small and hard to read once they're built, so what they're made from comes along. Its licence asks for that.
+  for (const name of ['src', 'ui', 'package.json', 'pack.ts']) cpSync(join(here, name), join(folder, 'source', name), { recursive: true })
   for (const name of ['LICENSE', 'README.md']) cpSync(join(here, name), join(folder, name))
   const { private: _, devDependencies: __, dependencies: { wiblet: ___, ...dependencies }, ...about } = JSON.parse(readFileSync(join(here, 'package.json'), 'utf8')) as { private: true; devDependencies: object; dependencies: Record<string, string> }
   // The website's own copy of Wiblet, so the two always belong together.

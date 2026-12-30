@@ -10,13 +10,16 @@ async function whoHas(name: string, setting: string, port: number) {
   const [path, method] = name === 'Admin' ? ['/mcp', 'POST'] : ['/_wiblet/site', 'GET']
   const answer = await fetch(`http://127.0.0.1:${port}${path}`, { method, headers: { host: `localhost:${port}` }, signal: AbortSignal.timeout(1500) }).then((response) => (response.status === 401 ? response.text() : ''), () => '')
   const id = ask('lsof', '-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-t').split('\n')[0]
-  const [state = '', ...command] = id ? ask('ps', '-o', 'stat=,args=', '-p', id).trim().split(/\s+/) : []
+  const [state = '', parent = '', ...command] = id ? ask('ps', '-o', 'stat=,ppid=,args=', '-p', id).trim().split(/\s+/) : []
   // One that was paused with Ctrl+Z keeps its port, answers nobody and can't stop by itself.
   const paused = state.startsWith('T')
-  const wiblet = /agent key|Agents screen|website’s key/.test(answer) || (name === 'Admin' ? /apps\/admin\/src\/main\.ts/ : /dist\/server\.js|src\/host\.ts|wiblet(\/src\/cli\.[tj]s)? dev/).test(command.join(' '))
+  const wiblet = /agent key|Agents screen|website’s key/.test(answer) || (name === 'Admin' ? /admin\/src\/main\.[tj]s/ : /dist\/server\.js|src\/host\.ts|wiblet(\/src\/cli\.[tj]s)? dev/).test(command.join(' '))
+  // The website and its admin may have been started by one command. Stopping that stops both, and only one of them would leave the other.
+  const both = /wiblet(\/src\/cli\.[tj]s)? (dev|start)|\bdev\.ts\b/.test(parent && ask('ps', '-o', 'args=', '-p', parent)) ? parent : ''
+  const ids = !both ? id : paused ? [...ask('pgrep', '-P', both).split('\n').filter(Boolean), both].join(' ') : both
   const folder = id && ask('lsof', '-a', '-p', id, '-d', 'cwd', '-Fn').split('\n').find((line) => line.startsWith('n/'))?.slice(1)
-  const what = wiblet ? `another Wiblet ${name.toLowerCase()} ${paused ? 'is paused and still has' : 'is already using'} port ${port}${folder ? `, from ${folder}` : ''}.\n  To stop it:  ${id ? `kill ${paused ? '-9 ' : ''}${id}` : 'press Ctrl+C in the terminal it runs in'}` : `something else is using port ${port}. Close that first.`
-  return `The ${name.toLowerCase()} can’t start, because ${what}\n  Or choose another port:  ${setting}=${port + 100}`
+  const what = wiblet ? `another Wiblet ${name.toLowerCase()} ${paused ? 'is paused and still has' : 'is already using'} port ${port}${folder ? `, from ${folder}` : ''}.\n  To stop it:  ${id ? `kill ${paused ? '-9 ' : ''}${ids}` : 'press Ctrl+C in the terminal it runs in'}` : `something else is using port ${port}. Close that first.`
+  return `The ${name.toLowerCase()} can’t start, because ${what}\n  Or choose another port:  ${setting}=${port + 10}`
 }
 
 /** Stops here, and says why, if a port is taken. */

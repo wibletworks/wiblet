@@ -94,7 +94,7 @@ test('a website brings an admin of its own, which works only with the website be
   const own = join(folder, 'node_modules/wiblet/src/cli.js')
   const [site, admin] = [String(await freePort()), String(await freePort())]
   // A terminal that was set up for a real server changes nothing here.
-  const env = { WIBLET_SITE_PORT: site, WIBLET_ADMIN_PORT: admin, WIBLET_SITE_URL: 'https://www.example.com', WIBLET_ADDRESS: 'https://admin.example.com', WIBLET_ADMIN_DATA: '/nowhere' }
+  const env = { WIBLET_SITE_PORT: site, WIBLET_ADMIN_PORT: admin, WIBLET_SITE_URL: 'https://www.example.com', WIBLET_ADDRESS: 'https://admin.example.com', WIBLET_ADMIN_DATA: '/nowhere', WIBLET_DATABASE_URL: 'postgres://nobody@localhost:1/real', WIBLET_TOKEN: 'a-real-servers', HOST: '0.0.0.0', PGSSLMODE: 'require' }
   const both = await startAlone(t, [own, 'dev'], env, folder)
   for (let tries = 0; tries < 200 && !(both.said().includes(`:${site}`) && both.said().includes(`:${admin}`)); tries++) await new Promise((done) => setTimeout(done, 50))
   const call = async (name: string, input: unknown = {}) => (await fetch(`http://localhost:${admin}/api/${name}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input) })).json() as Promise<any>
@@ -105,18 +105,22 @@ test('a website brings an admin of its own, which works only with the website be
 
   // A plugin's screen is there as soon as its code is, with nothing committed.
   const code = join(folder, 'src/site.tsx')
-  writeFileSync(code, `import { forms } from 'wiblet/forms'\n${readFileSync(code, 'utf8').replace('pages: { home },', 'pages: { home },\n  plugins: [forms({ forms: {} })],')}`)
+  writeFileSync(code, `import { defineForm, forms } from 'wiblet/forms'\n${readFileSync(code, 'utf8').replace('pages: { home },', 'pages: { home },\n  plugins: [forms({ forms: { contact: defineForm({ title: "Contact", fields: { name: { kind: "text", label: "Name" } } }) } })],')}`)
   let plugins: { name: string }[] = []
   for (let tries = 0; tries < 100 && !plugins.length; tries++) { await new Promise((done) => setTimeout(done, 100)); ({ plugins } = await call('list_pages')) }
   assert.deepEqual(plugins.map(({ name }) => name), ['forms'])
 
   // Entries from a file come here too, though the website belongs to a Wiblet on a server.
   writeFileSync(join(folder, 'gear.json'), JSON.stringify({ collection: 'gear', entries: [{ slug: 'sm58', content: { name: 'Shure SM58' } }] }))
-  writeFileSync(join(folder, 'package.json'), readFileSync(join(folder, 'package.json'), 'utf8').replace('"version"', '"wiblet": "https://admin.example.com", "version"'))
+  writeFileSync(join(folder, 'package.json'), readFileSync(join(folder, 'package.json'), 'utf8').replace('"version"', '"wiblet": { "address": "https://admin.example.com" }, "version"'))
   const imported = spawnSync(process.execPath, [own, 'import', 'gear.json'], { cwd: folder, env: { PATH: process.env.PATH, ...env, BROWSER: 'none' }, encoding: 'utf8', timeout: 20000 })
   assert.match(imported.stderr, /no collection.*gear/i)
   const { stderr } = spawnSync(process.execPath, [join(root, 'packages/wiblet/src/cli.ts'), 'import', join(folder, 'gear.json')], { cwd: join(root, 'sites/docs'), env: { PATH: process.env.PATH, WIBLET_ADMIN_PORT: admin, BROWSER: 'none' }, encoding: 'utf8', timeout: 20000 })
   assert.match(stderr, /belongs to another website, in .*mine/)
+  // What plugins keep goes in the database here, and not in one that the terminal names.
+  assert.deepEqual((await call('use_plugin', { plugin: 'forms', tool: 'list_answers', input: { form: 'contact' } })).answers, [])
+  const taken = spawnSync(process.execPath, [own, 'dev'], { cwd: folder, env: { PATH: process.env.PATH, ...env, WIBLET_SITE_PORT: String(await freePort()) }, encoding: 'utf8', timeout: 20000 })
+  assert.match(taken.stderr, /another Wiblet admin is already using port/)
   await both.stop()
 
   const alone = await startAlone(t, [own, 'dev', '--no-admin'], env, folder)

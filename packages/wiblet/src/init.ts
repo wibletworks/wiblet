@@ -31,7 +31,11 @@ async function packInto(folder: string) {
 
 /** Where the admin is, for a folder that has it among its packages. */
 export function adminIn(folder: string) {
-  try { return dirname(createRequire(join(folder, 'package.json')).resolve('@wiblet/admin/package.json')) } catch { return undefined }
+  try {
+    const found = dirname(createRequire(join(folder, 'package.json')).resolve('@wiblet/admin/package.json'))
+    // In Wiblet's own repository that's the code it's made from, which only runs from there.
+    return existsSync(join(found, 'src/main.js')) ? found : undefined
+  } catch { return undefined }
 }
 
 export async function init(folder: string) {
@@ -50,8 +54,11 @@ export async function init(folder: string) {
 export async function update(folder: string) {
   if (!existsSync(join(folder, WIBLET))) throw new Error(`The website in ${folder} has no ${WIBLET}, so it has no copy of Wiblet to update.`)
   await packInto(folder)
-  // Naming the file has npm look at it again, though it's called what it was.
-  const install = (...what: string[]) => execFileSync('npm', ['install', ...what], { cwd: folder, stdio: 'inherit', shell: process.platform === 'win32' })
-  install(`./${WIBLET}`)
-  if (existsSync(join(folder, ADMIN))) install('--save-dev', `./${ADMIN}`)
+  const files = [WIBLET, ADMIN].filter((name) => existsSync(join(folder, name)))
+  const file = join(folder, 'package.json')
+  const about = JSON.parse(readFileSync(file, 'utf8')) as { devDependencies?: Record<string, string> }
+  // A website from before it had an admin of its own.
+  if (files.includes(ADMIN) && !about.devDependencies?.['@wiblet/admin']) writeFileSync(file, `${JSON.stringify({ ...about, devDependencies: { ...about.devDependencies, '@wiblet/admin': `file:${ADMIN}` } }, null, 2)}\n`)
+  // Naming the files has npm look at them again, though they're called what they were. It has to be both at once, or it wants the old one of the other.
+  execFileSync('npm', ['install', ...files.map((name) => `./${name}`)], { cwd: folder, stdio: 'inherit', shell: process.platform === 'win32' })
 }
