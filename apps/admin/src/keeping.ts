@@ -73,7 +73,6 @@ export async function openKeeping({ database, lost }: { database: AdminDatabase;
   /** It says something about what was sent, such as that it's too long. Anything else is about the database, and passes. */
   const isRefusal = (error: unknown) => error instanceof pg.DatabaseError && /^2[23]/.test(error.code ?? '')
   async function write() {
-    writing = true
     while (waiting.size) {
       let batch = [...waiting]
       const upTo = asked
@@ -116,19 +115,20 @@ export async function openKeeping({ database, lost }: { database: AdminDatabase;
       asked++
       waiting.delete(key)
       waiting.set(key, { words, values: values.map(clean) })
-      if (!writing) void write().catch(console.error)
+      // A moment later, so that everything one change saves goes in together, or not at all.
+      if (!writing) { writing = true; queueMicrotask(() => void write().catch(console.error)) }
     },
     /** Once everything so far is in the database, however long that takes. */
     settled: () => (kept === asked ? Promise.resolve() : new Promise<void>((done) => { listening.push({ upTo: asked, done }) })),
     /** The same, for someone who's waiting to hear. */
-    async saved() {
+    async saved(otherwise = 'The admin can’t reach its database, so that isn’t saved yet. It’s saved as soon as the database is back, unless Wiblet stops before then.') {
       let late: ReturnType<typeof setTimeout> | undefined
-      const tooLong = new Promise<never>((_, failed) => { late = setTimeout(() => failed(new DatabaseOff('The admin can’t reach its database, so that isn’t saved yet. It’s saved as soon as the database is back, unless Wiblet stops before then.')), PATIENCE) })
+      const tooLong = new Promise<never>((_, failed) => { late = setTimeout(() => failed(new DatabaseOff(otherwise)), PATIENCE) })
       try { await Promise.race([this.settled(), tooLong]) } finally { clearTimeout(late) }
       if (refused) { const error = refused; refused = undefined; throw error }
     },
     /** That this is still the one with the database, before doing something elsewhere that it has to remember. */
-    sure() { this.save('sure', 'SELECT 1', []); return this.saved() },
+    sure() { this.save('sure', 'SELECT 1', []); return this.saved('The admin can’t reach its database, so nothing was done. Try again once it’s back.') },
     async stop() {
       if (!stopped) await this.saved().catch((error: Error) => console.error(error.message))
       stopped = true
