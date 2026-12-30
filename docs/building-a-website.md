@@ -13,20 +13,44 @@ npm install
 npm run dev
 ```
 
-It runs at `http://localhost:4800`, and [open pages follow the code](#see-changes-as-you-make-them). The website is a project of its own, so give it its own git repository.
+That starts two things, and both are only for you:
+
+- **The website,** at `http://localhost:4800`. [Open pages follow the code](#see-changes-as-you-make-them).
+- **An admin of its own,** at `http://localhost:4700`, to [edit its content](#edit-it-in-wiblet) and see what its plugins add.
+
+**Ctrl+C** stops both. The website is a project of its own, so give it its own git repository.
 
 | Command | What it does |
 | --- | --- |
-| `npm run dev` | Runs the website on this computer |
+| `npm run dev` | Runs the website and its admin on this computer |
 | `npm run check` | Finds mistakes in the code, such as a field that doesn’t exist |
 | `npm run build` | Checks it, then makes the live website in `dist` |
-| `npm start` | Builds it and runs that build, the way a server would |
+| `npm start` | Builds it and runs that build, the way a server would, with its admin |
 | `npx wiblet connect` | Says which Wiblet it belongs to, and [copies what’s live](#run-the-whole-site-with-its-real-content) |
 | `npx wiblet pull` | Copies what’s live again |
 | `npx wiblet media` | Lists the media library, and [adds to it](#use-a-picture-by-name) |
 
-- **`wiblet.tgz`** is the website’s own copy of Wiblet, because Wiblet isn’t on npm yet. Commit it with the code. Changing Wiblet doesn’t change your website. To give it a newer copy, run `npx wiblet update ~/Developer/my-website` in Wiblet’s folder.
+- **`wiblet.tgz` and `wiblet-admin.tgz`** are the website’s own copy of Wiblet and of its admin, because Wiblet isn’t on npm yet. Commit them with the code. Changing Wiblet doesn’t change your website. To give it newer ones, run `npx wiblet update ~/Developer/my-website` in Wiblet’s folder.
 - **`AGENTS.md`** tells a coding agent how the website works. This guide comes with Wiblet’s package, so an agent can read it there.
+
+### What stays on your computer
+
+Your website can be in three places, and each has an address and content of its own:
+
+| | Where it runs | Its code | Its content |
+| --- | --- | --- | --- |
+| **Dev** | Your computer | What’s in your folder now, committed or not | A copy that’s yours to change |
+| **Test** | [The Wiblet server](deploying.md) | What you pushed to `main` | A copy of what’s live |
+| **Live** | The website’s server | The build that you put live | What’s published |
+
+So nothing that you try in dev reaches the other two by itself:
+
+- **Code** goes up only when you push it with git.
+- **Content** only comes down, [as a copy](#run-the-whole-site-with-its-real-content). What you draft and publish in your own admin stays with you.
+- **Pictures** go up only when you run [`npx wiblet media add`](#use-a-picture-by-name).
+- **Entries from a file** go up only when you [say where with `--to`](moving-a-website.md#bring-many-entries-at-once).
+
+The page’s corner says **Dev**, and your own admin says **On this computer** under its name.
 
 ## See changes as you make them
 
@@ -43,7 +67,7 @@ None of this is in the live website.
 
 ### See an agent at work
 
-With [the admin running too](#edit-it-in-wiblet), open pages also show what people and agents are doing there, as it happens.
+Open pages also show what people and agents are doing in [your admin](#edit-it-in-wiblet), as it happens.
 
 - **Words and pictures** come from the draft, so an agent’s changes show before anyone publishes them. The corner says when a page is a draft. Entries that a page shows from elsewhere are still the published ones.
 - **Cursors and highlights** show where each one is, in the same colours as in the admin.
@@ -52,17 +76,17 @@ With [the admin running too](#edit-it-in-wiblet), open pages also show what peop
 
 ## Edit it in Wiblet
 
-`npm run dev` in the website’s folder runs only the website. To edit its words and pictures, run it from Wiblet’s folder instead, which starts the admin too:
+`npm run dev` starts the website’s own admin with it, at `http://localhost:4700`. It has everything that the one on a server has for editing: the pages, the collections, the media library and the screens of the website’s plugins. So you see how a new field, collection or plugin works there before you commit its code.
 
-```sh
-npm run dev -- ~/Developer/my-website
-```
+It keeps its drafts, history and media in the website’s `.wiblet` folder, which git leaves out. An agent connects to it [with a name of its own](connecting-an-agent.md#connect-one), `wiblet-local`.
 
-The admin opens at `http://localhost:4700`. Without a folder, it’s Wiblet’s own docs website, `sites/docs`. An admin works with one website at a time, and each website keeps its own drafts and media in its `.wiblet` folder.
+- **If a port is taken,** Wiblet says what has it and how to stop that. You can also set `WIBLET_ADMIN_PORT` or `WIBLET_SITE_PORT` to another number.
+- **For the website alone,** run `npm run dev -- --no-admin`.
+- **If it says that the website has no admin,** the website is from before it came with one. Run the `npx wiblet update` that it gives you, once.
 
-**Ctrl+C** stops both. If another Wiblet still has a port, Wiblet says which one and how to stop it. You can also set `WIBLET_ADMIN_PORT` or `WIBLET_SITE_PORT` to another number.
+The admin is a program beside your website and never part of it. A build has nothing of it. It’s under [a licence of its own](https://www.gnu.org/licenses/agpl-3.0.html), which doesn’t change whose website it is.
 
-They are two processes. `npm run site` runs the website alone, and `npm run admin` runs the admin alone. Both take a folder the same way. [Go live](#go-live) is for a real server.
+To work on Wiblet itself, run `npm run dev -- ~/Developer/my-website` in Wiblet’s folder. That uses the admin from there. Without a folder, it’s Wiblet’s own docs website, `sites/docs`.
 
 ## Run the whole site with its real content
 
@@ -81,7 +105,7 @@ Your browser opens and asks you to let this computer in, the same way as [an age
 - **Drafts aren’t copied,** only what’s live.
 - **Where there’s no browser,** such as in CI, make a token that can only look on the admin’s **Agents** screen, and set it as `WIBLET_TOKEN`.
 
-To try changes to the content as well, [run an admin on your computer](#edit-it-in-wiblet). It starts from the copy.
+To try changes to the content as well, use [your own admin](#edit-it-in-wiblet). It starts from the copy.
 
 ## Make a page
 
@@ -485,7 +509,7 @@ npm run build
 
 That makes `dist` in the website’s folder. For the docs website, it’s `npm run build:site` in Wiblet’s folder. It holds everything the website needs, Wiblet’s part included, so a server needs Node 24, and a Postgres database if a plugin keeps something. It never looks at your repository or the admin. If a build fails, the last one stays as it was.
 
-To try it on your own computer, run `npm start` in the website’s folder. That builds the website and runs it from `dist` alone, with the content you’ve already published. Stop `npm run dev` first. It doesn’t follow the code: after a change, stop it and start it again. When something in `src` or `public` is newer than the build, the admin says so. To publish to it, run `npm run admin -- ~/Developer/my-website` in Wiblet’s folder too. For the docs website, the two are `npm run live` and `npm run admin`.
+To try it on your own computer, run `npm start` in the website’s folder. That builds the website and runs it from `dist` alone, with the content you’ve already published. Stop `npm run dev` first. It doesn’t follow the code: after a change, stop it and start it again. When something in `src` or `public` is newer than the build, the admin says so. The website’s own admin runs with it, to publish to it. For the docs website, run `npm run live` and `npm run admin` in Wiblet’s folder.
 
 On a server, copy `dist` there and run it:
 

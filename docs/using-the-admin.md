@@ -2,7 +2,7 @@
 
 The admin is where you change what the website says. The design and layout stay in the website’s code, so you can’t break them from here.
 
-Open it at `http://localhost:4700` once Wiblet is running.
+On a server, it has an address of its own. On your own computer, `npm run dev` in the website’s folder starts one at `http://localhost:4700`. That one says **On this computer** under its name, and what you do there stays there.
 
 ## Edit a page
 

@@ -42,18 +42,22 @@ Write a JSON file with everything for one collection. The old website’s export
 - **For search engines,** add `seo_title` and `seo_description`, if the old website had good ones.
 - **Another entry** goes by its id, such as `"brand": "brands/shure"`. Bring that collection first.
 
-A file can have up to 500 entries and 3 million characters. Make more files for the rest. Then, in the website’s folder, with the website and the admin running:
+A file can have up to 500 entries and 3 million characters. Make more files for the rest. Then, in the website’s folder, with `npm run dev` running:
 
 ```sh
-npx wiblet import gear.json --check --to http://localhost:4700
-npx wiblet import gear.json --to http://localhost:4700
+npx wiblet import gear.json --check
+npx wiblet import gear.json
 ```
 
-Your browser asks you to let this computer in. Leave out `--to` if the website is [connected to its Wiblet](building-a-website.md#run-the-whole-site-with-its-real-content), and it goes there.
+They go to [the admin on your own computer](building-a-website.md#edit-it-in-wiblet), so you can look before anyone else can. When they’re right, send them to the real website’s Wiblet. Your browser asks you to let this computer in there:
+
+```sh
+npx wiblet import gear.json --to https://admin.example.com
+```
 
 - **`--check`** says what would happen, and saves nothing.
 - **Everything is checked before anything is saved.** If something is wrong, you get the whole list, by entry and field, and nothing has changed.
-- **They come in as drafts.** Add `--publish` to put them live too. Your browser asks for that each time. One that isn’t ready to go live stays a draft, and it says why. One that someone took down stays down.
+- **They come in as drafts.** Add `--publish` to put them live too. A Wiblet on a server asks you for that each time. One that isn’t ready to go live stays a draft, and it says why. One that someone took down stays down.
 - **It’s safe to run again,** such as after it broke off halfway. What’s there already isn’t added twice. If someone has changed an entry since, it stays as they left it, and you hear which ones. Add `--replace` to change those to what the file says, and to send every picture again, such as after you’ve made some of them better.
 - **Publishing an entry publishes its whole draft.** If someone has changed a field that your file doesn’t mention, `--replace --publish` puts that live too.
 - **The last one published is the first in `useEntries`.** For another order, sort by a field of your own, such as a date.

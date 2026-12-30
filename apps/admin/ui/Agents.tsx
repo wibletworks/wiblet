@@ -22,7 +22,9 @@ export function LevelPicker({ value, change, most = 'publish' }: { value: Level;
   )
 }
 
-export function Agents({ onServer = false }: { onServer?: boolean | undefined }) {
+export function Agents({ onServer = false, onlyHere = false }: { onServer?: boolean | undefined; onlyHere?: boolean | undefined }) {
+  // An agent can have both, so the one on this computer has a name of its own.
+  const name = onlyHere ? 'wiblet-local' : 'wiblet'
   const [list, setList] = useState<AgentList>()
   const [failure, setFailure] = useState<ApiError>()
   const [making, setMaking] = useState<{ name: string; level: Level }>()
@@ -59,9 +61,9 @@ export function Agents({ onServer = false }: { onServer?: boolean | undefined })
       )}
 
       <h2>Connect an agent</h2>
-      <p>Run its command in a terminal{!onServer && ' on this computer'}. The agent opens this admin in your browser, and you let it in there.</p>
-      {command('Claude Code', `claude mcp add --transport http wiblet ${list.url} && claude mcp login wiblet`, 'Start a new Claude Code session afterwards. If an agent runs this for you, signing in may fail, because it needs a terminal that you can type in.')}
-      {command('Codex', `codex mcp add wiblet --url ${list.url}`, 'It signs in right away. Start a new Codex session afterwards.')}
+      <p>Run its command in a terminal{!onServer && ' on this computer'}. The agent opens this admin in your browser, and you let it in there.{onlyHere && ' Nothing that it does here reaches the real website.'}</p>
+      {command('Claude Code', `claude mcp add --transport http ${name} ${list.url} && claude mcp login ${name}`, 'Start a new Claude Code session afterwards. If an agent runs this for you, signing in may fail, because it needs a terminal that you can type in.')}
+      {command('Codex', `codex mcp add ${name} --url ${list.url}`, 'It signs in right away. Start a new Codex session afterwards.')}
       <p className="after">Any other agent needs this address: <code>{list.url}</code></p>
 
       <h2>Use a token instead</h2>

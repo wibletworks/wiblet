@@ -84,7 +84,7 @@ export function SignIn({ session: { passwords, provider, problem, onServer, nobo
           {!forgot && <button type="button" className="plain" onClick={() => setForgot(true)}>Forgot your password?</button>}
         </AccountForm>
       )}
-      {forgot && <p role="status">Ask an owner. They can make you a link on the <strong>People</strong> screen. If there’s nobody to ask, run <code>{onServer ? 'node apps/admin/src/main.ts password' : 'npm run password'}</code> in Wiblet’s folder{onServer && ' on the server'}.</p>}
+      {forgot && <p role="status">Ask an owner. They can make you a link on the <strong>People</strong> screen. If there’s nobody to ask, run <code>{onServer ? 'node apps/admin/src/main.ts password' : 'npx wiblet password'}</code> in {onServer ? 'Wiblet’s folder on the server' : 'the website’s folder'}.</p>}
     </Door>
   )
 }

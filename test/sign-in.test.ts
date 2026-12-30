@@ -30,7 +30,7 @@ const socket = (it: Install, one: ReturnType<typeof browser>) => new Promise<Web
 test('nobody signs in until the first person makes an account, and then everybody does', async (t) => {
   const it = await install(t)
   const stranger = browser(it)
-  assert.deepEqual(await stranger.me(), { signIn: false, passwords: true, me: { id: '', name: 'You', owner: true, connected: false } })
+  assert.deepEqual(await stranger.me(), { signIn: false, passwords: true, onlyHere: true, me: { id: '', name: 'You', owner: true, connected: false } })
   assert.equal((await stranger.post('list_pages')).status, 200)
   assert.match((await stranger.post('invite_person', { name: 'Kim' })).body.message, /Turn on sign-in first/)
   const open = await socket(it, stranger)
