@@ -27,7 +27,7 @@ The website doesn’t need it. If the admin is off, being updated or gone, the w
 
 Without `WIBLET_ADDRESS`, Wiblet refuses to answer other computers at all, so it can’t be left open by mistake.
 
-Set `WIBLET_SITE_ADDRESS` (or `WIBLET_SITE_URL` when it’s the public one) before the website goes live. Until it has an address, the website leaves the canonical link out of each page and the absolute URLs out of its sitemap, rather than trusting the address a request carries. That keeps someone from pointing your pages at their own domain with a forged `Host` header. On your own computer, where the address is `localhost`, it fills them in as before.
+Give the website a `WIBLET_SITE_ADDRESS` of its own too, in its settings and not in the admin’s, before it goes live. Until it has an address, the website leaves the canonical link out of each page and the absolute URLs out of its sitemap, rather than trusting the address a request carries. That keeps someone from pointing your pages at their own domain with a forged `Host` header. On your own computer, where the address is `localhost`, it fills them in as before.
 
 ## The admin’s database
 

@@ -331,7 +331,7 @@ A field can also become another kind. A text field that holds `2026-12-30` can b
 
 This works with nothing to set up. Wiblet finishes each page’s `<head>` with a description, one lasting address (`canonical`), and the title, words and picture for share previews. The website also has a `/sitemap.xml` of what visitors can see, and a `/robots.txt`.
 
-- **The address** in those is `WIBLET_SITE_ADDRESS`, such as `https://www.example.com`. Set it on the live website. You can also put `address` in `defineSite`. Without either, it’s the address that the visitor used.
+- **The address** in those is `WIBLET_SITE_ADDRESS`, such as `https://www.example.com`. Set it on the live website. You can also put `address` in `defineSite`. Without either, a live website leaves them out. On your own computer, it’s `localhost`.
 - **The description** is the page’s first long text, and **the picture** is its first picture. If those are the wrong ones, say so with `seo`:
 
 ```tsx
@@ -391,7 +391,7 @@ Pages are drawn on the server and send no JavaScript of their own, so state, eff
 
 The admin asks the website which pages it has, and sends it finished content. The website never calls the admin. A website that runs from its code on the same computer also gets the drafts and who’s working on them, which it forgets when it stops. A live one refuses them. Both use a key that Wiblet makes in the website’s `.wiblet/keys.json` on first run.
 
-A [live website](#go-live) belongs to itself. It has its own code, its own copy of what was published, and its own copy of the parts of Wiblet it runs on. Changing, updating or breaking the admin doesn’t change it. Only publishing, taking something down or deploying a new build does.
+A [live website](#go-live) belongs to itself. It has its own code, its own copy of what was published, and its own copy of the parts of Wiblet it runs on. Changing, updating or breaking the admin doesn’t change it. Only publishing, taking something down, deploying a new build or changing one of its secrets does.
 
 If the admin and the website are from versions that can’t work together, the admin says so and leaves the website as it is.
 
@@ -415,7 +415,7 @@ The terminal lists those pages when the website starts. Open each one in the adm
 npm run build
 ```
 
-That makes `dist` in the website’s folder. For the docs website, it’s `npm run build:site` in Wiblet’s folder. It holds everything the website needs, Wiblet’s part included, so a server needs Node 24 and nothing else. It never looks at your repository or the admin. If a build fails, the last one stays as it was.
+That makes `dist` in the website’s folder. For the docs website, it’s `npm run build:site` in Wiblet’s folder. It holds everything the website needs, Wiblet’s part included, so a server needs Node 24, and a Postgres database if a plugin keeps something. It never looks at your repository or the admin. If a build fails, the last one stays as it was.
 
 To try it on your own computer, run `npm start` in the website’s folder. That builds the website and runs it from `dist` alone, with the content you’ve already published. Stop `npm run dev` first. To publish to it, run `npm run admin -- ~/Developer/my-website` in Wiblet’s folder too. For the docs website, the two are `npm run live` and `npm run admin`.
 
@@ -429,6 +429,8 @@ node dist/server.js
 | --- | --- |
 | `WIBLET_SITE_KEY` | Needed. The key that the admin publishes with, at least 24 characters |
 | `WIBLET_DATA` | Needed. A folder for the published content |
+| `WIBLET_SITE_ADDRESS` | Where visitors open it, such as `https://www.example.com`. Search engines need it |
+| `WIBLET_DATABASE_URL` | Only if a plugin keeps something, as Forms does. [More about the database](deploying.md#the-websites-database) |
 | `PORT` | The port, 4800 unless you say |
 | `HOST` | `127.0.0.1` unless you say, which only this computer can reach. Use `0.0.0.0` in a container |
 

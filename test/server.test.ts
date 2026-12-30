@@ -3,11 +3,13 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createServer, request } from 'node:http'
 import { mkdtempSync, rmSync } from 'node:fs'
+import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { listen } from 'wiblet/http'
 import { WebSocket } from 'ws'
+import { openLive } from '../apps/admin/src/live.ts'
 import type { Problem } from '../apps/admin/src/problem.ts'
 import { startAdmin } from '../apps/admin/src/server.ts'
 import { connectWebsite } from '../apps/admin/src/website.ts'
@@ -135,4 +137,20 @@ test('what’s in front of the website says something of its own', async (t) => 
     status = code
     await assert.rejects(website.describe(), (error: Problem) => error.code === kind && words.test(error.message))
   }
+})
+
+test('someone who opens the admin just as it stops doesn’t keep it from stopping', async (t) => {
+  const server = createServer()
+  let letIn = () => {}
+  const live = openLive(server, async () => { await new Promise<void>((done) => { letIn = done }); return { id: '', name: 'You', owner: true } }, () => { throw new Error('Too late') }, async () => {})
+  const url = await listen(server, 0)
+  const tab = connect(Number(new URL(url).port))
+  t.after(() => tab.destroy())
+  tab.write('GET /live HTTP/1.1\r\nhost: x\r\nconnection: upgrade\r\nupgrade: websocket\r\nsec-websocket-version: 13\r\nsec-websocket-key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n')
+  await new Promise((done) => server.once('upgrade', done))
+  live.stop()
+  server.closeAllConnections()
+  const closed = new Promise((done) => server.close(done))
+  letIn()
+  await closed
 })

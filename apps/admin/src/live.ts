@@ -14,12 +14,15 @@ export function openLive(server: Server, allowed: (request: IncomingMessage) => 
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 5_000_000 })
   const asked = new WeakSet<object>()
   const whose = new WeakMap<object, string>()
+  let stopped = false
   const beat = setInterval(() => { for (const one of sockets.clients) if (asked.has(one)) one.terminate(); else { asked.add(one); one.ping() } }, BEAT)
   beat.unref()
   server.on('upgrade', async (request, socket, head) => {
     socket.on('error', () => socket.destroy())
     const me = request.url === '/live' ? await allowed(request).catch(() => undefined) : undefined
     if (socket.destroyed) return
+    // One that was still coming in when everyone else's was closed would keep the admin from stopping.
+    if (stopped) return void socket.destroy()
     if (!me) return void socket.end('HTTP/1.1 403 Forbidden\r\nconnection: close\r\n\r\n')
     sockets.handleUpgrade(request, socket, head, (open) => {
       open.binaryType = 'nodebuffer'
@@ -46,6 +49,6 @@ export function openLive(server: Server, allowed: (request: IncomingMessage) => 
     },
     /** Closes every screen of someone who's been removed or has a new password. */
     left: (id: string) => { for (const one of sockets.clients) if (whose.get(one) === id) one.terminate() },
-    stop: () => { clearInterval(beat); clearTimeout(waiting); for (const one of sockets.clients) one.terminate() },
+    stop: () => { stopped = true; clearInterval(beat); clearTimeout(waiting); for (const one of sockets.clients) one.terminate() },
   }
 }
