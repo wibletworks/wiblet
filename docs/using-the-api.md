@@ -32,6 +32,15 @@ A token belongs to whoever made it, and what it changes shows as its name, such 
 
 `GET /api` describes the whole API as [OpenAPI](https://www.openapis.org), which most API tools can read. With a token, it lists only what that token can do. If you’re signed in to the admin, open `/api` in the same browser.
 
+It says what each action takes and what it gives back, so a tool can make types from it:
+
+```sh
+curl http://localhost:4700/api -H "Authorization: Bearer $WIBLET_TOKEN" -o wiblet-api.json
+npx openapi-typescript wiblet-api.json -o wiblet-api.ts
+```
+
+Then TypeScript knows them all, such as `paths['/api/get_page']['post']`. What a plugin’s action gives back is up to the plugin, so that isn’t described.
+
 [Connecting an agent](connecting-an-agent.md#for-the-agent) explains each of Wiblet’s own actions, and what goes in each kind of field.
 
 ## Change a page

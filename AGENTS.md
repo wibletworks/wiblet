@@ -1,7 +1,7 @@
 # Working on Wiblet
 
 - Keep it small. Build the next piece in [SPEC.md](SPEC.md) and nothing after it. No planning documents, approval steps or code for later.
-- Everything the admin can do is an operation in `apps/admin/src/operations.ts`. The screens, the MCP server and the HTTP API all run those, so an agent or a script gets a feature when a person does. A plugin’s `tools` join them by themselves.
+- Everything the admin can do is an operation in `apps/admin/src/operations.ts`. The screens, the MCP server and the HTTP API all run those, so an agent or a script gets a feature when a person does. A plugin’s `tools` join them by themselves. After you change what one gives back, run `node apps/admin/answers.ts`, which describes that for the API.
 - Publishing goes one way. The website never calls the admin, and has to work when the admin is off.
 - A live website changes only when someone publishes to it, deploys it or changes its secrets. The website’s side (`packages/wiblet`, `sites`) never imports from `apps`. If what the two say to each other changes, raise `BRIDGE_VERSION`.
 - `packages/wiblet`, `sites` and `docs` are MIT, because they end up inside other people’s websites. Everything else is AGPL, so don’t copy code from `apps` into them.

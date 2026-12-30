@@ -1,6 +1,7 @@
 // The list of everything that an agent, a script or a dashboard can do. MCP offers it as tools and the HTTP API as addresses, so neither can have something that the other lacks.
 import { z } from 'zod'
 import { reaches, type Level } from './access.ts'
+import { answers, parts } from './answers.ts'
 import { levelOf, operations, pluginTools, run, toolInput, type Context } from './operations.ts'
 
 export interface Offered { name: string; title: string; description: string; input: z.ZodRawShape; level: Level; /** The plugin that it comes from, by title. */ plugin?: string }
@@ -14,6 +15,7 @@ export async function offeredTo(context: Context, level: Level): Promise<Offered
   return [...own, ...brought].filter((one) => reaches(level, one.level))
 }
 
+export type Schema = Record<string, unknown>
 const SHOWS: Record<Level, string> = { read: 'Needs a token that can look.', edit: 'Needs a token that can edit.', publish: 'Visitors may see what this changes, so it needs a token that can publish.' }
 const PROBLEM = {
   type: 'object', required: ['message'],
@@ -22,6 +24,12 @@ const PROBLEM = {
     message: { type: 'string', description: 'What happened and what to do, for a person' },
     problems: { type: 'array', description: 'What is wrong with each field', items: { type: 'object', required: ['field', 'message'], properties: { field: { type: 'string' }, message: { type: 'string' } } } },
   },
+}
+
+/** The parts that some answers are made of, and what those are made of. */
+function partsOf(schemas: Schema[], found: Record<string, Schema> = {}) {
+  for (const [, name] of JSON.stringify(schemas).matchAll(/#\/components\/schemas\/(\w+)/g)) if (!found[name!] && parts[name!]) { found[name!] = parts[name!]!; partsOf([parts[name!]!], found) }
+  return found
 }
 
 /** The whole API as OpenAPI, which other tools can read. It only lists what this person or token can use. */
@@ -39,9 +47,9 @@ export async function describeApi(context: Context, level: Level) {
       return [`/api/${name}`, { post: {
         operationId: name, summary: title, description: `${description} ${SHOWS[level]}`, tags: [plugin],
         requestBody: { required: !!schema.required?.length, content: { 'application/json': { schema } } },
-        responses: { 200: answer('What it gives', {}), default: answer('What went wrong', { $ref: '#/components/schemas/Problem' }) },
+        responses: { 200: answer('What it gives', answers[name] ?? {}), default: answer('What went wrong', { $ref: '#/components/schemas/Problem' }) },
       } }]
     })),
-    components: { securitySchemes: { token: { type: 'http', scheme: 'bearer', description: 'A token from the admin’s Agents screen' } }, schemas: { Problem: PROBLEM } },
+    components: { securitySchemes: { token: { type: 'http', scheme: 'bearer', description: 'A token from the admin’s Agents screen' } }, schemas: { ...partsOf(offered.map(({ name }) => answers[name] ?? {})), Problem: PROBLEM } },
   }
 }

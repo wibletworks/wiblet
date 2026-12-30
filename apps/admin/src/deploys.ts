@@ -20,7 +20,7 @@ import { connectWebsite, type Website } from './website.ts'
 
 export interface Repository { address: string; branch: string; /** Where the website is in it, if that isn't the top. */ folder: string }
 /** A page that the code fails on, with what's live. */
-export interface PageProblem { path: string; message: string }
+export interface PageProblem { /** The page or entry. */ id?: string; path: string; message: string }
 export interface Build {
   id: string
   commit: string

@@ -1,6 +1,9 @@
 // The admin's API for scripts and other apps. It has the same list as MCP.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { z } from 'zod'
+import { describeAnswers, FILE } from '../apps/admin/answers.ts'
 import { offeredTo } from '../apps/admin/src/api.ts'
 import { operations, type Context } from '../apps/admin/src/operations.ts'
 import { install } from './install.ts'
@@ -76,6 +79,36 @@ test('a script changes a page and uses a plugin, one request at a time', async (
   await it.call('start', { name: 'Sam Lee', email: 'sam@example.com', password: 'a long password for tests' })
   assert.equal((await fetch(`${it.admin.url}/api`)).status, 401)
   assert.equal((await fetch(`${it.admin.url}/api`, { headers: { authorization: 'Bearer wrong' } })).status, 401)
+})
+
+test('the API says what each answer looks like, and that’s how it is', async (t) => {
+  assert.equal(readFileSync(FILE, 'utf8'), describeAnswers(), 'What an operation gives back has changed. Run: node apps/admin/answers.ts')
+  const it = await install(t)
+  const its = await script(it, 'publish')
+  const api = await its.describe()
+  // Nothing may be there that isn't described.
+  const strict = (_: string, one: any) => (one?.type === 'object' && one.properties && !one.additionalProperties ? { ...one, additionalProperties: false } : one)
+  const { schemas } = JSON.parse(JSON.stringify(api.components).replaceAll('#/components/schemas/', '#/$defs/'), strict)
+  const wrong: string[] = []
+  const ask = async (name: string, input: object = {}) => {
+    const { status, body } = await its.ask(name, input)
+    assert.equal(status, 200, `${name}: ${body.message}`)
+    const { schema } = JSON.parse(JSON.stringify(api.paths[`/api/${name}`].post.responses[200].content['application/json']).replaceAll('#/components/schemas/', '#/$defs/'), strict)
+    assert.ok(Object.keys(schema).length, name)
+    const { error } = z.fromJSONSchema({ ...schema, $defs: schemas }).safeParse(body)
+    if (error) wrong.push(`${name}: ${error.message}`)
+    return body
+  }
+  const { id } = await ask('add_media', { name: 'dot.png', data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' })
+  const entry = await ask('create_entry', { collection: 'posts', title: 'Described' })
+  const saved = await ask('save_draft', { page: entry.id, revision: entry.revision, changes: { summary: 'Short', body: `![A dot](/media/${id})` } })
+  await ask('publish_page', { page: entry.id, revision: saved.revision })
+  for (const page of ['home', entry.id]) await ask('get_page', { page })
+  for (const name of ['list_pages', 'live_content', 'list_media', 'list_people', 'list_secrets', 'list_redirects', 'seo_report']) if (Object.hasOwn(operations, name)) await ask(name)
+  await ask('list_entries', { collection: 'posts' })
+  await ask('page_history', { page: entry.id })
+  await ask('preview_page', { page: entry.id })
+  assert.deepEqual(wrong, [])
 })
 
 test('a plugin can’t take the name of something that Wiblet does, or of another plugin’s tool', async () => {
