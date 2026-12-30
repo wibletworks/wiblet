@@ -16,12 +16,13 @@ export function describeAnswers() {
     const file = join(import.meta.dirname, 'src/operations.ts')
     const project = api.createSnapshot({ openFiles: [file] }).getDefaultProjectForFile(file)!
     const { checker } = project
-    const named: Record<string, Schema> = {}
+    // Problem is what the API calls an answer that went wrong.
+    const named: Record<string, Schema> = { Problem: {} }
     const names = new Map<number, string>()
 
     const nameOf = (type: Type) => {
       const name = (type.getAliasSymbol() ?? type.getSymbol())?.name
-      return name && /^[A-Z][A-Za-z]+$/.test(name) && !['Array', 'Record', 'Partial', 'Omit', 'Pick', 'Promise'].includes(name) ? name : undefined
+      return name && /^[A-Z][A-Za-z0-9]+$/.test(name) && !['Array', 'Record', 'Partial', 'Readonly', 'Required', 'Omit', 'Pick', 'Promise'].includes(name) ? name : undefined
     }
     function describe(type: Type): Schema {
       const { flags } = type
@@ -30,8 +31,12 @@ export function describeAnswers() {
       if (flags & TypeFlags.Number) return { type: 'number' }
       if (flags & TypeFlags.Boolean) return { type: 'boolean' }
       if (flags & TypeFlags.Null) return { type: 'null' }
-      if (flags & TypeFlags.Union) return union((type as Type & { getTypes: () => readonly Type[] }).getTypes())
-      if (flags & TypeFlags.Object || flags & TypeFlags.Intersection) return object(type)
+      const what = type.getSymbol()?.name
+      if (what === 'Date') return { type: 'string', format: 'date-time' }
+      if (/^(Map|Set|WeakMap|WeakSet|Buffer|ArrayBuffer|Uint8Array|RegExp|Error|URL)$/.test(what ?? '') || flags & TypeFlags.BigInt) throw new Error(`An operation gives back a ${what ?? 'BigInt'}, which JSON can’t hold.`)
+      if (flags & TypeFlags.Union) return called(type, () => union((type as Type & { getTypes: () => readonly Type[] }).getTypes()))
+      if (checker.isArrayType(type) || checker.isTupleType(type)) return { type: 'array', items: union(checker.getTypeArguments(type as never)) }
+      if (flags & TypeFlags.Object || flags & TypeFlags.Intersection) return called(type, () => shape(type))
       // Anything can be in there, such as the content of a field.
       return {}
     }
@@ -44,17 +49,17 @@ export function describeAnswers() {
       else if (words.length > 1) some.splice(0, some.length, ...some.filter((one) => !('const' in one)), { enum: words.map((one) => one.const) })
       return some.length === 1 ? some[0]! : { anyOf: some }
     }
-    function object(type: Type): Schema {
-      if (checker.isArrayType(type) || checker.isTupleType(type)) return { type: 'array', items: union(checker.getTypeArguments(type as never)) }
+    /** Once for each type that has a name, because one can be inside itself. */
+    function called(type: Type, describe: () => Schema): Schema {
       const name = nameOf(type)
-      if (!name) return shape(type)
+      if (!name) return describe()
       const known = names.get(type.id)
       if (known) return { $ref: `#/components/schemas/${known}` }
       let free = name
       for (let count = 2; free in named; count++) free = `${name}${count}`
       names.set(type.id, free)
       named[free] = {}
-      named[free] = shape(type)
+      named[free] = describe()
       return { $ref: `#/components/schemas/${free}` }
     }
     function shape(type: Type): Schema {
@@ -77,6 +82,7 @@ export function describeAnswers() {
       const run = checker.getTypeOfSymbol(checker.getPropertyOfType(checker.getTypeOfSymbol(one), 'run')!)
       return [one.name, describe(checker.getAwaitedType(checker.getReturnTypeOfSignature(checker.getSignaturesOfType(run, 0)[0]!)!)!)]
     }))
+    delete named.Problem
     return `// Made by apps/admin/answers.ts from what the operations give back. Don't change it here: run node apps/admin/answers.ts.\nimport type { Schema } from './api.ts'\n\nexport const answers: Record<string, Schema> = ${lines(answers)}\n\nexport const parts: Record<string, Schema> = ${lines(named)}\n`
   } finally { api.close() }
 }

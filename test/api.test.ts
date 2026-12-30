@@ -86,12 +86,14 @@ test('the API says what each answer looks like, and that’s how it is', async (
   const it = await install(t)
   const its = await script(it, 'publish')
   const api = await its.describe()
-  const { schemas } = JSON.parse(JSON.stringify(api.components).replaceAll('#/components/schemas/', '#/$defs/'))
+  // Nothing may be there that isn't described.
+  const strict = (_: string, one: any) => (one?.type === 'object' && one.properties && !one.additionalProperties ? { ...one, additionalProperties: false } : one)
+  const { schemas } = JSON.parse(JSON.stringify(api.components).replaceAll('#/components/schemas/', '#/$defs/'), strict)
   const wrong: string[] = []
   const ask = async (name: string, input: object = {}) => {
     const { status, body } = await its.ask(name, input)
     assert.equal(status, 200, `${name}: ${body.message}`)
-    const { schema } = JSON.parse(JSON.stringify(api.paths[`/api/${name}`].post.responses[200].content['application/json']).replaceAll('#/components/schemas/', '#/$defs/'))
+    const { schema } = JSON.parse(JSON.stringify(api.paths[`/api/${name}`].post.responses[200].content['application/json']).replaceAll('#/components/schemas/', '#/$defs/'), strict)
     assert.ok(Object.keys(schema).length, name)
     const { error } = z.fromJSONSchema({ ...schema, $defs: schemas }).safeParse(body)
     if (error) wrong.push(`${name}: ${error.message}`)
