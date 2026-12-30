@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { inspect } from 'node:util'
 import { createElement } from 'react'
 import { openAddresses, type Redirect } from './addresses.ts'
-import { answerApi, type ApiAnswer } from './api.ts'
+import { answerApi, isOpen, type ApiAnswer } from './api.ts'
 import { API_KEY } from './api-rules.ts'
 import { isSafeHref, isSlug, mediaIn, mediaOf, publishProblems, readablePath, shapeProblems } from './content.ts'
 import { readBody, readJson, sameKey, searchKey, send, TooLarge } from './http.ts'
@@ -334,26 +334,30 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
 
   /** The website's own API, if its code has one. */
   async function answerAsApi(request: IncomingMessage, response: ServerResponse, site: Site, path: string) {
-    const url = new URL(request.url ?? '/', 'http://website')
     const what = path.slice('/api/'.length)
-    // A browser asks first, before another website may send something. There's nothing to give away in the answer.
-    if (request.method === 'OPTIONS') return void response.writeHead(204, { ...(site.api![what] === 'anyone' || site.api![what.split('/')[0]!] === 'anyone' ? { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, POST', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '600' } : {}) }).end()
+    const cors = isOpen(site, what) ? { 'access-control-allow-origin': '*' } : {}
+    // A browser asks first, before another website may send something.
+    if (request.method === 'OPTIONS') return void response.writeHead(204, { ...cors, ...(isOpen(site, what) && { 'access-control-allow-methods': 'GET, POST', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '600' }) }).end()
     const wanted = env[API_KEY]?.trim() ?? ''
-    const given = request.headers.authorization
-    const { status, body, open, allow } = await answerApi({
-      site, published: seen, method: request.method === 'HEAD' ? 'GET' : request.method ?? 'GET', path: what, query: url.searchParams, origin: originFor(site, request),
-      // One that's short could be guessed.
-      key: !given || !/^bearer /i.test(given) ? 'none' : wanted.length >= 24 && sameKey(given, wanted) ? 'right' : 'wrong',
-      body: async () => { const sent = await readBody(request, 1_000_000); return sent.length ? JSON.parse(sent.toString('utf8')) as unknown : {} },
-      tool: (plugin, tool, input) => plugins.tool(site, plugin, tool, input, 'The website’s API'),
-    }).catch((error: unknown) => {
-      if (error instanceof TooLarge) return { status: 413, body: { message: error.message } } as ApiAnswer
-      if (error instanceof SyntaxError) return { status: 400, body: { message: 'That isn’t JSON.' } } as ApiAnswer
+    const given = /^bearer\s+(.*)$/i.exec(request.headers.authorization ?? '')?.[1]?.trim()
+    // One that's short could be guessed.
+    const key = given === undefined ? 'none' : wanted.length >= 24 && sameKey(`Bearer ${given}`, wanted) ? 'right' : 'wrong'
+    let answer: ApiAnswer & { text: string }
+    try {
+      const said = await answerApi({
+        site, published: seen, method: request.method === 'HEAD' ? 'GET' : request.method ?? 'GET', path: what, query: new URL(request.url ?? '/', 'http://website').searchParams, origin: originFor(site, request), key,
+        body: async () => { const sent = await readBody(request, 1_000_000); try { return sent.length ? JSON.parse(sent.toString('utf8')) as unknown : {} } catch { return } },
+        tool: (plugin, tool, input) => plugins.tool(site, plugin, tool, input, 'The website’s API'),
+      })
+      answer = { ...said, text: JSON.stringify(clean(said.body as object)) }
+    } catch (error) {
       report(error, `The API said no to ${path}:`)
-      return { status: error instanceof DatabaseOff ? 503 : 422, body: { message: error instanceof DatabaseOff ? 'The website can’t reach its database. Try again in a moment.' : said(error) } } as ApiAnswer
-    })
-    response.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', ...(open && { 'access-control-allow-origin': '*' }), ...(allow && { allow }) })
-    response.end(JSON.stringify(clean(body as object)))
+      const [status, message] = error instanceof TooLarge ? [413, 'That’s more than 1 MB. Send less at once.'] : error instanceof DatabaseOff ? [503, 'The website can’t reach its database. Try again in a moment.']
+        // What an error says is for whoever looks after the website.
+        : key === 'right' ? [422, said(error)] : [500, 'That didn’t work. The website’s log says why.']
+      answer = { status, body: undefined, text: JSON.stringify({ message }) }
+    }
+    response.writeHead(answer.status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', ...cors, ...(answer.allow && { allow: answer.allow }) }).end(answer.text)
   }
 
   const pathOf = (request: IncomingMessage) => readablePath(new URL(request.url ?? '/', 'http://website').pathname).replace(/(.)\/+$/, '$1')

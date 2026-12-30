@@ -25,6 +25,8 @@ const stock = definePlugin({
     book: { title: 'Book', description: 'Books one.', level: 'edit', run: ({ settings }, __, by) => ({ by, told: settings.STOCK_KEY }) },
     people: { title: 'People', description: 'Who booked.', level: 'read', run: () => ({ people: ['Sam'] }) },
     fail: { title: 'Fail', description: 'Never works.', level: 'edit', run: () => { throw new Error('No more of the-stock-secret today.') } },
+    broken: { title: 'Broken', description: 'Never works.', level: 'read', public: true, run: () => JSON.parse('connect 10.0.0.5') },
+    odd: { title: 'Odd', description: 'Gives what JSON can’t hold.', level: 'read', public: true, run: () => ({ many: 5n }) },
     clear: { title: 'Clear', description: 'Throws it all away.', level: 'publish', onlyOwners: true, run: () => ({}) },
   },
 })
@@ -47,8 +49,8 @@ async function open(t: TestContext, api: Site['api'], env: NodeJS.ProcessEnv = {
   const website = createWebsite({ load: async () => site, key: 'key', data, env, address: 'https://harbour.example' })
   t.after(async () => { await website.stop(); rmSync(data, { recursive: true, force: true }) })
   const url = await serve(t, (request, response) => void website.answer(request, response))
-  return async (path: string, { key, body, method = body === undefined ? 'GET' : 'POST' }: { key?: string; body?: unknown; method?: string } = {}) => {
-    const response = await fetch(url + path, { method, headers: { ...(key && { authorization: `Bearer ${key}` }), ...(body !== undefined && { 'content-type': 'application/json' }) }, ...(body !== undefined && { body: typeof body === 'string' ? body : JSON.stringify(body) }) })
+  return async (path: string, { key, scheme = 'Bearer ', body, method = body === undefined ? 'GET' : 'POST' }: { key?: string; scheme?: string; body?: unknown; method?: string } = {}) => {
+    const response = await fetch(url + path, { method, headers: { ...(key && { authorization: `${scheme}${key}` }), ...(body !== undefined && { 'content-type': 'application/json' }) }, ...(body !== undefined && { body: typeof body === 'string' ? body : JSON.stringify(body) }) })
     const text = await response.text()
     return { status: response.status, headers: response.headers, body: (response.headers.get('content-type')?.includes('json') ? JSON.parse(text) : text) as any }
   }
@@ -60,7 +62,7 @@ test('a website has no API until its code says so', async (t) => {
 })
 
 test('anyone gets what’s published and open, and the key opens the rest', async (t) => {
-  const ask = await open(t, { gear: 'anyone', pages: 'key', 'stock/count': 'anyone', 'stock/book': 'key', 'stock/fail': 'key' })
+  const ask = await open(t, { gear: 'anyone', pages: 'key', 'stock/count': 'anyone', 'stock/book': 'key', 'stock/fail': 'key', 'stock/broken': 'anyone', 'stock/odd': 'anyone' })
   const { status, body, headers } = await ask('/api/gear')
   assert.deepEqual([status, headers.get('access-control-allow-origin'), body.total, body.after], [200, '*', 2, undefined])
   assert.deepEqual(body.entries.map(({ slug }: any) => slug), ['di', 'shure-sm58'], 'the one that was there first comes last, though it changed since')
@@ -84,6 +86,8 @@ test('anyone gets what’s published and open, and the key opens the rest', asyn
   assert.deepEqual((await ask('/api/pages/home', { key: KEY })).body.content, { heading: 'Welcome' })
   for (const id of ['plans', 'constructor', '__proto__']) assert.equal((await ask(`/api/pages/${id}`, { key: KEY })).status, 404, id)
   assert.equal((await ask('/api/gear', { key: KEY })).body.total, 3)
+  assert.equal((await ask('/api/pages', { scheme: 'bearer  ', key: KEY })).status, 200)
+  assert.equal((await ask('/api/gear', { scheme: 'Basic ', key: 'c2FtOnBhc3M=' })).status, 200, 'a password on a server in front has nothing to do with it')
 
   // A plugin's tools, with what they're sent checked first and no secret in what comes back.
   assert.deepEqual((await ask('/api/stock/count', { body: { name: 'sm58' } })).body, { name: 'sm58', left: 3 })
@@ -97,6 +101,10 @@ test('anyone gets what’s published and open, and the key opens the rest', asyn
   assert.deepEqual([failed.status, failed.body.message.includes('the-stock-secret'), /^No more of/.test(failed.body.message)], [422, false, true])
   for (const path of ['/api/stock/clear', '/api/stock/nothing', '/api/plugins', '/api/constructor', '/api/gear/a/b']) assert.equal((await ask(path, { key: KEY })).status, 404, path)
 
+  // What went wrong inside stays inside, unless the key came with it.
+  for (const name of ['broken', 'odd']) { const { status, body, headers } = await ask(`/api/stock/${name}`, { body: {} }); assert.deepEqual([status, body.message, headers.get('access-control-allow-origin')], [500, 'That didn’t work. The website’s log says why.', '*']) }
+  assert.match((await ask('/api/stock/broken', { body: {}, key: KEY })).body.message, /10\.0\.0/)
+
   // A browser on another website may ask for what's open, and not for the rest.
   assert.equal((await ask('/api/stock/count', { method: 'OPTIONS' })).headers.get('access-control-allow-origin'), '*')
   assert.equal((await ask('/api/stock/book', { method: 'OPTIONS' })).headers.get('access-control-allow-origin'), null)
@@ -108,13 +116,15 @@ test('it says what’s in it, and that’s how it is', async (t) => {
   const open_ = (await ask('/api')).body
   assert.deepEqual(Object.keys(open_.paths), ['/api/gear', '/api/gear/{slug}', '/api/stock/count'])
   const all = (await ask('/api', { key: KEY })).body
-  assert.deepEqual(Object.keys(all.paths), ['/api/gear', '/api/gear/{slug}', '/api/pages', '/api/pages/home', '/api/pages/about', '/api/pages/plans', '/api/stock/count', '/api/stock/book'])
+  assert.deepEqual(Object.keys(all.paths), ['/api/gear', '/api/gear/{slug}', '/api/pages', '/api/pages/home', '/api/pages/about', '/api/stock/count', '/api/stock/book'])
   const strict = (_: string, one: any) => (one?.type === 'object' && one.properties ? { ...one, additionalProperties: false } : one)
   for (const [path, real] of [['/api/gear'], ['/api/gear/{slug}', '/api/gear/shure-sm58'], ['/api/pages'], ['/api/pages/home'], ['/api/pages/about']] as const) {
     const { schema } = all.paths[path].get.responses[200].content['application/json']
     const { error } = z.fromJSONSchema(JSON.parse(JSON.stringify(schema), strict)).safeParse((await ask(real ?? path, { key: KEY })).body)
     assert.equal(error?.message, undefined, path)
   }
+  const bare = JSON.stringify((await (await open(t, { pages: 'anyone' }))('/api')).body)
+  assert.ok(bare.includes('/api/pages/home') && !/plans/i.test(bare), 'nobody hears of a page that isn’t published')
   const shut = await open(t, { pages: 'key' }, {})
   assert.deepEqual([(await shut('/api')).status, (await shut('/api/pages', { key: '' })).status, (await shut('/api/pages', { key: 'x' })).status], [401, 401, 401], 'with no key set, nobody has it')
   const short = await open(t, { pages: 'key' }, { WEBSITE_API_KEY: 'short' })
@@ -123,7 +133,7 @@ test('it says what’s in it, and that’s how it is', async (t) => {
 
 test('the site’s code is told what can’t be in it', () => {
   const settings = make({ pages: 'key' }).settings!
-  assert.deepEqual([settings.WEBSITE_API_KEY!.optional, make({ pages: 'anyone' }).settings], [true, undefined])
+  assert.deepEqual([settings.WEBSITE_API_KEY!.optional, make(undefined).settings], [true, undefined])
   assert.throws(() => make({ gigs: 'anyone' }), /“gigs”, which isn’t there\. It can have: pages, gear, stock\/count/)
   assert.throws(() => make({ 'stock/clear': 'key' }), /only for the website’s owners/)
   assert.throws(() => make({ 'stock/book': 'anyone' }), /needs 'key'/)

@@ -162,8 +162,8 @@ curl "https://example.com/api/gear?limit=1"
 }
 ```
 
-- **It’s what visitors could see,** and no more: never a draft, who wrote something, or a secret. Rich text comes as Markdown.
+- **It’s what visitors could see,** and no more: never a draft, who wrote something, or a secret. Rich text comes as Markdown. A link, and a picture in rich text, keeps the address it has on the website, such as `/hire`.
 - **A page that’s hidden from search engines isn’t in a list,** except with the key. Whoever knows its name can still open it, as on the website.
 - **A plugin’s tool needs `'key'`,** unless the plugin says that what it gives is for everyone. Wiblet’s own plugins never do, because theirs is about your visitors. A tool that’s only for owners can’t be in it at all.
 - **The draft website has a key of its own.** Only someone who has opened the draft website can ask it anything.
-- **When something goes wrong,** the answer has a `message`. 401 means that the key is missing or wrong, 404 that it isn’t there or isn’t in the API, and 422 that something in the input needs fixing.
+- **When something goes wrong,** the answer has a `message`. 401 means that the key is missing or wrong, 404 that it isn’t there or isn’t in the API, and 422 that something in the input needs fixing. If a plugin’s tool fails, only whoever has the key hears why.

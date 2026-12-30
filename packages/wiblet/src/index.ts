@@ -282,7 +282,7 @@ export function defineSite(site: Site): Site {
   }
   checkPlugins(site)
   checkApi(site)
-  if (Object.values(site.api ?? {}).includes('key')) site.settings = { ...site.settings, [API_KEY]: { label: 'a long key that you make up, for programs that use this website’s API', optional: true } }
+  if (site.api) site.settings = { ...site.settings, [API_KEY]: { label: 'a long key that you make up, for programs that use this website’s API', optional: true } }
   for (const path of Object.keys(site.pluginAddresses ?? {})) {
     const page = Object.keys(site.pages).find((id) => site.pages[id]!.path === path)
     if (page) throw new Error(`The address ${path} in pluginAddresses is where page "${page}" is. Change one of them`)

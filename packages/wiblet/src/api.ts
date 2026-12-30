@@ -3,11 +3,11 @@ import type { Fields, Content, Site } from './index.ts'
 import { API_KEY, toolOf } from './api-rules.ts'
 import { forPage, tidy } from './content.ts'
 import type { Tool } from './plugins.ts'
-import { isWrittenInCode, placeById, type Place, type Published } from './render.ts'
-import { openPages } from './seo.ts'
+import type { Place, Published } from './render.ts'
+import { openPages, visiblePages } from './seo.ts'
 
 type Schema = Record<string, unknown>
-export interface ApiAnswer { status: number; body: unknown; /** Other websites may read it, in a visitor's browser. */ open?: boolean; allow?: string }
+export interface ApiAnswer { status: number; body: unknown; allow?: string }
 interface Asked {
   site: Site
   published: Published
@@ -23,7 +23,7 @@ interface Asked {
 }
 
 const MOST = 100
-const problem = (status: number, message: string, more: Partial<ApiAnswer> = {}): ApiAnswer => ({ status, body: { message }, ...more })
+const problem = (status: number, message: string, allow?: string): ApiAnswer => ({ status, body: { message }, ...(allow && { allow }) })
 
 /** The content as its page gets it, but with rich text as the Markdown it's written in, and with whole addresses for pictures. */
 function contentOf(place: Place, published: Published, origin = '') {
@@ -42,12 +42,21 @@ function contentOf(place: Place, published: Published, origin = '') {
 
 function about(place: Place, published: Published, origin = '') {
   const release = published[place.id]
-  const content = contentOf(place, published, origin)
   return {
     id: place.id, ...(place.slug && { slug: place.slug }), title: place.title({ ...place.start, ...release?.content }), path: place.path, url: `${origin}${encodeURI(place.path)}`,
-    ...(release && { publishedAt: release.publishedAt, firstPublishedAt: release.firstPublishedAt ?? release.publishedAt }), content,
+    ...(release && { publishedAt: release.publishedAt, firstPublishedAt: release.firstPublishedAt ?? release.publishedAt }),
   }
 }
+const whole = (place: Place, published: Published, origin?: string) => ({ ...about(place, published, origin), content: contentOf(place, published, origin) })
+
+/** What a path asks for: a plugin's tool, or the pages or a collection with maybe one of them. */
+function asked({ api = {} }: Site, path: string) {
+  const [name = '', ...rest] = path.split('/')
+  const what = path.includes('/') && Object.hasOwn(api, path) ? path : name
+  return Object.hasOwn(api, what) ? { what, open: api[what] === 'anyone', one: what === path ? undefined : rest.join('/') } : undefined
+}
+/** Whether other websites may read the answer. */
+export const isOpen = (site: Site, path: string) => (path ? !!asked(site, path)?.open : Object.values(site.api ?? {}).includes('anyone'))
 
 function inputProblem({ input = {} }: Tool, given: Record<string, unknown>) {
   const odd = Object.keys(given).find((name) => !Object.hasOwn(input, name))
@@ -60,60 +69,47 @@ function inputProblem({ input = {} }: Tool, given: Record<string, unknown>) {
 }
 
 export async function answerApi({ site, published, method, path, query, key, origin, body, tool: use }: Asked): Promise<ApiAnswer> {
-  const api = site.api!
   if (key === 'wrong') return problem(401, `That isn’t this website’s key. An owner sets ${API_KEY} in the admin, under Secrets, to 24 letters or more.`)
-  const may = (what: string) => Object.hasOwn(api, what) && (api[what] === 'anyone' || key === 'right')
+  // Without the key, nobody is told of a page that isn't published or is kept from search engines. Whoever knows of the second kind can open it, here as on the website.
+  const listed = () => (key === 'right' ? visiblePages : openPages)(site, published)
   if (!path) {
-    const offered = Object.keys(api).filter(may)
+    const offered = Object.entries(site.api!).filter(([, who]) => who === 'anyone' || key === 'right').map(([what]) => what)
     if (!offered.length) return problem(401, 'This website’s API needs its key, as Authorization: Bearer.')
-    if (method !== 'GET') return problem(405, 'GET says what’s here.', { allow: 'GET' })
-    return { status: 200, body: describe(site, offered, origin), open: offered.some((what) => api[what] === 'anyone') }
+    return method === 'GET' ? { status: 200, body: describe(site, offered, listed(), origin) } : problem(405, 'GET says what’s here.', 'GET')
   }
-  const [name = '', ...rest] = path.split('/')
-  const isTool = method === 'POST' || !Object.hasOwn(api, name) && Object.hasOwn(api, path)
-  const what = isTool ? path : name
-  if (!Object.hasOwn(api, what)) return problem(404, `There’s no ${what} in this website’s API. GET /api says what there is.`)
-  const open = api[what] === 'anyone'
-  if (!may(what)) return problem(401, 'That needs the website’s key, as Authorization: Bearer.')
+  const it = asked(site, path)
+  if (!it) return problem(404, `There’s no ${path} in this website’s API. GET /api says what there is.`)
+  if (!it.open && key !== 'right') return problem(401, 'That needs the website’s key, as Authorization: Bearer.')
+  const { what, one } = it
 
-  if (isTool) {
-    const { plugin, tool, called } = toolOf(site.plugins, what)
-    if (!plugin || !tool) return problem(405, 'Ask for that with GET.', { open, allow: 'GET' })
-    if (method !== 'POST') return problem(405, 'Send JSON with POST.', { open, allow: 'POST' })
+  const { plugin, tool, called } = toolOf(site.plugins, what)
+  if (plugin && tool) {
+    if (method !== 'POST') return problem(405, 'Send JSON with POST.', 'POST')
     const input = await body()
-    if (typeof input !== 'object' || !input || Array.isArray(input)) return problem(400, 'Send an object, as JSON.', { open })
+    if (typeof input !== 'object' || !input || Array.isArray(input)) return problem(400, 'Send an object, as JSON.')
     const wrong = inputProblem(tool, input as Record<string, unknown>)
-    if (wrong) return problem(422, wrong, { open })
-    return { status: 200, body: (await use(plugin.name, called, input))?.answer ?? {}, open }
+    return wrong ? problem(422, wrong) : { status: 200, body: (await use(plugin.name, called, input))?.answer ?? {} }
   }
-  if (method !== 'GET') return problem(405, 'Ask for that with GET.', { open, allow: 'GET' })
+  if (method !== 'GET') return problem(405, 'Ask for that with GET.', 'GET')
 
-  // Nobody is told of a page that's kept out of search engines, but whoever knows of it can open it here too.
-  const listed = () => {
-    const all = openPages(site, published)
-    const seen = new Set(all.map(({ id }) => id))
-    if (key === 'right') for (const id of [...Object.keys(site.pages), ...Object.keys(published)]) { const place = !seen.has(id) && placeById(site, id, published); if (place && (published[id] || isWrittenInCode(place))) all.push(place) }
-    return all.filter(({ slug, id }) => (name === 'pages' ? !slug : !!slug && id.startsWith(`${name}/`)))
+  const belongs = ({ id, slug }: Place) => (what === 'pages' ? !slug : !!slug && id.startsWith(`${what}/`))
+  if (one !== undefined) {
+    const place = visiblePages(site, published).find((place) => belongs(place) && (place.slug ?? place.id) === one)
+    return place ? { status: 200, body: whole(place, published, origin) } : problem(404, `Nothing called “${one}” is published there.`)
   }
-  const visible = (place: Place | undefined) => place && (published[place.id] || isWrittenInCode(place)) ? place : undefined
-  if (rest.length > 1) return problem(404, 'There’s nothing at that address.', { open })
-  if (rest[0]) {
-    const place = name === 'pages' ? (Object.hasOwn(site.pages, rest[0]) ? visible(placeById(site, rest[0])) : undefined)
-      : visible(Object.keys(published).filter((id) => id.startsWith(`${name}/`)).map((id) => placeById(site, id, published)).find((one) => one?.slug === rest[0]))
-    return place ? { status: 200, body: about(place, published, origin), open } : problem(404, `Nothing called “${rest[0]}” is published there.`, { open })
-  }
-  if (name === 'pages') return { status: 200, body: { pages: listed().map((place) => { const { content: _, ...one } = about(place, published, origin); return one }) }, open }
+  const all = listed().filter(belongs)
+  if (what === 'pages') return { status: 200, body: { pages: all.map((place) => about(place, published, origin)) } }
 
   const limit = Number(query.get('limit') ?? 20)
-  if (!Number.isInteger(limit) || limit < 1 || limit > MOST) return problem(422, `limit has to be a whole number from 1 to ${MOST}.`, { open })
+  if (!Number.isInteger(limit) || limit < 1 || limit > MOST) return problem(422, `limit has to be a whole number from 1 to ${MOST}.`)
   // The same order as useEntries: newest first.
   const first = ({ id }: Place) => published[id]!.firstPublishedAt ?? published[id]!.publishedAt
-  const all = listed().sort((a, b) => first(b).localeCompare(first(a)))
+  all.sort((a, b) => first(b).localeCompare(first(a)))
   const after = query.get('after')
   const start = after ? all.findIndex(({ slug }) => slug === after) + 1 : 0
-  if (after && !start) return problem(422, `“${after}” isn’t one of them any more. Start again without after.`, { open })
+  if (after && !start) return problem(422, `“${after}” isn’t one of them any more. Start again without after.`)
   const some = all.slice(start, start + limit)
-  return { status: 200, body: { entries: some.map((place) => about(place, published, origin)), total: all.length, ...(start + limit < all.length && { after: some.at(-1)!.slug }) }, open }
+  return { status: 200, body: { entries: some.map((place) => whole(place, published, origin)), total: all.length, ...(start + limit < all.length && { after: some.at(-1)!.slug }) } }
 }
 
 const text = { type: 'string' }
@@ -141,20 +137,20 @@ function schemaOf(fields: Fields): Schema {
 }
 
 /** The part of the API that whoever asks can use, as OpenAPI. */
-function describe(site: Site, offered: string[], origin = '') {
+function describe(site: Site, offered: string[], listed: Place[], origin = '') {
   const api = site.api!
   const answer = (schema: Schema) => ({ 200: { description: 'What it gives', content: { 'application/json': { schema } } }, default: { description: 'What went wrong', content: { 'application/json': { schema: { type: 'object', properties: { message: text }, required: ['message'] } } } } })
-  const listed = { id: text, title: text, path: text, url: text, publishedAt: { ...text, format: 'date-time' }, firstPublishedAt: { ...text, format: 'date-time' } }
+  const said = { id: text, title: text, path: text, url: text, publishedAt: { ...text, format: 'date-time' }, firstPublishedAt: { ...text, format: 'date-time' } }
   const safe = (what: string) => (api[what] === 'anyone' ? { security: [] } : {})
   const at = (name: string, description: string) => ({ name, in: 'path', required: true, description, schema: text })
   const paths: Record<string, object> = {}
   for (const what of offered) {
     if (what === 'pages') {
-      paths['/api/pages'] = { get: { operationId: 'pages', summary: 'List the pages', ...safe(what), responses: answer({ type: 'object', properties: { pages: { type: 'array', items: { type: 'object', properties: listed, required: ['id', 'title', 'path', 'url'] } } }, required: ['pages'] }) } }
-      for (const [id, { title, fields }] of Object.entries(site.pages)) paths[`/api/pages/${id}`] = { get: { operationId: `pages_${id}`, summary: `Read ${title}`, ...safe(what), responses: answer({ type: 'object', properties: { ...listed, content: schemaOf(fields) }, required: ['id', 'title', 'path', 'url', 'content'] }) } }
+      paths['/api/pages'] = { get: { operationId: 'pages', summary: 'List the pages', ...safe(what), responses: answer({ type: 'object', properties: { pages: { type: 'array', items: { type: 'object', properties: said, required: ['id', 'title', 'path', 'url'] } } }, required: ['pages'] }) } }
+      for (const { id, title, fields, slug } of listed) if (!slug) paths[`/api/pages/${id}`] = { get: { operationId: `pages_${id}`, summary: `Read ${title({})}`, ...safe(what), responses: answer({ type: 'object', properties: { ...said, content: schemaOf(fields) }, required: ['id', 'title', 'path', 'url', 'content'] }) } }
     } else if (Object.hasOwn(site.collections ?? {}, what)) {
       const { title, item, fields } = site.collections![what]!
-      const entry = { type: 'object', properties: { ...listed, slug: text, content: schemaOf(fields) }, required: ['id', 'slug', 'title', 'path', 'url', 'publishedAt', 'firstPublishedAt', 'content'] }
+      const entry = { type: 'object', properties: { ...said, slug: text, content: schemaOf(fields) }, required: ['id', 'slug', 'title', 'path', 'url', 'publishedAt', 'firstPublishedAt', 'content'] }
       paths[`/api/${what}`] = { get: {
         operationId: what, summary: `List ${title}`, description: 'Newest first. If there are more, after says where the next ones start.', ...safe(what),
         parameters: [{ name: 'limit', in: 'query', description: `How many at once, up to ${MOST}`, schema: { type: 'integer', minimum: 1, maximum: MOST, default: 20 } }, { name: 'after', in: 'query', description: 'What after said in the last answer', schema: text }],
