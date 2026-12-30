@@ -98,6 +98,7 @@ Plugins such as [Forms](plugins.md#forms) keep things in a Postgres database, ve
 WIBLET_DATABASE_URL=postgres://website:password@db.example.com/website?sslmode=verify-full
 ```
 
+- **Back that one up where it runs.** `website-backup` keeps saving the one from `compose.yaml`, unless you change its `PG…` settings too.
 - **Give the website a database of its own,** not one that something else uses. Its user has to be able to make roles, because each plugin gets one that keeps it to its own tables: `CREATE ROLE website LOGIN PASSWORD '…' CREATEROLE`, then `CREATE DATABASE website OWNER website`.
 - **A new build makes its tables before it goes live.** If it can’t, or there’s no database, it doesn’t go live and Wiblet says why.
 - **Going back to an older build keeps every answer.** Tables only ever get more in them, and an older build doesn’t mind. If a plugin had to change them in a way that an older build can’t work with, that build says so and the one that’s running stays.
