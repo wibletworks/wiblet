@@ -1,4 +1,4 @@
-# The admin, the test website and the admin's database, for a server of their own. docs/two-servers.md explains it.
+# The admin, the draft website and the admin's database, for a server of their own. docs/two-servers.md explains it.
 name: wiblet-admin
 
 services:

@@ -29,5 +29,13 @@ export function writePublished(data: string, published: Published) {
   renameSync(`${file}.next`, file)
 }
 
+/** What a draft website shows over what's published. It's only a copy of what the admin has, so one that can't be read is left out until it comes again. */
+export function readDrafts(data: string): Published { try { return JSON.parse(readFileSync(join(data, 'drafts.json'), 'utf8')) as Published } catch { return {} } }
+export function writeDrafts(data: string, drafts: Published) {
+  mkdirSync(data, { recursive: true })
+  writeFileSync(join(data, 'drafts.json.next'), JSON.stringify(drafts))
+  renameSync(join(data, 'drafts.json.next'), join(data, 'drafts.json'))
+}
+
 /** Changes whenever the file does. */
 export function publishedMark(data: string) { const about = statSync(fileIn(data), { throwIfNoEntry: false }); return about && `${about.ino} ${about.mtimeMs} ${about.size}` }

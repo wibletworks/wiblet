@@ -1,4 +1,4 @@
-// How the website's code gets to visitors: each new commit goes to the test website, and someone puts it live.
+// How the website's code gets to visitors: each new commit goes to the draft website, and someone puts it live.
 import { useState, type FormEvent } from 'react'
 import type { Build, Deploys } from '../src/deploys.ts'
 import { call, type ApiError } from './api.ts'
@@ -25,7 +25,7 @@ export function Deploy({ owner }: { owner: boolean }) {
   if (!repository) return (
     <div className="screen reading">
       <h1>Deploy</h1>
-      <p>Connect the git repository that has the website’s code. Wiblet then builds each new commit and runs it on a test website, with a copy of what’s live. You put it live when you’re happy with it.</p>
+      <p>Connect the git repository that has the website’s code. Wiblet then builds each new commit and runs it on a draft website, with a copy of what’s live and every draft. You put it live when you’re happy with it.</p>
       {failure && <Notice tone="stop" title="Not connected"><p>{failure.message}</p></Notice>}
       {owner ? <Connect busy={!!busy} keyText={now.key} connect={(given) => act('connect', call('connect_repository', given))} /> : <p className="after">Only an owner can connect it.</p>}
     </div>
@@ -39,11 +39,11 @@ export function Deploy({ owner }: { owner: boolean }) {
 
       <div className="places">
         <section aria-labelledby="on-test">
-          <h2 id="on-test">Test</h2>
+          <h2 id="on-test">Draft</h2>
           {test?.trouble ? <p>{test.trouble}</p> : tested ? <><strong>{words(tested)}</strong>{by(tested)}</> : <p>{newest?.state === 'building' ? 'The first build is on its way.' : 'Nothing has been built yet.'}</p>}
-          {tested?.problems && <><p className="trouble">On the test website, {tested.problems.map(({ path }) => path).join(', ')} {tested.problems.length === 1 ? 'fails' : 'fail'}. {tested.problems[0]!.message}</p><p>If it needs a key or another setting, give it a test value under <a href="/secrets">Secrets</a>.</p></>}
+          {tested?.problems && <><p className="trouble">On the draft website, {tested.problems.map(({ path }) => path).join(', ')} {tested.problems.length === 1 ? 'fails' : 'fail'}. {tested.problems[0]!.message}</p><p>If it needs a key or another setting, give it a test value under <a href="/secrets">Secrets</a>.</p></>}
           <div className="actions">
-            {tested && test && <a className="button" href={test.link} target="_blank" rel="noreferrer">Open the test website <Icon name="external" /></a>}
+            {tested && test && <a className="button" href={test.link} target="_blank" rel="noreferrer">Open the draft website <Icon name="external" /></a>}
             {tested && tested.id !== live.now && <button type="button" className="button main" disabled={!!busy || !!tested.problems} onClick={() => putLive(tested.id)}>{busy === tested.id ? 'Putting it live…' : 'Put this live'}</button>}
           </div>
         </section>
@@ -59,7 +59,7 @@ export function Deploy({ owner }: { owner: boolean }) {
       {builds.length === 0 ? <p>Wiblet is looking for the newest commit.</p> : (
         <ul className="builds">
           {builds.map((one) => {
-            const [colour, said] = one.id === live.now ? ['live', 'Live'] : one.id === test?.now ? ['changed', 'On test'] : STATES[one.state]
+            const [colour, said] = one.id === live.now ? ['live', 'Live'] : one.id === test?.now ? ['changed', 'On draft'] : STATES[one.state]
             return (
               <li key={one.id}>
                 <div><strong>{words(one)}</strong>{by(one)}</div>
@@ -86,7 +86,7 @@ export function Deploy({ owner }: { owner: boolean }) {
           ? <><button type="button" className="button stop" autoFocus disabled={!!busy} onClick={() => act('disconnect', call('disconnect_repository', {}))}>Disconnect it</button><button type="button" className="button" onClick={() => setAsking(undefined)}>Cancel</button></>
           : <button type="button" className="button" onClick={() => setAsking('disconnect')}>Disconnect</button>)}
       </div>
-      {asking === 'disconnect' && <p className="help after">The test website goes off, and new commits aren’t built. The live website carries on as it is.</p>}
+      {asking === 'disconnect' && <p className="help after">The draft website goes off, and new commits aren’t built. The live website carries on as it is.</p>}
     </div>
   )
 }

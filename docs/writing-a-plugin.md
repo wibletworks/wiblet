@@ -168,7 +168,7 @@ Your code gets a `context` each time it runs:
 | `addressOf(route)` | Where visitors open one of the plugin’s routes, for a link or a redirect. [The website may have given it an address](plugins.md#give-a-plugins-page-a-tidy-address) of its own, so ask for it each time. In a component, `useVisit('<name>')` gives the same `addressOf` |
 | `later(work)` | Does something once the visitor has their answer, such as sending an email. If it fails, the website’s log says why |
 | `site` | The website’s `name`, its `address` if someone has set it, and `pages()`, with the `id` and `path` of the pages that visitors can open and search engines may show |
-| `mode` | `live`, `test` on [the test website](deploying.md), or `local` on someone’s own computer |
+| `mode` | `live`, `test` on [the draft website](deploying.md), or `local` on someone’s own computer |
 | `emit(name, detail)` | Tells other plugins that something happened |
 
 ### The database
@@ -204,7 +204,7 @@ tables: [
 ],
 ```
 
-**Never edit one that has run on the live website.** Add another at the end. Wiblet notices an edit, doesn’t let that build go live, and says which one to put back. The test website’s own database makes that plugin’s tables again, empty. On your own computer, delete `.wiblet/database` while you’re still making up your mind.
+**Never edit one that has run on the live website.** Add another at the end. Wiblet notices an edit, doesn’t let that build go live, and says which one to put back. The draft website’s own database makes that plugin’s tables again, empty. On your own computer, delete `.wiblet/database` while you’re still making up your mind.
 
 **Only add things.** A new build and the one before it use the same tables for a moment, and people can go back to an older build. That build still works, because it doesn’t mind a table or a column that it doesn’t know. So Wiblet refuses SQL that might get in its way: removing or renaming something, a new rule on what’s there, such as `UNIQUE`, or a column that has to be filled in and has no `DEFAULT`. A table that’s new in the same change can have anything.
 
@@ -222,14 +222,14 @@ const answers = await database<{ at: Date; answers: Record<string, string> }>`SE
 
 The name in front is the plugin’s, with `_` for each dash. You can read the table and join it with yours, and not change it. The admin shows people what each plugin reads. Another plugin’s tables can change with a new version of it, so if it `offers` what you need, use that instead.
 
-With `reads: ['content']`, `context.content()` gives every page and entry that visitors can see: its `id`, `path`, `title`, `content` and `publishedAt`. That comes from the website itself, not from the database, so SQL can’t reach it.
+With `reads: ['content']`, `context.content()` gives every page and entry that visitors can see: its `id`, `path`, `title`, `content` and `publishedAt`. On the draft website, that’s every draft too. It comes from the website itself, not from the database, so SQL can’t reach it.
 
 **This keeps mistakes in, not attackers out.** Plugins run in one process with the website, so add only ones that you’d trust with all of it.
 
 ### Where the database is
 
 - **On your own computer,** there’s nothing to install. Wiblet brings a small Postgres called [PGlite](https://pglite.dev), and keeps it in `.wiblet/database` in the website’s folder. It starts when something first uses it. To start again, stop the website and delete that folder.
-- **The test website** has one of its own too, so nothing there touches what’s live.
+- **The draft website** has one of its own too, so nothing there touches what’s live.
 - **A live website** needs [a Postgres server](deploying.md#the-websites-database), version 15 or newer.
 
 PGlite is Postgres itself, so the same SQL works. It does one thing at a time, has few extensions, and may be a newer version than your server. If your SQL leans on any of that, put `WIBLET_DATABASE_URL=postgres://…` in the website’s `.env`, to work on a real server that you use for nothing else.

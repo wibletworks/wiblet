@@ -15,8 +15,10 @@ export interface HostOptions {
   data: string
   port: number
   host?: string | undefined
-  /** This is a test website, opened at this address. Only people the admin sends can see it. */
+  /** This is a draft website, opened at this address. Only people the admin sends can see it. */
   test?: string | undefined
+  /** What lets people in there is signed with this. Once it's another one, everybody has to come from the admin again. */
+  passes?: () => string
   /** What the website's code finds in its environment, if that isn't what this was started with. */
   env?: NodeJS.ProcessEnv
 }
@@ -32,6 +34,8 @@ const MINUTE = 60_000
 const START = MINUTE
 /** And this long to draw its pages, and to change its plugins' tables, which may have a lot in them. */
 const CHECK = 9 * MINUTE
+/** Drawing a page takes a moment, so after this long something may be wrong. */
+const SLOW = 5000
 const LARGEST = 1_000_000_000
 const isBuild = (id: string) => /^[a-z0-9][a-z0-9-]{0,79}$/.test(id)
 /** These are about one connection, so they aren't passed on. Node also fails on some of them. */
@@ -40,7 +44,7 @@ const wait = (time: number) => new Promise<undefined>((done) => setTimeout(done,
 
 const seal = (key: string, what: string, until: number) => `${until}.${createHmac('sha256', key).update(`${what} ${until}`).digest('base64url')}`
 const opens = (key: string, what: string, given = '') => { const until = Number(given.split('.')[0]); return until > Date.now() && sameKey(`Bearer ${given}`, seal(key, what, until)) }
-/** The address that lets someone into a test website. It works for five minutes, and then their browser stays let in for a week. */
+/** The address that lets someone into a draft website. It works for five minutes, and then their browser stays let in for a week. */
 export const testLink = (address: string, key: string) => `${address}/_wiblet/open?pass=${seal(key, 'open', Date.now() + 5 * MINUTE)}`
 const COOKIE = 'wiblet_test'
 
@@ -86,7 +90,7 @@ export async function startBuild({ folder, data, key, env, secrets = {}, test, d
   return { port, child, said: () => said, stop }
 }
 
-export async function startHost({ key, data: place, port, host, test, env = process.env }: HostOptions) {
+export async function startHost({ key, data: place, port, host, test, passes = () => key, env = process.env }: HostOptions) {
   mkdirSync(place, { recursive: true })
   // Node's limits on files go by where a folder really is.
   const data = realpathSync(place)
@@ -129,7 +133,7 @@ export async function startHost({ key, data: place, port, host, test, env = proc
     await Promise.all(asked)
     const next = await start(id, values)
     const problems = await check(next, !!values).catch(async (error) => { await next.stop(); throw error })
-    // On a test website you may want to see what's wrong. A page that was broken before a secret changed can stay so, because it may need another one too.
+    // On a draft website you may want to see what's wrong. A page that was broken before a secret changed can stay so, because it may need another one too.
     const before = values && running && problems.length ? new Set((await check(running, true).catch(() => [])).map(({ path }) => path)) : undefined
     if (problems.some(({ path, shows }) => shows || !before?.has(path)) && !test) {
       await next.stop()
@@ -250,13 +254,21 @@ export async function startHost({ key, data: place, port, host, test, env = proc
   /** Lets in whoever came from the admin. */
   function admit(request: IncomingMessage, response: ServerResponse, url: URL) {
     if (url.pathname === '/_wiblet/open') {
-      if (!opens(key, 'open', url.searchParams.get('pass') ?? '')) { page(response, 403, 'This link has run out', 'Open the test website from Wiblet’s admin again.'); return false }
-      response.writeHead(303, { location: '/', 'cache-control': 'no-store', 'set-cookie': `${COOKIE}=${seal(key, 'seen', Date.now() + 7 * 24 * 60 * MINUTE)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${7 * 24 * 60 * 60}${test!.startsWith('https:') ? '; Secure' : ''}` }).end()
+      if (!opens(passes(), 'open', url.searchParams.get('pass') ?? '')) { page(response, 403, 'This link has run out', 'Open the draft website from Wiblet’s admin again.'); return false }
+      response.writeHead(303, { location: '/', 'cache-control': 'no-store', 'set-cookie': `${COOKIE}=${seal(passes(), 'seen', Date.now() + 7 * 24 * 60 * MINUTE)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${7 * 24 * 60 * 60}${test!.startsWith('https:') ? '; Secure' : ''}` }).end()
       return false
     }
-    if (opens(key, 'seen', request.headers.cookie?.split('; ').find((one) => one.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1))) return true
-    page(response, 403, 'This is a test website', 'Open it from Wiblet’s admin, on the Deploy screen.')
+    if (opens(passes(), 'seen', request.headers.cookie?.split('; ').find((one) => one.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1))) return true
+    page(response, 403, 'This is a draft website', 'Open it from Wiblet’s admin, on the Deploy screen.')
     return false
+  }
+
+  /** Code that nobody has looked at yet, or a draft that it can't cope with, may never finish drawing a page. Then nothing else there gets an answer either, so it starts again. */
+  async function unstick(one: Named) {
+    const there = await fetch(`http://127.0.0.1:${one.port}/_wiblet/site`, { headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(5000) }).then(() => true, () => false)
+    if (there || running !== one || one.child.killed || stopped) return
+    console.error('A page of the draft website never finished drawing.')
+    one.child.kill('SIGKILL')
   }
 
   const server = createServer(async (request, response) => {
@@ -276,6 +288,9 @@ export async function startHost({ key, data: place, port, host, test, env = proc
       const done = new Promise<void>((heard) => response.once('close', heard)); asked.add(done); void done.then(() => asked.delete(done))
     }
     if (!running) return bridge ? send(response, 503, { message: now() ? 'The website is starting. Try again in a moment.' : 'No code has been put live here yet.' }) : page(response, 503, 'Nothing here yet', 'This website is on its way.')
+    const one = running
+    const slow = test ? setTimeout(() => void unstick(one), SLOW).unref() : undefined
+    response.on('close', () => clearTimeout(slow))
     const inside = ask({ host: '127.0.0.1', port: running.port, agent, method: request.method, path: request.url, headers: Object.fromEntries(Object.entries(request.headers).filter(([name]) => !HOP.has(name))) }, (answer) => {
       response.writeHead(answer.statusCode!, { ...answer.headers, ...(test && { 'x-robots-tag': 'noindex' }) })
       answer.pipe(response)

@@ -31,11 +31,11 @@ function serverAddress(given: string) {
 const websiteUrl = (env.WIBLET_SITE_URL || `http://localhost:${env.WIBLET_SITE_PORT ?? 4800}`).replace(/\/$/, '')
 if (!URL.canParse(websiteUrl) || !isPrivate(websiteUrl)) stop(`WIBLET_SITE_URL has to start with https://, or others on the way could read the key that publishes to the website. "${websiteUrl}" doesn’t. Something in front of the website has to do the HTTPS.`)
 const testPort = Number(env.WIBLET_TEST_PORT ?? 4801)
-/** Where people open the test website. Only on this computer does it have an address of its own accord. */
+/** Where people open the draft website. Only on this computer does it have an address of its own accord. */
 const testAddress = env.WIBLET_TEST_ADDRESS ? otherAddress(env.WIBLET_TEST_ADDRESS) : address && new URL(address).hostname === 'localhost' ? `http://localhost:${testPort}` : undefined
 function otherAddress(given: string) {
   const url = URL.parse(given)
-  if (!url || url.pathname !== '/' || (url.protocol !== 'https:' && url.hostname !== 'localhost') || url.origin === address) return stop(`WIBLET_TEST_ADDRESS is where people open the test website, such as https://test.example.com. It can’t be the admin’s own address. "${given}" isn’t an address like that.`)
+  if (!url || url.pathname !== '/' || (url.protocol !== 'https:' && url.hostname !== 'localhost') || url.origin === address) return stop(`WIBLET_TEST_ADDRESS is where people open the draft website, such as https://draft.example.com. It can’t be the admin’s own address. "${given}" isn’t an address like that.`)
   return url.origin
 }
 const host = env.HOST ?? '127.0.0.1'

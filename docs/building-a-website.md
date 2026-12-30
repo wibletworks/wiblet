@@ -40,7 +40,7 @@ Your website can be in three places, and each has an address and content of its 
 | | Where it runs | Its code | Its content |
 | --- | --- | --- | --- |
 | **Dev** | Your computer | What’s in your folder now, committed or not | A copy that’s yours to change |
-| **Test** | [The Wiblet server](deploying.md) | What you pushed to `main` | A copy of what’s live |
+| **Draft** | [The Wiblet server](deploying.md) | What you pushed to `main` | What’s published, and every draft from the admin there |
 | **Live** | The website’s server | The build that you put live | What’s published |
 
 So nothing that you try in dev reaches the other two by itself:
@@ -239,7 +239,7 @@ You can replace `p`, `h2`, `h3`, `h4`, `ul`, `ol`, `li`, `blockquote`, `pre`, `i
 - **While someone types,** each part is drawn from a sample of your component. One that works with the words themselves, such as a code highlighter, shows them plain in the editor and properly everywhere else.
 - **In code it’s Markdown:** `start: { body: '## Hello\n\nSome **words**.' }`. That’s also how it’s saved, and how agents send it. A new line is a line break. HTML and tables aren’t used, and would show as they’re written.
 
-**To change a `longText` field to rich text,** change its kind in the code and draw it with `<RichText>`. What’s in it comes along: an empty line still starts a paragraph and a new line is still a new line. It’s read as Markdown, so `**this**` turns bold, a line that starts with `- ` or `1. ` becomes a list, and a `\` before a sign goes. Live pages show it that way as soon as the new code is live, so look through them on the test website first. To go back, change the code back. The words are then the Markdown.
+**To change a `longText` field to rich text,** change its kind in the code and draw it with `<RichText>`. What’s in it comes along: an empty line still starts a paragraph and a new line is still a new line. It’s read as Markdown, so `**this**` turns bold, a line that starts with `- ` or `1. ` becomes a list, and a `\` before a sign goes. Live pages show it that way as soon as the new code is live, so look through them on the draft website first. To go back, change the code back. The words are then the Markdown.
 
 ## Editing on the page
 
@@ -499,7 +499,7 @@ The terminal lists those pages when the website starts. Open each one in the adm
 
 ## Go live
 
-**To have pushes build themselves, with a test website first, read [Deploying a website](deploying.md).** This is the way to do it by hand. The admin then has no copy of the code, so the website draws the drafts itself, and nothing tries them out before they’re published.
+**To have pushes build themselves, with a draft website first, read [Deploying a website](deploying.md).** This is the way to do it by hand. The admin then has no copy of the code, so the website draws the drafts itself, and nothing tries them out before they’re published.
 
 `npm run dev` runs the website from its source, for working on it. A live website runs from a build.
 

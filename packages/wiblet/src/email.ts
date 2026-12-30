@@ -50,7 +50,7 @@ export function email({ from, replyTo, api = API }: {
     return { now: changes[0]?.sender ?? from, isOwn: !!changes[0]?.sender, changes }
   }
 
-  const trouble = ({ settings, mode }: PluginContext) => (mode === 'test' ? 'The test website doesn’t send email.' : settings.RESEND_API_KEY ? undefined : 'RESEND_API_KEY isn’t set for the website.')
+  const trouble = ({ settings, mode }: PluginContext) => (mode === 'test' ? 'The draft website doesn’t send email.' : settings.RESEND_API_KEY ? undefined : 'RESEND_API_KEY isn’t set for the website.')
 
   async function send(context: PluginContext, { to, subject, text, replyTo: answer = replyTo, key = crypto.randomUUID() }: Email) {
     const recipients = [to].flat()

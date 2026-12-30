@@ -1,4 +1,4 @@
-// A Postgres database that comes with Wiblet, for a website on your own computer and for the test website. There's nothing to install. It's PGlite, which is Postgres itself in one process, so only one thing happens in it at a time. A live website needs a real server.
+// A Postgres database that comes with Wiblet, for a website on your own computer and for the draft website. There's nothing to install. It's PGlite, which is Postgres itself in one process, so only one thing happens in it at a time. A live website needs a real server.
 import { createHash } from 'node:crypto'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'

@@ -101,11 +101,11 @@ To change a page, call these in order:
 | `undelete_media` | Brings a deleted picture back | No |
 | `read_guide` | Gives these guides | No |
 | `live_content` | Gives what visitors see of every page and entry at once | No |
-| `deploys` | Shows each build of the website’s code, and which one is on the test website and which is live | No |
-| `build_now` | Builds the repository’s newest commit now, for the test website | No |
+| `deploys` | Shows each build of the website’s code, and which one is on the draft website and which is live | No |
+| `build_now` | Builds the repository’s newest commit now, for the draft website | No |
 | `put_live` | Puts a build in front of visitors, or an older one back | Yes |
 | `show_work` | Says which component the agent is working on, in a local preview | No |
-| `list_secrets` | Lists the keys and settings that the website needs, and whether each is set for test and live. Never what one says | No |
+| `list_secrets` | Lists the keys and settings that the website needs, and whether each is set for the draft website and the live one. Never what one says | No |
 | `list_people` | Lists who can sign in, and the invites | No |
 
 The website’s [plugins](plugins.md) add their own, with the plugin’s name in front, such as `forms_list_answers`.

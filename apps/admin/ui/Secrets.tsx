@@ -5,7 +5,7 @@ import { call, type Answer, type ApiError } from './api.ts'
 import { ago, exactly, Notice, useRepeating } from './parts.tsx'
 
 type Where = 'test' | 'live'
-const PLACES = { test: 'Test', live: 'Live' } as const
+const PLACES = { test: 'Draft', live: 'Live' } as const
 
 export function Secrets({ owner }: { owner: boolean }) {
   const [list, setList] = useState<Answer<'list_secrets'>>()
