@@ -5,6 +5,7 @@ import { join, relative, resolve } from 'node:path'
 import { parseEnv } from 'node:util'
 import { buildSite } from './build.ts'
 import { addressFrom, addressOf, ConnectProblem, copyContent, lastCopy, saveAddress } from './connect.ts'
+import { importEntries } from './import.ts'
 import { init, update } from './init.ts'
 import { addMedia, listMedia, mediaInCode, useMedia } from './library.ts'
 import { localKeys } from './keys.ts'
@@ -19,11 +20,12 @@ const HELP = `Usage: wiblet <command>
   media              Lists the pictures in Wiblet’s media library
   media add <file>   Puts a picture in the library, and names it in src/media.ts for your code. Add --alt "what it shows"
   media use <id>     Names one that’s in the library already
+  import <file>      Adds many entries to a collection from a JSON file. Add --check to only look, or --publish
   build              Makes the live website, in dist
   start              Builds the website and runs that build, the way a server would
   update <folder>    Gives a website this copy of Wiblet
 
-Run dev, connect, pull, media, build and start in the website’s folder.`
+Run dev, connect, pull, media, import, build and start in the website’s folder.`
 
 const stop = (message: string): never => { console.error(message); process.exit(1) }
 
@@ -33,7 +35,7 @@ const data = join(root, '.wiblet')
 const port = process.env.WIBLET_SITE_PORT ?? '4800'
 
 if (Number(process.versions.node.split('.')[0]) < 24) stop(`Wiblet needs Node 24 or newer. This is ${process.version}.`)
-if (['dev', 'connect', 'pull', 'media', 'build', 'start'].includes(command!) && !existsSync(join(root, 'src/site.tsx'))) stop('There’s no website in this folder, because it has no src/site.tsx. Go to the website’s folder, or make a new one with: wiblet init my-website')
+if (['dev', 'connect', 'pull', 'media', 'import', 'build', 'start'].includes(command!) && !existsSync(join(root, 'src/site.tsx'))) stop('There’s no website in this folder, because it has no src/site.tsx. Go to the website’s folder, or make a new one with: wiblet init my-website')
 
 const from = (address: string, why = `copy the website’s content from ${new URL(address).host}`) => ({ root, data, address, say: (link: string) => console.log(`\nTo ${why}, let this computer in. If your browser doesn’t open, go to:\n\n  ${link}\n`) })
 /** Brings what's live to this computer, and says what came. */
@@ -95,6 +97,27 @@ if (command === 'init') {
       console.log('In src/media.ts as:\n')
       named(await useMedia(where, what[0]!, alt))
     } else stop('Use one of these:\n\n  npx wiblet media\n  npx wiblet media add photo.jpg --alt "What it shows"\n  npx wiblet media use <id from the list>\n\nTo add several at once, leave out --alt and describe them in src/media.ts.')
+  })
+} else if (command === 'import') {
+  await plainly(async () => {
+    const at = given.indexOf('--to')
+    const address = at < 0 ? undefined : addressFrom(given.splice(at, 2)[1] ?? stop('Say where you open Wiblet’s admin after --to, such as: --to http://localhost:4700'))
+    const [has, files] = [(name: string) => given.includes(name), given.filter((one) => !one.startsWith('--'))]
+    const odd = given.find((one) => one.startsWith('--') && !['--check', '--publish', '--replace'].includes(one))
+    if (files.length !== 1 || odd) stop(`${odd ? `There’s no ${odd}. ` : ''}Use one of these:\n\n  npx wiblet import gear.json --check\n  npx wiblet import gear.json\n  npx wiblet import gear.json --publish\n\nAdd --replace to change the ones that are there already, and --to http://localhost:4700 for the Wiblet on this computer.`)
+    const [check, publish] = [has('--check'), has('--publish')]
+    const { saved, published, failed } = await importEntries(from(address ?? needAddress(), publish && !check ? 'add entries and publish them' : 'add entries as drafts'), resolve(files[0]!), { check, publish, replace: has('--replace'), say: console.log })
+    const those = (does: string) => saved.filter((one) => one.does === does)
+    const entries = (many: number) => `${many} ${many === 1 ? 'entry' : 'entries'}`
+    if (check) console.log('Nothing is wrong with it, and nothing was saved. This is what it would do:')
+    if (those('added').length) console.log(`${check ? 'Add' : 'Added'} ${entries(those('added').length)}${check || publish ? '' : ' as drafts'}.`)
+    if (those('changed').length) console.log(`${check ? 'Change' : 'Changed'} ${entries(those('changed').length)}.`)
+    if (those('same').length) console.log(`${entries(those('same').length)} ${those('same').length === 1 ? 'says' : 'say'} the same already.`)
+    if (those('kept').length) console.log(`${check ? 'Leave' : 'Left'} ${entries(those('kept').length)} that ${those('kept').length === 1 ? 'says' : 'say'} something else. To change ${those('kept').length === 1 ? 'it' : 'them'}, add --replace.\n${those('kept').map(({ id, differs }) => `  ${id}: ${differs?.join(', ')}`).join('\n')}`)
+    const left = [...new Set(saved.flatMap((one) => one.left ?? []))]
+    if (left.length) console.log(`The file doesn’t give every new entry these fields, so they say what the template starts with: ${left.join(', ')}.`)
+    if (published.length) console.log(`Published ${entries(published.length)}.`)
+    if (failed.length) stop(`${entries(failed.length)} didn’t go live, and ${failed.length === 1 ? 'is still a draft' : 'are still drafts'}:\n${failed.map(({ page, message, problems = [] }) => `  ${page}: ${problems.length ? problems.map((one) => `${one.field}, ${one.message}`).join(' ') : message}`).join('\n')}`)
   })
 } else if (command === 'update') {
   if (given.length !== 1) stop('Say which website’s folder, such as: npx wiblet update ~/Developer/my-website')

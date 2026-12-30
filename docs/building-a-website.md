@@ -334,6 +334,8 @@ export default defineSite({
 - `entry` has the `id`, `slug`, `path`, `publishedAt` and `firstPublishedAt`. A preview of a new entry has no dates.
 - The name in `collections` ties entries to their template, so keep it.
 
+To add many at once, such as from an older website, [put them in a JSON file](moving-a-website.md#bring-many-entries-at-once).
+
 ## Show entries on other pages
 
 A page gets only its own `content`. To show entries from a collection, use these inside any component:

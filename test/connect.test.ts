@@ -164,6 +164,25 @@ test('a clone gets its content the first time it runs', async (t) => {
   await run(['dev'], {}, clone).until(/Content {2}from localhost:\d+, copied .*wiblet pull/)
 })
 
+test('leave to publish from the terminal is only for that once', async (t) => {
+  const it = await install(t)
+  const folder = place(t)
+  mkdirSync(join(folder, 'src'))
+  writeFileSync(join(folder, 'src/site.tsx'), '')
+  writeFileSync(join(folder, 'posts.json'), JSON.stringify({ collection: 'posts', entries: [{ slug: 'one', content: { title: 'One', summary: 'S', body: 'B' } }] }))
+  const child = spawn(process.execPath, [cli, 'import', 'posts.json', '--to', it.admin.url, '--publish'], { cwd: folder, env: { PATH: process.env.PATH, BROWSER: 'none' } })
+  t.after(() => { child.kill() })
+  let said = ''
+  for (const from of [child.stdout, child.stderr]) from.on('data', (text) => { said += text })
+  const ended = new Promise((done) => child.once('close', done))
+  while (!/authorize\S+\n/.test(said)) await new Promise((done) => setTimeout(done, 20))
+  const { asking } = await answer(it, /http:\S+oauth\/authorize\S+/.exec(said)![0], { answer: 'yes', name: 'My laptop', level: 'publish' })
+  assert.equal(asking.level, 'publish')
+  assert.equal(await ended, 0, said)
+  assert.match(said, /add entries and publish them.*Published 1 entry\./s)
+  assert.throws(() => statSync(join(folder, '.wiblet/connection.json')), /ENOENT/)
+})
+
 test('a picture goes in the library from the terminal, and the code uses it by name', async (t) => {
   const it = await install(t)
   const folder = join(place(t), 'my-website')
