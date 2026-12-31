@@ -10,6 +10,7 @@ interface Entry { slug: string; under?: string; content: Content }
 /** Each section, and the guides under it, in the order to read them. The words say what each one helps with. */
 const SECTIONS: { slug: string; title: string; drawing: string; summary: string; guides: Record<string, string> }[] = [
   { slug: 'start-here', title: 'Start here', drawing: 'pages', summary: 'Make a website, change its words, and let an agent help.', guides: {
+    'getting-started': 'Start a website, add to it, and put it live, when your company runs Wiblet already.',
     'building-a-website': 'Write pages and templates in React, and choose what people can edit.',
     'build-it-for-wiblet': 'The rules for pages, forms and plugins that writers and agents can run without you.',
     'using-the-admin': 'Change the words and pictures, see them before anyone else does, and publish.',

@@ -57,6 +57,7 @@ A website’s `package.json` then has `"wiblet": "npm:@wibletworks/wiblet@^0.1.0
 
 ## Guides
 
+- [Getting started](docs/getting-started.md)
 - [Using the admin](docs/using-the-admin.md)
 - [Signing in](docs/signing-in.md)
 - [Building a website](docs/building-a-website.md)
