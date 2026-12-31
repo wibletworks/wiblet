@@ -174,7 +174,7 @@ People who write, look after search or change how a page looks a little shouldn�
 
 | What | Where |
 | --- | --- |
-| Words, pictures, links and lists on a page | The admin, in the page’s `fields`. The code’s `start` is only the first draft |
+| Words, pictures, links and lists on a page | The admin, in the page’s `fields`. The code’s `start` is what they say until someone changes them |
 | A page’s name and address | The admin. The code’s `title` and `path` are what they start with |
 | The title, description and picture for search and sharing, and whether search engines may have it | The admin. The code’s `seo` is what’s used until someone writes something |
 | A choice about how a page or an entry looks: a switch, a side, a colour, a number | The admin, in its `options` |
@@ -190,7 +190,22 @@ People who write, look after search or change how a page looks a little shouldn�
 | Plugins, the website’s own API, and which websites may show it in a frame | The code |
 | Keys and secrets | The admin, under **Settings**, **Secrets** |
 
-**A setting goes along with the code until someone changes it.** That’s a page’s name, its address, whether search engines may have it, its options, and what’s set about the website or a collection. Change `title` in the code, and the page’s name changes with the next deploy, unless someone gave it another name in the admin. Then theirs stays, whatever the code says later. **Go back to “About”**, beside the setting, hands it back to the code.
+### When both have something to say
+
+The code can change a page’s words in `start` after people have written on that page. Wiblet decides field by field, and it never compares dates:
+
+| The field in Wiblet | What visitors get when the new code goes live |
+| --- | --- |
+| Nobody changed it | What the new code says |
+| Someone changed it, and it’s published | What they wrote |
+| Someone changed it, but only in a draft | What visitors saw before. The draft keeps what they wrote |
+
+- **In the last two, there’s a choice to make:** the editor and **Publish** show both, with **Keep ours** and **Take the new words**. Nothing waits for it. It’s asked once for each time that the code changes the field.
+- **It’s the same for a page’s settings:** its name, its address, whether search engines may have it, its options, what’s set about the website or a collection, and what a form says. Change `title` in the code, and the page’s name changes with it, unless someone gave it another name in the admin. **Go back to “About”**, under a setting, hands it back to the code.
+- **A list is one value,** and so is a text with everything in it. If someone changed one item of a list, the whole list is theirs.
+- **Putting the code’s own words back** hands the field back to the code too.
+- **Entries aren’t part of this.** The code has no words for a post, only for pages.
+- **On your own computer** the website shows the code as it is, so there’s no moment between a draft and the new code. A field that nobody published says what the code says.
 
 They’re drafts like everything else. They’re published, undone and kept in the page’s history with its words. Only redirects work at once.
 

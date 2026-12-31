@@ -3,13 +3,13 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { CollectionDescription, Content, Field, Fields, Local, PageDescription, Part, PluginDescription, Release, SiteDescription, Tool } from 'wiblet'
-import { aboutCollection, aboutPage, everyField, isContent, isMany, isSafeHref, isSeo, isSlug, isStartPicture, itemFields, mediaAt, mediaIn, mediaSize, publishProblems, richIn, sameContent, shapeProblems, slugFrom, tidy, type ContentProblem } from 'wiblet/content'
+import { aboutCollection, aboutPage, asKept, everyField, hasPicture, isContent, isMany, isSafeHref, isSeo, isSlug, isStartPicture, itemFields, mediaAt, mediaIn, mediaSize, publishProblems, richIn, sameContent, shapeProblems, shorten, slugFrom, tidy, withStarts, type ContentProblem } from 'wiblet/content'
 import type { SecretState } from 'wiblet/secrets'
 import { mediaCheck, type openMedia } from 'wiblet/media'
 import { above, inReadingOrder, isNest, ORDER, UNDER, underOf } from 'wiblet/nest'
 import { describeIn, linkWords, picturesOf, richOf, richTrouble } from 'wiblet/rich'
 import { readHead, seoAdvice } from 'wiblet/seo'
-import { ADDRESS, asSaved, changedIn, isOnlyCode, isPart, isSetting, partId, SITE, withStarts } from 'wiblet/settings'
+import { ADDRESS, asksAbout, asSaved, changedIn, GIVEN, isOnlyCode, isPart, isSetting, markOf, marksIn, partId, SITE, STARTS, whose, withMarks, withWords } from 'wiblet/settings'
 import { z } from 'zod'
 import { makeCopies, preparePicture, readPicture, sendMedia } from './media.ts'
 import { listChanges } from './activity.ts'
@@ -20,7 +20,7 @@ import { overview } from './overview.ts'
 import type { People } from './people.ts'
 import { reaches, type Level } from './access.ts'
 import { Problem } from './problem.ts'
-import { compareCode, countWaiting, sayTakesOff, takesOff, pagesWaiting, publishChanges, undoPublish, waiting, wasTakenDown, wentLive as listPublishes } from './publishing.ts'
+import { compareCode, countWaiting, inWords, sayTakesOff, takesOff, pagesWaiting, publishChanges, undoPublish, waiting, wasTakenDown, wentLive as listPublishes } from './publishing.ts'
 import { recall } from './shared.ts'
 import { isKeptOut, type SeoCheck, type SeoItem } from './seo.ts'
 import type { MediaRow, Store } from './store.ts'
@@ -62,7 +62,11 @@ export interface Context {
 export type PageState = 'not_published' | 'changed' | 'live'
 export interface PageSummary { id: string; collection?: string; /** In a nested collection, the id of the entry that this one is under in the draft, and how many it's under. */ parent?: string; depth?: number; title: string; path: string; url: string; state: PageState; /** Its words are all in the website's code, so only its settings can be changed here. */ inCode?: true; /** It's what's set about the whole website or a collection, or the words of a part of a plugin, and not a page. */ part?: true; /** Which part of which plugin, and the plugin's own page about it. */ plugin?: Part['plugin']; /** Visitors saw it once, and someone took it down. */ takenDown?: true; /** The file that it's written in. */ source?: string; /** What the fields are called whose words aren't live yet, for a page that's live. */ changed?: string[]; editedBy?: string; editedAt?: string; publishedBy?: string; publishedAt?: string; /** What waits to be published needs code that's in Wiblet and not live yet: all of it, or some of the fields. */ needsCode?: 'all' | 'some' }
 export interface Choice { id: string; title: string; published: boolean }
+/** The code's words for a field that someone changed here, if the code had others when they did. */
+export interface NewWords { field: string; label: string; words: unknown; /** The same, the way that someone reads it. */ said: string }
 export interface PageDetails extends PageSummary {
+  /** What the code says now in fields where Wiblet keeps someone's own words, until someone chooses. It's in the way of nothing. */
+  newInCode?: NewWords[]
   fields: Fields
   revision: number
   draft: Content
@@ -146,7 +150,8 @@ export async function look(context: Context) {
   let status: WebsiteStatus = { url: website.url, on: true }
   let here: Local | undefined
   const start = async (from: Website, { pages, collections = [], parts = [] }: SiteDescription, codeVersion: number) => { for (const one of [...pages, ...collections, ...parts]) {
-    one.start = await startFromLibrary(context, from, one.title, codeVersion, one.start) as Content
+    const given = Object.entries(one.fields).map(([name, field]) => [name, isSetting(field) ? field.start : one.start[name]] as const).filter(([, says]) => hasPicture(says)).map(([name, says]) => [name, markOf(asKept(one.fields[name]!, says))])
+    one.start = { ...await startFromLibrary(context, from, one.title, codeVersion, one.start) as Content, ...(given.length && { [GIVEN]: JSON.stringify(Object.fromEntries(given)) }) }
     for (const [name, field] of Object.entries(one.fields)) if (isSetting(field) && Object.hasOwn(one.start, name)) field.start = one.start[name]
   } }
   const draft = await deploys?.site()
@@ -188,7 +193,97 @@ export async function look(context: Context) {
     store.saveWebsite({ ...site, ...(plugins && { plugins }) })
     status.codeVersion = draft.codeVersion
   }
+  noteWhose(context, status.on && !status.notLive)
   return { status, site: hereIs(store), code: here?.code ?? {} }
+}
+
+const known = new WeakMap<object, Record<string, string>>()
+/** What the code says in each field, as it's noted beside content. */
+export function startMarks(page: Pick<PageDescription, 'fields' | 'start'>): Record<string, string> {
+  const marks = known.get(page) ?? Object.fromEntries(Object.entries(page.fields).filter(([name]) => !isNest(name)).map(([name, field]) => [name, markOf(isSetting(field) ? field.start : asKept(field, page.start[name]))]))
+  known.set(page, marks)
+  return marks
+}
+/** The fields that were saved before Wiblet kept whose words those are. */
+const unsaid = ({ fields }: PageDescription, content: Content) => { const its = whose(content); return Object.keys(fields).filter((name) => { const { theirs, against } = its(name); return theirs && against === undefined && !isNest(name) }) }
+
+const noting = new WeakMap<Store, { done: Promise<void>; refused: Set<string> }>()
+/** Notes that once for each page. What says just what the code says is the code's, and goes along with it from now on. Everything else is someone's own. Visitors and drafts say what they said before. */
+function noteWhose(context: Context, reached: boolean) {
+  const { store } = context
+  const live = withWords(store.liveSite())
+  for (const page of withWords(store.website())) {
+    const draft = store.draft(page.id)
+    const content = draft && asSaved(draft.content)
+    const names = content ? unsaid(page, content) : []
+    if (!content || !names.length) continue
+    // It may still say what the live code says, while newer code waits here.
+    const there = live.find(({ id }) => id === page.id)
+    const marks = there && startMarks(there)
+    const same = names.filter((name) => marks?.[name] === markOf(content[name]))
+    store.saveDraft(page.id, { ...draft!, content: { ...content, [STARTS]: withStarts(page.fields, content, withMarks(content, Object.fromEntries(same.map((name) => [name, marks![name]!]))), page.start)[STARTS] } })
+  }
+  const now = noting.get(store) ?? { done: Promise.resolve(), refused: new Set<string>() }
+  noting.set(store, now)
+  /** Fields that the draft handed back to the code, now that the live code says so too. */
+  const handed = (page: PageDescription, content: Content) => {
+    const draft = store.draft(page.id)
+    const [isTheirs, wasTheirs] = [changedIn(asSaved(draft?.content ?? {})), changedIn(content)]
+    return draft ? Object.entries(startMarks(page)).filter(([name, mark]) => wasTheirs(name) && draft.content[name] !== undefined && !isTheirs(name) && markOf(content[name]) === mark && markOf(draft.content[name]) === mark) : []
+  }
+  /** A picture that came with newer code isn't in the library where visitors are yet. */
+  const hasNewPicture = (page: PageDescription, content: Content) => { const isTheirs = changedIn(content); return Object.entries(marksIn({ [STARTS]: page.start[GIVEN] ?? '{}' })).some(([name, mark]) => !isTheirs(name) && marksIn(content)[GIVEN + name] !== mark) }
+  const next = reached ? live.filter((page) => {
+    const one = store.live(page.id)
+    const content = one && asSaved(one.content)
+    // The website takes only what its code has a place for. Words from a field that's gone may come back with older code, so those are left alone.
+    return content && !now.refused.has(one.version) && Object.keys(content).every((name) => name === STARTS || Object.hasOwn(page.fields, name)) && (unsaid(page, content).length || handed(page, content).length || hasNewPicture(page, content))
+  }) : []
+  if (!next.length) return
+  // This waits for its turn on each page, and whoever has that turn now may be waiting for this look.
+  now.done = now.done.then(async () => {
+    for (const page of next) await amend(context, page, (content) => { const saved = asSaved(content); return withMarks({ ...saved, ...Object.fromEntries(unsaid(page, saved).map((name) => [name, asKept(page.fields[name]!, saved[name])])) }, Object.fromEntries(handed(page, saved))) }).catch((error: unknown) => {
+      if (!(error instanceof Problem)) throw error
+      if (error.code !== 'website_off') now.refused.add(store.live(page.id)?.version ?? '')
+    })
+  }).catch((error: unknown) => console.error(error))
+}
+/** Says more about what's live, with nothing that visitors would notice. It's still the same version. */
+const amend = (context: Context, page: PageDescription, change: (content: Content) => Content) => inTurn(context, page.id, async () => {
+  const one = context.store.live(page.id)
+  if (!one) return
+  const next = change(one.content)
+  const content = withStarts(page.fields, tidy(page.fields, next, page.start), next, page.start)
+  if (sameContent(content, one.content)) return
+  for (const id of new Set(mediaIn(content))) await sendMedia(context.website, context.media, id)
+  await context.website.publish(page.id, { ...one, content, ...movedTo(context, page.id) })
+  context.store.amend(page.id, { ...one.content, ...content })
+})
+/** Before other code goes live. Where someone has words of their own in a draft, and the code has new ones, visitors keep what they see now, and whoever looks after the draft chooses. It gives back how to undo it. */
+export async function holdWords(context: Context, next: SiteDescription) {
+  const { store } = context
+  await noting.get(store)?.done
+  const undo: (() => Promise<void>)[] = []
+  const takeBack = async () => { for (const one of undo) await one().catch(() => undefined) }
+  try {
+    for (const page of withWords(store.liveSite())) {
+      const [draft, live, after] = [store.draft(page.id), store.live(page.id), withWords(next).find(({ id }) => id === page.id)]
+      if (!draft || !live || !after) continue
+      const [now, then, isTheirs, wasTheirs] = [startMarks(page), startMarks(after), changedIn(asSaved(draft.content)), changedIn(asSaved(live.content))]
+      const held = Object.keys(now).filter((name) => then[name] !== undefined && isTheirs(name) && !wasTheirs(name) && now[name] !== then[name])
+      if (!held.length) continue
+      const says = tidy(page.fields, asSaved(live.content), page.start)
+      try {
+        await amend(context, page, (content) => withMarks({ ...content, ...Object.fromEntries(held.map((name) => [name, says[name]])) }, Object.fromEntries(held.map((name) => [name, `=${now[name]}`]))))
+        undo.push(() => amend(context, page, () => live.content))
+      } catch (error) {
+        // A page that's in trouble already doesn't keep the code from going live.
+        if (!(error instanceof Problem) || error.code === 'website_off') throw error
+        console.error(`Wiblet couldn’t note what “${page.title}” says now: ${error.message}`)
+      }
+    }
+  } catch (error) { await takeBack(); throw error }
+  return takeBack
 }
 
 /** A website with what people set in place of what its code says, by which content each thing has. */
@@ -307,7 +402,12 @@ export function describe({ store, website }: Pick<Context, 'store' | 'website'>,
     ...(saved && { editedBy: saved.editedBy, editedAt: saved.editedAt }),
     ...(live && { publishedBy: live.by, publishedAt: live.publishedAt }),
   }
-  return { summary, draft, revision: saved?.revision ?? 0, before, liveContent, /** Whether there's anything to publish. */ waits }
+  const kept = asSaved((saved ?? live)?.content ?? {})
+  return { summary, draft, revision: saved?.revision ?? 0, before, liveContent, /** Where the code has other words now than when someone changed them here. */ asks: Object.entries(item.fields).flatMap(([name, field]): Omit<NewWords, 'said'>[] => {
+    if (kept[name] === undefined || item.collection) return []
+    const words = isSetting(field) ? field.start : asKept(field, item.start[name])
+    return asksAbout({ ...kept, [name]: draft[name] }, name, words) ? [{ field: name, label: field.label, words }] : []
+  }), /** Whether there's anything to publish. */ waits }
 }
 
 /** Where an entry's draft says it is, if what it's under is there. */
@@ -345,8 +445,10 @@ const entriesOf = (context: Context, collection: CollectionDescription, deleted 
 /** The ids in the list that a page or an entry is in, in its order. */
 export const siblings = ({ store }: Pick<Context, 'store'>, site: SiteDescription, item: Item) => (item.part ? [item] : item.collection ? rowsOf(store, item.collection) : site.pages).map(({ id }) => id)
 
-/** What a draft says, with which of its settings someone changed, so the others go on saying what the code says. */
-const toKeep = (store: Store, item: Item, draft: Content) => withStarts(item.fields, draft, (store.draft(item.id) ?? store.live(item.id))?.content)
+/** What a page's code starts it with. An entry has no words in the code. */
+const startOf = (item: Item) => (item.collection ? undefined : item.start)
+/** What a draft says, with which of its fields someone changed, so the others go on saying what the code says. */
+const toKeep = (store: Store, item: Item, draft: Content) => withStarts(item.fields, draft, (store.draft(item.id) ?? store.live(item.id))?.content ?? {}, startOf(item))
 
 /** What every draft says that isn't what visitors see. */
 export function openDrafts(context: Pick<Context, 'store' | 'website'>): Record<string, Content> {
@@ -422,11 +524,11 @@ function whoHas(store: Store, address: string, mine: string): string | undefined
 }
 
 async function details(context: Context, id: string): Promise<PageDetails> {
-  const { page, site, status, code, summary, draft, revision, before, liveContent } = await open(context, id)
+  const { page, site, status, code, summary, draft, revision, before, liveContent, asks } = await open(context, id)
   if (Object.keys(page.fields).length) context.together.remember(id, page.fields, () => describe(context, page).draft)
   const picks = everyField(page.fields).flatMap(([name, field]) => (field.kind === 'entry' && !isNest(name) ? [field.collection] : []))
   const choices = Object.fromEntries([...new Set(picks)].map((name) => [name, entriesOf(context, findCollection(site, name)).map(({ id, title, state }) => ({ id, title, published: state === 'live' || state === 'changed' }))]))
-  return { ...summary, revision, fields: page.fields, draft, canDiscard: !sameContent(draft, before), mustFixToPublish: toFix(context, page, draft), ...((all, live) => all + live > 0 && { under: { all, live } })(page.collection ? below(context.store, page.collection, id).length : 0, page.collection ? liveBelow(context.store, page.collection, id).length : 0), ...(liveContent && { unpublished: Object.keys(page.fields).filter((field) => !sameContent(draft[field], liveContent[field])).map((field) => ({ field, live: liveContent[field], draft: draft[field] })) }), ...(code && { code }), choices, website: status }
+  return { ...summary, revision, fields: page.fields, draft, ...(asks.length && { newInCode: asks.map((one) => ({ ...one, said: shorten(inWords(page.fields[one.field]!, one.words, (other) => { const its = [...site.pages, ...entryItems(context.store, site)].find(({ id }) => id === other); return its ? describe(context, its).summary.title : other }), 400) })) }), canDiscard: !sameContent(draft, before), mustFixToPublish: toFix(context, page, draft), ...((all, live) => all + live > 0 && { under: { all, live } })(page.collection ? below(context.store, page.collection, id).length : 0, page.collection ? liveBelow(context.store, page.collection, id).length : 0), ...(liveContent && { unpublished: Object.keys(page.fields).filter((field) => !sameContent(draft[field], liveContent[field])).map((field) => ({ field, live: liveContent[field], draft: draft[field] })) }), ...(code && { code }), choices, website: status }
 }
 
 const saysOf = (said: string[] | undefined) => said && { shows: said.find((one) => one) ?? '', ...(said.some((one) => !one) && { undescribed: true as const }) }
@@ -538,19 +640,25 @@ function inTurn<Result>({ store }: Context, page: string, run: () => Promise<Res
 function forLive(context: Context, item: Item, content: Content) {
   const there = onLive(context.store, item)
   if (!there) throw new Problem('invalid', `The code that’s live doesn’t have ${item.collection ? `any ${item.collection.title}` : 'this page'} yet. Publish it together with that code, on the Publish page.`)
-  if (sameContent(there.fields, item.fields)) return toKeep(context.store, item, content)
+  const kept = toKeep(context.store, item, content)
+  if (sameContent(there.fields, item.fields) && (item.collection || sameContent(there.start, item.start))) return kept
   const { liveContent: seen } = describe(context, item)
   const live = asSaved(context.store.live(item.id)?.content ?? {})
   const isChanged = changedIn(asSaved(context.store.draft(item.id)?.content ?? {}))
   // Only what someone changed and can see here goes. Everything else stays as visitors have it, however the draft would have it.
-  const same = (name: string) => (seen ? sameContent(content[name], seen[name]) : isSetting(item.fields[name]) && !isChanged(name))
+  const wasTheirs = changedIn(live)
+  // One that goes along with the code again says the same for now, and that has to be known there too.
+  const same = (name: string) => (seen ? sameContent(content[name], seen[name]) && (!!item.collection || isChanged(name) === wasTheirs(name)) : isSetting(item.fields[name]) && !isChanged(name))
   const changes = Object.keys(item.fields).flatMap((name) => { const said = same(name) ? undefined : sayToLive(context.store, item, there.fields, name, content); return said ? [[name, said.value]] : [] })
-  const next: Content = { ...live, ...Object.fromEntries(changes) }
+  const [says, here] = item.collection ? [{}, {}] : [startMarks(there as PageDescription), startMarks(item)]
+  // The code's words here are newer than the ones that visitors' code has, so until that code is live they're said to be someone's own.
+  const its = marksIn(kept)
+  const next = withMarks({ ...live, ...Object.fromEntries(changes) }, Object.fromEntries(changes.map(([name]) => String(name)).map((name) => [name, !isChanged(name) && says[name] !== undefined && says[name] !== here[name] ? says[name] : its[name]])))
   const fits = tidy(there.fields, next, there.start)
   const [wrong] = toFix(context, there, fits)
   const name = wrong?.field.split('.')[0]
   if (name && !Object.hasOwn(item.fields, name)) throw new Problem('invalid', `The code that’s live still needs “${there.fields[name]?.label}”, which the code in Wiblet doesn’t have any more. Publish it together with that code, on the Publish page.`)
-  return withStarts(there.fields, fits, next)
+  return withStarts(there.fields, fits, next, item.collection ? undefined : there.start)
 }
 
 async function goLive(context: Context, item: Item, content: Content, old: string[] = []) {
@@ -832,7 +940,7 @@ const isOwner = ({ owner, level }: Context) => !!owner && !level
 const onlyOwner = ({ owner }: Context) => { if (!owner) throw new Problem('not_allowed', 'Only an owner can do that, on the admin’s People screen.') }
 
 /** Makes the whole draft say something else. The check and the save happen together, with nothing able to come between them. */
-const write = (context: Context, page: Item, content: Content) => context.together.replace(page.id, page.fields, () => describe(context, page).draft, content, context.by)
+const write = (context: Context, page: Item, content: Content, /** What says whose words those are, if they aren't the draft's own. */ from?: Content) => context.together.replace(page.id, page.fields, () => describe(context, page).draft, content, context.by, from)
 
 function operation<Shape extends z.ZodRawShape, Result>(parts: {
   title: string
@@ -1004,6 +1112,20 @@ export const operations = {
       return details(context, input.page)
     },
   }),
+  choose_words: operation({
+    title: 'Choose between the code’s words and Wiblet’s',
+    description: 'For a field in a page’s newInCode, where someone changed the words here and the website’s code has other ones since. ours keeps what the draft says, and it isn’t asked again until the code changes again. code puts the code’s words in the draft, and from then on the field goes along with the code until someone changes it. That’s a change to the draft like any other, so visitors see it after publish_page. It works for any field that someone changed, to hand it back to the code.',
+    input: { page, revision, field: z.string().describe('The name of the field, from newInCode'), keep: z.enum(['ours', 'code']) },
+    run: async (context, input) => {
+      const now = await open(context, input.page)
+      sameRevision(input.revision, now.revision)
+      const field = Object.hasOwn(now.page.fields, input.field) ? now.page.fields[input.field]! : undefined
+      if (!field || isNest(input.field)) throw new Problem('not_found', 'That page has no field like that. get_page lists its fields.')
+      if (now.page.collection && !isSetting(field)) throw new Problem('invalid', `The code has no words for a ${now.page.collection.item}, only for pages.`)
+      context.together.choose(input.page, now.page.fields, () => describe(context, now.page).draft, input.field, isSetting(field) ? field.start : now.page.start[input.field], input.keep === 'code', context.by)
+      return details(context, input.page)
+    },
+  }),
   discard_draft: operation({
     title: 'Discard the draft’s changes',
     description: 'Puts the draft back to what is live, or to its starting content if it isn’t published. Gives back what was discarded, so save_draft can undo it.',
@@ -1012,7 +1134,8 @@ export const operations = {
       const now = await open(context, input.page)
       editable(now.page)
       sameRevision(input.revision, now.revision)
-      if (!sameContent(now.before, now.draft)) write(context, now.page, now.before)
+      // Each field is the code's or someone's own again, as it is for visitors.
+      if (!sameContent(now.before, now.draft) || now.asks.length) write(context, now.page, now.before, now.page.collection && !context.store.live(input.page) ? undefined : context.store.live(input.page)?.content ?? {})
       return { ...await details(context, input.page), discarded: now.draft }
     },
   }),
@@ -1303,8 +1426,9 @@ export const operations = {
       editable(now.page)
       sameRevision(input.revision, now.revision)
       // It says what it said then, and stays where it is now.
-      const content = tidy(now.page.fields, { ...asSaved(old.content), ...Object.fromEntries(Object.entries(now.draft).filter(([name]) => isNest(name))) }, now.page.start)
-      if (!sameContent(content, now.draft)) write(context, now.page, content)
+      const then = withMarks({ ...asSaved(old.content), ...Object.fromEntries(Object.entries(now.draft).filter(([name]) => isNest(name))) }, Object.fromEntries(Object.keys(old.content).filter((name) => !isSetting(now.page.fields[name])).map((name) => [name, undefined])))
+      const content = tidy(now.page.fields, then, now.page.start)
+      if (!sameContent(content, now.draft)) write(context, now.page, content, then)
       return { ...await details(context, input.page), discarded: now.draft }
     },
   }),
@@ -1506,7 +1630,7 @@ export const operations = {
     description: 'To put the code in Wiblet live, use publish_changes, which takes its pages with it. This is for another build. Puts a build in front of visitors, exactly as it is on the draft website. If it takes off addresses that visitors can open now, it doesn’t go live until you say so with takes_off. It has to draw every published page first, or the live website stays as it was. An older build goes back to how the code was then. The content stays as it is either way.',
     input: { build: z.string().describe('The id of a build, from deploys'), takes_off: takesOffInput },
     goesLive: true,
-    run: async (context, input) => { const deploys = deploysOf(context); const its = deploys.siteOfBuild(input.build); if (its) sayTakesOff(await takesOff(context, its), input.takes_off); await deploys.putLive(input.build, context.by); context.seo.soon(); return deploys.state(!!context.owner) },
+    run: async (context, input) => { const deploys = deploysOf(context); const its = deploys.siteOfBuild(input.build); if (its) sayTakesOff(await takesOff(context, its), input.takes_off); const next = input.build === deploys.onDraft() ? context.store.website() : its; const takeBack = next && await holdWords(context, next); try { await deploys.putLive(input.build, context.by) } catch (error) { await takeBack?.(); throw error } context.seo.soon(); return deploys.state(!!context.owner) },
   }),
   list_secrets: operation({
     title: 'List the website’s secrets',

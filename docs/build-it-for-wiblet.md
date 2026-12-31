@@ -31,6 +31,7 @@ A new website’s `AGENTS.md` has the same rules without the reasons, so a codin
 - **Once it’s been live, never change the name of a field, page, collection, form or plugin.** The name in the code is what ties it to what people wrote. Under a new name it starts empty, and the words wait under the old one. Change the `label` or the `title` as often as you like.
 - **Write a `label` for someone who has never seen the code, and `help` where the label isn’t enough.** “Heading”, with “The first thing people read”, and not “heroTitle”.
 - **Start every field with words that could go live, or with nothing.** Someone may publish the page as it is. So no filler, and no notes to developers.
+- **Change a page’s words in the code only for fields that nobody has edited in Wiblet.** There, visitors get the new ones with the code. Where someone wrote their own, theirs stay and they’re asked, so change those in the admin or over MCP. [Who wins, field by field](building-a-website.md#when-both-have-something-to-say).
 - **Make a field `optional` only if the page still looks right without it, and leave out its element when it’s empty.** Everything else has to be filled in before the page can go live.
 
   ```tsx

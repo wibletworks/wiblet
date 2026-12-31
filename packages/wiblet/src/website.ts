@@ -312,7 +312,8 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     }
     if (!place) return send(response, 404, { message: `This website has nothing with the id "${id}".` })
     const problems = shapeProblems(place.fields, content, true)
-    if (action === 'publish' && !problems.length) problems.push(...publishProblems(place.fields, content, { entry: (entry) => Object.hasOwn(published, entry), media: media.has }))
+    // The same version again only says more about what's live already, such as who wrote it.
+    if (action === 'publish' && !problems.length && (!now || body.version !== now.version)) problems.push(...publishProblems(place.fields, content, { entry: (entry) => Object.hasOwn(published, entry), media: media.has }))
     if (action === 'publish' && place.nested && above(id, (one) => underOf(around[one]?.content)).length === 0 && underOf(content)) problems.push({ field: UNDER, message: 'What this is under is live under this one. Publish that first, or move this somewhere else.' })
     if (part && action === 'publish' && !problems.length) {
       const address = String(content[ADDRESS] ?? part.path)

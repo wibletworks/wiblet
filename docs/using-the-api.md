@@ -73,6 +73,8 @@ const about = await wiblet('get_page', { page: 'about' })
 await wiblet('save_draft', { page: 'about', revision: about.revision, changes: { page_address: '/about-us', band: 'ink', page_title: about.fields.page_title.start } })
 ```
 
+If the website’s code has new words for a field that someone changed, `get_page` has it in `newInCode` and `waiting_changes` in `asks`. Send `choose_words` with the `page`, its `revision`, the `field`, and `keep` as `ours` or `code`. [Which ones visitors get meanwhile](building-a-website.md#when-both-have-something-to-say).
+
 Every page has them, and every entry has its options and what search engines get.
 
 What’s set about the whole website is one more page, with the id `_site`: `site_name`, `site_icon`, `site_titles`, `site_picture`, `site_phone`, `site_email`, `site_profiles`, `site_hidden`, and what the code has in [`shared`](building-a-website.md#what-every-page-has), such as the menu and the footer. A collection’s settings have its id with a `_` before it, such as `_posts`. `list_pages` lists them in `parts`, and `get_page`, `save_draft`, `preview_page`, `publish_page` and `page_history` take them like any page:

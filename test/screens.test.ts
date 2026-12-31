@@ -850,6 +850,10 @@ test('each setting of a page has a box of its own, and a way back to what the co
   }
   const draft = async () => (await it.call('get_page', { page: 'about' })).body.draft
   await sees('The words on this page are in the website’s code')
+  const first = await box('banner')
+  await change('banner', 'C')
+  await until('a way back', () => document.querySelector('[aria-label^="Line at the top: go back"]'))
+  assert.equal(await box('banner'), first, 'it’s still the box that someone’s typing in')
   assert.deepEqual([...document.querySelectorAll('.views button')].map((one) => one.textContent!.replace(/\d+$/, '')), ['Settings', 'Search', 'History', 'Page'], 'nothing to write, so no tab for it')
   assert.deepEqual([...document.querySelectorAll('.in:not([hidden]) [data-field]')].map((one) => (one as HTMLElement).dataset.field), ['wide', 'side', 'tone', 'columns', 'banner', 'page_title', 'page_address'])
   const values = { page_title: 'About us', page_address: '/about-us', wide: true, side: 'right', tone: 'ink', columns: '3', banner: 'Closed on Monday', seo_title: 'Two people', seo_description: 'And a van.', seo_hidden: true }
@@ -869,6 +873,43 @@ test('each setting of a page has a box of its own, and a way back to what the co
   await press('Publish')
   await sees('Published.')
   assert.match((await it.visit('/about-us')).html, /<title>Two people<\/title>.*noindex.*Open/)
+})
+
+test('the code has new words where someone wrote their own, and they choose in the editor or on Publish', async (t) => {
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'wiblet-words-')))
+  t.after(() => rmSync(folder, { recursive: true, force: true }))
+  cpSync(join(root, 'test/settings'), folder, { recursive: true })
+  symlinkSync(join(root, 'node_modules'), join(folder, 'node_modules'))
+  const it = await install(t, folder)
+  const code = async (from: string, to: string) => { const file = join(folder, 'src/site.tsx'); writeFileSync(file, readFileSync(file, 'utf8').replace(from, to)); await it.site.stop(); await it.restartSite() }
+  const home = async () => (await it.call('get_page', { page: 'home' })).body
+  const { revision } = (await it.call('save_draft', { page: 'home', revision: 0, changes: { heading: 'Ours', news: false } })).body
+  await it.call('publish_page', { page: 'home', revision })
+  await code("heading: 'Welcome'", "heading: 'Come in'")
+
+  const { document, press, sees, until, follow } = await openScreens(t, it.admin.url, '/publish')
+  await sees('Nothing is waiting')
+  const row = await until('the choice', () => document.querySelector('.both-words li'))
+  assert.deepEqual([...row.querySelectorAll('dd')].map((one) => one.textContent), ['Ours', 'Come in'])
+  await press('Keep ours: Heading on Home')
+  await until('no choice', () => !document.querySelector('.both-words'))
+  await sees('Nothing is waiting')
+  // Another change of the code asks once more, and leads to the field.
+  await code("heading: 'Come in'", "heading: 'Come on in'")
+  await until('the choice', () => document.querySelector('.both-words dd + dd, .both-words div + div dd')?.textContent === 'Come on in')
+  await follow('Heading')
+  const note = () => document.querySelector('.in:not([hidden]) .says-now')
+  await until('the note at the field', () => note()?.querySelector('.said')?.textContent === 'Come on in')
+  await press('Take the new words')
+  await until('the code’s words in the draft', async () => { const { draft, newInCode } = await home(); return draft.heading === 'Come on in' && !newInCode })
+  assert.equal(note(), null)
+  // It’s one step to undo, with whose words they are.
+  document.activeElement!.dispatchEvent(new document.defaultView!.KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true }))
+  await until('ours again', async () => { const { draft, newInCode } = await home(); return draft.heading === 'Ours' && newInCode?.length === 1 })
+  await until('the note again', note)
+  await press('Keep ours')
+  await until('kept', async () => { const { state, newInCode } = await home(); return state === 'live' && !newInCode })
+  assert.match((await it.visit()).html, /<h1>Ours<\/h1>/)
 })
 
 test('the website and each collection have their settings where people look, and the big one asks first', async (t) => {

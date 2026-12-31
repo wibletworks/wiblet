@@ -8,7 +8,7 @@ export * from './plugins.ts'
 export { RichText, type RichParts } from './rich-text.ts'
 export type { Database, TableChange } from './tables.ts'
 
-import { everyField, fit, isDay, isMediaId, isStartPicture, mediaSource, type MediaChoice } from './content.ts'
+import { everyField, fit, hasPicture, isDay, isMediaId, isStartPicture, mediaSource, type MediaChoice } from './content.ts'
 import { ORDER, UNDER } from './nest.ts'
 import { ADDRESS, isAbout, isPart, isSetting, partId, SITE, TITLE } from './settings.ts'
 import type { Block } from './rich.ts'
@@ -159,7 +159,6 @@ export function defineSection<const F extends Fields>(section: {
   if (hasPicture(section.start)) throw new Error(`The section “${section.title}” can’t start with a picture. Whoever adds one chooses it`)
   return { start: {}, ...section }
 }
-const hasPicture = (value: unknown): boolean => isStartPicture(value) || typeof value === 'object' && value !== null && Object.values(value).some(hasPicture)
 
 /** Draws a page's sections, one after the other. */
 export const Sections = ({ of }: { of: readonly { content: unknown; component: ComponentType<{ content: any }> }[] }): ReactNode => of.map(({ component, content }, index) => createElement(component, { key: index, content }))

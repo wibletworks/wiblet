@@ -45,6 +45,15 @@ They’re part of the draft. The page beside them shows what they do, and visito
 
 Each one starts with what the website’s code says. Once you’ve changed it, a new version of the code leaves yours alone. **Go back to “About”** under a setting gives it back to the code.
 
+## When the code has new words
+
+A developer can change a page’s words in the website’s code. Where nobody has changed them here, the new ones come along with the code. Where someone has, yours stay, and a note under the field shows what the code says now:
+
+- **Keep ours** leaves everything as it is. You’re asked again only if the code changes that field once more.
+- **Take the new words** puts them in your draft. Visitors see them once you publish, and from then on the field goes along with the code.
+
+**Publish** lists the same choices for every page, under **New words in the code**. They can wait as long as you like. Until you choose, visitors keep seeing what they see now.
+
 Some pages have only settings here, because a developer keeps their words in the code. The page says in which file. You can still change its name, its address, its search words and its options.
 
 ## Change the website’s settings

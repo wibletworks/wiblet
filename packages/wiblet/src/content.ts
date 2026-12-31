@@ -1,7 +1,7 @@
 // The rules for content. The admin and the website both use these, so they always agree.
 import type { Content, Field, Fields, Link, ListField, Media, RichContent, Section, SectionsField, StartPicture } from './index.ts'
 import { isNest, UNDER } from './nest.ts'
-import { ADDRESS, addressTrouble, asSaved, changedIn, isAbout, isSetting, STARTS, TITLE } from './settings.ts'
+import { ADDRESS, addressTrouble, asSaved, changedIn, GIVEN, isAbout, isSetting, markOf, marksIn, STARTS, startsOf, TITLE } from './settings.ts'
 import { everyBlock, linksOf, picturesOf, richOf, wordsOf, type Block } from './rich.ts'
 
 export interface ContentProblem {
@@ -21,6 +21,7 @@ const isMediaChoice = (value: unknown): value is MediaChoice => isObject(value) 
 
 /** Only the code can start a slot with a file. What people save always comes from the library. */
 export const isStartPicture = (value: unknown): value is StartPicture => isObject(value) && typeof value.src === 'string' && typeof value.alt === 'string'
+export const hasPicture = (value: unknown): boolean => isStartPicture(value) || typeof value === 'object' && value !== null && Object.values(value).some(hasPicture)
 
 const MEDIA_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*-[0-9a-f]{12}-([1-9]\d{0,4})x([1-9]\d{0,4})\.(jpg|png|webp|gif|avif)$/
 /** A picture's id is also its file name. It holds a name, a check on what's in the file, and its size, so nothing has to look those up. */
@@ -129,14 +130,21 @@ export function aboutCollection<One extends { title: string; path: string; field
   }
 }
 
-/** Fits saved content to the fields the code has now: new fields get their starting value, removed ones go. */
+/** Fits saved content to the fields the code has now: new fields get their starting value, removed ones go. What nobody changed says what the code says now. */
 export function tidy(fields: Fields, content: Content, start: Content = {}, /** Leaves rich text as it's written. A page reads it the same either way, and there may be hundreds of posts. */ asIs = false): Content {
-  // A setting that nobody has changed says what the code says now.
   const isChanged = changedIn(content)
-  return Object.fromEntries(Object.entries(fields).map(([name, field]) => [
-    name, (isSetting(field) ? (isChanged(name) ? tidyValue(field, content[name], asIs) : undefined) ?? tidyValue(field, field.start, asIs) : tidyValue(field, content[name], asIs) ?? tidyValue(field, start[name], asIs)) ?? empty(field),
-  ]))
+  return Object.fromEntries(Object.entries(fields).map(([name, field]) => {
+    const says = isSetting(field) ? field.start : start[name]
+    const [saved, code] = [() => tidyValue(field, content[name], asIs), () => tidyValue(field, says, asIs)]
+    // The library has the code's picture, with smaller copies for phones. It's shown for as long as the code has the same one.
+    const given = hasPicture(says) && content[name] !== undefined ? marksIn(content)[GIVEN + name] ?? '' : undefined
+    return [name, (isChanged(name) || given !== undefined && (!given || given === markOf(asKept(field, says))) ? saved() ?? code() : code() ?? (isSetting(field) ? undefined : saved())) ?? empty(field)]
+  }))
 }
+/** A value as it's saved in a field. */
+export const asKept = (field: Field, value: unknown) => tidyValue(field, value, false) ?? empty(field)
+/** Content as it's kept and sent, with what says which fields someone changed. For a page that has what its code starts with, and for an entry only its settings count. */
+export const withStarts = (fields: Fields, content: Content, saved: Content, start?: Content): Content => { const starts = startsOf(fields, content, saved, start, asKept); return starts === undefined ? content : { ...content, [STARTS]: starts } }
 
 /** What an <img> takes for a picture from the library. */
 export function mediaSource(id: string, alt: string): Media {

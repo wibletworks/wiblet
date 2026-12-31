@@ -86,6 +86,7 @@ The pages and fields in the admin are the ones in that code, and previews are dr
 - **A page or field that’s only in the newer code** waits for that code. The page says so, and is published together with it. Everything else can still be published at any time.
 - **A page that the code in Wiblet doesn’t have** isn’t in the admin. Visitors still see it until that code goes live, and **Pages** says which ones those are.
 - **Nothing that people wrote is lost.** Words in a page, a field or a section that the code doesn’t have stay in the draft, out of sight. So does what a field said before the code made it another kind, such as a link that’s now a text. They’re back when you go back to code that has them.
+- **Words that people changed stay theirs.** If the new code has other ones for the same field, **Publish** shows both, and the code goes live without waiting for an answer. [How that’s decided](building-a-website.md#when-both-have-something-to-say).
 - **Publishing a page sends only what you can see and changed.** What visitors see in parts that this code doesn’t have stays as it is.
 - **Plugins** are in the admin once they’re live, because they work with what visitors send.
 

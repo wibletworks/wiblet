@@ -2,11 +2,12 @@
 import { createDecoder, hasContent, readVarString, readVarUint, readVarUint8Array } from 'lib0/decoding'
 import { createEncoder, toUint8Array, writeVarString, writeVarUint, writeVarUint8Array } from 'lib0/encoding'
 import type { Content, Fields, Person } from 'wiblet'
-import { sameContent } from 'wiblet/content'
+import { asKept, sameContent } from 'wiblet/content'
+import { startsOf, withWords } from 'wiblet/settings'
 import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import { lastWords } from './rich.ts'
-import { begin, contentOf, cursorAt, everythingIn, placeOfCursor, read, remember as noteKinds, rememberStarts, SAY, write, type Here } from './shared.ts'
+import { begin, choose, contentOf, cursorAt, everythingIn, noteStarts, placeOfCursor, read, remember as noteKinds, rememberStarts, SAY, write, type Here } from './shared.ts'
 import type { Me } from './people.ts'
 import type { Store } from './store.ts'
 
@@ -38,6 +39,8 @@ const message = (page: string, kind: number, ...parts: (number | Uint8Array)[]) 
 export function openTogether(store: Store, changed: () => void, moved = () => {}) {
   const drafts = new Map<string, Draft>()
   const revisionOf = (page: string) => store.draft(page)?.revision ?? 0
+  /** What a page's code starts it with. An entry has none. */
+  const startOf = (page: string) => withWords(store.website()).find(({ id }) => id === page)?.start
 
   /** Opens a draft, and fits it to the fields that the code has now. It asks what the draft says at this very moment, because someone may have typed since anyone last looked. */
   function open(page: string, fields: Fields, says: () => Content): Draft {
@@ -67,7 +70,7 @@ export function openTogether(store: Store, changed: () => void, moved = () => {}
     if (isNew) begin(one.doc, fields, content, saved)
     const now = read(contentOf(one.doc), fields)
     if (now.missing.length || !sameContent(now.content, content)) one.doc.transact(() => write(contentOf(one!.doc), fields, content))
-    one.doc.transact(() => { if (saved) noteKinds(contentOf(one!.doc), fields, saved, content); rememberStarts(contentOf(one!.doc), fields, content, saved ?? {}) })
+    one.doc.transact(() => { if (saved) noteKinds(contentOf(one!.doc), fields, saved, content); rememberStarts(contentOf(one!.doc), fields, content, saved ?? {}, startOf(page)) })
     return one
   }
 
@@ -122,14 +125,19 @@ export function openTogether(store: Store, changed: () => void, moved = () => {}
       return true
     },
     /** Makes the whole draft say this, whatever it says now. */
-    replace(page: string, fields: Fields, says: () => Content, next: Content, by: string) {
+    replace(page: string, fields: Fields, says: () => Content, next: Content, by: string, /** What says whose words those are, if that isn't what the draft says already. */ from?: Content) {
       const { doc, screens } = open(page, fields, says)
       const before = revisionOf(page)
-      doc.transact(() => write(contentOf(doc), fields, next, true), { by } satisfies Who)
+      doc.transact(() => { write(contentOf(doc), fields, next, true); if (from) noteStarts(contentOf(doc), startsOf(fields, next, from, startOf(page), asKept)) }, { by } satisfies Who)
       if (revisionOf(page) !== before) return
       // Nothing in it changed, but from now on it's a draft of its own.
       store.saveDraft(page, { content: everythingIn(contentOf(doc), fields), revision: before + 1, editedBy: by, editedAt: new Date().toISOString() })
       for (const screen of screens.keys()) screen.send(message(page, SAY.saved, 0, before + 1))
+    },
+    /** Has a field take the code's words, or keep its own although the code has others now. */
+    choose(page: string, fields: Fields, says: () => Content, name: string, words: unknown, take: boolean, by: string) {
+      const { doc } = open(page, fields, says)
+      doc.transact(() => choose(contentOf(doc), fields, name, words, take), { by } satisfies Who)
     },
     /** Shows everyone on the page that an agent is there, for a while. */
     here(page: string, name: string, at?: unknown) {

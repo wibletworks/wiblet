@@ -538,7 +538,7 @@ test('the admin and the draft website have the commit that someone brought in, a
   assert.deepEqual([back.code.goesBack.map(({ message }: any) => message), back.code.commits, back.code.hides.map(({ fields }: any) => fields)], [['Two', 'Elsewhere'], [], [['Extra']]])
   // One that was built already says what would change.
   const { would } = await ask('bring_in_commit', { commit: two, check: true })
-  assert.deepEqual(would, { adds: [], takesAway: [], hides: [], gains: [{ id: 'home', title: 'Home', path: '/', fields: ['Extra'] }], takesOff: [] })
+  assert.deepEqual(would, { adds: [], takesAway: [], hides: [], gains: [{ id: 'home', title: 'Home', path: '/', fields: ['Extra'] }], says: [], takesOff: [] })
   assert.equal((await ask('deploys')).broughtIn.commit, one, 'looking changes nothing')
 
   // A restart changes nothing either.

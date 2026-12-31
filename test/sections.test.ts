@@ -78,7 +78,7 @@ test('what the code has no place for stays in the draft until another version of
   }
   for (const start of ['a draft', 'only what’s live', 'a draft that nobody opened'] as const) {
     let [draft, document]: [any, Uint8Array | undefined] = [start === 'only what’s live' ? undefined : { content: says, revision: 1 }, undefined]
-    const store = { draft: () => draft, live: () => ({ content: says }), document: () => document, saveDraft: (_: string, one: any) => { draft = JSON.parse(JSON.stringify(one)) }, saveDocument: (_: string, state: Uint8Array) => { document = state } } as never
+    const store = { website: () => undefined, draft: () => draft, live: () => ({ content: says }), document: () => document, saveDraft: (_: string, one: any) => { draft = JSON.parse(JSON.stringify(one)) }, saveDocument: (_: string, state: Uint8Array) => { document = state } } as never
     const now = (fields: Fields) => tidy(fields, (draft ?? { content: says }).content, {})
     let together = openTogether(store, () => {})
     if (start === 'a draft') together.change('page', newer, () => now(newer), 1, { title: 'One' }, 'Jo')
@@ -109,7 +109,7 @@ test('a field that’s another kind for a while says what it said before once it
     ['a choice', size({ s: 'S', xl: 'XL' }), size({ s: 'S' }), 'xl', 's'], ['a field in a list', field.list({ label: 'A', item: 'row', fields: { a: link } }), rows, [{ a: { label: 'Go', href: '/go' } }], [{ a: '' }]],
   ] as const) {
     let [draft, document]: [any, Uint8Array | undefined] = [{ content: { one: value, title: 'T' }, revision: 1 }, undefined]
-    const store = { draft: () => draft, live: () => undefined, document: () => document, saveDraft: (_: string, one: any) => { draft = JSON.parse(JSON.stringify(one)) }, saveDocument: (_: string, state: Uint8Array) => { document = state } } as never
+    const store = { website: () => undefined, draft: () => draft, live: () => undefined, document: () => document, saveDraft: (_: string, one: any) => { draft = JSON.parse(JSON.stringify(one)) }, saveDocument: (_: string, state: Uint8Array) => { document = state } } as never
     const together = openTogether(store, () => {})
     const its = (one: Fields[string]): Fields => ({ one, title: text })
     const now = (one: Fields[string]) => recall(its(one), draft.content, {})
