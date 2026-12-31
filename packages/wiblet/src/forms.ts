@@ -454,6 +454,7 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
   return definePlugin({
     name: 'forms',
     title: 'Forms',
+    about: 'Forms on any page, and an inbox for what people send',
     uses: [sendsEmail],
     tables: TABLES,
     screens: { menu, start: (context) => (context.mode === 'live' ? troubles(context) : []), page: besidePage },

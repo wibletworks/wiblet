@@ -36,6 +36,8 @@ export interface Build {
   doing?: 'code' | 'packages' | 'build' | 'draft'
   /** The end of what the build said, if it failed. */
   log?: string
+  /** How many seconds it took. */
+  took?: number
   /** What went wrong on the draft website. */
   problems?: PageProblem[]
 }
@@ -301,7 +303,7 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
     let log = ''
     const heard = (words: string) => { log = (log + words).slice(-LOG) }
     const step = (name: string, args: string[], cwd: string) => { heard(`\n$ ${name} ${args.join(' ')}\n`); return command(name, args, cwd, SLOWEST, heard) }
-    const finish = (state: Build['state'], problems?: PageProblem[]) => { setBuild(id, { state, doing: undefined, ...(state === 'failed' && { log: log.replaceAll(/\u001b\[[\d;]*m/g, '').trim() }), ...(problems?.length && { problems }) }); changed() }
+    const finish = (state: Build['state'], problems?: PageProblem[]) => { setBuild(id, { state, doing: undefined, took: Math.round((Date.now() - Date.parse(one.startedAt)) / 1000), ...(state === 'failed' && { log: log.replaceAll(/\u001b\[[\d;]*m/g, '').trim() }), ...(problems?.length && { problems }) }); changed() }
     try {
       // Nothing else is using it, so a lock is only left over from something that was stopped.
       for (const name of ['shallow.lock', 'index.lock']) rmSync(join(code, '.git', name), { force: true })

@@ -1,146 +1,142 @@
-import { useEffect, useId, useState, type FormEvent } from 'react'
-import { call, door, signInSettings, type Answer, type ApiError, type Session, type SignInSettings } from './api.ts'
-import { ago, Copy, exactly, Icon, Initials, Notice, OutOfDate, useLook } from './parts.tsx'
-import { AccountForm, Elsewhere } from './SignIn.tsx'
+// Who can open the admin. Each person has a page with what they changed, and an invite is a row until someone uses it.
+import { useState, type FormEvent } from 'react'
+import { agents, call, door, type AgentList, type Answer, type ApiError, type Session } from './api.ts'
+import { ago, Copy, exactly, Fact, Icon, Initials, Notice, OutOfDate, Panel, useLook } from './parts.tsx'
+import { AccountForm } from './SignIn.tsx'
+import { CAN, Changed, failed, Gone, isAway, lastly, OnePage, Remove, type Change } from './Settings.tsx'
+import { Table, type Column } from './Table.tsx'
 
-export function People({ session, changed, signOut }: { session: Session; changed: (session: Session) => void; signOut: () => void }) {
-  const [list, setList] = useState<Answer<'list_people'>>()
-  const [failure, setFailure] = useState<ApiError>()
-  const [inviting, setInviting] = useState(false)
-  const [link, setLink] = useState<{ said: string; link: string }>()
-  const [removing, setRemoving] = useState<string>()
-  /** Whose row has its buttons out. */
-  const [changing, setChanging] = useState<string>()
-  const owner = !!session.me?.owner
-  const { off, look: refresh } = useLook(() => call('list_people', {}), setList, 10)
-  const act = (work: Promise<unknown>) => { setFailure(undefined); void work.then(() => { setRemoving(undefined); setChanging(undefined); return refresh() }, setFailure) }
+type List = Answer<'list_people'>
+type Person = List['people'][number]
+type Invite = List['invites'][number]
+interface Row { id: string; name: string; person?: Person; invite?: Invite; last?: Change | undefined }
+const HOME = { path: '/settings/people', title: 'People' }
 
-  if (!list) return <div className="screen reading" aria-busy={!off}><h1>People</h1>{off ? <Notice tone="stop" title="The list didn’t load"><p>{off.message}</p></Notice> : <div className="waiting" />}</div>
-  if (!list.signIn) return (
+export function People({ session, changed, one, go }: { session: Session; changed: (session: Session) => void; /** The person whose page is open, an invite, or a panel. */ one: string | undefined; go: (path: string) => void }) {
+  const [list, setList] = useState<List>()
+  const [latest, setLatest] = useState<Change[]>([])
+  const { off, look } = useLook(() => call('list_people', {}), setList, 10)
+  useLook(() => call('list_changes', { most: 1 }), (answer) => setLatest(answer.latest), 60)
+  const me = session.me
+  const owner = !!me?.owner
+  if (list && !list.signIn) return (
     <div className="screen reading">
       <h1>People</h1>
       <p>Nobody has to sign in yet, because only this computer can open the admin. To work with someone else, make an account for yourself first. From then on everybody signs in, and each change says who made it.</p>
       <h2>Make your account</h2>
-      <AccountForm parts={['name', 'email', 'password']} start={session.me && session.me.name !== 'You' ? { name: session.me.name } : {}} isNew action="Turn on sign-in" send={async (typed) => { changed(await door('start', typed)); await refresh() }} />
+      <AccountForm parts={['name', 'email', 'password']} start={me && me.name !== 'You' ? { name: me.name } : {}} isNew action="Turn on sign-in" send={async (typed) => { changed(await door('start', typed)); await look() }} />
     </div>
   )
+  const invite = one?.startsWith('invite-') ? list?.invites.find(({ id }) => `invite-${id}` === one) : undefined
+  if (one && list && !['invite', 'roles'].includes(one) && !invite) {
+    const person = list.people.find(({ id }) => id === one)
+    return person ? <PersonPage key={person.id} person={person} twice={list.people.filter(({ name }) => name === person.name).length > 1} session={session} look={look} go={go} /> : <Gone up={HOME} what="That person isn’t here" />
+  }
+  // Whoever hasn't come yet is first, because someone waits for them.
+  const rows = list && [
+    ...list.invites.map((each): Row => ({ id: `invite-${each.id}`, name: each.name, invite: each })),
+    ...list.people.map((person): Row => ({ id: person.id, name: person.name, person, last: latest.find(({ by }) => by === person.name) })).sort((a, b) => (b.person!.lastSeen ?? '').localeCompare(a.person!.lastSeen ?? '')),
+  ]
+  const joins = <span className="state" data-state="not_published">Hasn’t joined yet</span>
+  const role = ({ person }: Row) => (person ? person.owner ? 'Owner' : 'Edits and publishes' : joins)
+  const here = ({ person }: Row) => person && (person.id === me?.id ? <span className="state" data-state="live">Now</span> : person.lastSeen ? <span className="when" title={exactly(person.lastSeen)}>{ago(person.lastSeen)}</span> : <span className="when">Not yet</span>)
+  const columns: Column<Row>[] = [
+    { key: 'name', label: 'Person', by: ({ name }) => name, show: (row) => <div className="names">{row.person ? <Initials name={row.name} /> : <span className="badge" data-who="nobody" aria-hidden="true" />}<div><span><a href={`${HOME.path}/${row.id}`} tabIndex={-1}>{row.name}</a>{row.id === me?.id && <span className="when"> you</span>}</span><small>{role(row)}</small></div></div> },
+    ...(owner ? [{ key: 'email', label: 'Email', leaves: 'early' as const, by: ({ person }: Row) => person?.email ?? '', show: ({ person }: Row) => <span className="when">{person?.email}</span> }] : []),
+    { key: 'can', label: 'What they can do', leaves: 'phone', by: ({ person }) => (person ? person.owner ? 0 : 1 : 2), show: role },
+    { key: 'last', label: 'Last change', leaves: 'early', by: ({ last }) => last?.at ?? '', show: ({ invite: by, last }) => (by ? <span className="when">Invited by {by.madeBy}</span> : lastly(last)) },
+    { key: 'since', label: 'Joined', leaves: 'early', off: true, by: ({ person }) => person?.madeAt ?? '', show: ({ person }) => person && <span className="when">{ago(person.madeAt)}</span> },
+    { key: 'here', label: 'Last here', leaves: 'phone', by: ({ person }) => person?.lastSeen ?? '', show: here },
+  ]
+  const shut = () => go(HOME.path)
   return (
-    <div className="screen">
-      <div className="top">
-        <h1>People</h1>
-        {owner && !inviting && <button type="button" className="button main" onClick={() => { setInviting(true); setLink(undefined) }}><Icon name="add" /> Invite someone</button>}
-      </div>
-      <OutOfDate off={off} />
-      {failure && <Notice tone="stop" title="That didn’t work"><p>{failure.message}</p></Notice>}
-      {inviting && <Invite done={(made) => { setInviting(false); if (made) { setLink({ said: `Send this to ${made.name} yourself. It works once, for 7 days, and lets them make an account.`, link: made.link }); void refresh() } }} />}
-      {link && <div className="command" role="status"><p>{link.said}</p><code>{link.link}</code><Copy text={link.link} label="Copy the link" /></div>}
-      <p>Everyone here can edit and publish. Owners also decide who can sign in{owner ? '' : ', so ask one of them to invite someone'}.</p>
-      <ul className="people">
-        {list.people.map(({ id, name, email, lastSeen, owner: owns }) => (
-          <li key={id}>
-            <Initials name={name} />
-            <div><strong>{name}{id === session.me?.id && ' (you)'}</strong><span>{[owns ? 'Owner' : '', email].filter(Boolean).join(' · ')}</span></div>
-            <span className="when">{lastSeen ? <span title={exactly(lastSeen)}>Here {ago(lastSeen)}</span> : 'Hasn’t been here yet'}</span>
-            {removing === id ? (
-              <div className="actions" role="group" aria-label={`Remove ${name}?`}>
-                <button type="button" className="button stop" autoFocus onClick={() => act(call('remove_person', { person: id }))}>Remove {name}</button>
-                <button type="button" className="button" onClick={() => setRemoving(undefined)}>Cancel</button>
-              </div>
-            ) : (
-              <div className="actions">
-                {id === session.me?.id && session.provider && !session.me.connected && <Elsewhere name={session.provider} why={{ connect: true }} plain>Connect {session.provider}</Elsewhere>}
-                {owner && changing !== id && <button type="button" className="button" aria-label={`Change ${name}`} onClick={() => setChanging(id)}>Change…</button>}
-                {owner && changing === id && <>
-                  {session.passwords && <button type="button" className="button" onClick={() => void call('new_password_link', { person: id }).then((made) => { setInviting(false); setFailure(undefined); setChanging(undefined); setLink({ said: `${id === session.me?.id ? 'Open this to choose a new password.' : `Send this to ${made.name} yourself, and to nobody else. It lets them choose a new password.`} It works once, for 7 days.`, link: made.link }) }, setFailure)}>New password</button>}
-                  <button type="button" className="button" onClick={() => act(call('set_owner', { person: id, owner: !owns }).then(() => { if (id === session.me?.id) location.reload() }))}>{owns ? 'Stop being an owner' : 'Make an owner'}</button>
-                  {id !== session.me?.id && <button type="button" className="button" onClick={() => setRemoving(id)}>Remove</button>}
-                </>}
-              </div>
-            )}
-          </li>
-        ))}
-      </ul>
-      {list.invites.length > 0 && (
-        <>
-          <h2>Invited</h2>
-          <ul className="people">
-            {list.invites.map(({ id, name, madeBy, expiresAt }) => (
-              <li key={id}><Initials name={name} /><div><strong>{name}</strong><span>Invited by {madeBy}</span></div><span className="when">Works until {exactly(expiresAt)}</span><div className="actions">{owner && <button type="button" className="button" onClick={() => act(call('cancel_invite', { invite: id }))}>Cancel the invite</button>}</div></li>
-            ))}
-          </ul>
-        </>
-      )}
-      {owner && <HowTo connected={!!session.me?.connected} />}
+    <div className="list-screen">
+      <header><h1>People</h1><div className="actions"><a className="button calm" href={`${HOME.path}/roles`}>Who can do what</a>{owner && <a className="button main" href={`${HOME.path}/invite`}><Icon name="add" /> Invite someone</a>}</div></header>
+      <div className="over-table">{list ? <OutOfDate off={off} /> : off && <Notice tone="stop" title="The list didn’t load"><p>{off.message} People who are signed in carry on.</p></Notice>}</div>
+      {!(off && !list) && <Table<Row> id="people" one="person" many="people" tight rows={rows} columns={columns} name={({ name }) => name} words={({ name, person }) => `${name} ${person?.email ?? ''}`} open={({ id }) => `${HOME.path}/${id}`} go={go} empty={null}
+        views={[{ key: 'all', label: 'All', has: () => true }, { key: 'owners', label: 'Owners', has: ({ person }) => !!person?.owner }, { key: 'invited', label: 'Haven’t joined yet', has: ({ invite: by }) => !!by }, { key: 'away', label: 'Not here for 30 days', has: ({ person }) => !!person && person.id !== me?.id && isAway(person.lastSeen) }]} />}
+      {one === 'invite' && owner && <InvitePanel provider={session.provider} done={shut} look={look} />}
+      {one === 'roles' && <Roles shut={shut} />}
+      {invite && <Invited invite={invite} owner={owner} shut={shut} look={look} />}
     </div>
   )
 }
 
-/** How people sign in, for owners. */
-function HowTo({ connected }: { connected: boolean }) {
-  const id = useId()
-  const [now, setNow] = useState<SignInSettings>()
-  const [typed, setTyped] = useState<Record<'name' | 'issuer' | 'clientId' | 'clientSecret', string>>()
+const LinkToSend = ({ said, link }: { said: string; link: string }) => <div className="command" role="status"><p>{said}</p><code>{link}</code><Copy text={link} label="Copy the link" /></div>
+
+function InvitePanel({ provider, done, look }: { provider: string | undefined; done: () => void; look: () => Promise<void> }) {
+  const [name, setName] = useState('')
+  const [made, setMade] = useState<Answer<'invite_person'>>()
+  const [failure, setFailure] = useState<ApiError>()
+  const invite = (event: FormEvent) => { event.preventDefault(); setFailure(undefined); call('invite_person', { name }).then((answer) => { setMade(answer); void look() }, setFailure) }
+  return (
+    <Panel title="Invite someone" shut={done}>
+      {made ? <><div className="in"><LinkToSend said={`Send this to ${made.name} yourself. It works once, for 7 days, and lets them make an account.`} link={made.link} /></div><div className="actions"><button type="button" className="button main" onClick={done}>Done</button></div></> : (
+        <form onSubmit={invite}>
+          <div>
+            {provider && <p className="help">Everyone that {provider} lets in may get in by themselves. <a href="/settings/sign-in">See how people sign in</a></p>}
+            <div className="field"><label htmlFor="invite-name">Who is it for?</label><input id="invite-name" value={name} autoComplete="off" onChange={(event) => setName(event.target.value)} /></div>
+            {failure && <p className="trouble" role="alert">{failure.message}</p>}
+            <p className="help">You get a link to send them yourself. They can change what the website says and publish it. You can make them an owner afterwards.</p>
+          </div>
+          <div className="actions"><button type="submit" className="button main" disabled={!name.trim()}>Make an invite link</button><button type="button" className="button" onClick={done}>Cancel</button></div>
+        </form>
+      )}
+    </Panel>
+  )
+}
+
+const Roles = ({ shut }: { shut: () => void }) => (
+  <Panel title="Who can do what" shut={shut}>
+    <div className="in">
+      <section><h3>Everyone here</h3><ul className="can">{['Change what the website says, and publish it', 'Add and take down entries, pictures and dashboards', 'Bring in a commit, and put it live', 'Connect agents of their own'].map((one) => <li key={one}><Icon name="check" /> {one}</li>)}</ul></section>
+      <section><h3>Only owners</h3><ul className="can">{['Decide who gets in, and how', 'Set the website’s secrets', 'Connect or disconnect the repository', 'See and remove everyone’s agents'].map((one) => <li key={one}><Icon name="check" /> {one}</li>)}</ul></section>
+      <p className="help">There’s always at least one owner.</p>
+    </div>
+  </Panel>
+)
+
+function Invited({ invite: { id, name, madeBy, expiresAt }, owner, shut, look }: { invite: Invite; owner: boolean; shut: () => void; look: () => Promise<void> }) {
+  const [failure, setFailure] = useState<ApiError>()
+  return (
+    <Panel title={name} shut={shut}>
+      <div className="in">
+        {failed(failure)}
+        <p>{name} hasn’t used the link yet. For safety it’s only shown once, so if it got lost, cancel this one and make another.</p>
+        <dl className="facts"><Fact name="Invited by">{madeBy}</Fact><Fact name="Works until">{exactly(expiresAt)}</Fact></dl>
+      </div>
+      {owner && <div className="actions"><button type="button" className="button" onClick={() => void call('cancel_invite', { invite: id }).then(() => { shut(); void look() }, setFailure)}>Cancel the invite</button></div>}
+    </Panel>
+  )
+}
+
+function PersonPage({ person: { id, name, email, owner: owns, lastSeen, madeAt, connected }, twice, session, look, go }: { person: Person; twice: boolean; session: Session; look: () => Promise<void>; go: (path: string) => void }) {
+  const [its, setIts] = useState<AgentList['agents']>()
   const [failure, setFailure] = useState<ApiError>()
   const [busy, setBusy] = useState(false)
-  useEffect(() => { signInSettings().then(setNow, setFailure) }, [])
-  const change = (what: object) => {
-    setBusy(true)
-    setFailure(undefined)
-    // The rest of the screen says who can sign in and how, so it starts again.
-    signInSettings(what).then(() => location.reload(), (error) => { setFailure(error); setBusy(false) })
-  }
-  if (!now) return failure ? <Notice tone="stop" title="The settings didn’t load"><p>{failure.message}</p></Notice> : null
-  const { provider } = now
-  const box = (name: keyof NonNullable<typeof typed>, label: string, help?: string, more: object = {}) => (
-    <div className="field">
-      <label htmlFor={id + name}>{label}</label>
-      {help && <p className="help" id={`${id + name}-help`}>{help}</p>}
-      <input id={id + name} value={typed![name]} spellCheck={false} autoCapitalize="none" autoComplete="off" aria-describedby={help && `${id + name}-help`} onChange={({ target }) => setTyped({ ...typed!, [name]: target.value })} {...more} />
-    </div>
-  )
+  const [link, setLink] = useState<string>()
+  const isMe = id === session.me?.id
+  const owner = !!session.me?.owner
+  useLook(() => agents(), (list) => setIts(list.agents.filter((one) => one.person?.id === id)), 30)
+  const act = (work: Promise<unknown>, then?: () => void) => { setBusy(true); setFailure(undefined); void work.then(() => { then?.(); return look() }, setFailure).finally(() => setBusy(false)) }
   return (
-    <section className="howto">
-      <h2>How people sign in</h2>
-      {!typed && <p>{provider ? <>With <strong>{provider.name}</strong>{now.passwords ? ', or with an email address and password' : ''}. {provider.everyone ? `Everyone that ${provider.name} lets in can join.` : 'Each person needs an invite.'}</> : 'With an email address and password. If your team already has accounts in Authentik or another OpenID Connect provider, they can use those.'}</p>}
-      {provider && !provider.everyone && !typed && <Notice title={`People still need an invite with ${provider.name}`}><p>Wiblet can leave it to {provider.name} who gets in. Then everyone that it lets in can join, edit and publish. Nobody becomes an owner that way. Check who may use Wiblet there first.</p><button type="button" className="button" disabled={busy} onClick={() => change({ everyone: true })}>Let everyone in</button></Notice>}
-      <div className="uris">
-        <h3>Give these to {provider?.name ?? 'your provider'}</h3>
-        <dl>
-          {([['Redirect URI', now.back, 'It has to match exactly.'], ['Launch URL', new URL('/', now.back).href, 'Optional. Some call it the home page.'], ['Scopes', 'openid profile email'], ['Logout URI', undefined, 'Leave it empty. Wiblet has none.']] as [string, string | undefined, string?][]).map(([name, value, help]) => <div key={name}><dt>{name}</dt><dd>{value && <code>{value}</code>}{help && <span className="help">{help}</span>}</dd>{value && <Copy text={value} label={`Copy ${name}`} />}</div>)}
-        </dl>
-      </div>
-      {failure && <p className="trouble" role="alert">{failure.message}</p>}
-      {typed ? (
-        <form className="new" onSubmit={(event) => { event.preventDefault(); change(typed) }}>
-          <p><strong>Everyone that the provider lets in can join, edit and publish.</strong> Choose there who may use Wiblet. With one where anybody can have an account, such as Google, that would be anybody.</p>
-          {box('name', 'What people call it', 'It goes on the button, such as Continue with Authentik.')}
-          {box('issuer', 'Address', 'The provider calls this the issuer. In Authentik it’s https://, your Authentik address, then /application/o/ and the application’s slug.', { type: 'url', inputMode: 'url' })}
-          {box('clientId', 'Client ID')}
-          {box('clientSecret', 'Client secret', provider ? 'Leave it empty to keep the one you have.' : undefined, { type: 'password', autoComplete: 'new-password' })}
-          <div className="actions"><button type="submit" className="button main" disabled={busy}>{busy ? 'Trying it…' : 'Save'}</button><button type="button" className="button" onClick={() => { setTyped(undefined); setFailure(undefined) }}>Cancel</button></div>
-        </form>
-      ) : (
-        <div className="actions">
-          <button type="button" className="button" onClick={() => setTyped({ name: '', issuer: '', clientId: '', ...provider, clientSecret: '' })}>{provider ? `Change ${provider.name}` : 'Set up a provider'}</button>
-          {provider && now.passwords && connected && <button type="button" className="button" disabled={busy} onClick={() => change({ passwords: false })}>Turn off passwords</button>}
-          {provider && !now.passwords && <button type="button" className="button" disabled={busy} onClick={() => change({ passwords: true })}>Turn on passwords</button>}
-          {provider && now.passwords && <button type="button" className="button" disabled={busy} onClick={() => change({ remove: true })}>Stop using {provider.name}</button>}
-        </div>
-      )}
-      {provider && now.passwords && !connected && !typed && <p className="help">To turn passwords off, connect your own {provider.name} account first, so you know that it works.</p>}
-    </section>
-  )
-}
-
-function Invite({ done }: { done: (made?: Answer<'invite_person'>) => void }) {
-  const [name, setName] = useState('')
-  const [failure, setFailure] = useState<ApiError>()
-  const invite = (event: FormEvent) => { event.preventDefault(); call('invite_person', { name }).then(done, setFailure) }
-  return (
-    <form className="new" onSubmit={invite}>
-      <div className="field"><label htmlFor="invite-name">Who is it for?</label><input id="invite-name" value={name} autoFocus autoComplete="off" onChange={(event) => setName(event.target.value)} /></div>
-      {failure && <p className="trouble" role="alert">{failure.message}</p>}
-      <div className="actions"><button type="submit" className="button main" disabled={!name.trim()}>Make an invite link</button><button type="button" className="button" onClick={() => done()}>Cancel</button></div>
-    </form>
+    <OnePage up={HOME} title={name} beside={isMe && <span className="when">you</span>} notices={failed(failure)} actions={<>
+      {isMe && <a className="button" href="/settings/account">Your account</a>}
+      {owner && <button type="button" className="button" disabled={busy} onClick={() => act(call('set_owner', { person: id, owner: !owns }), () => { if (isMe) location.reload() })}>{owns ? 'Stop being an owner' : 'Make an owner'}</button>}
+    </>} about={<>
+      <dl className="facts">
+        <Fact name="Can do">{owns ? 'Everything, as an owner' : 'Edit and publish'}</Fact>
+        {email && <Fact name="Email">{email}</Fact>}
+        {owner && session.provider && <Fact name="Signs in with">{connected ? session.provider : 'A password'}</Fact>}
+        <Fact name="Last here">{isMe ? 'Now' : lastSeen ? <span title={exactly(lastSeen)}>{ago(lastSeen)}</span> : 'Not yet'}</Fact>
+        <Fact name="Joined">{exactly(madeAt)}</Fact>
+      </dl>
+      {(owner || isMe) && <><h2>{isMe ? 'Your agents' : 'Their agents'}</h2>{its?.length ? <ul className="facts">{its.slice(0, 5).map((one) => <li key={one.id}><a href={`/settings/agents/${one.id}`}>{one.name}</a> <span className="when">{CAN[one.level]}</span></li>)}</ul> : <p className="help">None. Any that {isMe ? 'you connect' : 'they connect'} show here{!isMe && ', and stop when they’re removed'}.</p>}{!!its && its.length > 5 && <p className="after"><a href="/settings/agents">See all {its.length}</a></p>}</>}
+      {owner && session.passwords && <><h2>Password</h2>{link ? <LinkToSend said={`${isMe ? 'Open this to choose a new password.' : `Send this to ${name} yourself, and to nobody else. It lets them choose a new password.`} It works once, for 7 days.`} link={link} /> : <button type="button" className="button" disabled={busy} onClick={() => act(call('new_password_link', { person: id }).then((made) => setLink(made.link)))}>New password</button>}</>}
+      {owner && !isMe && <Remove title={`Remove ${name}`} about="They’re signed out at once and stay out, and so do their agents. What they wrote stays." sure={`Remove ${name}`} busy={busy} run={() => act(call('remove_person', { person: id }), () => go(HOME.path))} />}
+    </>}>
+      <h2>What {isMe ? 'you' : 'they'} changed</h2>
+      <Changed by={name} twice={twice} none="Nothing yet." />
+    </OnePage>
   )
 }

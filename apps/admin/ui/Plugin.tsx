@@ -45,26 +45,6 @@ export function PluginScreen({ plugin, page, at }: { plugin: Described; page: st
   )
 }
 
-/** Every plugin that the website's code has, and what each one still needs. */
-export function Plugins({ plugins }: { plugins: Described[] }) {
-  return (
-    <div className="screen reading">
-      <h1>Plugins</h1>
-      <p>They come from the website’s code. Its developer adds one there, and it shows up here.</p>
-      {!plugins.length && <div className="empty"><Art name="spanner" /><strong>No plugins yet</strong><p>A plugin adds something the website doesn’t do by itself, such as forms or email.</p></div>}
-      <ul className="settings after">{plugins.map(({ name, title, screens, settings, reads }) => {
-        const missing = settings.filter((one) => !one.set && !one.optional)
-        return (
-          <li key={name}>
-            <div><strong>{title}</strong><span>{missing.length ? `Needs ${missing.map(({ label }) => label).join(', and ')}` : reads ? `Its code can also read ${reads.map((one) => (one === 'content' ? 'everything that’s published' : one)).join(', ')}` : ''}</span></div>
-            {missing.length ? <a className="button" href="/settings/secrets">Set {missing.length > 1 ? 'them' : 'it'}</a> : <><span className="state" data-state="live">Ready</span>{screens.includes('menu') ? <a className="button" href={`/plugins/${name}`}>Open</a> : screens.includes('seo') && <a className="button" href={`/seo/plugins/${name}`}>Open</a>}</>}
-          </li>
-        )
-      })}</ul>
-    </div>
-  )
-}
-
 /** Says which settings a plugin still needs. */
 export function Setup({ plugin: { title, settings } }: { plugin: Described }) {
   const missing = settings.filter((one) => !one.set && !one.optional)

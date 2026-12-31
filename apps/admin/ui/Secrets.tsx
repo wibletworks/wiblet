@@ -1,77 +1,109 @@
 // The keys and other settings that the website needs, and whether each one is set. What one says goes in here once, and never comes back.
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { SecretRow } from '../src/operations.ts'
 import { call, type Answer, type ApiError } from './api.ts'
-import { ago, exactly, Notice, OutOfDate, useLook } from './parts.tsx'
+import { ago, exactly, Notice, OutOfDate, Panel, useLook, Who } from './parts.tsx'
+import { Table, type Column } from './Table.tsx'
 
 type Where = 'test' | 'live'
 const PLACES = { test: 'Draft', live: 'Live' } as const
+const HOME = '/settings/secrets'
+const isMissing = (one: SecretRow) => one.for.length > 0 && !one.optional && (!one.live.from || !!one.live.lost)
+/** Where one stands in one place: a colour, and words. */
+function stands(one: SecretRow, where: Where, onServer: boolean): [string, string] {
+  const now = one[where] ?? {}
+  if (now.lost) return ['failed', 'Set it again']
+  if (now.from) return ['live', now.in ? `Set in ${now.in === '.env' ? now.in : 'the terminal'}` : now.from === 'server' && onServer ? 'Set on the server' : 'Set']
+  return [one.optional || where === 'test' ? 'off' : 'changed', one.optional || where === 'test' ? 'Not set' : 'Missing']
+}
+const State = ({ one, where, onServer }: { one: SecretRow; where: Where; onServer: boolean }) => { const [colour, said] = stands(one, where, onServer); return <span className="state" data-state={colour}>{said}</span> }
 
-export function Secrets({ owner, onServer }: { owner: boolean; onServer: boolean }) {
+export function Secrets({ owner, onServer, name, go }: { owner: boolean; onServer: boolean; /** The key whose panel is open. */ name: string | undefined; go: (path: string) => void }) {
   const [list, setList] = useState<Answer<'list_secrets'>>()
-  /** Why the list didn't load, and why a change didn't work. */
   const [failure, setFailure] = useState<ApiError>()
   const [done, setDone] = useState<{ said: string; problems: { path: string; message: string }[] }>()
-  const [open, setOpen] = useState<{ name: string; where: Where; what: 'set' | 'remove' }>()
   const [busy, setBusy] = useState(false)
   const { off } = useLook(() => call('list_secrets', {}), setList, 10, busy)
-  const act = (work: Promise<Answer<'set_secret'>>, said: string) => { setBusy(true); setFailure(undefined); void work.then((now) => { setList(now); setDone({ said, problems: now.problems }); close() }, setFailure).finally(() => setBusy(false)) }
-  const begin = (next: NonNullable<typeof open>) => { setOpen(next); setFailure(undefined); setDone(undefined) }
-  /** Whoever uses the keyboard goes on from the row they were in. */
-  const back = useRef<string>(undefined)
-  const close = () => { back.current = open && `${open.name} ${open.where}`; setOpen(undefined); setFailure(undefined) }
-  useEffect(() => { if (!open && back.current) { document.getElementById(back.current)?.focus(); back.current = undefined } }, [open])
-  if (!list) return <div className="screen reading" aria-busy={!off}><h1>Secrets</h1>{off ? <Notice tone="stop" title="This didn’t load"><p>{off.message}</p></Notice> : <div className="waiting" />}</div>
+  const act = (work: Promise<Answer<'set_secret'>>, said: string) => { setBusy(true); setFailure(undefined); setDone(undefined); void work.then((now) => { setList(now); setDone({ said, problems: now.problems }); if (location.pathname.startsWith(`${HOME}/`)) go(HOME) }, setFailure).finally(() => setBusy(false)) }
+  if (!list) return <div className="list-screen"><header><h1>Secrets</h1></header>{off ? <div className="over-table"><Notice tone="stop" title="The website isn’t answering"><p>{off.message} Nothing you set before is lost.</p></Notice></div> : <Table id="secrets" one="key" many="keys" tight rows={undefined} columns={[]} views={[{ key: 'all', label: 'All', has: () => true }]} name={() => ''} words={() => ''} open={() => undefined} go={go} empty={null} />}</div>
 
   const { secrets, canSet, hasTest, folder, trouble } = list
-  const missing = secrets.filter((one) => one.for.length && !one.optional && (!one.live.from || one.live.lost))
-  const places: Where[] = hasTest ? ['test', 'live'] : ['live']
-  const row = (one: SecretRow, where: Where) => {
-    const now = one[where] ?? {}
-    const isOpen = open?.name === one.name && open.where === where
-    const mayChange = owner && now.from !== 'server' && (where === 'test' || canSet)
-    const [colour, said] = now.lost ? ['failed', 'Set it again'] : now.from ? ['live', now.in ? `Set in ${now.in === '.env' ? now.in : 'the terminal'}` : now.from === 'server' && onServer ? 'Set on the server' : 'Set'] : [one.optional || where === 'test' ? 'off' : 'changed', 'Not set']
-    const its = folder ? one.name : `${one.name}, ${PLACES[where]}`
-    return (
-      <div className="place" key={where} id={`${one.name} ${where}`} tabIndex={-1} role="group" aria-label={its}>
-        {hasTest && <span>{PLACES[where]}</span>}
-        <span className="state" data-state={colour}>{said}</span>
-        <span className="when">{now.lost ? 'The website’s key changed, so it can’t be read' : now.from === 'server' ? now.at ? 'That one wins over the one set here' : now.in === '.env' && 'To set it here, take it out of there' : now.at && <span title={exactly(now.at)}>by {now.by}, {ago(now.at)}</span>}</span>
-        {mayChange && !isOpen && <div className="actions">
-          {(one.for.length > 0 || trouble && now.from) && <button type="button" className="button" disabled={busy} aria-label={`${now.from ? 'Replace' : 'Set'} ${its}`} onClick={() => begin({ name: one.name, where, what: 'set' })}>{now.from ? 'Replace' : 'Set'}</button>}
-          {now.from && <button type="button" className="button" disabled={busy} aria-label={`Remove ${its}`} onClick={() => begin({ name: one.name, where, what: 'remove' })}>Remove</button>}
-        </div>}
-        {isOpen && open.what === 'set' && <Value one={one} where={where} here={!!folder} busy={busy} cancel={close} send={(value) => act(call('set_secret', { name: one.name, where, value }), `${one.name} is set${folder ? '' : ` for ${where}`}.`)} />}
-        {isOpen && open.what === 'remove' && <div className="asking">
-          <p className="help">{one.for.length ? `${one.for.join(' and ')} ${one.for.length > 1 ? 'stop' : 'stops'} having it at once. ` : ''}Wiblet keeps no copy, so to bring it back you need the value again.</p>
-          <div className="actions"><button type="button" className="button stop" disabled={busy} onClick={() => act(call('remove_secret', { name: one.name, where }), `${one.name} is removed${folder ? '' : ` from ${where}`}.`)}>{busy ? 'Removing…' : 'Remove it'}</button><button type="button" className="button" autoFocus disabled={busy} onClick={close}>Cancel</button></div>
-        </div>}
-        {isOpen && failure && <Notice tone="stop" title="That wasn’t changed"><p className="said-by">{failure.message}</p></Notice>}
-      </div>
-    )
-  }
+  const missing = secrets.filter(isMissing)
+  const open = name ? secrets.find((one) => one.name === name) : undefined
+  const cannot = !canSet && (onServer ? 'This website’s server can’t take them from here. Set them in the settings it’s started with, or update its Wiblet and run it with Wiblet’s website image.'
+    : folder ? <>This website’s Wiblet is older and can’t take them from here. In Wiblet’s folder, run <code>npx wiblet update {folder}</code>. Until then, write each one in a file called <code>.env</code> in the website’s folder, such as <code>SHOP_KEY=…</code>, and start it again.</>
+    : <>This is the finished website that <code>npm start</code> runs, and it gets them as it starts. To change one, stop it, run <code>npm run dev</code>, and set it here.</>)
+  type Row = SecretRow & { id: string }
+  const columns: Column<Row>[] = [
+    { key: 'name', label: 'Key', by: (one) => one.name, show: (one) => <div className="names"><div><a className="path" href={`${HOME}/${one.name}`} tabIndex={-1}>{one.name}</a><small><State one={one} where="live" onServer={onServer} /></small></div></div> },
+    { key: 'for', label: 'For', leaves: 'phone', by: (one) => one.for.join(', '), show: (one) => one.for.join(', ') || <span className="when">Nothing now</span> },
+    { key: 'live', label: folder ? 'Here' : 'Live', leaves: 'phone', by: (one) => stands(one, 'live', onServer)[1], show: (one) => <State one={one} where="live" onServer={onServer} /> },
+    ...(hasTest ? [{ key: 'test', label: 'Draft', leaves: 'early' as const, by: (one: Row) => stands(one, 'test', onServer)[1], show: (one: Row) => <State one={one} where="test" onServer={onServer} /> }] : []),
+    { key: 'at', label: 'Set', leaves: 'early', by: (one) => one.live.at ?? '', show: (one) => one.live.at && one.live.by && <Who name={one.live.by} at={one.live.at} /> },
+  ]
   return (
-    <div className="screen">
-      <h1>Secrets</h1>
-      <OutOfDate off={off} />
-      {done && (done.problems.length ? <Notice title={done.said}><p>The website still doesn’t work everywhere. It may need another one too.</p>{done.problems.slice(0, 3).map((one) => <p key={one.path} className="said-by">{one.path && <><code>{one.path}</code> </>}{one.message}</p>)}</Notice> : <p className="after" role="status">{done.said}</p>)}
-      {trouble && folder && <Notice tone="stop" title="The website’s code doesn’t run"><p className="said-by">{trouble}</p></Notice>}
-      {missing.length > 0 && <Notice title={`The ${folder ? '' : 'live '}website still needs ${missing.length === 1 ? 'one' : missing.length}`}><p>{missing.map((one, index) => <span key={one.name}>{index > 0 && ', '}<code>{one.name}</code></span>)}</p></Notice>}
-      <p>These are the keys and other settings that the website’s code and its plugins ask for.{folder ? canSet && <> Each one stays on this computer, in the website’s <code>.wiblet</code> folder, and is never sent to a server. Once it’s set, nobody can read it here again.</> : onServer && ' Each one is kept on the website’s own server, encrypted. Once it’s set, nobody can read it here again.'}</p>
-      {!canSet ? <p className="after">{onServer ? 'This website’s server can’t take them from here. Set them in the settings it’s started with, or update its Wiblet and run it with Wiblet’s website image.'
-        : folder ? <>This website’s Wiblet is older and can’t take them from here. In Wiblet’s folder, run <code>npx wiblet update {folder}</code>. Until then, write each one in a file called <code>.env</code> in the website’s folder, such as <code>SHOP_KEY=…</code>, and start it again.</>
-        : <>This is the finished website that <code>npm start</code> runs, and it gets them as it starts. To change one, stop it, run <code>npm run dev</code>, and set it here.</>}</p>
-        : !owner && <p className="after">Only an owner can set them.</p>}
-      {secrets.length === 0 ? <p className="after">{trouble ? 'Once its code runs, what it needs shows here.' : 'The website doesn’t ask for any yet.'}</p> : (
-        <ul className="secrets">
-          {secrets.map((one) => (
-            <li key={one.name}>
-              <div><strong><code>{one.name}</code></strong>{one.optional && <span className="optional"> (optional)</span>}<p className="help">{one.for.length > 0 && `${one.for.join(', ')}: `}{one.label}</p></div>
-              {places.map((where) => row(one, where))}
-            </li>
-          ))}
-        </ul>
-      )}
+    <div className="list-screen">
+      <header><h1>Secrets</h1>{secrets.length > 0 && canSet && <span className="when only-wide">{folder ? 'Only for this computer. None of them is ever sent to a server.' : 'Nobody can read one here once it’s set, and no agent can either.'}</span>}</header>
+      <div className="over-table">
+        <OutOfDate off={off} />
+        {done && (done.problems.length ? <Notice title={done.said}><p>The website still doesn’t work everywhere. It may need another one too.</p>{done.problems.slice(0, 3).map((one) => <p key={one.path} className="said-by">{one.path && <><code>{one.path}</code> </>}{one.message}</p>)}</Notice> : <p role="status">{done.said}</p>)}
+        {trouble && folder && <Notice tone="stop" title="The website’s code doesn’t run"><p className="said-by">{trouble}</p></Notice>}
+        {missing.length > 0 && <Notice title={`The ${folder ? '' : 'live '}website still needs ${missing.length === 1 ? 'one' : missing.length}`}><p>{missing.slice(0, 3).map((one, index) => <span key={one.name}>{index > 0 && ', '}{one.for.join(' and ')} can’t work without <code>{one.name}</code></span>)}.</p>{owner && canSet && <a className="button" href={`${HOME}/${missing[0]!.name}`}>Set {missing.length > 1 ? 'the first' : 'it'}</a>}</Notice>}
+        {secrets.length > 0 && cannot ? <p>{cannot}</p> : !owner && secrets.length > 0 && <p>Only an owner can set them.</p>}
+      </div>
+      {secrets.length === 0 ? <None trouble={!!trouble} cannot={cannot} onServer={onServer} /> : <Table<Row> id="secrets" one="key" many="keys" tight rows={secrets.map((one) => ({ ...one, id: one.name })).sort((a, b) => Number(isMissing(b)) - Number(isMissing(a)))} columns={columns} views={[{ key: 'all', label: 'All', has: () => true }, { key: 'missing', label: 'Missing', has: isMissing }]} name={(one) => one.name} words={(one) => `${one.name} ${one.label} ${one.for.join(' ')}`} open={(one) => `${HOME}/${one.name}`} go={go} empty={null} />}
+      {open && <Panel title={open.name} shut={() => { if (busy) return; setFailure(undefined); go(HOME) }}><One key={open.name} one={open} places={hasTest ? ['live', 'test'] : ['live']} here={!!folder} may={(where) => owner && open[where]?.from !== 'server' && (where === 'test' || canSet)} left={!!trouble} onServer={onServer} busy={busy} failure={failure} act={act} forget={() => setFailure(undefined)} /></Panel>}
+    </div>
+  )
+}
+
+/** Nothing asks for a key, so this says how one gets here. */
+const None = ({ trouble, cannot, onServer }: { trouble: boolean; cannot: ReactNode; onServer: boolean }) => (
+  <div className="inside-tab">
+    <h2 className="large">{trouble ? 'Once its code runs, what it needs shows here' : 'Nothing needs a key right now'}</h2>
+    <p>A key lets the website use something of yours, such as Resend for email. When a plugin or the code needs one, it’s listed here.</p>
+    <ol className="three">
+      <li><strong>The code asks</strong><p className="help">{onServer ? 'You bring in a commit' : 'The code gets a plugin'} that adds, say, Email. Its key shows up here as missing.</p></li>
+      <li><strong>You paste it once</strong><p className="help">{onServer ? 'It goes straight to the website’s own server, encrypted.' : 'It stays on this computer.'} Nobody can read it again, and no agent can either.</p></li>
+      <li><strong>The website uses it</strong><p className="help">You can put in a new one or take it out at any time.</p></li>
+    </ol>
+    {cannot && <p>{cannot}</p>}
+    <p><a className="button" href="/settings/plugins">See the plugins</a></p>
+  </div>
+)
+
+/** One key: what it's for, and where it stands on live and on draft. */
+function One({ one, places, here, may, left, onServer, busy, failure, act, forget }: { one: SecretRow; places: Where[]; /** The website runs from its code on this computer. */ here: boolean; may: (where: Where) => boolean; /** Its code doesn't run, so one that nothing asks for may still matter. */ left: boolean; onServer: boolean; busy: boolean; failure: ApiError | undefined; act: (work: Promise<Answer<'set_secret'>>, said: string) => void; forget: () => void }) {
+  const first = places.find((where) => may(where) && !one[where]?.from && one.for.length > 0 && where === 'live')
+  const [open, setOpen] = useState<{ where: Where; what: 'set' | 'remove' } | undefined>(first && { where: first, what: 'set' })
+  const back = useRef<string>(undefined)
+  const close = () => { back.current = open?.where; setOpen(undefined); forget() }
+  useEffect(() => { if (!open && back.current) { document.getElementById(`at-${back.current}`)?.focus(); back.current = undefined } }, [open])
+  return (
+    <div className="in">
+      <p>{one.for.length > 0 ? `${one.for.join(' and ')} ${one.for.length > 1 ? 'need' : 'needs'} it: ${one.label}.` : `${one.label}.`}{one.optional && ' The website works without it.'}</p>
+      {places.map((where) => {
+        const now = one[where] ?? {}
+        const mine = open?.where === where ? open.what : undefined
+        const its = here ? one.name : `${one.name}, ${PLACES[where]}`
+        return (
+          <section key={where} id={`at-${where}`} tabIndex={-1} aria-label={its}>
+            <div className="heading">{here ? <span /> : <h3>{PLACES[where]}</h3>}<State one={one} where={where} onServer={onServer} /></div>
+            <p className="help">{now.lost ? 'The website’s key changed, so it can’t be read.' : now.from === 'server' ? now.at ? 'That one wins over the one set here.' : now.in === '.env' ? 'To set it here, take it out of there.' : 'It can only be changed there.' : now.at ? <span title={exactly(now.at)}>Set by {now.by}, {ago(now.at)}</span> : where === 'test' ? 'Only if you want to try it on the draft website.' : ''}</p>
+            {may(where) && !mine && <div className="actions">
+              {(one.for.length > 0 || left && now.from) && <button type="button" className="button" disabled={busy} aria-label={`${now.from ? 'Replace' : 'Set'} ${its}`} onClick={() => { setOpen({ where, what: 'set' }); forget() }}>{now.from ? 'Put in a new one' : 'Set it'}</button>}
+              {now.from && <button type="button" className="button" disabled={busy} aria-label={`Remove ${its}`} onClick={() => { setOpen({ where, what: 'remove' }); forget() }}>Take it out</button>}
+            </div>}
+            {mine === 'set' && <Value one={one} where={where} here={here} busy={busy} cancel={close} send={(value) => act(call('set_secret', { name: one.name, where, value }), `${one.name} is set${here ? '' : ` for ${where === 'test' ? 'draft' : 'live'}`}.`)} />}
+            {mine === 'remove' && <div className="asking">
+              <p className="help">{one.for.length ? `${one.for.join(' and ')} ${one.for.length > 1 ? 'stop' : 'stops'} having it at once. ` : ''}Wiblet keeps no copy, so to bring it back you need the value again.</p>
+              <div className="actions"><button type="button" className="button stop" disabled={busy} onClick={() => act(call('remove_secret', { name: one.name, where }), `${one.name} is removed${here ? '' : ` from ${where === 'test' ? 'draft' : 'live'}`}.`)}>{busy ? 'Taking it out…' : 'Take it out'}</button><button type="button" className="button" autoFocus disabled={busy} onClick={close}>Cancel</button></div>
+            </div>}
+            {mine && failure && <Notice tone="stop" title="That wasn’t changed"><p className="said-by">{failure.message}</p></Notice>}
+          </section>
+        )
+      })}
+      {!places.some(may) && <p className="help">Only an owner can set it{one.live.from === 'server' ? ', on the server itself' : ''}.</p>}
     </div>
   )
 }

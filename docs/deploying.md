@@ -51,7 +51,7 @@ To try it on your own computer first, run `npm run server` in Wiblet’s folder.
 An owner opens **Settings**, **Repository** in the admin and gives the repository’s address. That’s the only step. Wiblet gets the newest commit, builds it, starts the draft website, and fills the admin with the website’s pages, collections and starting words. The screen shows how far it is. Visitors see nothing until you put it live.
 
 - **A private repository** needs Wiblet’s key. The screen shows it, with a link to where GitHub takes it. Leave **Allow write access** off. The key can only read that one repository. Wiblet keeps checking for an hour, and carries on by itself once the key is there.
-- **The branch** is the repository’s main one unless you say.
+- **The branch** is the repository’s main one unless you say. **Repository** can change it later, and the folder too.
 - **The folder** is only for a website that isn’t at the top of its repository.
 
 Commit `package-lock.json`, because Wiblet installs exactly what’s in it.
