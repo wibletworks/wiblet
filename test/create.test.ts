@@ -59,7 +59,7 @@ test('the website has the name and the address that it’s given, and runs', asy
   addPackages(folder)
   assert.equal(spawnSync(process.execPath, [join(root, 'node_modules/typescript/bin/tsc')], { cwd: folder, encoding: 'utf8' }).stdout, '')
   const website = await startAlone(t, [join(folder, 'node_modules/wiblet/src/cli.js'), 'dev', '--no-admin'], { WIBLET_SITE_PORT: '0', WIBLET_TOKEN: 'none' }, folder)
-  assert.match(await (await fetch(website.url)).text(), /<title[^>]*>Jo&#x27;s \\ &quot;café&quot;<\/title>/)
+  assert.match(await (await fetch(website.url)).text(), /<title[^>]*>Jo(?:&#x27;|')s \\ &quot;café&quot;<\/title>/)
 })
 
 test('it says what’s wrong, and leaves what’s there alone', () => {

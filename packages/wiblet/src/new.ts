@@ -41,7 +41,7 @@ export function makeWebsite({ folder, template, guides, name, address, version }
   about.name = slugFrom(basename(folder)) || about.name
   if (address) about.wiblet = { address, ...about.wiblet }
   if (name) {
-    change(join(folder, 'src/layout.tsx'), /(?<=NAME = )'.*'/, `'${name.replaceAll(/[\\']/g, '\\$&')}'`)
+    change(join(folder, 'src/site.tsx'), /(?<=^  name: )'.*'/m, `'${name.replaceAll(/[\\']/g, '\\$&')}'`)
     change(join(folder, 'README.md'), /^# .*/, `# ${name}`)
   }
   if (version) {

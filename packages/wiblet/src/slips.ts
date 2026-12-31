@@ -35,7 +35,7 @@ export function slipsIn(files: Record<string, string>): Slip[] {
         if (label !== undefined && (!label.trim() || label === name)) say(value, `The label of ${name} is ${label.trim() ? 'its name in the code' : 'empty'}. Say what it is in words that someone who writes would use.`)
         if (kind !== 'text') continue
         if (/(image|photo|picture)(url|src|address)?$/i.test(name)) say(value, `${name} is a line of text. With field.media, people can choose a picture from the library.`)
-        else if (/(^|[a-z_])(href|link)$/i.test(name)) say(value, `${name} is a line of text. With field.link, people can choose a page, and it goes along when that page moves.`)
+        else if (/(^|[a-z_])(href|link)$/i.test(name)) say(value, `${name} is a line of text. With field.link, people write its words and its address together, and Wiblet checks the address.`)
       }
     }
 
