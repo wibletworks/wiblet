@@ -60,7 +60,7 @@ export function Menu({ site, session, at, find, signOut }: { site: Site | undefi
             <a href="/seo" aria-current={here(/^\/seo(\/|$)/.test(path))}><Icon name="search" /> SEO</a>
             {site?.plugins.filter((one) => one.screens.includes('menu')).map((one) => <div key={one.name}>
               <a href={`/plugins/${one.name}`} aria-current={here(path === `/plugins/${one.name}` || one === plugin && one.pages.some(({ name, inside }) => inside && name === pluginPage))}><Icon name="plugin" /> {one.title}</a>
-              {one === plugin && one.pages.filter(({ inside }) => !inside).map(({ name, title }) => <a key={name} className="under" href={`/plugins/${one.name}/${name}`} aria-current={here(pluginPage === name)}>{title}</a>)}
+              {one === plugin && !one.notLive && one.pages.filter(({ inside }) => !inside).map(({ name, title }) => <a key={name} className="under" href={`/plugins/${one.name}/${name}`} aria-current={here(pluginPage === name)}>{title}</a>)}
             </div>)}
             <a href="/dashboards" aria-current={here(/^\/dashboards(\/|$)/.test(path))}><Icon name="dashboard" /> Dashboards</a>
           </div>

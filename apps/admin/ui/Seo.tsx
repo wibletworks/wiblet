@@ -5,7 +5,7 @@ import { call, type Answer, type ApiError } from './api.ts'
 import { ago, Copy, count, Icon, Notice, OutOfDate, Panel, State, useLook, Who } from './parts.tsx'
 import { SITE } from 'wiblet/settings'
 import { editPath, pagePath } from './PagesTable.tsx'
-import { PluginPart, Setup, type Place } from './Plugin.tsx'
+import { PluginPart, Setup, Waits, type Place } from './Plugin.tsx'
 import { fineIn, NOTHING, Tasks, tasksIn, ToDo, type Fixes } from './SeoTasks.tsx'
 import { Fill, FITS, Titles, wordsOf, type Typed, type Words, type Writing } from './SeoWords.tsx'
 import { Table, type Column, type View } from './Table.tsx'
@@ -72,6 +72,7 @@ export function Seo({ path, search, go, owner, plugins }: Place & { owner: boole
 
   const checking = doing === 'check' || !!report?.checking
   const inside = () => {
+    if (plugin?.notLive) return <div className="inside-tab plugin"><Waits plugin={plugin} /></div>
     if (plugin) return <div className="inside-tab"><Setup plugin={plugin} /><PluginPart key={plugin.name} plugin={plugin.name} place="seo" at={{ path, search, go }} /></div>
     if (path === '/seo/redirects') return !redirects ? lost ? <Broken failure={lost} /> : <Loading /> : <Redirects now={redirects} went={setRedirects} from={from} write={setFrom} changing={new URLSearchParams(search).get('change') ?? undefined} failed={setFailure} go={go} />
     if (!report) return off ? <Broken failure={off} /> : <Loading />

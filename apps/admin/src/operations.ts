@@ -187,14 +187,26 @@ export async function look(context: Context) {
   }
   if (draft && draft !== 'away') {
     await start(draft.from, draft.site, draft.codeVersion)
-    // A plugin works where visitors are, so it's here once it's live.
-    const { plugins: _, ...site } = draft.site
-    const plugins = store.liveSite()?.plugins
-    store.saveWebsite({ ...site, ...(plugins && { plugins }) })
+    const plugins = await pluginsNow(context, draft.site.plugins, status)
+    store.saveWebsite({ ...draft.site, plugins })
     status.codeVersion = draft.codeVersion
   }
   noteWhose(context, status.on && !status.notLive)
   return { status, site: hereIs(store), code: here?.code ?? {} }
+}
+
+/** The live website runs these. One that's only in the newer code comes along with it, and what it needs can be set before that. */
+async function pluginsNow({ store, website }: Context, coming: PluginDescription[] = [], { on }: WebsiteStatus): Promise<Plugged[]> {
+  const live = store.liveSite()?.plugins ?? []
+  const added = (one: PluginDescription) => { const its = live.find(({ name }) => name === one.name)?.settings ?? []; return one.settings.filter(({ name }) => !its.some((other) => other.name === name)) }
+  const names = coming.flatMap(added).map(({ name }) => name)
+  // The draft website only knows its own.
+  const kept = names.length && on ? (await website.secrets(names).catch(() => undefined))?.secrets : undefined
+  const asLive = (settings: PluginDescription['settings']) => settings.map(({ value: _, ...one }) => ({ ...one, set: !!kept?.[one.name]?.from && !kept[one.name]!.lost }))
+  return [
+    ...coming.map((one): Plugged => { const its = live.find(({ name }) => name === one.name); return its ? { ...its, settings: [...its.settings, ...asLive(added(one))] } : { ...one, settings: asLive(one.settings), notLive: true } }),
+    ...live.filter(({ name }) => !coming.some((one) => one.name === name)),
+  ]
 }
 
 const known = new WeakMap<object, Record<string, string>>()
@@ -704,10 +716,15 @@ export const toolInput = ({ input = {} }: Pick<Tool, 'input'>) => Object.fromEnt
   return [name, optional ? kind.optional() : kind]
 }))
 
+/** A plugin, and whether its code is still only in Wiblet. */
+export type Plugged = PluginDescription & { notLive?: true }
+/** The ones that the live website runs, so they can be asked things. */
+export const runs = (plugins: Plugged[] = []) => plugins.filter(({ notLive }) => !notLive)
+
 /** What the website's plugins bring, by the name that agents and the API use for each, such as forms_list_answers. Wiblet's own names win. */
 export function pluginTools({ store }: Pick<Context, 'store'>) {
   const all = new Map<string, { plugin: PluginDescription; name: string; tool: PluginDescription['tools'][string] }>()
-  for (const plugin of store.website()?.plugins ?? []) for (const [name, tool] of Object.entries(plugin.tools)) {
+  for (const plugin of runs(store.website()?.plugins)) for (const [name, tool] of Object.entries(plugin.tools)) {
     const called = `${plugin.name.replaceAll('-', '_')}_${name}`
     if (!Object.hasOwn(operations, called) && !all.has(called)) all.set(called, { plugin, name, tool })
   }
@@ -973,7 +990,7 @@ const revision = z.number().int().describe('The revision you last read. If the d
 export const operations = {
   list_pages: operation({
     title: 'List pages and collections',
-    description: 'Lists every page of the website, with where each one stands: not_published (visitors can’t see it, and takenDown says that they could once), changed (the draft differs from what is live, in the fields that changed lists), or live. inCode marks a page whose words are all in the website’s code, in the file that source names, and they’re changed there. Its settings, such as its name, its address and what search engines get, are changed here like any other page’s, with save_draft. On a server, the pages are the ones in the commit that was brought in. needsCode says that what waits to be published on a page needs that code live first, all of it or some of the fields, and leaving lists what visitors still see that the code in Wiblet doesn’t have. waiting is how many things are waiting to go live, which waiting_changes lists, and newCommits is how many commits nobody has brought in yet. parts has what’s set beside the pages: _site has the website’s name, its icon, search and sharing for all of it, and the words that every page has, such as the menu and the footer. _ and a collection’s id has that collection’s address and what each of its entries starts with. One with plugin is what a part of a plugin says to visitors, such as a form’s questions and button. Read and change those with get_page, save_draft and publish_page, by that id, like a page. Also lists the collections that entries can be added to and the website’s plugins, and says whether the website is on. If the website runs from its code on this computer, website.folder is where that code is. Check that it’s the copy you’re working in before you change any code. On a server, website.draft is where the draft website is.',
+    description: 'Lists every page of the website, with where each one stands: not_published (visitors can’t see it, and takenDown says that they could once), changed (the draft differs from what is live, in the fields that changed lists), or live. inCode marks a page whose words are all in the website’s code, in the file that source names, and they’re changed there. Its settings, such as its name, its address and what search engines get, are changed here like any other page’s, with save_draft. On a server, the pages are the ones in the commit that was brought in. needsCode says that what waits to be published on a page needs that code live first, all of it or some of the fields, and leaving lists what visitors still see that the code in Wiblet doesn’t have. waiting is how many things are waiting to go live, which waiting_changes lists, and newCommits is how many commits nobody has brought in yet. parts has what’s set beside the pages: _site has the website’s name, its icon, search and sharing for all of it, and the words that every page has, such as the menu and the footer. _ and a collection’s id has that collection’s address and what each of its entries starts with. One with plugin is what a part of a plugin says to visitors, such as a form’s questions and button. Read and change those with get_page, save_draft and publish_page, by that id, like a page. Also lists the collections that entries can be added to and the website’s plugins, and says whether the website is on. A plugin with notLive has its code in Wiblet and not live yet: its settings can be set, and its tools and its data are there once that code is live. If the website runs from its code on this computer, website.folder is where that code is. Check that it’s the copy you’re working in before you change any code. On a server, website.draft is where the draft website is.',
     input: {},
     reads: true,
     run: async (context) => {
@@ -987,7 +1004,7 @@ export const operations = {
         leaving: leaving(context, site),
         waiting: site ? await countWaiting(context, site) : 0,
         newCommits: context.deploys?.newCommits() ?? 0,
-        plugins: site?.plugins?.map(({ name, title, about, screens, pages = [], settings, reads }) => ({ name, title, screens, pages, settings, ...(about && { about }), ...(reads && { reads }) })) ?? [],
+        plugins: site?.plugins?.map(({ name, title, about, screens, pages = [], settings, reads, notLive }: Plugged) => ({ name, title, screens, pages, settings, ...(notLive && { notLive }), ...(about && { about }), ...(reads && { reads }) })) ?? [],
       }
     },
   }),
@@ -1729,7 +1746,7 @@ export const operations = {
   }),
   list_plugin_settings: operation({
     title: 'List what plugins need set',
-    description: 'Lists each plugin with its settings, the same ones that its page in the admin shows: what each one is, where to find it, and whether it’s set on the draft website and on the live one. If it’s plain, says has what it is now, and change_plugin_setting changes it. The rest are keys, such as the one for sending email. Nobody can read what a key says, and only an owner can set one, on the plugin’s page under Settings, Plugins. Never ask anyone to give you one.',
+    description: 'Lists each plugin with its settings, the same ones that its page in the admin shows: what each one is, where to find it, and whether it’s set on the draft website and on the live one. If it’s plain, says has what it is now, and change_plugin_setting changes it. The rest are keys, such as the one for sending email. Nobody can read what a key says, and only an owner can set one, on the plugin’s page under Settings, Plugins. Never ask anyone to give you one. A plugin whose code is in Wiblet and not live yet is here too.',
     input: { plugin: z.string().optional().describe('Only this one, by its name, such as "email"') },
     reads: true,
     run: (context, input) => pluginSettings(context, input.plugin),
@@ -1760,7 +1777,8 @@ export const operations = {
     reads: true,
     screens: true,
     run: async (context, input) => {
-      const plugin = (await knownSite(context)).site.plugins?.find((one) => one.name === input.plugin)
+      const plugin: Plugged | undefined = (await knownSite(context)).site.plugins?.find((one) => one.name === input.plugin)
+      if (plugin?.notLive) throw new Problem('invalid', `${plugin.title} starts working once the code in Wiblet is live. Its settings can be set before that.`)
       const tool = plugin && Object.hasOwn(plugin.tools, input.tool) ? plugin.tools[input.tool]! : undefined
       if (!plugin || !tool) throw new Problem('not_found', `The website has no plugin called "${input.plugin}" with a tool called "${input.tool}".`)
       if (context.level && !reaches(context.level, tool.level)) throw new Problem('not_allowed', 'Whoever connected you didn’t let you do this.')

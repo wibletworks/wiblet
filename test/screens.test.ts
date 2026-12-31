@@ -12,7 +12,7 @@ import * as Y from 'yjs'
 import { startHost } from 'wiblet/host'
 import { connectWebsite } from '../apps/admin/src/website.ts'
 import { startSite } from '../packages/wiblet/src/site.ts'
-import { guides, addPackages, freePort, install, keys, plainWebsite, startAlone } from './install.ts'
+import { guides, addPackages, freePort, install, keys, openDatabaseFor, plainWebsite, startAlone } from './install.ts'
 import { packShop, repository } from './repository.ts'
 import { shop } from './shop.ts'
 import { openTab } from './tab.ts'
@@ -2017,6 +2017,78 @@ test('someone looks over what’s waiting, leaves one out, publishes the rest an
   if (!document.querySelector('a[aria-label="Edit Home"]')) row('Home').click()
   ;(await until('its buttons', () => document.querySelector<HTMLAnchorElement>('a[aria-label="Edit Home"]'))).click()
   await until('the page opens', () => box('Heading'))
+})
+
+test('a plugin can be set up as soon as its code is in Wiblet, and starts when that’s live', async (t) => {
+  const it = await install(t)
+  await it.admin.stop()
+  const repo = repository(t)
+  writeFileSync(join(repo.folder, '.gitignore'), 'node_modules\ndist\n')
+  const site = (plugins: string) => writeFileSync(join(repo.folder, 'src/site.tsx'), `import { defineSite } from 'wiblet'
+import { defineForm, forms } from 'wiblet/forms'
+import { email } from 'wiblet/email'
+import { posthog } from 'wiblet/posthog'
+import home from './pages/home.tsx'
+const contact = defineForm({ title: 'Contact', fields: { name: { kind: 'text', label: 'Name' } } })
+export const used = [forms, email, posthog, contact]
+export default defineSite({ name: 'Mine', layout: ({ children }) => <html><body>{children}</body></html>, pages: { home }, plugins: [${plugins}] })
+`)
+  const both = "forms({ forms: { contact } }), email({ from: 'Us <hello@example.com>' })"
+  site(both)
+  repo.commit('Begin')
+  const key = 'a-key-that-is-long-enough'
+  const live = await startHost({ key, data: join(repo.place, 'live'), port: 0, env: { ...process.env, WIBLET_DATABASE_URL: await openDatabaseFor(t) } })
+  t.after(() => live.stop())
+  const [port, testPort] = [await freePort(), await freePort()]
+  it.admin = await it.openAdmin(live.url, undefined, key, undefined, { port, address: `http://localhost:${port}`, deploys: { data: join(repo.place, 'server'), test: { address: `http://localhost:${testPort}`, port: testPort } } })
+  const { cookie } = await it.call('join', { token: it.admin.firstLink!.split('#')[1], name: 'Jo Park', email: 'jo@example.com', password: 'correct horse battery' })
+  const ask = async (name: string, input: object = {}) => { const response = await fetch(`${it.admin.url}/api/${name}`, { method: 'POST', headers: { 'content-type': 'application/json', origin: it.admin.url, cookie }, body: JSON.stringify(input) }); return { status: response.status, body: await response.json() as any } }
+  const plugins = async () => (await ask('list_pages')).body.plugins.map(({ name, notLive, settings }: any) => [name, notLive, settings.map(({ name, set }: any) => [name, set])])
+  const captcha = [['TURNSTILE_SITE_KEY', false], ['TURNSTILE_SECRET_KEY', false]]
+  await ask('connect_repository', { address: repo.folder })
+  await it.admin.deploys!.idle()
+  assert.deepEqual(await plugins(), [['forms', true, captcha], ['email', true, [['RESEND_API_KEY', false]]]])
+
+  const page = await openScreens(t, it.admin.url, '/', [cookie])
+  await page.sees('Forms')
+  await page.follow('Forms')
+  await page.sees('Forms starts when its code is live')
+  await page.sees('It has all that it needs')
+  // Its key goes to the live website's own server, which has no code yet, and waits there.
+  await page.follow('Settings')
+  await page.follow('Plugins')
+  await page.sees('Needs a key')
+  await page.follow('Email')
+  await page.sees('Email isn’t live yet')
+  await page.type('Resend API key', 're_nobody_reads_this_again')
+  await page.press('Save')
+  await page.sees('Resend API key is saved')
+  await page.sees('Set up, not live')
+  const kept = readFileSync(join(repo.place, 'live/secrets.json'), 'utf8')
+  assert.ok(kept.includes('RESEND_API_KEY') && !kept.includes('re_nobody_reads_this_again'))
+  assert.deepEqual((await plugins())[1], ['email', true, [['RESEND_API_KEY', true]]])
+  assert.ok(!JSON.stringify([(await ask('list_plugin_settings')).body, (await ask('deploys')).body]).includes('re_nobody'))
+  // Nothing has changed for visitors, and a tool says what it waits for.
+  assert.equal((await globalThis.fetch(live.url)).status, 503)
+  assert.match((await ask('use_plugin', { plugin: 'forms', tool: 'list_forms' })).body.message, /starts working once the code in Wiblet is live/)
+  assert.ok(!(await ask('list_data')).body.data.some(({ data }: any) => data.startsWith('forms/')))
+
+  const { code, changes } = (await ask('waiting_changes')).body
+  const published = await ask('publish_changes', { build: code.build, pages: changes.map(({ id, revision }: any) => ({ page: id, revision })) })
+  assert.deepEqual([published.status, published.body.code?.trouble, published.body.trouble], [200, undefined, undefined])
+  assert.deepEqual(await plugins(), [['forms', undefined, captcha], ['email', undefined, [['RESEND_API_KEY', true]]]])
+  assert.equal((await ask('use_plugin', { plugin: 'forms', tool: 'list_forms' })).status, 200)
+
+  // The same goes for one that a later commit adds, while the others carry on.
+  site(`${both}, posthog({ region: 'eu' })`)
+  repo.commit('Count visits')
+  await ask('build_now')
+  await it.admin.deploys!.idle()
+  assert.deepEqual((await plugins()).map(([name, notLive]: any) => [name, notLive]), [['forms', undefined], ['email', undefined], ['posthog', true]])
+  assert.equal((await ask('change_plugin_setting', { plugin: 'posthog', name: 'POSTHOG_PROJECT_KEY', where: 'live', value: 'phc_mine' })).status, 200)
+  assert.equal((await plugins())[2][2][0][1], true)
+  // Before its database and its folder go.
+  await live.stop()
 })
 
 test('an owner connects a repository, puts the whole website live, and goes back to an older commit', async (t) => {

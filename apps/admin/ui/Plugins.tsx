@@ -1,7 +1,7 @@
 // The website's plugins, and the ones that come with Wiblet and could be there. They're written in the website's code, so adding one is a commit.
 import { useState } from 'react'
 import { agents, type AgentList, type Answer } from './api.ts'
-import { Copy, Fact, Icon, Panel, useLook } from './parts.tsx'
+import { Copy, Fact, Icon, Notice, Panel, useLook } from './parts.tsx'
 import { PluginPart, type Place } from './Plugin.tsx'
 import { needsWord, PluginSettings, usePluginSettings } from './PluginSettings.tsx'
 import { Gone, OnePage } from './Settings.tsx'
@@ -20,9 +20,11 @@ const missingOf = ({ settings }: Plugin) => settings.filter((one) => !one.set &&
 const readsOf = ({ reads = [] }: Plugin) => reads.map((one) => (one === 'content' ? 'Everything that’s published' : one)).join(', ')
 /** Where people meet it in the admin. */
 const placesOf = ({ title, screens }: Plugin) => [screens.includes('menu') && title, screens.includes('seo') && 'SEO', screens.includes('page') && 'each page'].filter(Boolean).join(', ').replace(/^./, (first) => first.toUpperCase())
-const State = ({ plugin }: { plugin: Plugin }) => { const missing = missingOf(plugin).length; return <span className="state" data-state={missing ? 'changed' : 'live'}>{missing ? needsWord(missing) : 'Ready'}</span> }
+const State = ({ plugin }: { plugin: Plugin }) => { const missing = missingOf(plugin).length; return <span className="state" data-state={missing || plugin.notLive ? 'changed' : 'live'}>{missing ? needsWord(missing) : plugin.notLive ? 'Set up, not live' : 'Ready'}</span> }
 
-export function Plugins({ plugins, one, at, onServer, owner }: { owner: boolean; plugins: Plugin[]; /** The plugin whose page is open, or add/ and one that isn't there. */ one: string | undefined; at: Place; onServer: boolean }) {
+export function Plugins({ plugins, one: asked, at, onServer, owner }: { owner: boolean; plugins: Plugin[]; /** The plugin whose page is open, or add/ and one that isn't there. */ one: string | undefined; at: Place; onServer: boolean }) {
+  // It may have come since someone was told how to add it.
+  const one = asked?.startsWith('add/') && plugins.some(({ name }) => name === asked.slice(4)) ? asked.slice(4) : asked
   const adding = one?.startsWith('add/') ? COMES[one.slice(4)] : undefined
   if (one && !adding) { const plugin = plugins.find(({ name }) => name === one); return plugin ? <PluginPage key={plugin.name} plugin={plugin} at={at} owner={owner} onServer={onServer} /> : <Gone up={HOME} what="The website doesn’t have that plugin" /> }
   interface Row { id: string; title: string; about: string; shows: string; plugin?: Plugin }
@@ -46,7 +48,7 @@ export function Plugins({ plugins, one, at, onServer, owner }: { owner: boolean;
         <Panel title={`Add ${adding.title}`} shut={() => at.go(HOME.path)}>
           <div className="in">
             <p>{adding.about}.</p>
-            <p>Plugins come from the website’s code, so adding one takes a commit. {onServer ? 'Bring that in and put it live, and it shows up here.' : 'Once it’s there, it shows up here.'}</p>
+            <p>Plugins come from the website’s code, so adding one takes a commit. {onServer ? 'Bring that in, and it shows up here.' : 'Once it’s there, it shows up here.'}</p>
             <section><h3>Ask an agent that can change the code</h3><div className="command"><code>{adding.ask}</code><Copy text={adding.ask} label="Copy" /></div></section>
             <section><h3>Or in src/site.tsx</h3><div className="command"><code>{adding.code}</code><Copy text={adding.code} label="Copy the code" /></div></section>
           </div>
@@ -67,7 +69,7 @@ function PluginPage({ plugin, at, owner, onServer }: { plugin: Plugin; at: Place
   const opens = screens.includes('menu') ? [`/plugins/${name}`, `Open ${title}`] : screens.includes('seo') ? [`/seo/plugins/${name}`, 'Open it under SEO'] : undefined
   const about = plugin.about ?? COMES[name]?.about
   return (
-    <OnePage up={HOME} title={title} beside={<State plugin={now} />} actions={opens && !missing.length && <a className="button" href={opens[0]}>{opens[1]}</a>} about={<>
+    <OnePage up={HOME} title={title} beside={<State plugin={now} />} actions={opens && !missing.length && !plugin.notLive && <a className="button" href={opens[0]}>{opens[1]}</a>} about={<>
       <dl className="facts">
         {about && <Fact name="What it does">{about}</Fact>}
         <Fact name="Shows in">{placesOf(plugin) || 'Only here'}</Fact>
@@ -77,7 +79,8 @@ function PluginPage({ plugin, at, owner, onServer }: { plugin: Plugin; at: Place
       {!!tools?.length && <><h2>Agents can</h2><ul className="can">{tools.map((one) => <li key={one.name}><Icon name="check" /> {one.title}</li>)}</ul></>}
     </>}>
       {settings.length > 0 && <PluginSettings plugin={name} title={title} known={known} owner={owner} onServer={onServer} first={new URLSearchParams(at.search).get('set') ?? undefined} />}
-      {screens.includes('settings') ? <PluginPart plugin={name} place="settings" at={at} /> : !settings.length && <p>{title} is working, and there’s nothing to set up here.{opens && ' What it knows is on its own screen.'}</p>}
+      {plugin.notLive ? <Notice title={`${title} isn’t live yet`}><p>Its code is in Wiblet. {settings.length ? 'What you set here is kept, and it starts' : 'There’s nothing to set up here, and it starts'} when you publish that code.</p><a className="button" href="/publish">Review and publish</a></Notice>
+        : screens.includes('settings') ? <PluginPart plugin={name} place="settings" at={at} /> : !settings.length && <p>{title} is working, and there’s nothing to set up here.{opens && ' What it knows is on its own screen.'}</p>}
     </OnePage>
   )
 }
