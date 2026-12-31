@@ -7,12 +7,10 @@ import { Form, type Editing } from './Fields.tsx'
 const pictureAt = (address: string) => /\/media\/[^/?]+$/.exec(address)?.[0] ?? address
 
 /** What search engines and share previews get from the page, and the fields that change it. */
-export function Search({ page, seo, content, editing, open, setOpen }: { page: Answer<'get_page'>; seo: Answer<'preview_page'>['seo'] | undefined; content: Content; editing: Editing; open: boolean; setOpen: (open: boolean) => void }) {
+export function Search({ page, seo, content, editing }: { page: Answer<'get_page'>; seo: Answer<'preview_page'>['seo'] | undefined; content: Content; editing: Editing }) {
   const fields = Object.fromEntries(Object.entries(page.fields).filter(([name]) => isSeo(name)))
-  if (!Object.keys(fields).length) return null
   return (
     <section className="search" aria-label="Search and sharing">
-      <h2>Search and sharing</h2>
       {seo ? <>
         <div className="result">
           <span className="path">{(seo.address || page.url).replace(/^https?:\/\//, '')}</span>
@@ -22,7 +20,7 @@ export function Search({ page, seo, content, editing, open, setOpen }: { page: A
         </div>
         {seo.advice.length > 0 && <ul className="advice">{seo.advice.map(({ about, message }) => <li key={about}>{message}</li>)}</ul>}
       </> : <p className="quiet">What search engines get shows here once the website has drawn the page.</p>}
-      {open ? <Form fields={fields} content={content} editing={editing} /> : <button type="button" className="button" onClick={() => setOpen(true)}>Change what they get</button>}
+      {Object.keys(fields).length > 0 && <Form fields={fields} content={content} editing={editing} />}
     </section>
   )
 }

@@ -86,7 +86,7 @@ function Overview({ page, live }: { page: Page; live: boolean }) {
   return <>
     {(page.state !== 'live' || page.toFix.length > 0) && <>
       <h2>Waiting to go live</h2>
-      {page.toFix.length > 0 && <ul className="fixes">{page.toFix.map(({ field, label, message }) => <li key={field}><Icon name="warning" /> <span><strong>{label}:</strong> {message}</span> <a href={editPath(page.id)}>Fix it</a></li>)}</ul>}
+      {page.toFix.length > 0 && <ul className="fixes">{page.toFix.map(({ field, label, message }) => <li key={field}><Icon name="warning" /> <span><strong>{label}:</strong> {message}</span> <a href={editPath(page.id, field)}>Fix it</a></li>)}</ul>}
       {page.waiting.length > 0 ? <Fields fields={page.waiting} /> : <p>{page.inCode ? 'This page is new, and goes live with its code.' : !live && 'Visitors can’t see this yet, so all of it is new.'}</p>}
       {!page.inCode && page.needsCode && <p className="help">{page.needsCode === 'all' ? 'It needs code that isn’t live yet, and goes live with it.' : 'Some of it needs code that isn’t live yet.'}</p>}
     </>}
@@ -114,7 +114,7 @@ function Search({ page, problems }: { page: Page; problems: NonNullable<Page['se
     <div className="result"><span className="path">{page.url.replace(/^https?:\/\//, '')}</span><strong>{now?.title || 'No title'}</strong><p>{now?.description || 'No description'}</p></div>
     {!live && <p className="help">{page.state === 'not_published' ? 'This is what the draft says. It’s checked once it’s live.' : 'It went live after the last check, so this is what the draft says.'}</p>}
     <h2>To fix</h2>
-    {problems.length ? <ul className="fixes">{problems.map(({ key, message, field }) => <li key={key}><Icon name="warning" /> <span>{message}</span> {field && <a href={editPath(page.id)}>Fix it</a>}</li>)}</ul> : <p>{live ? 'The last check found nothing wrong here.' : 'Nothing has been checked yet.'}</p>}
+    {problems.length ? <ul className="fixes">{problems.map(({ key, message, field }) => <li key={key}><Icon name="warning" /> <span>{message}</span> {field && <a href={editPath(page.id, field)}>Fix it</a>}</li>)}</ul> : <p>{live ? 'The last check found nothing wrong here.' : 'Nothing has been checked yet.'}</p>}
     {ideas.length > 0 && <><h2>Ideas</h2><ul className="fixes">{ideas.map(({ to, toTitle, words }) => <li key={to}><Icon name="link" /> <span>It says “{words}”, and could link to {toTitle}.</span></li>)}</ul></>}
     <p className="help after"><a href="/seo">See the whole website’s check</a></p>
   </>

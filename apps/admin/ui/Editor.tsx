@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useReducer, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react'
 import type { Content, Fields } from 'wiblet'
 import { isMany, isOwn, isSeo, itemFields, sameContent } from 'wiblet/content'
+import { isNest } from 'wiblet/nest'
 import type { Me } from '../src/people.ts'
 import { call, type Answer, type ApiError } from './api.ts'
 import { Address, Form, OneField } from './Fields.tsx'
@@ -25,10 +26,23 @@ function useDraft(id: string, me: Me) {
   return draft
 }
 
-export function Editor({ id, go, me, plugins = [] }: { id: string; go: (path: string) => void; me: Me; /** The ones that have something to say about a page. */ plugins?: string[] }) {
+const SMALL = '(max-width: 760px)'
+/** Whether the page and its panel take turns, as admin.css has it. */
+function useNarrow() {
+  const [query] = useState(() => matchMedia('(max-width: 1080px)'))
+  const [now, set] = useState(query.matches)
+  useEffect(() => { const heard = () => set(query.matches); query.addEventListener?.('change', heard); return () => query.removeEventListener?.('change', heard) }, [query])
+  return now
+}
+
+export function Editor({ id, field, go, me, find, plugins = [] }: { id: string; /** The one they came to fix. */ field?: string | null; go: (path: string) => void; me: Me; /** Opens the list of other pages. */ find: () => void; /** The ones that have something to say about a page. */ plugins?: string[] }) {
   const draft = useDraft(id, me)
-  const [view, setView] = useState<'edit' | 'preview' | 'history'>('edit')
-  const [checked, setChecked] = useState(false)
+  const [panel, setPanel] = useState<'content' | 'search' | 'history'>(isSeo(field ?? '') ? 'search' : 'content')
+  /** On a small screen, the page has a tab of its own. */
+  const [onlyPage, setOnlyPage] = useState(false)
+  const small = useNarrow()
+  const [phone, setPhone] = useState(() => matchMedia(SMALL).matches)
+  const [checked, setChecked] = useState(!!field)
   const [publishing, setPublishing] = useState(false)
   const [published, setPublished] = useState(-1)
   /** Publish was pressed while the admin couldn't reach its database. */
@@ -38,8 +52,15 @@ export function Editor({ id, go, me, plugins = [] }: { id: string; go: (path: st
   const [current, setCurrent] = useState<Spot>()
   const [hint, setHint] = useState('')
   const [seo, setSeo] = useState<Answer<'preview_page'>['seo']>()
-  const [searching, setSearching] = useState(false)
   const { page, failure, undone, others } = draft
+
+  const show = (path: string) => { setOnlyPage(false); setPanel(isSeo(path) ? 'search' : 'content'); requestAnimationFrame(() => {
+    const place = form.current?.querySelector<HTMLElement>(`[data-field="${CSS.escape(path)}"]`)
+    // A picture or rich text starts with buttons, so the first box that takes words comes before them.
+    for (const what of ['[aria-invalid]', 'input:not([type=file]), textarea, select, [contenteditable=true]', 'button']) { const one = place?.querySelector<HTMLElement>(what); if (one) return one.focus() }
+  }) }
+  const ready = !!page && draft.ready
+  useEffect(() => { if (ready && field) show(field) }, [ready, field])
 
   if (!page) return (
     <div className="screen" aria-busy={!failure}>
@@ -52,11 +73,6 @@ export function Editor({ id, go, me, plugins = [] }: { id: string; go: (path: st
   const problems = page.mustFixToPublish.filter((problem) => checked || !problem.blank)
   const upToDate = page.state === 'live' && !draft.busy && sameContent(page.draft, draft.view.content)
   const saving = !draft.connected ? 'The admin isn’t answering' : draft.busy ? 'Saving…' : 'Draft saved'
-  const showFirstProblem = () => { if (isSeo(draft.page?.mustFixToPublish[0]?.field ?? '')) setSearching(true); requestAnimationFrame(() => {
-    const first = draft.page?.mustFixToPublish[0]?.field
-    const place = first && form.current?.querySelector<HTMLElement>(`[data-field="${CSS.escape(first)}"]`)
-    if (place) (place.querySelector<HTMLElement>('[aria-invalid]') ?? place.querySelector<HTMLElement>('button') ?? place).focus()
-  }) }
   const publish = async () => {
     setPublishing(true)
     const done = await draft.publish()
@@ -64,7 +80,8 @@ export function Editor({ id, go, me, plugins = [] }: { id: string; go: (path: st
     setPublished(done ? draft.revision : -1)
     setHeld(!done && draft.failure?.code === 'database_off')
     setChecked(!done)
-    if (!done && draft.failure?.code === 'invalid') { setView('edit'); showFirstProblem() }
+    const first = !done && draft.failure?.code === 'invalid' && draft.page?.mustFixToPublish[0]?.field
+    if (first) show(first)
   }
   const label = (path: string) => {
     const names: string[] = []
@@ -87,9 +104,9 @@ export function Editor({ id, go, me, plugins = [] }: { id: string; go: (path: st
     if (!path) return draft.at(undefined)
     setHint('')
     setCurrent({ path, label: label(path) })
+    if (!isSeo(path)) setPanel('content')
     // The form keeps up with the page, but the cursor stays on the page.
-    const place = form.current?.querySelector<HTMLElement>(`[data-field="${CSS.escape(path)}"]`)
-    place?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+    requestAnimationFrame(() => form.current?.querySelector<HTMLElement>(`[data-field="${CSS.escape(path)}"]`)?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }))
   }
   const focused = (event: FocusEvent) => {
     const path = (event.target as Element).closest<HTMLElement>('[data-field]')?.dataset.field
@@ -127,12 +144,17 @@ export function Editor({ id, go, me, plugins = [] }: { id: string; go: (path: st
     },
   }
 
+  const toFix = (seo: boolean) => problems.filter((one) => isSeo(one.field) === seo && !isNest(one.field)).length
+  const tabs = [['content', 'Content', toFix(false)], ['search', 'Search', toFix(true) + (seo?.advice.length ?? 0)], ['history', 'History', 0]] as const
+  /** Where it is in its collection isn't in the form. */
+  const place = problems.find((one) => isNest(one.field))
+  const pick = (name: typeof panel) => { setOnlyPage(false); setPanel(name) }
   return (
-    <div className="editor" data-view={view}>
+    <div className="editor" data-only={onlyPage ? 'page' : 'panel'}>
       <header>
         <div className="title">
           <Back page={page} />
-          <h1>{page.title}</h1>
+          <h1><button type="button" className="switch" title="Open another page" aria-haspopup="dialog" onClick={find}>{page.title}<Icon name="down" /></button></h1>
           <State state={page.state === 'live' && !upToDate ? 'changed' : page.state} />
           <span className="saving" role="status" data-failed={!draft.connected || undefined}>
             {published === draft.revision && upToDate ? <>Published. <a href={page.url} target="_blank" rel="noreferrer">See it live</a></> : upToDate && draft.connected ? '' : saving}
@@ -140,6 +162,7 @@ export function Editor({ id, go, me, plugins = [] }: { id: string; go: (path: st
         </div>
         <div className="actions">
           <Who others={others} />
+          {page.website.on && <div className="seg widths" role="group" aria-label="Show the page as on">{([[false, 'A computer', 'desktop'], [true, 'A phone', 'phone']] as const).map(([on, label, icon]) => <button key={label} type="button" aria-pressed={phone === on} aria-label={label} title={label} onClick={() => { setPhone(on); setOnlyPage(true) }}><Icon name={icon} /></button>)}</div>}
           {page.canDiscard && <button type="button" className="button" onClick={() => void draft.discard()}>Discard changes</button>}
           <button type="button" className="button main" disabled={upToDate || publishing || page.needsCode === 'all'} onClick={() => void publish()}>{publishing ? 'Publishing…' : upToDate ? 'Published' : 'Publish'}</button>
         </div>
@@ -148,6 +171,7 @@ export function Editor({ id, go, me, plugins = [] }: { id: string; go: (path: st
       <div className="messages">
         {!page.website.on && <Notice title={websiteTrouble(page.website)}><p>{page.website.message} You can keep editing, and your draft is saved.</p></Notice>}
         {page.needsCode && !upToDate && <p className="note" role="status">{page.needsCode === 'some' ? 'Some of what’s new here needs code that isn’t live yet. The rest can be published now.' : page.publishedAt ? 'What’s new here needs code that isn’t live yet.' : 'This page’s code isn’t live yet.'} <a href="/publish">Publish them together</a>.</p>}
+        {place && <Notice title="This can’t go live where it is yet"><p>{place.message} <a href={`/collections/${page.collection}`}>Open the list to move it</a>.</p></Notice>}
         {!draft.connected && <Notice tone={draft.busy ? 'stop' : 'warning'} title="The admin isn’t answering"><p>Check that it’s still running, and that you’re online. {draft.busy ? 'What you just typed is only in this tab, so keep it open. It’s sent as soon as the admin is back.' : 'You can keep typing here, and it’s sent as soon as the admin is back.'}</p></Notice>}
         {failure?.code === 'database_off' && draft.connected && <Notice tone={draft.busy ? 'stop' : 'warning'} title="The admin can’t reach its database"><p>{draft.busy ? 'What you just typed isn’t saved yet. Keep this tab open and the admin running, and it’s saved as soon as the database is back.' : 'You can keep typing here, and it’s saved as soon as the database is back.'} Visitors don’t notice any of this.</p>{held && <p>Nothing was published. Press Publish again once the database is back.</p>}</Notice>}
         {failure && failure.code !== 'website_off' && failure.code !== 'database_off' && draft.connected && <Notice tone="stop" title={failure.code === 'invalid' ? 'Not published' : 'That didn’t work'}><p>{failure.message}</p></Notice>}
@@ -156,23 +180,25 @@ export function Editor({ id, go, me, plugins = [] }: { id: string; go: (path: st
       </div>
 
       <div className="work">
-        <div className="beside">
-          <div className="tabs" role="group" aria-label="Show">
-            {(['edit', 'preview', 'history'] as const).map((one) => (
-              <button key={one} type="button" aria-pressed={view === one || (one === 'preview' && view === 'edit' ? 'mixed' : false)} data-tab={one} onClick={() => setView(one)}>{{ edit: 'Form', preview: 'Page', history: 'History' }[one]}</button>
-            ))}
-            {view !== 'history' && page.website.on && <span className="hint" role="status">{hint || 'Click any words on the page to type there'}</span>}
+        <section className="side" aria-label="Page">
+          {page.website.on && <p className="hint" role="status">{hint || 'Click any words on the page to type there'}</p>}
+          <Preview id={id} stamp={`${draft.revision} ${page.state} ${page.publishedAt} ${page.website.codeVersion}`} website={page.website} phone={phone} editing={onPage} />
+        </section>
+        <div className="panel">
+          <div className="views" role="group" aria-label="Panel">
+            {tabs.map(([name, label, many]) => <button key={name} type="button" aria-pressed={panel === name && !(onlyPage && small)} aria-label={many ? `${label}, ${many} to look at` : undefined} onClick={() => pick(name)}>{label}{many > 0 && <span className="many" data-bad>{many}</span>}</button>)}
+            <button type="button" className="to-page" aria-pressed={onlyPage} onClick={() => setOnlyPage(true)}>Page</button>
           </div>
-          <section className="side" aria-label={view === 'history' ? 'History' : 'Page'}>
-            {view === 'history' ? <History id={id} stamp={page.publishedAt} restore={(version) => void draft.restore(version).then((done) => { if (done) setView('edit') })} /> : <Preview id={id} stamp={`${draft.revision} ${page.state} ${page.publishedAt} ${page.website.codeVersion}`} website={page.website} editing={onPage} />}
-          </section>
+          <form ref={form} aria-label={`Content of ${page.title}`} hidden={panel === 'history'} onSubmit={(event) => event.preventDefault()} {...inForm}>
+            <div className="in" hidden={panel !== 'content'}>
+              <Form fields={Object.fromEntries(Object.entries(page.fields).filter(([name]) => isOwn(name)))} content={content} editing={editing} />
+              {page.state !== 'not_published' && plugins.map((one) => <PluginPart key={one} plugin={one} place="page" params={{ page: id, path: page.path }} quiet />)}
+              <Visibility page={page} draft={draft} remove={() => void call('delete_entry', { entry: id, ...(page.under && { everything_under: true }) }).then(() => go(`/collections/${page.collection}`), draft.fail)} />
+            </div>
+            <div className="in" hidden={panel !== 'search'}><Search page={page} seo={seo} content={content} editing={editing} /></div>
+          </form>
+          {panel === 'history' && <section className="in" aria-label="History"><History id={id} stamp={page.publishedAt} restore={(version) => void draft.restore(version).then((done) => { if (done) pick('content') })} /></section>}
         </div>
-        <form ref={form} aria-label={`Content of ${page.title}`} onSubmit={(event) => event.preventDefault()} {...inForm}>
-          <Form fields={Object.fromEntries(Object.entries(page.fields).filter(([name]) => isOwn(name)))} content={content} editing={editing} />
-          <Search page={page} seo={seo} content={content} editing={editing} open={searching} setOpen={setSearching} />
-          {page.state !== 'not_published' && plugins.map((one) => <PluginPart key={one} plugin={one} place="page" params={{ page: id, path: page.path }} quiet />)}
-          <Visibility page={page} draft={draft} remove={() => void call('delete_entry', { entry: id, ...(page.under && { everything_under: true }) }).then(() => go(`/collections/${page.collection}`), draft.fail)} />
-        </form>
       </div>
     </div>
   )

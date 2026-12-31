@@ -11,7 +11,8 @@ const list = (all: string[]) => (all.length < 3 ? all.join(' and ') : `${all[0]}
 const waits = (page: Listed) => (page.deleted || page.takenDown || page.state === 'live' ? '' : page.state === 'changed' ? page.changed?.length ? `${list(page.changed)} changed` : 'Changed' : page.inCode ? 'New, with the code' : 'New')
 const changedAt = (page: Listed) => (page.state !== 'live' && page.editedAt ? { by: page.editedBy!, at: page.editedAt } : page.publishedAt ? { by: page.publishedBy!, at: page.publishedAt } : page.editedAt ? { by: page.editedBy!, at: page.editedAt } : undefined)
 export const pagePath = (id: string) => `/pages/${encodeURIComponent(id)}`
-export const editPath = (id: string) => `${pagePath(id)}/edit`
+/** Its editor, at a field if there's one to fix. */
+export const editPath = (id: string, field?: string | false) => `${pagePath(id)}/edit${field ? `?field=${encodeURIComponent(field)}` : ''}`
 
 export function PagesTable({ id, one, many, pages, go, empty, bringBack, more }: { id: string; one: string; /** What several are called. */ many: string; pages: Listed[] | undefined; go: (path: string) => void; empty: ReactNode; /** For entries that someone deleted. */ bringBack?: (entry: string) => void; /** What else someone can do with the ones they ticked. */ more?: (picked: Listed[]) => ReactNode }) {
   const [report, setReport] = useState<Answer<'seo_report'>>()

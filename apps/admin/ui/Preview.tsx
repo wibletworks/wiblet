@@ -6,7 +6,9 @@ import { AddPicture, FormatBar, PictureParts, pictureFor } from './Rich.tsx'
 import { RichEditor } from './rich-editor.ts'
 import type { SharedDraft } from './shared-draft.ts'
 
+/** How wide the page is drawn, as on a computer and as on a phone. */
 const WIDE = 1200
+const PHONE = 390
 /** How long to wait before asking a website that didn't answer again, in milliseconds. */
 const AGAIN = 3000
 
@@ -40,7 +42,8 @@ const STYLE = `[${FIELD}]{cursor:pointer}[contenteditable]{cursor:text;outline:n
 export const ready = (html: string, website: string) => html.replaceAll(/(["'(;]|, )\/(media|draft-files)\//g, `$1${location.origin}/$2/`).replace(/^(<!doctype html>)?/i, (start) => `${start}<base href="${website}/" target="_blank"><style>${STYLE}</style>`)
 
 /** The website draws the draft and the admin shows it, so this is the real page. With editing, people change it right there. */
-export function Preview({ id, stamp, website, editing }: { id: string; stamp: string; website: Answer<'get_page'>['website']; editing?: OnPage }) {
+export function Preview({ id, stamp, website, phone, editing }: { id: string; stamp: string; website: Answer<'get_page'>['website']; phone?: boolean; editing?: OnPage }) {
+  const wide = phone ? PHONE : WIDE
   /** The drawing that the page was loaded with. Another one loads a new page. */
   const [page, setPage] = useState<{ html: string; count: number }>()
   const [tries, setTries] = useState(0)
@@ -59,7 +62,7 @@ export function Preview({ id, stamp, website, editing }: { id: string; stamp: st
   const shown = useRef<{ stamp?: string; code?: number | undefined; revision?: number; waiting?: { html: string; revision: number; code: number | undefined } }>({})
   const latest = useRef(editing)
   latest.current = editing
-  const scale = Math.min(1, size.width / WIDE)
+  const scale = Math.min(1, size.width / wide)
   const idle = !editing?.draft.busy
   const [cursors, setCursors] = useState<Cursor[]>([])
   /** The rich text that someone is in. It stays while they use the bar or the box for it. */
@@ -244,9 +247,9 @@ export function Preview({ id, stamp, website, editing }: { id: string; stamp: st
   const box = where && rich && (asking === 'picture' ? <AddPicture editor={rich} done={() => { ask(undefined); rich.view.focus() }} /> : chosen!.kind === 'picture' && <PictureParts editor={rich} />)
   const parts = open && editing?.parts(open.paths, open.onlyAddress)
   return (
-    <div className="preview" ref={pane}>
+    <div className="preview" ref={pane} data-phone={phone || undefined}>
       {page ? <iframe key={page.count} ref={frame} title="The page, with your draft" sandbox="allow-same-origin" srcDoc={page.html} onLoad={loaded}
-          style={{ width: Math.max(WIDE, size.width), height: size.height / scale, transform: `scale(${scale})` }} />
+          style={{ width: Math.max(wide, size.width), height: size.height / scale, transform: `scale(${scale})` }} />
         : !(failure && website.on) && <p className="quiet">{website.on ? 'Drawing the page…' : 'The page shows here once the website is on.'}</p>}
       {at && page && <Mark box={at} long={current?.over} />}
       {over && page && over.path !== at?.path && <Mark box={over} over />}

@@ -649,8 +649,9 @@ test('someone sees what search engines would get, and changes it', async (t) => 
   const { document, press, sees, box, type, until } = await openScreens(t, it.admin.url, '/pages/home/edit')
   const result = (words: string) => until(words, () => document.querySelector('.result')?.textContent?.includes(words))
   await result('Your pages and templates stay in code.')
-  assert.equal([...document.querySelectorAll('label')].some((one) => one.textContent?.startsWith('Title in search')), false, 'the form stays short until someone wants more')
-  await press('Change what they get')
+  assert.ok(document.querySelector('.search')!.closest('[hidden]'), 'the form stays short until someone wants more')
+  await press('Search')
+  assert.ok(!document.querySelector('.search')!.closest('[hidden]'))
   await type('Description in search results', 'Too short')
   await result('Too short')
   await sees('The description is very short.')
@@ -658,6 +659,29 @@ test('someone sees what search engines would get, and changes it', async (t) => 
   tick.click()
   await sees('Search engines are told to leave this page out.')
   assert.equal((await it.call('get_page', { page: 'home' })).body.draft.seo_hidden, true)
+})
+
+test('the editor opens at what needs fixing, and shows the page as on a phone', async (t) => {
+  const it = await install(t)
+  const post = (await it.call('create_entry', { collection: 'posts', title: 'Half done' })).body
+  const { document, press, until } = await openScreens(t, it.admin.url, `/pages/${encodeURIComponent(post.id)}/edit?field=seo_description`)
+  const shown = () => [...document.querySelectorAll('.panel [aria-pressed=true]')].map((one) => one.textContent!.replace(/\d+$/, '')).join()
+  await until('the field to fix', () => document.activeElement?.closest('[data-field]')?.getAttribute('data-field') === 'seo_description')
+  assert.equal(shown(), 'Search')
+  assert.ok(document.querySelector('[data-field=summary]')!.closest('[hidden]'))
+  // Publishing leads to what’s missing, and its tab says how much there is.
+  await press('Publish')
+  await until('what’s missing', () => document.activeElement?.closest('[data-field]')?.getAttribute('data-field') === 'summary')
+  assert.equal(shown(), 'Content')
+  assert.match([...document.querySelectorAll('.panel button')].find((one) => one.textContent?.startsWith('Content'))!.getAttribute('aria-label')!, /^Content, \d+ to look at$/)
+  // As on a computer, and as on a phone.
+  await press('A computer')
+  await until('as on a computer', () => !document.querySelector('.preview[data-phone]'))
+  await press('A phone')
+  await until('as on a phone', () => document.querySelector('.preview[data-phone]'))
+  // Its name opens the list of the others.
+  await press('Half done')
+  await until('the list', () => document.querySelector('[role=dialog] input'))
 })
 
 test('the table of pages is searched, filtered, sorted, ticked and used from the keyboard', async (t) => {
