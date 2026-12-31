@@ -182,7 +182,7 @@ function WaitingChanges({ deploys, onServer, seeing, go, site }: { deploys: Depl
               {one.fields.length > 0 ? <Fields fields={one.fields} /> : <p>{one.kind === 'back' ? 'Someone took it down before. Publishing it puts it back.' : 'Visitors can’t see this page yet, so all of it is new.'}</p>}
               <div className="actions">
                 <a className="button" href={`/publish/changes/${encodeURIComponent(one.id)}`}>{one.kind === 'changed' ? 'See before and after' : 'See the page'}</a>
-                <a className="button" href={editPath(one.id)} aria-label={problem ? `Fix ${one.title}` : `Edit ${one.title}`}>{problem ? 'Fix it' : 'Edit'}</a>
+                <a className="button" href={editPath(one.id, problem?.field)} aria-label={problem ? `Fix ${one.title}` : `Edit ${one.title}`}>{problem ? 'Fix it' : 'Edit'}</a>
                 {one.kind === 'changed' && <button type="button" className="button calm" disabled={!!busy} onClick={() => toss(one)}>Discard these changes</button>}
               </div>
             </Row>
@@ -272,7 +272,7 @@ function Compare({ one, at, all, on, why, busy, website, tick, go, many, of, liv
     <div className="dock">
       <label><input type="checkbox" checked={on} disabled={!!why || busy} onChange={({ target }) => tick(target.checked)} /> {why ?? 'Goes live with the rest'}</label>
       <span className="help">{many} of {of} ticked</span>
-      <a className="button" href={editPath(one.id)}>{problem ? 'Fix it' : 'Edit'}</a>
+      <a className="button" href={editPath(one.id, problem?.field)}>{problem ? 'Fix it' : 'Edit'}</a>
       {next ? <button type="button" className="button main" onClick={() => to(next)}>Next change</button> : <a className="button main" href="/publish">Back to the list</a>}
     </div>
   </>

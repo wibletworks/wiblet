@@ -71,7 +71,7 @@ function Problems({ problems, report, fixes }: { problems: SeoProblem[]; report:
     <ul className="inner">{problems.map((one) => (
       <Line key={one.key} page={one.page} title={one.title} actions={<>
         {canWrite(one) && writing !== one.key && <button type="button" className="button" onClick={() => { setWriting(one.key); setPressed(true) }}>Write it</button>}
-        {one.field && <a className="button" href={editPath(one.page)} aria-label={`Fix it on ${one.title}`}>Fix it</a>}
+        {one.field && <a className="button" href={editPath(one.page, one.field)} aria-label={`Fix it on ${one.title}`}>Fix it</a>}
         <button type="button" className="button calm" disabled={fixes.busy} aria-label={`Ignore: ${one.title}. ${one.message}`} onClick={() => fixes.ignore(one.key, true)}>Ignore</button>
       </>}>{one.message}{canWrite(one) && writing === one.key && <WriteWords key={one.key} page={page(one.page)!} writing={fixes.writing} focus={pressed} />}</Line>
     ))}</ul>

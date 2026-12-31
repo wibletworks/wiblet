@@ -13,10 +13,12 @@ The admin has a light look, Day, and a dark one, Ink. It follows your device unt
 ## Edit a page
 
 1. Open **Pages**, choose a page and press **Edit page**. Every page of the website is in the list.
-2. Click any words on the page and type there. The form on the right shows the same words, and you can use that instead.
+2. Click any words on the page and type there. The form on the right, under **Content**, shows the same words, and you can use that instead.
 3. Your draft saves by itself, and **Draft saved** shows at the top.
 
-The website itself draws the page, so it’s how visitors will see it. On a small screen, **Form** and **Page** switch between the two.
+The website itself draws the page, so it’s how visitors will see it. The two buttons at the top show it as on a computer or as on a phone. On a small screen, **Page** has a tab of its own.
+
+Beside **Content** are **Search**, for what search engines get, and **History**. A number on a tab is how many things there are to look at. Press the page’s name to open another page.
 
 - **Finish:** press **Esc**, or **Enter** in one-line words such as a heading. **Cmd+Z** or **Ctrl+Z** undoes what you did, and leaves everyone else’s changes alone.
 - **Paragraphs:** in longer text, such as a post, **Enter** starts a new one and **Backspace** at the start joins it to the one before. Pasted text keeps its paragraphs and loses its formatting.
@@ -116,9 +118,9 @@ The earlier commits are in a table below. Press one to see the files it changed 
 
 ## Search and sharing
 
-At the bottom of each page’s form is what search engines and share previews get: the title, the description and the picture. **You don’t have to fill anything in.** They come from the page’s own words and its first picture, and they change when those do.
+Beside each page’s form, under **Search**, is what search engines and share previews get: the title, the description and the picture. **You don’t have to fill anything in.** They come from the page’s own words and its first picture, and they change when those do.
 
-- **Change what they get** to write your own title and description, or choose another picture. Empty one and it comes from the page again.
+- **Write your own** title and description, or choose another picture. Empty one and it comes from the page again.
 - **Anything worth improving** is listed there, such as a title that’s too long to show whole. It never stops you publishing.
 - **Keep this out of search engines** asks them to leave the page out. Anyone with the address can still open it, so it isn’t for secrets.
 
@@ -192,7 +194,7 @@ To put one on a page, open the page and find its picture field. **Choose from me
 
 ## Take something down
 
-At the bottom of the form, **Take it down** removes a page or post from the website at once, and from the pages that show it. Choose what people who open its address get: “not found”, another page, or word that it’s gone for good. The draft and history stay. Publish it again to put it back.
+At the bottom of **Content**, **Take it down** removes a page or post from the website at once, and from the pages that show it. Choose what people who open its address get: “not found”, another page, or word that it’s gone for good. The draft and history stay. Publish it again to put it back.
 
 A post that’s down can be deleted. The list keeps it under **Deleted**, where you can bring it back.
 

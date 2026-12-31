@@ -21,6 +21,8 @@ const ICONS = {
   columns: ['M4 5h16v14H4zM10 5v14M15 5v14'],
   menu: ['M4 7h16M4 12h16M4 17h16'],
   close: ['M6 6l12 12M18 6L6 18'],
+  desktop: ['M3 5h18v11H3zM9 20h6'],
+  phone: ['M7 3h10v18H7zM11 18h2'],
   check: ['M5 12.5l4.5 4.5L19 7.5'],
   circle: ['M5 12a7 7 0 1 0 14 0a7 7 0 1 0-14 0'],
   settings: ['M4 7h9M19 7h1M4 17h1M11 17h9', 'M16 4.5a2.5 2.5 0 1 0 .01 0zM8 14.5a2.5 2.5 0 1 0 .01 0z'],
