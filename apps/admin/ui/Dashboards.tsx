@@ -96,7 +96,7 @@ function Board({ blocks, still, lead, said, pick, picked }: { blocks: Shown[]; /
       <section key={index} data-show={show} data-wide={wide || show === 'text' || undefined} aria-label={title}>
         {(heading || isDrawn) && <div className="heading">{heading}{isDrawn && <button type="button" className="plain" onClick={() => setFlat((was) => { const next = new Set(was); if (!next.delete(name)) next.add(name); return next })}>{flat.has(name) ? 'As a chart' : 'As a table'}</button>}</div>}
         <div className="says">{inside}</div>
-        {alone && <p className="quiet alone">{alone}</p>}
+        {alone && alone !== said && <p className="quiet none-before">{alone}</p>}
         {pick && <button type="button" className="pick" aria-label={`Change ${title ?? 'the text'}`} aria-pressed={picked === index} onClick={() => pick(index)} />}
       </section>
     ) }
@@ -241,6 +241,8 @@ export function DashboardScreen({ id, go, plugins, onServer, search }: { id: str
   /** When one service is off, it's said once and not in every part. */
   const troubles = blocks.flatMap(({ trouble }) => trouble ?? [])
   const said = troubles.find((one, index) => troubles.indexOf(one) !== index)
+  const alones = blocks.flatMap(({ alone }) => alone ?? [])
+  const saidAlone = said ? undefined : alones.find((one, index) => alones.indexOf(one) !== index)
   const add = async (block: Saved) => { if (await save({ blocks: [...plain, block] })) { pick(plain.length); return true } return false }
   return (
     <div className="list-screen">
@@ -259,7 +261,8 @@ export function DashboardScreen({ id, go, plugins, onServer, search }: { id: str
           {failure && <Notice tone="stop" title="That didn’t work"><p>{failure.message}</p></Notice>}
           {said && <Notice title="Some numbers are missing"><p>{said} Wiblet asks again in a minute, and the rest is up to date.</p></Notice>}
           {filters.length > 0 && <div className="filters" aria-busy={picking || undefined}>{filters.map((one) => <Pick key={one.name} filter={one} value={one.options.find(({ value }) => query.has(one.name) && String(value ?? '') === query.get(one.name))?.value ?? (query.has(one.name) ? null : one.start)} choose={(value) => pickIn(one, value)} />)}</div>}
-          {blocks.length ? <Board blocks={blocks} said={said} lead={(data) => leadOf(data, plugins, onServer)} {...(changing && { pick: (index: number) => pick(index === picked ? undefined : index), picked })} />
+          {saidAlone && <p className="quiet none-before">{saidAlone}</p>}
+          {blocks.length ? <Board blocks={blocks} said={said ?? saidAlone} lead={(data) => leadOf(data, plugins, onServer)} {...(changing && { pick: (index: number) => pick(index === picked ? undefined : index), picked })} />
             : <div className="to-start"><div><h2>What do you want to keep an eye on?</h2><p className="help">Pick one to start with, or press Change to add parts one by one. An agent can fill it too.</p></div><Starts busy={busy} start={(name, parts) => void save({ blocks: parts, ...(title === 'New dashboard' && { title: name }) }).then((saved) => { if (saved) setChanging(false) })} /></div>}
         </div>
         {changing && <Side now={now} plain={plain} picked={picked !== undefined && plain[picked] ? picked : undefined} pick={pick} busy={busy} save={save} add={add} back={(number) => void act(call('restore_dashboard', { dashboard: id, number, revision }))} remove={() => void call('delete_dashboard', { dashboard: id }).then(() => go('/dashboards'), setFailure)} />}

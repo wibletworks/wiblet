@@ -617,7 +617,6 @@ td .plain { text-align: left; }
 .filters .choice { flex-wrap: wrap; margin: 0; }
 .filters .choice button { flex: none; white-space: nowrap; }
 .filters select { width: auto; max-width: 260px; margin: 0; }
-.filters[aria-busy] + .dashboard { opacity: 0.6; }
 .filter-set { display: grid; gap: 16px; padding-bottom: 20px; border: 0; border-bottom: 1px solid var(--line); }
 .filter-set legend { margin-bottom: 12px; font-weight: 600; }
 .filter-set > button { justify-self: start; }
@@ -640,7 +639,10 @@ td .plain { text-align: left; }
 .figures h2 { color: var(--soft); font-weight: 400; }
 .figures .says { display: flex; align-items: baseline; gap: 9px; }
 .figures b { font-weight: 400; white-space: nowrap; }
-.dashboard .alone { margin-top: 6px; }
+.none-before { max-width: none; margin-top: 6px; padding: 0; }
+.figures .none-before { order: -1; }
+.filters + .none-before { margin: -14px 0 26px; }
+.filters[aria-busy] ~ .dashboard { opacity: 0.6; }
 .figures strong { font-size: 26px; font-weight: 600; line-height: 1.2; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
 .pick { position: absolute; inset: -8px; border: 1px dashed var(--edge); border-radius: var(--radius-panel); background: none; cursor: pointer; }
 .pick:hover { background: color-mix(in srgb, var(--ink) 3%, transparent); }

@@ -1779,7 +1779,7 @@ test('a dashboard shows how things changed since the days before', async (t) => 
   await press('As a table')
   await until('the table', () => [...document.querySelectorAll('.dashboard th')].slice(0, 3).map((one) => one.textContent).join() === 'Day,How many,30 days earlier')
   await press('60 days')
-  await until('why not', () => document.querySelector('.alone')?.textContent?.includes('nothing to compare'))
+  await until('why not', () => document.querySelectorAll('.none-before').length === 1 && document.querySelector('.none-before')!.textContent === 'This only goes back 60 days, so there’s nothing to compare the last 60 days with.')
 })
 
 test('someone puts a dashboard together, and sees an agent change it', async (t) => {
