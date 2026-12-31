@@ -742,6 +742,8 @@ test('GitHub is reached at its other port when SSH’s own doesn’t get through
 port=22; case "$*" in *Port=443*) port=443;; esac
 echo "$port $*" >> '${tries}'
 if grep -q $port '${open}'; then exec git-upload-pack '${folder}'; fi
+# As ssh says it when a connection that was open goes silent.
+if grep -q silent '${open}'; then echo "Timeout, server github.com not responding." >&2; exit 255; fi
 echo "ssh: connect to host github.com port $port: Connection timed out" >&2; exit 255
 `, { mode: 0o755 })
   const path = process.env.PATH
@@ -776,6 +778,24 @@ echo "ssh: connect to host github.com port $port: Connection timed out" >&2; exi
   writeFileSync(open, '22')
   await it.admin.deploys!.look()
   assert.deepEqual(ports(), ['443', '22'])
+
+  // A build whose connection goes silent tries the other port, and doesn't wait for a quarter of an hour.
+  const two = commit('Two')
+  await it.admin.deploys!.look()
+  assert.match(readFileSync(tries, 'utf8'), /ServerAliveInterval=5 -o ServerAliveCountMax=3/)
+  ports()
+  writeFileSync(open, 'silent')
+  await me.post('bring_in_commit', { commit: two })
+  await it.admin.deploys!.idle()
+  const [failed] = (await me.post('deploys')).body.builds
+  assert.deepEqual([failed.commit, failed.state], [two, 'failed'])
+  assert.match(failed.log, /not responding.*The server that has it didn’t answer/s)
+  assert.deepEqual([new Set(ports()).size, failed.log.match(/\$ git fetch/g).length], [2, 1], 'at both ports, and the branch isn’t asked for as well')
+  writeFileSync(open, '22')
+  await me.post('bring_in_commit', { commit: two })
+  await it.admin.deploys!.idle()
+  assert.equal((await me.post('deploys')).body.builds[0].state, 'ready')
+
   writeFileSync(open, 'none')
   await it.admin.deploys!.look()
   now = (await me.post('deploys')).body

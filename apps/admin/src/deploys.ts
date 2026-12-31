@@ -92,6 +92,8 @@ const LOOK = MINUTE
 const LOOK_SOON = 5000
 const WAITS = 60 * MINUTE
 const SLOWEST = 15 * MINUTE
+/** Getting one commit, which is only slow for a very large repository. A connection that goes silent is noticed long before. */
+const FETCHING = 5 * MINUTE
 const KEPT = 5
 const LOG = 6000
 
@@ -108,9 +110,9 @@ export function repositoryAddress(given: string, here: boolean) {
 export const overSsh = (address: string) => { const url = URL.parse(address); return url?.protocol === 'https:' ? `git@${url.host}:${url.pathname.slice(1).replace(/\.git$/, '')}.git` : undefined }
 
 const NO_ANSWER = 'The server that has it didn’t answer. If that goes on, check that the server Wiblet runs on can connect to it, at port 22 for SSH and 443 for HTTPS.'
-/** It never got as far as asking for the repository, so this says nothing about the address or the key. */
+/** The connection never came, or went away, so this says nothing about the address or the key. */
 const unreached = (words: string) => words.endsWith(NO_ANSWER)
-const NOT_THERE = /connect to (host|address) .*: (Connection (timed out|refused)|No route to host|Network is unreachable)|Connection timed out|Operation timed out|banner exchange|Failed to connect to|Could not resolve host/i
+const NOT_THERE = /connect to (host|address) .*: (Connection (timed out|refused)|No route to host|Network is unreachable)|Connection timed out|Operation timed out|banner exchange|Timeout, server .* not responding|Connection (closed|reset) by|closed by remote host|Broken pipe|Operation too slow|Failed to connect to|Could not resolve host/i
 const onGitHub = (args: string[]) => args.some((one) => /^(ssh:\/\/)?git@github\.com[:/]/i.test(one))
 /** The line that matters of what git said, unless all it said is that Wiblet may not read this. */
 function gitSaid(words: string) {
@@ -197,7 +199,7 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
   async function run(name: string, args: string[], cwd: string, lasts: number, heard: (words: string) => void, at443 = false) {
     const child = spawn(name, args, {
       cwd, stdio: ['ignore', 'pipe', 'pipe'], detached: true,
-      env: { ...clean(), GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_NOSYSTEM: '1', GIT_SSH_COMMAND: `ssh -i '${keyFile}' -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile='${join(place, 'known_hosts')}' -o ConnectTimeout=10${at443 ? ' -o HostName=ssh.github.com -o Port=443 -o HostKeyAlias=github.com' : ''}`, npm_config_cache: join(place, 'npm'), npm_config_update_notifier: 'false' },
+      env: { ...clean(), GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_NOSYSTEM: '1', GIT_HTTP_LOW_SPEED_LIMIT: '1', GIT_HTTP_LOW_SPEED_TIME: '60', GIT_SSH_COMMAND: `ssh -i '${keyFile}' -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile='${join(place, 'known_hosts')}' -o ConnectTimeout=10 -o ServerAliveInterval=5 -o ServerAliveCountMax=3${at443 ? ' -o HostName=ssh.github.com -o Port=443 -o HostKeyAlias=github.com' : ''}`, npm_config_cache: join(place, 'npm'), npm_config_update_notifier: 'false' },
     })
     // Whatever it started goes with it.
     const end = () => { try { process.kill(-child.pid!, 'SIGKILL') } catch { /* It's gone. */ } }
@@ -321,11 +323,12 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
     changed()
     let log = ''
     const heard = (words: string) => { log = (log + words).slice(-LOG) }
-    const step = (name: string, args: string[], cwd: string) => { heard(`\n$ ${name} ${args.join(' ')}\n`); return command(name, args, cwd, SLOWEST, heard) }
+    const step = (name: string, args: string[], cwd: string, lasts = SLOWEST) => { heard(`\n$ ${name} ${args.join(' ')}\n`); return command(name, args, cwd, lasts, heard) }
     const finish = (state: Build['state'], problems?: PageProblem[]) => { setBuild(id, { state, doing: undefined, took: Math.round((Date.now() - Date.parse(one.startedAt)) / 1000), ...(state === 'failed' && { log: log.replaceAll(/\u001b\[[\d;]*m/g, '').trim() }), ...(problems?.length && { problems }) }); changed() }
     try {
       await readyFolder(command, code)
-      await step('git', ['fetch', '-q', '--depth', '1', '--', from.address, commit], code).catch(() => step('git', ['fetch', '-q', '--depth', '50', '--', from.address, `refs/heads/${from.branch}`], code))
+      // Some servers don't give a commit by its name. One that doesn't answer won't give the branch either.
+      await step('git', ['fetch', '-q', '--depth', '1', '--', from.address, commit], code, FETCHING).catch((error: Error) => { if (unreached(error.message)) throw error; return step('git', ['fetch', '-q', '--depth', '50', '--', from.address, `refs/heads/${from.branch}`], code, FETCHING) })
       await command('git', ['checkout', '-q', '-f', commit], code)
       await command('git', ['clean', '-ffdxq'], code)
       const [said = '', author = '', at = '', more = ''] = (await command('git', ['log', '-1', '--format=%s%x00%an%x00%cI%x00%b'], code)).trim().split('\0')
