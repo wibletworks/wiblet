@@ -1,5 +1,6 @@
 // The Forms plugin. Forms are written in the website's code, and work without JavaScript. What visitors send is kept beside the website, and the admin asks for it.
-import { createElement as h, type ComponentProps, type ReactNode } from 'react'
+import { createElement as h, Fragment, type ComponentProps, type ReactNode } from 'react'
+import { captchaPlace, captchaSettings, openCaptcha } from './captcha.ts'
 import { definePlugin, field, periodInput, periodOf, sendsEmail, useVisit, useWords, wordsId, type Block, type Cell, type Content, type Fields, type Params, type Period, type Plugin, type PluginContext, type Screen } from './index.ts'
 
 interface Common { label: string; help?: string; optional?: true }
@@ -18,6 +19,8 @@ export interface FormOptions<Names extends string = string> {
   thanks?: string
   /** Who gets an email about each one, until an owner says someone else in the admin. It needs a plugin that sends email. */
   notify?: string | string[]
+  /** Has Cloudflare check that a person is sending it, until someone switches that in the admin. It needs two keys, which the admin asks for. */
+  captcha?: boolean
 }
 export interface FormDefinition<Names extends string = string> extends FormOptions<Names> { /** Its name in forms(), which ties it to its answers. */ id: string }
 export function defineForm<const Names extends string>(form: FormOptions<Names>): FormDefinition<Names> {
@@ -32,11 +35,11 @@ const MOST = { text: 300, email: 254, phone: 60, longText: 10_000 }
 /** The addresses that each form was on when they were last drawn. Only the code knows which pages have one, so this finds out as it goes. */
 const drawnOn = new WeakMap<FormDefinition<any>, Set<string>>()
 /** The forms on the page that's being drawn. */
-let drawing = { path: '', forms: new Set<FormDefinition<any>>() }
+let drawing = { path: '', forms: new Set<FormDefinition<any>>(), captcha: false }
 const THANKS = 'Thank you. We have it.'
 
 /** What people can write about a form in the admin. Which questions there are, and what kind each is, stays in the code. */
-function wordsOf({ title, fields, button = 'Send', thanks = THANKS }: FormOptions): { fields: Fields; start: Content } {
+function wordsOf({ title, fields, button = 'Send', thanks = THANKS, captcha = false }: FormOptions): { fields: Fields; start: Content } {
   const asks = Object.entries(fields).map(([name, one]) => ({ name, one, called: one.label.length > 40 ? `${one.label.slice(0, 39).trimEnd()}…` : one.label }))
   return {
     fields: {
@@ -48,26 +51,29 @@ function wordsOf({ title, fields, button = 'Send', thanks = THANKS }: FormOption
       ])),
       button: field.text({ label: 'Button', max: 60 }),
       thanks: field.longText({ label: 'What people read once they’ve sent it' }),
+      captcha: field.toggle({ label: 'Captcha', help: 'Cloudflare checks that a person is sending it, on the live website. It needs two keys, which are with the Forms plugin’s settings.' }),
     },
     start: {
-      title, button, thanks,
+      title, button, thanks, captcha,
       ...Object.fromEntries(asks.flatMap(({ name, one }): [string, unknown][] => [[`ask_${name}`, one.label], [`help_${name}`, one.help ?? ''], ...(one.kind === 'choice' ? [[`choices_${name}`, one.options.map((choice) => ({ choice }))] as [string, unknown]] : [])])),
     },
   }
 }
 /** The form with what people wrote in place of what its code says. */
 const written = <Names extends string>(form: FormDefinition<Names>, says: Content): FormDefinition<Names> => ({
-  ...form, title: says.title as string, button: says.button as string, thanks: says.thanks as string,
+  ...form, title: says.title as string, button: says.button as string, thanks: says.thanks as string, captcha: says.captcha === true,
   fields: Object.fromEntries((Object.entries(form.fields) as [Names, FormField][]).map(([name, { help: _, ...one }]) => [name, { ...one, label: says[`ask_${name}`] as string, ...(says[`help_${name}`] ? { help: says[`help_${name}`] as string } : {}), ...(one.kind === 'choice' && { options: (says[`choices_${name}`] as { choice: string }[]).map(({ choice }) => choice) }) }])) as Record<Names, FormField>,
 })
 /** Everything a form needs, for drawing it your own way. <Form> uses this too. */
 export function useForm<Names extends string>(form: FormDefinition<Names>) {
   const { path, query, state, at: now, addressOf } = useVisit<FormState>('forms')
   if (!form.id) throw new Error(`The form “${form.title}” isn’t in the website’s plugins yet. Add it with plugins: [forms({ forms: { … } })] in src/site.tsx`)
-  if (drawing.path !== path) drawing = { path, forms: new Set() }
+  if (drawing.path !== path) drawing = { path, forms: new Set(), captcha: false }
   drawing.forms.add(form)
-  const { fields, button = '', thanks = '' } = written(form, useWords('forms', form.id))
+  const { fields, button = '', thanks = '', captcha } = written(form, useWords('forms', form.id))
   const mine = state?.form === form.id ? state : undefined
+  const sent = !mine && query.get('sent') === form.id
+  if (captcha && !sent) drawing.captcha = true
   const at = `form-${form.id}`
   const away: ComponentProps<'div'>['style'] = { position: 'absolute', left: -9999, width: 1, height: 1, overflow: 'hidden' }
   return {
@@ -76,14 +82,14 @@ export function useForm<Names extends string>(form: FormDefinition<Names>) {
     /** What someone reads once they've sent it. */
     thanks,
     /** Whether this visitor has just sent it. */
-    sent: !mine && query.get('sent') === form.id,
+    sent,
     /** What's wrong with all of it, if anything is. */
     trouble: mine && (mine.trouble ?? 'Look at the parts that are marked, then send it again.'),
     form: { id: at, method: 'post', action: `${addressOf('send')}#${at}` } as const,
-    /** Has to be inside the form. */
-    hidden: h('div', { style: away, 'aria-hidden': true },
+    /** Has to be inside the form, just above the button. The captcha shows here, if the form has one. */
+    hidden: h(Fragment, null, h('div', { style: away, 'aria-hidden': true },
       h('input', { type: 'hidden', name: '_form', value: form.id }), h('input', { type: 'hidden', name: '_page', value: path }), h('input', { type: 'hidden', name: '_at', value: now }),
-      h('label', null, 'Leave this empty', h('input', { name: '_more', tabIndex: -1, autoComplete: 'off' }))) as ReactNode,
+      h('label', null, 'Leave this empty', h('input', { name: '_more', tabIndex: -1, autoComplete: 'off' }))), captcha && captchaPlace) as ReactNode,
     field(name: Names) {
       const field = fields[name]
       const [id, problem, value] = [`${at}-${name}`, mine?.problems[name], mine?.values[name]]
@@ -208,10 +214,13 @@ const cell = (value: string) => `"${(/^[=+\-@\t\r]/.test(value) ? `'${value}` : 
 /** What visitors send faster than this is a machine. */
 const FASTEST = 2000
 const PER_MINUTE = 30
+/** Each one asks Cloudflare. */
+const TRIES_PER_MINUTE = 300
+const BUSY = 'A lot of people are sending this right now. Wait a minute, then send it again.'
 const DAY = 24 * 60 * 60_000
 const ELSEWHERE = 'Pages that aren’t there now'
 
-export function forms({ forms: all, keepDays }: { /** Each form under its name, which ties it to its answers. */ forms: Record<string, FormDefinition<any>>; /** Deletes answers once they're this old. Without it, they stay until someone deletes them. */ keepDays?: number }): Plugin {
+export function forms({ forms: all, keepDays, api }: { /** Each form under its name, which ties it to its answers. */ forms: Record<string, FormDefinition<any>>; /** Deletes answers once they're this old. Without it, they stay until someone deletes them. */ keepDays?: number; /** For trying the captcha against something other than Cloudflare. */ api?: string }): Plugin {
   const taken = new Map<FormDefinition<any>, string>()
   for (const [id, form] of Object.entries(all)) {
     // Its id is on the form itself, so with two of them every answer would land under the last one.
@@ -244,6 +253,7 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
     const answers = await answersIn(context).list(id, false)
     return answers.length ? rebuilt(id, answers) : find(context, id)
   }
+  const captcha = openCaptcha(api)
   /** When each form was last sent, to stop a flood. */
   const lately = new Map<string, number[]>()
   let tidied = 0
@@ -339,8 +349,17 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
   const inAll = (places: { title: string }[]) => (places.length > 2 ? `${places[0]!.title} and ${places.length - 1} more pages` : places.map(({ title }) => title).join(' and '))
   const addressIn = (form: FormDefinition) => Object.entries(form.fields).find(([, { kind }]) => kind === 'email')?.[0]
 
-  /** Why nobody hears about these forms, or didn't about some of what came. */
+  /** What's wrong with these forms: with their captcha, and why nobody hears about them, or didn't about some of what came. */
   async function troubles(context: PluginContext, forms = everyForm(context), /** Leads to the answers. */ linked = true): Promise<Block[]> {
+    const having = forms.filter((form) => form.captcha)
+    const wrong = having.length ? await captcha.trouble(context) : undefined
+    const which = having.length > 3 ? `${having.length} forms` : new Intl.ListFormat('en').format(having.map((form) => `“${called(context, form)}”`))
+    return [
+      ...(wrong ? [{ kind: 'notice' as const, title: wrong.untried ? `The captcha on ${which} hasn’t let anyone through yet` : `The captcha on ${which} isn’t working yet`, text: wrong.why, ...(wrong.keys && { secrets: true as const }) }] : []),
+      ...await unheard(context, forms, linked),
+    ]
+  }
+  async function unheard(context: PluginContext, forms: FormDefinition[], linked: boolean): Promise<Block[]> {
     const own = await hearingAll(context)
     const told = forms.filter((form) => (own.get(form.id) ?? [form.notify ?? []].flat()).length)
     const why = context.use(sendsEmail) ? context.use(sendsEmail)!.trouble() : 'No plugin that sends email is set up.'
@@ -531,15 +550,17 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
     const kindOf = (field: FormField) => field.kind === 'choice' ? `One of ${field.options.length}` : { text: 'Text', email: 'Email address', phone: 'Phone number', longText: 'Long text', tick: 'A box to tick' }[field.kind] + (field.kind === 'text' || field.kind === 'longText' ? `, up to ${(field.max ?? MOST[field.kind]).toLocaleString('en')}` : '')
     return [
       ...await headOf(context, form, 'form'),
+      ...(form.captcha ? await troubles(context, [form]) : []),
       { kind: 'beside', facts: true, left: [
         ...(on[0] ? [{ kind: 'page' as const, page: on[0].id, label: `It’s on ${on[0].title}`, at: `form-${form.id}` }] : []),
         { kind: 'heading', text: 'What it asks' },
         { kind: 'table', columns: ['Question', 'Kind', 'Needed'], rows: (Object.values(form.fields) as FormField[]).map((field) => ({ cells: [field.label, kindOf(field), field.optional ? 'No' : 'Yes'] })) },
-        { kind: 'text', text: 'Change the words has each question, its help, its choices, the button and the thanks. Which questions there are, and which have to be answered, is in the website’s code.' },
+        { kind: 'text', text: 'Change the words has each question, its help, its choices, the button and the thanks. It has the captcha too. Which questions there are, and which have to be answered, is in the website’s code.' },
       ], right: [{ kind: 'details', items: [
         ...(on.length ? [{ label: 'Shown on', value: inAll(on) }] : []),
         ...(beside.length ? [{ label: 'On that page too', value: beside.map((one) => called(context, one)).join(', ') }] : []),
         { label: 'Afterwards', value: `“${form.thanks}”` },
+        { label: 'Captcha', value: !form.captcha ? 'Off. It’s under Change the words' : await captcha.trouble(context).then((wrong) => wrong && !wrong.untried) ? 'On, but it isn’t working yet' : 'On' },
         { label: 'Taken for spam', value: 'A hidden box is filled in, or it’s sent within 2 seconds' },
         { label: 'Answers are kept', value: keepDays ? `For ${keepDays} days` : 'Until someone deletes them' },
       ] }] },
@@ -559,6 +580,7 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
     title: 'Forms',
     about: 'Forms, and their answers',
     uses: [sendsEmail],
+    settings: captchaSettings,
     tables: TABLES,
     words: Object.fromEntries(Object.entries(all).map(([id, form]) => [id, {
       what: 'form', title: form.title, called: 'title', ...wordsOf(form), page: { to: 'form', open: { form: id } },
@@ -568,8 +590,8 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
     pages: { newest: { title: 'Newest answers', show: newestPage, inside: true }, answers: { title: 'Answers', show: answersPage, inside: true }, results: { title: 'Results', show: resultsPage, inside: true }, emails: { title: 'Emails', show: emailsPage, inside: true }, form: { title: 'The form', show: formPage, inside: true } },
     everyPage(context, { path }) {
       tidy(context)
-      const here = drawing.path === path ? drawing.forms : new Set()
-      drawing = { path: '', forms: new Set() }
+      const { forms: here, captcha: hasCaptcha } = drawing.path === path ? drawing : { forms: new Set(), captcha: false }
+      drawing = { path: '', forms: new Set(), captcha: false }
       let isPage: boolean | undefined
       for (const form of Object.values(all)) {
         const known = drawnOn.get(form) ?? new Set()
@@ -577,7 +599,7 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
         // Anyone can ask for an address that isn't there, and a form in the layout is on that answer too.
         else if (!known.has(path) && (isPage ??= context.site.pages({ hidden: true }).some((one) => one.path === path))) drawnOn.set(form, known.add(path))
       }
-      return {}
+      return hasCaptcha ? { end: captcha.end(context) } : {}
     },
     routes: {
       async send(request, context) {
@@ -592,12 +614,21 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
         const now = Date.now()
         // Without the time that the form was opened, something else sent it.
         const spam = !!given.get('_more') || !given.get('_at') || !(now - Number(given.get('_at')) > FASTEST)
+        const back = (trouble: string, status: number) => context.page(request, page, { form: form.id, values, problems, trouble } satisfies FormState, status)
         const thanks = () => new Response(null, { status: 303, headers: { location: `${encodeURI(page)}?sent=${form.id}#form-${form.id}`, 'cache-control': 'no-store' } })
+        const recently = (what: string) => [...(lately.get(what) ?? []).filter((at) => now - at < 60_000), now]
+        if (!spam && form.captcha) {
+          // What doesn't get past it isn't counted with what people send, so a flood of that doesn't keep them out either.
+          const tries = recently(`tried ${form.id}`)
+          if (tries.length > TRIES_PER_MINUTE) return back(BUSY, 429)
+          lately.set(`tried ${form.id}`, tries)
+          if (await captcha.check(context, given.get('cf-turnstile-response')) === 'unproven') return back('We couldn’t tell that a person is sending this. What you wrote is still here. Wait for the check above the button, then send it again.', 422)
+        }
         // Spam is counted by itself, so a flood of it doesn't keep people out.
         const counted = `${spam ? 'spam ' : ''}${form.id}`
-        const recent = [...(lately.get(counted) ?? []).filter((at) => now - at < 60_000), now]
+        const recent = recently(counted)
         if (spam && recent.length > PER_MINUTE) return thanks()
-        if (recent.length > PER_MINUTE) return context.page(request, page, { form: form.id, values, problems, trouble: 'A lot of people are sending this right now. Wait a minute, then send it again.' } satisfies FormState, 429)
+        if (recent.length > PER_MINUTE) return back(BUSY, 429)
         lately.set(counted, recent)
         const answer: Answer = { id: crypto.randomUUID(), form: form.id, page, at: new Date(now).toISOString(), values, spam, ...(!spam && { email: PENDING }) }
         // It's kept before anything else, so nothing after this can lose it.
@@ -607,7 +638,7 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
         } catch (error) {
           // Such as while the database is away. What they wrote is only on this page, so they get it back.
           console.error('An answer to a form couldn’t be kept.', error)
-          return context.page(request, page, { form: form.id, values, problems, trouble: 'We couldn’t take this just now. Wait a minute, then send it again.' } satisfies FormState, 503)
+          return back('We couldn’t take this just now. Wait a minute, then send it again.', 503)
         }
         if (!answer.spam) { context.emit('form_sent', { form: form.id, page }); context.later(() => tell(form, answer, context)) }
         return thanks()
