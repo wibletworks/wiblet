@@ -296,7 +296,7 @@ export const team = definePage({ title: 'Team', path: '/team', fields: { names: 
   const until = async (path: string, what: RegExp) => { for (let tries = 0; ; tries++) { const html = await (await tester.go(`http://localhost:${testPort}${path}`)).text(); if (what.test(html)) return; assert.ok(tries < 200, html); await new Promise((done) => setTimeout(done, 30)) } }
   await until('/team', /Jo and Sam/)
   const publish = async (page: string) => me.post('publish_page', { page, revision: (await ask('get_page', { page })).revision })
-  assert.match((await publish('team')).body.message, /Put the code on draft live first/)
+  assert.match((await publish('team')).body.message, /Publish it together with that code/)
 
   const [{ id: first }] = (await ask('deploys')).builds
   await ask('put_live', { build: first })
@@ -328,4 +328,98 @@ export const team = definePage({ title: 'Team', path: '/team', fields: { names: 
   assert.equal((await ask('get_page', { page: 'team' })).draft.names, 'Jo and Sam')
   await push('Put it back', full, more)
   assert.deepEqual((({ extra, heading }) => [extra, heading])((await ask('get_page', { page: 'home' })).draft), ['Only new code has this', 'Changed in between'])
+})
+
+test('one publish puts code and pages live together, and one undo takes all of it back', async (t) => {
+  const it = await install(t)
+  const repo = repository(t)
+  writeFileSync(join(repo.folder, '.gitignore'), 'node_modules\ndist\n')
+  writeFileSync(join(repo.folder, 'src/notes.tsx'), `import { defineCollection, definePage, defineSection, field, Sections, useEntries } from 'wiblet'
+const words = defineSection({ title: 'Words', fields: { text: field.text({ label: 'Text' }) }, component: ({ content }) => <p>{content.text}</p> })
+export const notes = defineCollection({ title: 'Notes', item: 'note', path: '/notes', fields: { title: field.text({ label: 'Title' }) }, titledBy: 'title', start: { title: 'A note' }, component: ({ content }) => <h1>{content.title}</h1> })
+export const team = definePage({ title: 'Team', path: '/team', fields: { names: field.text({ label: 'Names' }), best: field.entry({ label: 'Best note', from: notes, optional: true }), rows: field.list({ label: 'Rows', item: 'row', optional: true, fields: { name: field.text({ label: 'Name' }) } }), parts: field.sections({ label: 'Parts', optional: true, of: { words } }) }, start: { names: 'Just us', rows: [{ name: 'One' }, { name: 'Two' }], parts: [] }, component: ({ content }) => <><h1>{content.names}</h1><Sections of={content.parts} /></> })
+`)
+  const site = join(repo.folder, 'src/site.tsx')
+  const plain = readFileSync(site, 'utf8')
+  const full = `import { notes, team } from './notes.tsx'\n${plain.replace('pages: { home }', 'collections: { notes },\n  pages: { home, team }')}`
+  writeFileSync(site, full)
+  repo.commit('Begin')
+  const live = await startHost({ key, data: join(repo.place, 'live'), port: 0 })
+  t.after(() => live.stop())
+  const [port, testPort] = [await freePort(), await freePort()]
+  await it.admin.stop()
+  it.admin = await it.openAdmin(live.url, undefined, key, undefined, { port, address: `http://localhost:${port}`, deploys: { data: join(repo.place, 'server'), test: { address: `http://localhost:${testPort}`, port: testPort } } })
+  const me = browser(it)
+  await me.post('join', { token: it.admin.firstLink!.split('#')[1], name: 'Jo', email: 'jo@example.com', password: 'correct horse battery' })
+  const ask = async (name: string, input: object = {}) => { const { status, body } = await me.post(name, input); assert.equal(status, 200, body.message); return body }
+  const push = async (message: string, code: string, home?: (code: string) => string) => { writeFileSync(site, code); const commit = repo.commit(message, home); await ask('build_now'); await it.admin.deploys!.idle(); return commit }
+  const change = async (page: string, changes: object) => ask('save_draft', { page, revision: (await ask('get_page', { page })).revision, changes })
+  const seen = async (path: string) => { const response = await fetch(live.url + path); return response.ok ? await response.text() : response.status }
+  await ask('connect_repository', { address: repo.folder })
+  await it.admin.deploys!.idle()
+  assert.equal((await ask('deploys')).builds[0].log, undefined)
+
+  // The first time, everything goes, and an entry goes before the page that shows it.
+  await ask('create_entry', { collection: 'notes', title: 'Hello' })
+  await ask('create_entry', { collection: 'notes', title: 'Bad' })
+  await change('notes/bad', { title: '' })
+  await change('team', { best: 'notes/hello' })
+  let now = await ask('waiting_changes')
+  assert.deepEqual([now.code.first, now.code.message, now.code.adds, now.last], [true, 'Begin', [], undefined])
+  assert.deepEqual(now.changes.map(({ id, kind, needsCode, needs, problems }: any) => [id, kind, needsCode, needs.map(({ id }: any) => id), problems.length]), [['home', 'new', 'all', [], 0], ['team', 'new', 'all', ['notes/hello'], 0], ['notes/bad', 'new', 'all', [], 1], ['notes/hello', 'new', 'all', [], 0]])
+  assert.equal((await ask('list_pages')).waiting, 5)
+  const everything = ({ code, changes }: any) => ({ ...(code && { build: code.build }), pages: changes.map(({ id, revision }: any) => ({ page: id, revision })) })
+  const reader = (await me.post('agents', { name: 'Drafter', level: 'edit' })).body.token
+  assert.equal((await it.call('publish_changes', everything(now), { authorization: `Bearer ${reader}` })).status, 403)
+  now = await ask('publish_changes', everything(now))
+  assert.deepEqual([now.code, now.publishing, now.last.pages.map(({ id }: any) => id), now.last.left.map(({ id }: any) => id), now.last.canUndo], [undefined, undefined, ['home', 'notes/hello', 'team'], ['notes/bad'], true])
+  assert.match(await seen('/team') as string, /Just us/)
+  assert.deepEqual(now.changes.map(({ id }: any) => id), ['notes/bad'])
+  await ask('delete_entry', { entry: 'notes/bad' })
+
+  // Newer code with a page more, without another one and without a section's kind, beside changes to the words.
+  await change('team', { names: 'Jo', rows: [{ name: 'One' }, { name: 'Three' }], parts: [{ section: 'words', text: 'Some words' }] })
+  now = await ask('waiting_changes')
+  assert.deepEqual([now.code, now.changes[0].fields], [undefined, [
+    { field: 'names', label: 'Names', live: 'Just us', draft: 'Jo' }, { field: 'rows.1.name', label: 'Rows 2, Name', live: 'Two', draft: 'Three' }, { field: 'parts', label: 'Parts', live: '', draft: '1 section' },
+  ]])
+  await ask('publish_changes', everything(now))
+  const [{ id: first }] = (await ask('deploys')).builds
+  const about = "import { definePage, field } from 'wiblet'\nconst about = definePage({ title: 'About', path: '/about', fields: { words: field.text({ label: 'Words' }) }, start: { words: 'All about it' }, component: ({ content }) => <h1>{content.words}</h1> })\n"
+  await push('Tidy up', about + plain.replace("import { definePage", '//').replace('pages: { home }', 'pages: { home, about }'))
+  const newest = await push('Say more', about + plain.replace('pages: { home }', 'pages: { home, about }'), (code) => code.replace('<h1>', '<h1 id="newer">'))
+  await change('home', { heading: 'Newer words' })
+  now = await ask('waiting_changes')
+  assert.deepEqual([now.code.commit, now.code.commits.map(({ message }: any) => message), now.code.adds.map(({ id }: any) => id), now.code.takesAway.map(({ id }: any) => id), now.code.goesBack], [newest, ['Say more', 'Tidy up'], ['about'], ['team', 'notes'], undefined])
+  assert.deepEqual(now.changes.map(({ id, needsCode }: any) => [id, needsCode]), [['home', undefined], ['about', 'all']])
+  // A page of its own can go without the code, and one that needs the code can't.
+  now = await ask('publish_changes', { pages: [everything(now).pages[1]] })
+  assert.match(now.last.left[0].message, /needs code|code that’s live/)
+  assert.equal(now.last.canUndo, false)
+  // Whoever looked before someone else changed it is told.
+  const old = everything(now)
+  await change('home', { heading: 'Newest words' })
+  now = await ask('publish_changes', old)
+  assert.deepEqual([now.last.code.message, now.last.pages.map(({ id }: any) => id), /Someone changed the draft/.test(now.last.left[0].message)], ['Say more', ['about'], true])
+  assert.deepEqual([/All about it/.test(await seen('/about') as string), /id="newer"/.test(await seen('/') as string), await seen('/team')], [true, true, 404])
+
+  // All of it back, and none of the words are gone.
+  now = await ask('undo_publish', { publish: now.last.id })
+  assert.deepEqual([(await ask('deploys')).live.now, await seen('/about'), /Jo<\/h1><p>Some words/.test(await seen('/team') as string)], [first, 404, true])
+  assert.deepEqual([now.last.undone.by, now.last.canUndo, now.code.message, now.changes.map(({ id, kind }: any) => [id, kind])], ['Jo', false, 'Say more', [['home', 'changed'], ['about', 'back']]])
+  assert.match((await me.post('undo_publish', { publish: now.last.id })).body.message, /undone already/)
+
+  // Code that has the page, and not the section that's on it.
+  await push('Fewer kinds', full.replace("from './notes.tsx'", "from './fewer.tsx'"))
+  writeFileSync(join(repo.folder, 'src/fewer.tsx'), readFileSync(join(repo.folder, 'src/notes.tsx'), 'utf8').replace('of: { words }', "of: { other: defineSection({ title: 'Other', fields: {}, component: () => null }) }"))
+  await push('Fewer kinds', full.replace("from './notes.tsx'", "from './fewer.tsx'"))
+  now = await ask('waiting_changes')
+  assert.deepEqual([now.code.takesAway, now.code.hides.map(({ id, fields }: any) => [id, fields])], [[], [['team', ['Parts']]]])
+  // And words go back to what they were, when only words were published.
+  now = await ask('waiting_changes')
+  await ask('publish_changes', { pages: [everything(now).pages[0]] })
+  assert.match(await seen('/') as string, /Newest words/)
+  await ask('undo_publish', { publish: (await ask('waiting_changes')).last.id })
+  assert.doesNotMatch(await seen('/') as string, /Newest words/)
+  assert.equal((await ask('get_page', { page: 'home' })).draft.heading, 'Newest words')
 })

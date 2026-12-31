@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react'
 import type { Build, Deploys } from '../src/deploys.ts'
 import { call, type Answer, type ApiError } from './api.ts'
 import { ago, Copy, exactly, Icon, Notice, useRepeating } from './parts.tsx'
+import { count } from './Publish.tsx'
 
 /** What it's busy with, in the order it does them. */
 const DOING = [['code', 'Get the code'], ['packages', 'Install its packages'], ['build', 'Build the website'], ['draft', 'Start the draft website']] as const
@@ -68,12 +69,12 @@ export function Deploy({ owner, site }: { owner: boolean; site: Answer<'list_pag
           {tested?.problems && <><p className="trouble">On the draft website, {tested.problems.map(({ path }) => path).join(', ')} {tested.problems.length === 1 ? 'fails' : 'fail'}. {tested.problems[0]!.message}</p><p>If it needs a key or another setting, give it a test value under <a href="/secrets">Secrets</a>.</p></>}
           <div className="actions">
             {tested && test && <a className="button" href={test.link} target="_blank" rel="noreferrer">Open the draft website <Icon name="external" /></a>}
-            {tested && tested.id !== live.now && <button type="button" className="button main" disabled={!!busy || !!tested.problems} onClick={() => putLive(tested.id)}>{busy === tested.id ? 'Putting it live…' : 'Put this live'}</button>}
+            {tested && tested.id !== live.now && <a className="button main" href="/publish">{shown ? 'Look it over and publish' : 'Put the website live'}</a>}
           </div>
         </section>
         <section aria-labelledby="on-live">
           <h2 id="on-live">Live</h2>
-          {shown ? <><strong>{words(shown)}</strong>{by(shown)}</> : <p>{live.trouble ?? 'Nothing is live yet. Put this code live, and then publish the pages.'}</p>}
+          {shown ? <><strong>{words(shown)}</strong>{by(shown)}</> : <p>{live.trouble ?? 'Nothing is live yet. Look at the draft website first, and put it live when you’re happy with it.'}</p>}
           {shown && live.trouble && <p className="trouble">{live.trouble}</p>}
           <div className="actions">{shown && <a className="button" href={live.url} target="_blank" rel="noreferrer">Open the website <Icon name="external" /></a>}</div>
         </section>
@@ -114,8 +115,6 @@ export function Deploy({ owner, site }: { owner: boolean; site: Answer<'list_pag
     </div>
   )
 }
-
-const count = (many: number, what: string) => `${many} ${what}${many === 1 ? '' : 's'}`
 
 function Steps({ doing, started }: { doing: Build['doing']; started: boolean }) {
   const at = DOING.findIndex(([name]) => name === doing)

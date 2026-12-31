@@ -24,6 +24,7 @@ export async function openStore(keeping: Keeping) {
   const documents = new Map((await ask<{ page: string; state: Uint8Array }>`SELECT page, state FROM documents`).map(({ page, state }) => [page, state]))
   /** Every version there has ever been, by its id alone. What's in the old ones is only looked up when someone asks. */
   const versions = new Set((await ask<{ version: string }>`SELECT version FROM versions`).map(({ version }) => version))
+  const ever = new Set((await ask<{ page: string }>`SELECT DISTINCT page FROM versions WHERE reached_website`).map(({ page }) => page))
   interface VersionRow { version: string; content: Content; published_by: string; published_at: Date }
   const release = ({ version, content, published_by, published_at }: VersionRow): Release => ({ version, publishedAt: at(published_at)!, by: published_by, content })
   const live = new Map((await ask<VersionRow & { page: string }>`SELECT live.page, version, content, published_by, published_at FROM live JOIN versions USING (version)`).map((row) => [row.page, release(row)]))
@@ -96,10 +97,13 @@ export async function openStore(keeping: Keeping) {
       return (await ask<VersionRow>`SELECT version, published_by, published_at FROM versions WHERE page = ${page} AND reached_website ORDER BY published_at DESC, number DESC LIMIT 100`).map((row) => { const { content: _, ...about } = release(row); return about })
     },
 
+    /** Whether visitors could ever see it. */
+    everLive: (page: string) => ever.has(page),
     live: (page: string): Release | undefined => live.get(page),
     setLive(page: string, one: Release) {
       store.addVersion(page, one)
       live.set(page, copy(one))
+      ever.add(page)
       save(`reached ${one.version}`, 'UPDATE versions SET reached_website = true WHERE version = $1', [one.version])
       save(`live ${page}`, 'INSERT INTO live VALUES ($1, $2) ON CONFLICT (page) DO UPDATE SET version = excluded.version', [page, one.version])
     },

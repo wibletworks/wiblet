@@ -116,6 +116,34 @@ a.button { color: inherit; text-decoration: none; }
 .builds .actions { justify-content: end; }
 .builds li > :is(details, .help) { grid-column: 1 / -1; }
 .builds summary { width: max-content; color: var(--soft); font-size: 14px; cursor: pointer; }
+/* What's waiting to go live. */
+.publish > header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.publish .note, .publish .last { margin-top: 16px; }
+.last { display: grid; justify-items: start; gap: 8px; padding: 14px 16px; border-radius: 10px; background: var(--desk); }
+.last .icon { width: 13px; height: 13px; }
+.last ul { display: grid; gap: 4px; }
+.last .actions { flex-wrap: wrap; align-items: center; }
+.changes { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; column-gap: 14px; margin-top: 10px; border-block: 1px solid var(--line); }
+.changes > li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: start; padding: 14px 0; }
+.changes > li + li { border-top: 1px solid var(--line); }
+.changes > li > input { width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--action); }
+.changes > li > div { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.changes > li > .state { margin-top: 1px; }
+.changes > li > .button { margin-top: -6px; }
+.changes [data-off] label { color: var(--soft); }
+.changes label strong { font-weight: 600; }
+.changes :is(.path, .when) { color: var(--soft); font-size: 14px; }
+.changes p { max-width: 76ch; margin-top: 4px; }
+.changes summary { width: max-content; max-width: 100%; color: var(--soft); font-size: 14px; cursor: pointer; }
+.changes details { margin-top: 2px; }
+.changes details ul { display: grid; gap: 4px; margin: 6px 0 4px 1em; }
+.changes dl { display: grid; gap: 10px; margin: 8px 0 4px; }
+.changes dl > div { display: grid; gap: 2px; }
+.changes dt { font-weight: 600; font-size: 14px; }
+.changes del { color: var(--soft); text-decoration-color: var(--stop); }
+.changes ins { text-decoration: none; color: var(--live); }
+nav .how-many { min-width: 20px; margin-left: auto; padding: 0 6px; border-radius: 10px; background: color-mix(in srgb, var(--wait) 18%, transparent); color: var(--wait); font-size: 12px; font-weight: 600; line-height: 20px; text-align: center; }
+
 /* What Wiblet is doing to set up a website, one after another. */
 .steps { display: grid; gap: 10px; margin-top: 20px; }
 .steps li { display: flex; align-items: center; gap: 10px; color: var(--soft); }
@@ -437,6 +465,8 @@ td .plain { text-align: left; }
   .builds { grid-template-columns: minmax(0, 1fr) auto; }
   .builds .actions { grid-column: 1 / -1; justify-content: start; }
   .builds .actions:empty { display: none; }
+  .changes { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .changes > li > .button { grid-column: 2; justify-self: start; margin-top: 8px; }
   aside nav a { min-height: 44px; }
   aside nav .under { padding-left: 9px; }
   .dashboard section { grid-column: 1 / -1; }
