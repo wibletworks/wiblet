@@ -130,7 +130,7 @@ Open the form under **Forms**, then **The form**, and press **Change the words**
 
 Answers that came before keep the words that were sent with them. So if you change a choice, **Results** counts the old ones as something the form no longer offers.
 
-An agent or a script does the same with `get_page`, `save_draft` and `publish_page`. The form called `contact` in `forms({ forms: { contact } })` has the id `_forms.contact`, and its fields are `title`, `button`, `thanks`, and `ask_`, `help_` and `choices_` with the name of each question.
+An agent or a script does the same with `get_page`, `save_draft` and `publish_page`. The form called `contact` in `forms({ forms: { contact } })` has the id `_forms.contact`, and its fields are `title`, `button`, `thanks`, `captcha`, and `ask_`, `help_` and `choices_` with the name of each question.
 
 ### What visitors send
 
@@ -154,6 +154,27 @@ A page’s editor lists the forms that are on it. Agents get the same with `form
 A form can be on several pages, and **Results** says how many came from each. A page can have several forms. For two forms that ask the same, call `defineForm` twice: one form can’t have two names.
 
 Forms can’t take files yet.
+
+### Ask for a captcha
+
+A form can have Cloudflare check that a person is sending it, with [Turnstile](https://www.cloudflare.com/products/turnstile/). It’s free, and most people only see a box that ticks itself. It’s off until someone switches it on for a form.
+
+1. In Cloudflare, under **Turnstile**, add a widget with the website’s address. It doesn’t matter where the domain is. **Managed** is the mode to choose.
+2. In the admin, open **Settings**, **Plugins**, **Forms**, and paste both keys. An owner has to do this.
+3. Open the form under **Forms**, press **Change the words**, turn on **Captcha** and publish.
+
+An agent does the last step with `captcha` in `save_draft`. In the code, `captcha: true` in `defineForm` is what a form starts as. An agent can set the site key, which visitors’ browsers get anyway. It can’t read or set the secret one.
+
+- **The website’s server checks it,** before an answer is kept or emailed. A check works once and lasts five minutes, and the browser gets a new one by itself.
+- **Someone who doesn’t get past it** is back on the page with what they wrote still there, and can try again. Those tries aren’t kept anywhere.
+- **If it can’t be checked,** because a key is missing or wrong or Cloudflare can’t be reached, the form works without it and **Forms** says why. A real message matters more than some spam.
+- **It needs JavaScript,** which the rest of the form doesn’t. The page says so to whoever has none, or blocks it.
+- **It loads from `challenges.cloudflare.com`,** and only on pages that show such a form. Say so in your privacy policy. If you put a `Content-Security-Policy` in front of the website, let that address into `script-src` and `frame-src`, and let inline scripts through.
+- **It takes the page’s light or dark look** where the form is, works with the keyboard and a screen reader, and speaks the visitor’s language.
+- **The draft website doesn’t ask,** and neither does your own computer, unless its `.env` has both keys. Cloudflare has [keys for trying it](https://developers.cloudflare.com/turnstile/troubleshooting/testing/) that always say yes or no.
+- **The other spam checks stay.** What fills in the hidden box or is sent within two seconds still goes to **Spam**.
+
+If you lay out a form with `useForm`, it shows where `hidden` is, so put that just above the button.
 
 ### Get an email about each one
 
