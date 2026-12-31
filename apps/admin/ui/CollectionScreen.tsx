@@ -2,26 +2,26 @@ import { useState, type FormEvent } from 'react'
 import { slugFrom } from 'wiblet/content'
 import { call, type Answer, type ApiError } from './api.ts'
 import { PagesTable, editPath } from './PagesTable.tsx'
-import { Icon, Notice, Panel, useRepeating, websiteTrouble } from './parts.tsx'
+import { Icon, Notice, OutOfDate, Panel, useLook, websiteTrouble } from './parts.tsx'
 
 export function CollectionScreen({ id, go }: { id: string; go: (path: string) => void }) {
   const [list, setList] = useState<Answer<'list_entries'>>()
   const [failure, setFailure] = useState<ApiError>()
   const [adding, setAdding] = useState(false)
-  const refresh = () => call('list_entries', { collection: id }).then((answer) => { setList(answer); setFailure(undefined) }, setFailure)
-  useRepeating(() => void refresh(), 5)
+  const { off, look } = useLook(() => call('list_entries', { collection: id }), setList, 5)
 
-  if (failure && !list) return <div className="screen"><Notice tone="stop" title="This list didn’t open"><p>{failure.message}</p></Notice></div>
+  if (off && !list) return <div className="screen"><Notice tone="stop" title="This list didn’t open"><p>{off.message}</p></Notice></div>
   const { collection, entries, deleted, website } = list ?? {}
   const add = collection && <button type="button" className="button main" onClick={() => setAdding(true)}><Icon name="add" /> New {collection.item}</button>
   return (
     <div className="list-screen">
       <header><h1>{collection?.title ?? ' '}</h1>{!!(entries?.length || deleted?.length) && add}</header>
       {website && !website.on && <Notice title={websiteTrouble(website)}><p>{website.message} You can still add and edit drafts.</p></Notice>}
-      {failure && <Notice tone="stop" title="The list may be out of date"><p>{failure.message}</p></Notice>}
+      <OutOfDate off={off} />
+      {failure && <Notice tone="stop" title="That didn’t work"><p>{failure.message}</p></Notice>}
       {adding && <NewEntry collection={collection!} done={(made) => (made ? go(editPath(made)) : setAdding(false))} />}
       <PagesTable key={id} id={`collection-${id}`} one={collection?.item ?? 'entry'} many={collection?.title.toLowerCase() ?? 'entries'} pages={list && [...entries!, ...deleted!.map((entry) => ({ ...entry, deleted: true as const }))]} go={go}
-        bringBack={(entry) => void call('undelete_entry', { entry }).then(refresh, setFailure)}
+        bringBack={(entry) => { setFailure(undefined); void call('undelete_entry', { entry }).then(look, setFailure) }}
         empty={<div className="empty"><strong>No {collection?.title.toLowerCase()} yet</strong><p>Each new {collection?.item} starts from the template in the website’s code. Give it a title, fill it in, and publish it when it’s ready.</p>{!deleted?.length && add}</div>} />
     </div>
   )

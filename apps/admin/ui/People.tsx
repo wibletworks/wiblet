@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import { call, door, signInSettings, type Answer, type ApiError, type Session, type SignInSettings } from './api.ts'
-import { ago, Copy, exactly, Icon, Initials, Notice, useRepeating } from './parts.tsx'
+import { ago, Copy, exactly, Icon, Initials, Notice, OutOfDate, useLook } from './parts.tsx'
 import { AccountForm, Elsewhere } from './SignIn.tsx'
 
 export function People({ session, changed, signOut }: { session: Session; changed: (session: Session) => void; signOut: () => void }) {
@@ -12,11 +12,10 @@ export function People({ session, changed, signOut }: { session: Session; change
   /** Whose row has its buttons out. */
   const [changing, setChanging] = useState<string>()
   const owner = !!session.me?.owner
-  const refresh = () => call('list_people', {}).then((answer) => { setList(answer); setFailure(undefined) }, setFailure)
-  useRepeating(() => void refresh(), 10)
-  const act = (work: Promise<unknown>) => void work.then(() => { setRemoving(undefined); setChanging(undefined); return refresh() }, setFailure)
+  const { off, look: refresh } = useLook(() => call('list_people', {}), setList, 10)
+  const act = (work: Promise<unknown>) => { setFailure(undefined); void work.then(() => { setRemoving(undefined); setChanging(undefined); return refresh() }, setFailure) }
 
-  if (!list) return <div className="screen reading" aria-busy={!failure}><h1>People</h1>{failure ? <Notice tone="stop" title="The list didn’t load"><p>{failure.message}</p></Notice> : <div className="waiting" />}</div>
+  if (!list) return <div className="screen reading" aria-busy={!off}><h1>People</h1>{off ? <Notice tone="stop" title="The list didn’t load"><p>{off.message}</p></Notice> : <div className="waiting" />}</div>
   if (!list.signIn) return (
     <div className="screen reading">
       <h1>People</h1>
@@ -31,6 +30,7 @@ export function People({ session, changed, signOut }: { session: Session; change
         <h1>People</h1>
         {owner && !inviting && <button type="button" className="button main" onClick={() => { setInviting(true); setLink(undefined) }}><Icon name="add" /> Invite someone</button>}
       </div>
+      <OutOfDate off={off} />
       {failure && <Notice tone="stop" title="That didn’t work"><p>{failure.message}</p></Notice>}
       {inviting && <Invite done={(made) => { setInviting(false); if (made) { setLink({ said: `Send this to ${made.name} yourself. It works once, for 7 days, and lets them make an account.`, link: made.link }); void refresh() } }} />}
       {link && <div className="command" role="status"><p>{link.said}</p><code>{link.link}</code><Copy text={link.link} label="Copy the link" /></div>}

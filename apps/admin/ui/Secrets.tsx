@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { SecretRow } from '../src/operations.ts'
 import { call, type Answer, type ApiError } from './api.ts'
-import { ago, exactly, Notice, useRepeating } from './parts.tsx'
+import { ago, exactly, Notice, OutOfDate, useLook } from './parts.tsx'
 
 type Where = 'test' | 'live'
 const PLACES = { test: 'Draft', live: 'Live' } as const
@@ -10,12 +10,11 @@ const PLACES = { test: 'Draft', live: 'Live' } as const
 export function Secrets({ owner, onServer }: { owner: boolean; onServer: boolean }) {
   const [list, setList] = useState<Answer<'list_secrets'>>()
   /** Why the list didn't load, and why a change didn't work. */
-  const [off, setOff] = useState<ApiError>()
   const [failure, setFailure] = useState<ApiError>()
   const [done, setDone] = useState<{ said: string; problems: { path: string; message: string }[] }>()
   const [open, setOpen] = useState<{ name: string; where: Where; what: 'set' | 'remove' }>()
   const [busy, setBusy] = useState(false)
-  useRepeating(() => { if (!busy) call('list_secrets', {}).then((now) => { setList(now); setOff(undefined) }, setOff) }, 10)
+  const { off } = useLook(() => call('list_secrets', {}), setList, 10, busy)
   const act = (work: Promise<Answer<'set_secret'>>, said: string) => { setBusy(true); setFailure(undefined); void work.then((now) => { setList(now); setDone({ said, problems: now.problems }); close() }, setFailure).finally(() => setBusy(false)) }
   const begin = (next: NonNullable<typeof open>) => { setOpen(next); setFailure(undefined); setDone(undefined) }
   /** Whoever uses the keyboard goes on from the row they were in. */
@@ -54,7 +53,7 @@ export function Secrets({ owner, onServer }: { owner: boolean; onServer: boolean
   return (
     <div className="screen">
       <h1>Secrets</h1>
-      {off && <Notice tone="stop" title="This may be out of date"><p>{off.message}</p></Notice>}
+      <OutOfDate off={off} />
       {done && (done.problems.length ? <Notice title={done.said}><p>The website still doesn’t work everywhere. It may need another one too.</p>{done.problems.slice(0, 3).map((one) => <p key={one.path} className="said-by">{one.path && <><code>{one.path}</code> </>}{one.message}</p>)}</Notice> : <p className="after" role="status">{done.said}</p>)}
       {trouble && folder && <Notice tone="stop" title="The website’s code doesn’t run"><p className="said-by">{trouble}</p></Notice>}
       {missing.length > 0 && <Notice title={`The ${folder ? '' : 'live '}website still needs ${missing.length === 1 ? 'one' : missing.length}`}><p>{missing.map((one, index) => <span key={one.name}>{index > 0 && ', '}<code>{one.name}</code></span>)}</p></Notice>}

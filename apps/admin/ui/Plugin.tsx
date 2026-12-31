@@ -59,7 +59,8 @@ export function PluginPart({ plugin, place, page, at, params: always = NONE, qui
   const [failure, setFailure] = useState<ApiError>()
   const [busy, setBusy] = useState(false)
   const asked = useRef(0)
-  const look = () => { const mine = ++asked.current; return call('plugin_screen', { plugin, place, ...(page && { page }), params: { ...always, ...params } }).then((answer) => { if (mine === asked.current) { setShown({ blocks: answer.blocks, key }); setFailure(undefined) } }, (error) => { if (mine === asked.current) setFailure(error) }) }
+  const missed = useRef(0)
+  const look = () => { const mine = ++asked.current; return call('plugin_screen', { plugin, place, ...(page && { page }), params: { ...always, ...params } }).then((answer) => { if (mine === asked.current) { missed.current = 0; setShown({ blocks: answer.blocks, key }); setFailure(undefined) } }, (error) => { if (mine === asked.current && (++missed.current > 1 || shown?.key !== key)) setFailure(error) }) }
   // What's open may have changed by the time that something is done.
   const latest = useRef(look)
   latest.current = look

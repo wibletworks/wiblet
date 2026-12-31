@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { call, type Answer, type ApiError } from './api.ts'
 import { History } from './Editor.tsx'
-import { ago, Copy, exactly, Icon, Notice, State, useRepeating, websiteTrouble } from './parts.tsx'
+import { ago, Copy, exactly, Icon, Notice, OutOfDate, State, useLook, websiteTrouble } from './parts.tsx'
 import { editPath, pagePath } from './PagesTable.tsx'
 import { PluginPart } from './Plugin.tsx'
 import { ready } from './Preview.tsx'
@@ -13,16 +13,14 @@ type Site = Answer<'list_pages'>
 
 export function Details({ id, go, site }: { id: string; go: (path: string) => void; site: Site | undefined }) {
   const [page, setPage] = useState<Page>()
-  const [failure, setFailure] = useState<ApiError>()
   const [tab, setTab] = useState('overview')
   /** What someone did here, and how to take it back. */
   const [did, setDid] = useState<{ undo?: () => void; trouble?: ApiError; busy?: boolean }>()
   const latest = useRef(id)
   latest.current = id
-  const refresh = () => call('page_overview', { page: id }).then((answer) => { if (latest.current === id) { setPage(answer); setFailure(undefined) } }, (error: ApiError) => { if (latest.current === id) setFailure(error) })
-  useRepeating(() => void refresh(), 5)
+  const { off: failure, look: refresh } = useLook(() => call('page_overview', { page: id }), (answer) => { if (answer.id === latest.current) setPage(answer) }, 5)
   // The next page takes this one's place once it's here, so the tab and the keyboard stay where they are.
-  useEffect(() => { setDid(undefined); setFailure(undefined); if (page && page.id !== id) void refresh() }, [id])
+  useEffect(() => { setDid(undefined); if (page && page.id !== id) void refresh() }, [id])
   const act = (work: () => Promise<(() => void) | undefined>) => {
     setDid({ busy: true })
     const say = (now: typeof did) => { if (latest.current === id) { setDid(now); void refresh() } }
@@ -57,7 +55,7 @@ export function Details({ id, go, site }: { id: string; go: (path: string) => vo
         </div>
       </header>
       {!page.website.on && <Notice title={websiteTrouble(page.website)}><p>{page.website.message} {!page.inCode && 'You can still edit the draft.'}</p></Notice>}
-      {failure && <Notice tone="stop" title="This may be out of date"><p>{failure.message}</p></Notice>}
+      <OutOfDate off={failure} />
       {did?.trouble && <Notice tone="stop" title="That didn’t work"><p>{did.trouble.message}</p></Notice>}
       {did?.undo && <div className="undo" role="status">That version is in the draft now. Visitors see it once you publish it. <button type="button" className="plain" onClick={did.undo}>Undo</button></div>}
       {tabs.length > 1 && <div className="views" role="group" aria-label="About this page">{tabs.map(([name, label, many]) => <button key={name} type="button" aria-pressed={shown === name} onClick={() => setTab(name)}>{label}{!!many && <span className="many" data-bad={name === 'search' || undefined}>{many}</span>}</button>)}</div>}

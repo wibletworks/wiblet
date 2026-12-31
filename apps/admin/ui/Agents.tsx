@@ -1,7 +1,7 @@
 import { useId, useState, type FormEvent } from 'react'
 import { agents, type AgentList, type ApiError } from './api.ts'
 import type { Level } from '../src/access.ts'
-import { ago, Copy, exactly, Icon, Notice, useRepeating } from './parts.tsx'
+import { ago, Copy, exactly, Icon, Notice, OutOfDate, useLook } from './parts.tsx'
 
 const LEVELS: Record<Level, { can: string; more: string }> = {
   publish: { can: 'Edit and publish', more: 'It can do everything you can, except decide who signs in.' },
@@ -30,15 +30,16 @@ export function Agents({ onServer = false, onlyHere = false }: { onServer?: bool
   const [making, setMaking] = useState<{ name: string; level: Level }>()
   const [made, setMade] = useState<{ name: string; token: string }>()
   const [removing, setRemoving] = useState<string>()
-  useRepeating(() => { agents().then(setList, setFailure) }, 10)
+  const { off } = useLook(() => agents(), setList, 10)
   const change = (given: object) => agents(given).then((now) => { setList(now); setFailure(undefined); return now })
   const make = (event: FormEvent) => { event.preventDefault(); if (making) change(making).then(({ token }) => { setMade({ name: making.name.trim(), token: token! }); setMaking(undefined) }, setFailure) }
-  if (!list) return <div className="screen reading" aria-busy={!failure}><h1>Agents</h1>{failure ? <Notice tone="stop" title="The list didn’t load"><p>{failure.message}</p></Notice> : <div className="waiting" />}</div>
+  if (!list) return <div className="screen reading" aria-busy={!off}><h1>Agents</h1>{off ? <Notice tone="stop" title="The list didn’t load"><p>{off.message}</p></Notice> : <div className="waiting" />}</div>
   const command = (title: string, text: string, then: string) => <div className="command"><strong>{title}</strong><code>{text}</code><Copy text={text} label="Copy the command" /><p>{then}</p></div>
   return (
     <div className="screen reading">
       <h1>Agents</h1>
       <p>An agent such as Claude Code or Codex can work on the website with you, over MCP. You choose how much it can do, and its name shows on what it changes.</p>
+      <OutOfDate off={off} />
       {failure && <Notice tone="stop" title="That didn’t work"><p>{failure.message}</p></Notice>}
 
       <h2>Connected</h2>
