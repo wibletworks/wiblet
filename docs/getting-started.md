@@ -17,6 +17,8 @@ There are four places, and each step says which one it’s about:
 - **Git, and somewhere to push the code,** such as GitHub. The admin gets your website from there.
 - **The address of the admin,** such as `https://admin.example.com`, and an account there. An owner makes you one under **Settings**, **People**.
 
+**No admin on a server yet?** Steps 2 to 4 and 6 to 9 only need your own computer, so you can try those first. To go live, [set Wiblet up on a server](deploying.md#set-it-up). You’re its owner then.
+
 One Wiblet runs one website. In the admin, look under **Settings**, **Repository**. If there’s a repository already, that’s your company’s website: clone that one, run `npm install`, and go on from [step 3](#3-run-it). The first `npm run dev` may open your browser to let your computer copy what’s live. Leave out step 5.
 
 ## 2. Make the website

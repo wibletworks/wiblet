@@ -2,7 +2,7 @@
 
 **Please don’t open an issue about a security problem,** because everyone can read those.
 
-Report it in private on GitHub: open the [Security tab](https://github.com/wibletworks/wiblet/security) of this repository and press **Report a vulnerability**. Only the people who look after Wiblet see it. Say what someone could do with it, and how to make it happen. Leave out other people’s data.
+Report it in private on GitHub: open [Security and quality](https://github.com/wibletworks/wiblet/security) in this repository and press **Report a vulnerability**. Only the people who look after Wiblet see it. Say what someone could do with it, and how to make it happen. Leave out other people’s data.
 
 This is an alpha from a small team, so there’s no promise about how fast an answer comes. Fixes go in the newest version only.
 
