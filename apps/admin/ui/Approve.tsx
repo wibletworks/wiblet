@@ -2,6 +2,7 @@
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import { approve, type ApiError, type Asking, type Session } from './api.ts'
 import { LevelPicker } from './Agents.tsx'
+import { CanDo } from './Settings.tsx'
 import { Door } from './SignIn.tsx'
 import { Notice } from './parts.tsx'
 
@@ -19,8 +20,8 @@ export function Approve({ session: { me, signIn } }: { session: Session & { me: 
   }
   if (!asking || !typed) return <Door title={failure ? 'That agent can’t connect' : 'Asking the agent…'}>{failure && <><p>{failure.message}</p><p><a href="/">Go to Wiblet</a></p></>}</Door>
   return (
-    <Door title={`Let ${asking.name} in?`}>
-      <p>It wants to {asking.level === 'read' ? 'look at this website’s content' : 'work on this website'} for you{signIn && <>, <strong>{me.name}</strong></>}. You can remove it on the Agents screen at any time.</p>
+    <Door title={`Let ${asking.name} in?`} beside={<div className="with-that"><h2>With that, it can</h2><CanDo level={typed.level} /></div>}>
+      <p>It wants to {asking.level === 'read' ? 'look at this website’s content' : 'work on this website'} for you{signIn && <>, <strong>{me.name}</strong></>}. You can remove it under Settings, Agents at any time.</p>
       <form className="account" onSubmit={(event: FormEvent) => { event.preventDefault(); answer({ answer: 'yes', ...typed }) }}>
         <div className="field">
           <label htmlFor={id}>What to call it</label>

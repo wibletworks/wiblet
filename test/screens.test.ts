@@ -1205,7 +1205,7 @@ test('an owner connects a repository, and sees why it doesn’t build', async (t
   // This website runs from its code, so nothing can be sent to it.
   await page.sees('runs a build that was copied there by hand')
   await page.press('Use another repository')
-  await page.sees('Before you connect it')
+  await page.sees('only connect one whose authors you trust')
 })
 
 test('an owner sets a secret, hears why one doesn’t work, and never sees it again', async (t) => {
@@ -1583,8 +1583,8 @@ test('an owner connects a repository, puts the whole website live, and goes back
   await page.type('Repository', repo.folder)
   await page.press('Connect')
   await page.sees('Wiblet is setting up')
-  await page.sees('all of it is in this admin now')
-  await page.follow('Put the website live')
+  await page.sees('Everything in the code is in this admin now')
+  await page.follow('Review and publish')
   await page.sees('This puts all of it up at once')
   await page.press('Put the website live')
   await page.sees('Jo Park published the code and Home')
@@ -1619,7 +1619,7 @@ test('an owner connects a repository, puts the whole website live, and goes back
   await page.sees('The repository has no branch called “nowhere”')
   await page.press('Disconnect')
   await page.press('Disconnect it')
-  await page.sees('Before you connect it')
+  await page.sees('only connect one whose authors you trust')
 })
 
 test('the menu keeps collections under one entry, and what’s set up once in Settings', async (t) => {

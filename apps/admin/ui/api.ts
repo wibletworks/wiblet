@@ -35,6 +35,8 @@ export interface Session {
   /** Why signing in there didn't work, said once. */
   problem?: string
 }
+/** The website's front page, as any visitor gets it. Nothing is in it until there is one. */
+export const frontPage = () => ask<{ name?: string; url?: string; html?: string }>('/api/front')
 /** Runs when the admin says that nobody is signed in on this screen. */
 export const signedOut: { heard?: () => void } = {}
 

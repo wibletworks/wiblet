@@ -135,7 +135,7 @@ export function Places({ now, latest }: { now: Deploys; latest: CommitRow | unde
 
 /** What went wrong is said last. */
 const endOf = (log: string) => log.trimEnd().split('\n').slice(-6).join('\n')
-const forAgent = (one: CommitRow) => `Our website didn’t build at commit ${one.commit.slice(0, 7)}. This is the end of what it said:\n\n${one.log}`
+export const forAgent = (one: Pick<CommitRow, 'commit' | 'log'>) => `Our website didn’t build at commit ${one.commit.slice(0, 7)}. This is the end of what it said:\n\n${one.log}`
 
 const GITHUB = /^(?:https:\/\/|(?:ssh:\/\/)?git@)github\.com[/:]([\w.-]+\/[\w.-]+?)(?:\.git)?$/
 /** One commit: what bringing it in does here, which files it changed, and how it built. */

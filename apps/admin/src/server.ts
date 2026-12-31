@@ -117,6 +117,18 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
     changed()
   }
 
+  /** The website's front page as anyone gets it, for beside the sign-in form. Nothing's here until visitors can see one. It's asked for once a minute at most, however many look. */
+  let front: { at: number; answer: Promise<{ name?: string; url?: string; html?: string }> } | undefined
+  const frontPage = () => {
+    if (!front || Date.now() - front.at > 60_000) front = { at: Date.now(), answer: (async () => {
+      const response = await fetch(`${websiteUrl}/`, { signal: AbortSignal.timeout(5000), redirect: 'error' })
+      const html = response.ok && response.headers.get('content-type')?.startsWith('text/html') ? await response.text() : ''
+      const name = (store.liveSite() ?? store.website())?.name
+      return html && html.length < 3_000_000 ? { ...(name && { name }), url: website.url, html } : {}
+    })().catch(() => ({})) }
+    return front.answer
+  }
+
   /** Signing in and out, which has to work for someone who isn't. */
   async function door(request: IncomingMessage, response: ServerResponse, action: string) {
     const now = async (given?: Me) => {
@@ -283,6 +295,7 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
       if (!isOurs(request)) return send(response, 403, { message: 'This came from another website.' })
       const json = request.method === 'POST' && request.headers['content-type'] === 'application/json'
       const action = path.slice(5)
+      if (action === 'front' && request.method === 'GET') return send(response, 200, await frontPage())
       if ((action === 'me' && request.method === 'GET') || (json && ['sign_in', 'sign_out', 'start', 'link', 'join', 'elsewhere', 'join_up'].includes(action))) return door(request, response, action)
       const me = await who(request)
       if (!me) throw new Problem('signed_out', 'Sign in to carry on.')

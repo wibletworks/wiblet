@@ -60,6 +60,26 @@ test('nobody signs in until the first person makes an account, and then everybod
   assert.ok((await sam.me()).me, 'only that browser')
 })
 
+test('the front page is beside the sign-in form once visitors can see it, and nothing else is', async (t) => {
+  const it = await install(t)
+  const sam = await owner(it)
+  const front = async () => (await fetch(`${it.admin.url}/api/front`)).json() as Promise<{ name?: string; url?: string; html?: string }>
+  assert.deepEqual(await front(), {}, 'not even its name, before anything is public')
+  const { body: home } = await sam.post('get_page', { page: 'home' })
+  const { body: saved } = await sam.post('save_draft', { page: 'home', revision: home.revision, changes: { heading: 'For everyone' } })
+  await sam.post('publish_page', { page: 'home', revision: saved.revision })
+  const { body: draft } = await sam.post('get_page', { page: 'home' })
+  await sam.post('save_draft', { page: 'home', revision: draft.revision, changes: { heading: 'Not yet for anyone' } })
+  // It asks the website once a minute at most.
+  assert.deepEqual(await front(), {})
+  const later = Date.now() + 61_000
+  t.mock.method(Date, 'now', () => later)
+  const { name, url, html } = await front()
+  assert.deepEqual([name, url], ['Wiblet docs', it.site.url])
+  assert.match(html!, /For everyone/)
+  assert.doesNotMatch(html!, /Not yet for anyone/)
+})
+
 test('wrong passwords say nothing about who has an account, and run out', async (t) => {
   const it = await install(t)
   await owner(it)
