@@ -21,7 +21,7 @@ interface Kept { search: string; view: string; sort?: string; down?: boolean; fi
 const kept = new Map<string, Kept>()
 const shownFor = (id: string): Record<string, boolean> => { try { return JSON.parse(localStorage.getItem(`columns-${id}`) ?? '{}') } catch { return {} } }
 
-export function Table<Row extends { id: string }>({ id, one, many, rows, columns, views, facets = [], name, words, open, edit, go, empty, plain, more, keyed, chosen }: {
+export function Table<Row extends { id: string }>({ id, one, many, rows, columns, views, facets = [], name, words, open, edit, go, empty, plain, tight, more, keyed, chosen }: {
   id: string
   /** What one row is, as in “page”. */
   one: string
@@ -45,6 +45,8 @@ export function Table<Row extends { id: string }>({ id, one, many, rows, columns
   empty: ReactNode
   /** There's too little in it to search. */
   plain?: boolean
+  /** It may hold one row or hundreds. With a few, search, columns and views that say nothing new are left out. */
+  tight?: true
   /** Something more beside how many there are. */
   more?: ReactNode
   /** What someone can do with the rows they ticked. */
@@ -56,6 +58,8 @@ export function Table<Row extends { id: string }>({ id, one, many, rows, columns
   const [popped, pop] = useState<'filter' | 'columns'>()
   /** The row that the keyboard is on. */
   const [at, setAt] = useState<string>()
+  /** Drawing hundreds at once is slow, so more come as someone goes down. */
+  const [most, setMost] = useState(200)
   const search = useRef<HTMLInputElement>(null)
   const body = useRef<HTMLTableSectionElement>(null)
   const change = (more: Partial<Kept>) => { const next = { ...now, ...more }; kept.set(id, next); setNow(next) }
@@ -69,6 +73,9 @@ export function Table<Row extends { id: string }>({ id, one, many, rows, columns
     return () => document.removeEventListener('keydown', typed)
   }, [])
 
+  const big = !tight || (rows?.length ?? 0) >= 8
+  const some = tight ? views.filter(({ key, has }, index) => !index || key === now.view || rows?.some(has)) : views
+  const tabs = tight && now.view === views[0]!.key && some.every(({ has }) => rows?.every(has)) ? [] : some
   const view = views.find(({ key }) => key === now.view) ?? views[0]!
   const looksFor = now.search.trim().toLowerCase()
   // A filter may name something that has gone since.
@@ -81,6 +88,7 @@ export function Table<Row extends { id: string }>({ id, one, many, rows, columns
   const visible = columns.filter(({ key, off }, index) => !index || (shown[key] ?? !off))
   const picked = listed.filter((row) => ticked.has(row.id))
   const here = listed.some((row) => row.id === at) ? at : listed[0]?.id
+  const find = `Find ${/^[aeiou]/.test(one) ? 'an' : 'a'} ${one}`
   const clear = () => change({ search: '', filters: {} })
 
   const tick = (row: Row) => setTicked((was) => { const next = new Set(was); if (!next.delete(row.id)) next.add(row.id); return next })
@@ -89,7 +97,7 @@ export function Table<Row extends { id: string }>({ id, one, many, rows, columns
   const move = (event: KeyboardEvent<HTMLTableRowElement>, row: Row) => {
     if (event.target !== event.currentTarget || event.metaKey || event.ctrlKey || event.altKey) return
     const to = { ArrowDown: 1, ArrowUp: -1 }[event.key]
-    if (to) body.current!.querySelectorAll<HTMLElement>('tr')[listed.indexOf(row) + to]?.focus()
+    if (to) { if (listed.indexOf(row) > most - 20) setMost(most + 100); body.current!.querySelectorAll<HTMLElement>('tr')[listed.indexOf(row) + to]?.focus() }
     else if (event.key === 'Enter') { const path = open(row); if (path) go(path) }
     else if (event.key === 'e' && edit && keyed !== false) { const to = edit(row); if (to) go(to.path) }
     else if (event.key === 'x' && chosen) tick(row)
@@ -104,9 +112,9 @@ export function Table<Row extends { id: string }>({ id, one, many, rows, columns
   }
 
   return <>
-    {views.length > 1 && <div className="views" role="group" aria-label="Views">{views.map(({ key, label, has }) => <button key={key} type="button" aria-pressed={key === view.key} onClick={() => change({ view: key })}>{label} {rows && <span className="many">{rows.filter(has).length}</span>}</button>)}</div>}
-    {!plain && <div className="table-tools" onKeyDown={(event) => { if (event.key === 'Escape') pop(undefined) }} onBlur={(event) => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) pop(undefined) }}>
-      <label className="find"><Icon name="search" /><input ref={search} type="search" value={now.search} placeholder={`Find a ${one}`} aria-label={`Find a ${one}`} spellCheck={false} onChange={(event) => change({ search: event.target.value })} onKeyDown={(event) => { if (event.key === 'ArrowDown') { event.preventDefault(); body.current?.querySelector<HTMLElement>('tr')?.focus() } }} /><kbd>/</kbd></label>
+    {tabs.length > 1 && <div className="views" role="group" aria-label="Views">{tabs.map(({ key, label, has }) => <button key={key} type="button" aria-pressed={key === view.key} onClick={() => change({ view: key })}>{label} {rows && <span className="many">{rows.filter(has).length}</span>}</button>)}</div>}
+    {!plain && (big || cut) && <div className="table-tools" onKeyDown={(event) => { if (event.key === 'Escape') pop(undefined) }} onBlur={(event) => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) pop(undefined) }}>
+      <label className="find"><Icon name="search" /><input ref={search} type="search" value={now.search} placeholder={find} aria-label={find} spellCheck={false} onChange={(event) => change({ search: event.target.value })} onKeyDown={(event) => { if (event.key === 'ArrowDown') { event.preventDefault(); body.current?.querySelector<HTMLElement>('tr')?.focus() } }} /><kbd>/</kbd></label>
       {options.length > 0 && <span className="pops">
         <button type="button" className="button" aria-expanded={popped === 'filter'} onClick={() => pop(popped === 'filter' ? undefined : 'filter')}><Icon name="filter" /> Filter</button>
         {popped === 'filter' && <div className="drop">{options.map(({ key, label, all }) => <div key={key} role="group" aria-label={label}><h3>{label}</h3>{all.map((value) => <button key={value} type="button" aria-pressed={now.filters[key] === value} onClick={() => { const { [key]: was, ...others } = now.filters; change({ filters: was === value ? others : { ...others, [key]: value } }) }}>{value}{now.filters[key] === value && <Icon name="check" />}</button>)}</div>)}</div>}
@@ -120,14 +128,14 @@ export function Table<Row extends { id: string }>({ id, one, many, rows, columns
     {!rows ? <div className="rows" aria-busy="true"><table><tbody>{Array.from({ length: 9 }, (_, row) => <tr key={row} className="grey"><td /><td><i style={{ width: 130 + (row * 37) % 90 }} /></td><td data-leaves="phone"><i style={{ width: 170 - (row * 23) % 60 }} /></td><td data-leaves="phone"><i style={{ width: 80 }} /></td></tr>)}</tbody></table></div>
       : !rows.some(views[0]!.has) && view === views[0] ? <div className="rows">{empty}</div>
       : !listed.length ? <div className="rows"><div className="empty"><strong>{cut ? `No ${one} matches` : 'Nothing here now'}</strong><p>{cut ? 'Try fewer words, or clear the filters.' : `Every ${one} is under ${views[0]!.label}.`}</p><button type="button" className="button" onClick={cut ? clear : () => change({ view: views[0]!.key })}>{cut ? 'Clear' : `Show ${views[0]!.label.toLowerCase()}`}</button></div></div>
-      : <div className="rows">
+      : <div className="rows" onScroll={({ currentTarget: box }) => { if (most < listed.length && box.scrollHeight - box.scrollTop - box.clientHeight < 600) setMost(most + 100) }}>
         <table>
           <thead><tr>
             <th className="tick">{chosen && <input type="checkbox" aria-label="Tick all" checked={picked.length === listed.length} ref={(box) => { if (box) box.indeterminate = picked.length > 0 && picked.length < listed.length }} onChange={() => setTicked(new Set(picked.length === listed.length ? [] : listed.map((row) => row.id)))} />}</th>
             {visible.map(({ key, label, by, leaves }) => <th key={key} data-leaves={leaves} aria-sort={by && now.sort === key ? now.down ? 'descending' : 'ascending' : undefined}>{by ? <button type="button" onClick={() => sort(key)}>{label}{now.sort === key && <Icon name={now.down ? 'down' : 'up'} />}</button> : label}</th>)}
             {edit && <th data-leaves="phone"><span className="unseen">{keyed === false ? 'What you can do' : 'Open to edit'}</span></th>}
           </tr></thead>
-          <tbody ref={body}>{listed.map((row) => (
+          <tbody ref={body}>{listed.slice(0, most).map((row) => (
             <tr key={row.id} tabIndex={row.id === here ? 0 : -1} data-opens={open(row) ? '' : undefined} data-ticked={ticked.has(row.id) ? '' : undefined} onFocus={() => setAt(row.id)} onKeyDown={(event) => move(event, row)} onClick={(event) => press(event, row)}>
               <td className="tick">{chosen && <input type="checkbox" tabIndex={-1} aria-label={`Tick ${name(row)}`} checked={ticked.has(row.id)} onChange={() => tick(row)} />}</td>
               {visible.map(({ key, show, leaves }) => <td key={key} data-leaves={leaves}>{show(row)}</td>)}

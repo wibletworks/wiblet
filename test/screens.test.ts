@@ -1293,8 +1293,9 @@ test('an owner changes who hears about a form, and one form’s addresses never 
   await fetch(`${it.site.url}/_plugins/forms/send`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ _form: 'play', _page: '/', _at: '1', _more: '', name: 'The Tides', email: 'tides@example.com', about: 'Four of us, and a loud drummer.' }) })
   const screen = await openScreens(t, it.admin.url, '/plugins/forms')
   // With more than one, the start says how each is doing, and what came last whichever it's for.
-  await screen.sees('1in 30 days1 this week. One address gets an email about each.')
-  await screen.sees('Just in')
+  await screen.sees('1 in 30 days, 1 this week')
+  await screen.sees('bookings@gigs.example')
+  await screen.follow('Newest answers')
   await screen.follow('The Tides')
   await screen.sees('from Home')
   await screen.follow('Forms')

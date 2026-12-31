@@ -1,9 +1,10 @@
 // Draws what a plugin says. The plugin runs with the website, so all that gets here is words and numbers.
 import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
-import type { Act, Block, Cell, Out, Params, ScreenPlace, ShownPage, Target } from 'wiblet'
+import type { Act, Block, Cell, ListCell, Out, Params, ScreenPlace, ShownPage, Target } from 'wiblet'
 import { call, type Answer, type ApiError } from './api.ts'
 import { ago, Art, exactly, Icon, Notice, useRepeating } from './parts.tsx'
 import { Picture } from './Picture.tsx'
+import { Table } from './Table.tsx'
 
 const isTime = (text: string) => /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(text)
 const said = (text: string, short = false) => (isTime(text) ? <time dateTime={text} title={exactly(text)}>{short ? ago(text) : exactly(text)}</time> : text)
@@ -23,8 +24,9 @@ export function PluginScreen({ plugin, page, at }: { plugin: Described; page: st
   const on = blocks ? part.page : page
   const head = blocks?.[0]?.kind === 'head' ? blocks[0] : undefined
   const rest = blocks?.slice(head ? 1 : 0) ?? []
-  /** It takes the rest of the screen, and its two sides move by themselves. */
-  const box = rest.findIndex(({ kind }) => kind === 'mailbox')
+  /** One that takes the rest of the screen, and what's in it moves by itself. */
+  const box = rest.findIndex(({ kind }) => kind === 'mailbox' || kind === 'list')
+  const list = rest[box]
   const title = head?.title ?? plugin.pages.find(({ name }) => name === on)?.title ?? plugin.title
   return (
     <div className="list-screen">
@@ -38,7 +40,7 @@ export function PluginScreen({ plugin, page, at }: { plugin: Described; page: st
         <Pieces blocks={box < 0 ? rest : rest.slice(0, box)} part={part} />
         {blocks && !page && box < 0 && plugin.reads && <p className="when">Its code can also read {plugin.reads.map((one, index) => <span key={one}>{index > 0 && ', '}{one === 'content' ? 'everything that’s published' : <code>{one}</code>}</span>)}.</p>}
       </div>
-      {box >= 0 && <Pieces blocks={rest.slice(box)} part={part} />}
+      {list?.kind === 'list' ? <List id={`${plugin.name} ${on ?? ''}`} block={list} lead={lead} go={at.go} /> : box >= 0 && <Pieces blocks={rest.slice(box)} part={part} />}
     </div>
   )
 }
@@ -165,6 +167,7 @@ export function Piece({ block, lead, use, busy }: PieceProps & { block: Block })
   if (block.kind === 'details') return <Facts items={block.items} />
   if (block.kind === 'empty' && block.steps) return <First block={block} lead={lead} />
   if (block.kind === 'empty') return <div className="empty"><Art name={block.art ?? 'tray'} /><strong>{block.title}</strong><p>{block.text}</p>{(block.link || block.out) && <div className="actions">{block.link && <Leading className="button main" {...lead(block.link)}>{block.link.label}</Leading>}{block.out?.map((one) => <Away key={one.label} out={one} />)}</div>}</div>
+  if (block.kind === 'list') return null
   if (block.kind === 'rows') return <Each block={block} lead={lead} use={use} busy={busy} />
   if (block.kind === 'mailbox') return <Mailbox block={block} lead={lead} use={use} busy={busy} />
   if (block.kind === 'beside') return <div className="side-by-side" data-facts={block.facts}><div className="plugin"><Pieces blocks={block.left} part={{ key: 'left', lead, use, busy }} /></div><div className="plugin"><Pieces blocks={block.right} part={{ key: 'right', lead, use, busy }} /></div></div>
@@ -220,11 +223,10 @@ function Each({ block: { items, empty = 'Nothing yet.' }, lead, use, busy }: Pie
   return (
     <ul className="each" data-numbers={items.some(({ value }) => value !== undefined) || undefined}>{items.map(({ title, note, days, value, valueNote, said: words, at, acts, ...target }) => {
       const opens = target.to !== undefined || target.open
-      const most = Math.max(...days ?? [], 1)
       return (
         <li key={`${title} ${JSON.stringify(target)}`} data-opens={opens ? '' : undefined}>
           <div className="its-name">{opens ? <Leading {...lead(target)}>{title}</Leading> : <strong>{title}</strong>}{note && <span className="when">{note}</span>}</div>
-          {days && <span className="small-columns" aria-hidden="true">{days.map((one, index) => <i key={index} style={{ height: one ? `${Math.max(one / most * 100, 14)}%` : 0 }} />)}</span>}
+          {days && small(days)}
           {value !== undefined && <div className="its-number"><strong>{value}</strong>{valueNote && <span className="when">{valueNote}</span>}</div>}
           {(words || at) && <div className="its-last">{at && <span className="when">{said(at, true)}</span>}{words && <p>{words}</p>}</div>}
           {acts && <div className="actions">{acts.map((one) => <Doing key={one.label} act={one} use={use} busy={busy} />)}</div>}
@@ -233,6 +235,23 @@ function Each({ block: { items, empty = 'Nothing yet.' }, lead, use, busy }: Pie
       )
     })}</ul>
   )
+}
+
+const small = (days: number[]) => { const most = Math.max(...days, 1); return <span className="small-columns" aria-hidden="true">{days.map((one, index) => <i key={index} style={{ height: one ? `${Math.max(one / most * 100, 14)}%` : 0 }} />)}</span> }
+const sum = (days: number[]) => days.reduce((all, day) => all + day, 0)
+/** However many there are, in the table that every list of the admin uses. */
+function List({ id, block: { one, many, columns, rows, views = [], empty }, lead, go }: { id: string; block: Block & { kind: 'list' }; lead: Lead; go: (to: string) => void }) {
+  type Row = typeof rows[number] & { id: string; path: string | undefined }
+  const all = rows.map((row): Row => { const to = lead(row); return { ...row, id: `${row.title} ${JSON.stringify([row.to, row.open])}`, path: 'href' in to ? to.href : undefined } })
+  const words = (cell: ListCell | undefined) => (!cell ? '' : typeof cell === 'string' ? cell : 'days' in cell ? '' : cell.text)
+  const drawn = (cell: ListCell | undefined) => (cell && typeof cell === 'object' && 'days' in cell ? small(cell.days) : cell && typeof cell === 'object' && cell.quiet ? <span className="when">{said(cell.text, true)}</span> : said(words(cell), true))
+  return <Table<Row> id={id} one={one} many={many} rows={all} tight name={({ title }) => title} words={(row) => [row.title, ...row.cells.map(words)].join(' ')} open={({ path }) => path} go={go} empty={<div className="empty"><strong>{empty}</strong></div>}
+    views={[{ key: '', label: 'All', has: () => true }, ...views.map((name) => ({ key: name, label: name, has: (row: Row) => !!row.views?.includes(name) }))]}
+    columns={columns.map(({ label, leaves }, index) => ({
+      key: label, label, ...(leaves && { leaves }),
+      by: (row) => { const cell = row.cells[index - 1]; return !index ? row.title : cell && typeof cell === 'object' ? 'days' in cell ? sum(cell.days) : cell.by ?? cell.text : cell ?? '' },
+      show: (row) => (index ? drawn(row.cells[index - 1]) : <div className="names"><div>{row.path ? <a href={row.path} tabIndex={-1}>{row.title}</a> : row.title}{row.note && <small>{row.note}</small>}</div></div>),
+    }))} />
 }
 
 /** What people sent, as mail is read. On a phone it's the list, and then the one that someone picked. */

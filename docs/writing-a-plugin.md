@@ -339,6 +339,7 @@ These are the blocks:
 | `details` | `items`, each with a `label` and a `value` |
 | `table` | `columns`, `rows` and optionally `empty`, for when there are none. A row has `cells` and optionally `acts`, and a `share` from 0 to 1, which is drawn behind its first cell |
 | `rows` | `items` that each open a page of their own: a `title`, what to `open`, and optionally a `note`, small columns for some `days`, a `value`, what it `said`, the time it was `at`, and `acts` |
+| `list` | Things that each have a page of their own, in the same table as **Pages**, with sorting, and search once there are 8. It has `one` and `many`, which say what they are, `columns` each with a `label`, and `rows` each with a `title`, what to `open` and its `cells`. It fills the rest of the screen, so put it last |
 | `mailbox` | What people sent, with a list on the left and the `open` one on the right. `items` each have a `title`, a `text`, `at` and what to `open`. Wiblet’s own Forms plugin shows how |
 | `links` | `label` and `items`, each with a `label`, what to `open`, and `current` if it’s the one that’s open |
 | `acts` | `items`, each a button |

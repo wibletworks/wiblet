@@ -293,20 +293,44 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
     if (!first) return nothing
     // With one form there's nothing to choose.
     if (Object.keys(all).length === 1) return answersPage(context, { ...params, form: first }, who)
-    const lately = await answersIn(context).newest(7)
+    const rows = await Promise.all((await overview(context)).map(async (one) => {
+      const form = find(one.form)
+      const [on, { to }] = [shownOn(context, form), await hearing(context, form)]
+      const week = one.days.slice(-7).reduce((sum, day) => sum + day, 0)
+      return {
+        title: form.title, to: 'answers', open: { form: form.id }, note: `${one.last30Days.toLocaleString('en')} in 30 days, ${week.toLocaleString('en')} this week`, at: one.last ?? '', ...(!to.length && { views: [QUIET] }),
+        cells: [
+          { text: on.length ? on.length === 1 ? on[0]!.title : `${on.length} pages` : 'No page', by: on.length, ...(!on.length && { quiet: true as const }) },
+          { days: one.days }, { text: one.last30Days.toLocaleString('en'), by: one.last30Days }, { text: week.toLocaleString('en'), by: week },
+          to.length ? { text: to.length === 1 ? who.owner ? to[0]! : 'One address' : `${to.length} addresses`, by: to.length } : { text: 'Nobody', by: 0, quiet: true as const },
+          one.last ? { text: one.last, quiet: true as const } : { text: 'None yet', by: '', quiet: true as const },
+        ],
+      }
+    }))
     return [
-      { kind: 'head', title: 'Forms' },
+      listHead('forms'),
       ...await troubles(context),
-      { kind: 'rows', items: await Promise.all((await overview(context)).map(async (one) => {
-        const form = find(one.form)
-        const on = shownOn(context, form)
-        const hears = (await hearing(context, form)).to.length
-        return { title: form.title, to: 'answers', open: { form: form.id }, ...(on.length && { note: `On ${inAll(on)}` }), days: one.days, value: one.last30Days.toLocaleString('en'), valueNote: 'in 30 days', said: `${one.days.slice(-7).reduce((sum, day) => sum + day, 0).toLocaleString('en')} this week. ${hears === 1 ? 'One address gets an email about each.' : hears ? `${hears} addresses get an email about each.` : 'Nobody gets an email.'}` }
-      })) },
-      ...(lately.length ? [{ kind: 'heading' as const, text: 'Just in' }, { kind: 'rows' as const, items: lately.flatMap((one) => { if (!Object.hasOwn(all, one.form)) return []; const form = find(one.form); const { title, text } = gistOf(form, one); const from = pageAt(context, one.page); return [{ title: text || title, note: `${form.title}, from ${typeof from === 'string' ? from : from.text}`, at: one.at, to: 'answers', open: { form: form.id, id: one.id } }] }) }] : []),
-      { kind: 'text', text: `Forms come from the website’s code. What people send stays with the website ${keepDays ? `for ${keepDays} days` : 'until someone deletes it'}.` },
+      {
+        kind: 'list', one: 'form', many: 'forms', empty: 'No forms', views: [QUIET],
+        columns: [{ label: 'Form' }, { label: 'On', leaves: 'early' }, { label: 'Last 30 days', leaves: 'phone' }, { label: 'In 30 days', leaves: 'phone' }, { label: 'This week', leaves: 'phone' }, { label: 'Who gets an email', leaves: 'early' }, { label: 'Last answer', leaves: 'phone' }],
+        rows: rows.sort((a, b) => b.at.localeCompare(a.at)).map(({ at: _, ...row }) => row),
+      },
     ]
   }
+
+  const QUIET = 'Nobody gets an email'
+  /** The top of what's about every form. */
+  const listHead = (now: 'forms' | 'newest'): Block => ({ kind: 'head', title: 'Forms', tabs: [{ label: 'Forms', to: 'menu', note: String(Object.keys(all).length), current: now === 'forms' }, { label: 'Newest answers', to: 'newest', current: now === 'newest' }] })
+  /** What came in last, whichever form it's from. */
+  const newestPage: Screen = async (context) => [listHead('newest'), ...await troubles(context), {
+    kind: 'list', one: 'answer', many: 'newest answers', empty: 'Nobody has sent anything yet', columns: [{ label: 'Answer' }, { label: 'Form', leaves: 'phone' }, { label: 'Sent from', leaves: 'early' }, { label: 'When', leaves: 'phone' }],
+    rows: (await answersIn(context).newest(100)).flatMap((one) => {
+      if (!Object.hasOwn(all, one.form)) return []
+      const [form, from] = [find(one.form), pageAt(context, one.page)]
+      const { title, text } = gistOf(form, one)
+      return [{ title: text || title, note: form.title, to: 'answers', open: { form: form.id, id: one.id }, cells: [form.title, typeof from === 'string' ? from : from.text, { text: one.at, quiet: true as const }] }]
+    }),
+  }]
 
   const answersPage: Screen = async (context, { form: wanted, id, view, before, kept }) => {
     if (!first) return nothing
@@ -433,7 +457,7 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
     uses: [sendsEmail],
     tables: TABLES,
     screens: { menu, start: (context) => (context.mode === 'live' ? troubles(context) : []), page: besidePage },
-    pages: { answers: { title: 'Answers', show: answersPage, inside: true }, results: { title: 'Results', show: resultsPage, inside: true }, emails: { title: 'Emails', show: emailsPage, inside: true }, form: { title: 'The form', show: formPage, inside: true } },
+    pages: { newest: { title: 'Newest answers', show: newestPage, inside: true }, answers: { title: 'Answers', show: answersPage, inside: true }, results: { title: 'Results', show: resultsPage, inside: true }, emails: { title: 'Emails', show: emailsPage, inside: true }, form: { title: 'The form', show: formPage, inside: true } },
     everyPage(context, { path }) {
       tidy(context)
       const here = drawing.path === path ? drawing.forms : new Set()
