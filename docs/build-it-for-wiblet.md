@@ -101,6 +101,7 @@ A new website’s `AGENTS.md` has the same rules without the reasons, so a codin
 | A day | `field.date`, written out with `showDate` | `field.text` |
 | A price, a count | `field.number` | `field.text` |
 | One of a few things | `field.choice` | A text field with “small or large” in its help |
+| A colour | `field.colour`, best among the `options` | A text field with a code in it |
 | Yes or no | `field.toggle` | A choice of yes and no |
 | Several of the same | `field.list` | Fields with numbers in their names |
 | An entry from a collection | `field.entry` | Its address or title, typed again |
