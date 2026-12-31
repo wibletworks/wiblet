@@ -1,7 +1,8 @@
 // Searches the guides on the server, so it needs no script in the browser and nothing from anyone else.
-import { definePage, useEntries, useVisit, type RichContent } from 'wiblet'
+import { definePage, field, useAddress, useEntries, useShared, useVisit, type RichContent } from 'wiblet'
 import { saidIn, wordsOf } from 'wiblet/rich'
 import { guides, type Guide } from './guides.tsx'
+import { shared } from './shared.tsx'
 
 const MOST = 20
 interface Section { guide: Guide; title: string; at: string; words: string; inTitle: string; all: string }
@@ -40,10 +41,11 @@ function Marked({ text, words }: { text: string; words: string[] }) {
 }
 
 export function SearchBox({ value = '', large }: { value?: string; large?: boolean }) {
+  const { search: words } = useShared(shared)
   return (
-    <form className="search" role="search" action="/search" data-large={large || undefined}>
+    <form className="search" role="search" action={useAddress(search)} data-large={large || undefined}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 20 20" /></svg>
-      <input type="search" name="q" defaultValue={value} aria-label="Search the guides" placeholder="Search the guides" maxLength={100} required autoFocus={large && !value} />
+      <input type="search" name="q" defaultValue={value} aria-label={words} placeholder={words} maxLength={100} required autoFocus={large && !value} />
       {large ? <button type="submit" className="button">Search</button> : <kbd aria-hidden="true">/</kbd>}
     </form>
   )
@@ -54,15 +56,20 @@ export const search = definePage({
   path: '/search',
   source: 'sites/docs/src/search.tsx',
   seo: { hidden: true },
-  component: function Search() {
+  options: {
+    heading: field.text({ label: 'Heading, before anyone searches' }),
+    nothing: field.longText({ label: 'When nothing has all of the words' }),
+  },
+  start: { heading: 'Search the guides', nothing: 'Nothing in the guides has all of those words. Try fewer, or another word for it.' },
+  component: function Search({ options }) {
     const asked = (useVisit('search').query.get('q') ?? '').trim().slice(0, 100)
     const all = useEntries(guides)
     const { words, found } = find(all.flatMap(sectionsOf), asked)
     return (
       <div className="results">
-        <h1>{asked ? <>Results for “{asked}”</> : 'Search the guides'}</h1>
+        <h1>{asked ? <>Results for “{asked}”</> : options.heading}</h1>
         <SearchBox value={asked} large />
-        {asked && !found.length && <p>Nothing in the guides has all of those words. Try fewer, or another word for it. {all[0] && <><a href="/#guides">Look through the guides</a> instead.</>}</p>}
+        {asked && !found.length && <p><span>{options.nothing}</span> {all[0] && <><a href="/#guides">Look through the guides</a> instead.</>}</p>}
         <ol>
           {found.slice(0, MOST).map((one) => (
             <li key={one.guide.id + one.at}>
