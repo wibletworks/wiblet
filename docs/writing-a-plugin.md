@@ -168,7 +168,7 @@ Your code gets a `context` each time it runs:
 | `page(request, path, state, status)` | Draws a page of the website again as the answer. Components on it read `state` with `useVisit('<name>')`. The status is 200 unless you say. If there’s no such page, visitors see the website’s “not found” page with that same status |
 | `addressOf(route)` | Where visitors open one of the plugin’s routes, for a link or a redirect. [The website may have given it an address](plugins.md#give-a-plugins-page-a-tidy-address) of its own, so ask for it each time. In a component, `useVisit('<name>')` gives the same `addressOf` |
 | `later(work)` | Does something once the visitor has their answer, such as sending an email. If it fails, the website’s log says why |
-| `site` | The website’s `name`, its `address` if someone has set it, and `pages()`, with the `id` and `path` of the pages that visitors can open and search engines may show |
+| `site` | The website’s `name`, its `address` if someone has set it, and `pages()`, with the `id`, `path` and `title` of the pages that visitors can open and search engines may show |
 | `mode` | `live`, `test` on [the draft website](deploying.md), or `local` on someone’s own computer |
 | `emit(name, detail)` | Tells other plugins that something happened |
 
@@ -332,18 +332,25 @@ These are the blocks:
 | `kind` | What else it has |
 | --- | --- |
 | `heading`, `text` | `text` |
-| `notice` | `title`, and optionally `text`, `tone`, which is `warning` or `stop`, and a `link` with a `label` and what to `open` |
+| `head` | `title`, and optionally `back`, `tabs`, `acts` and `out`. It takes the place of the plugin’s name at the top, so put it first |
+| `notice` | `title`, and optionally `text`, `tone`, which is `warning` or `stop`, a `link` with a `label` and what to `open`, and `secrets: true` for a button to where keys are set |
+| `empty` | For a screen with nothing on it yet: `title`, `text`, and optionally `steps` for what to do first, each with a `title`, a `text`, `done`, and a `link` or something that leads `out` |
 | `numbers` | `items`, each with a `label`, a `value` and optionally a `note` |
 | `details` | `items`, each with a `label` and a `value` |
-| `table` | `columns`, `rows` and optionally `empty`, for when there are none. A row has `cells` and optionally `acts` |
+| `table` | `columns`, `rows` and optionally `empty`, for when there are none. A row has `cells` and optionally `acts`, and a `share` from 0 to 1, which is drawn behind its first cell |
+| `rows` | `items` that each open a page of their own: a `title`, what to `open`, and optionally a `note`, small columns for some `days`, a `value`, what it `said`, the time it was `at`, and `acts` |
+| `mailbox` | What people sent, with a list on the left and the `open` one on the right. `items` each have a `title`, a `text`, `at` and what to `open`. [Forms](../packages/wiblet/src/forms.ts) shows how |
 | `links` | `label` and `items`, each with a `label`, what to `open`, and `current` if it’s the one that’s open |
 | `acts` | `items`, each a button |
 | `form` | `tool`, `label` for its button, and `fields`, each with a `name`, a `label` and optionally `help` and a `value`. `input` goes along with what’s typed, such as which one it’s about |
-| `chart` | `label` and `points`, each with `at` and a `value` |
-| `bars` | `label` and `items`, each with a `label`, a `value` and optionally a `note`. For how often each of a few things was chosen |
+| `chart` | `label` and `points`, each with `at` and a `value`. Up to a month is one column a day, and more than that is a line |
+| `bars` | `label` and `items`, each with a `label`, a `value` and optionally a `note`. For how often each of a few things was chosen. Several in a row sit side by side |
+| `beside` | `left` and `right`, each a list of blocks. With `facts: true` the right one is narrower |
+| `page` | One of the website’s pages, drawn small: its id as `page`, and a `label` |
 
 - **Every value is text,** apart from the ones in `chart` and `bars`, so use `String(count)`. A whole time, such as `new Date().toISOString()`, shows as a time that people can read.
 - **A cell** is text, or `{ text }` with `quiet: true` for what matters less, `page: '<id>'` to open a page in the editor, or `open: { … }` to open another part of the screen.
+- **What leads out** of the admin is `{ label, href }`: a page of the website such as `/contact`, an `https://` address, or `mailto:`.
 - **A button** is `{ label, tool, input, sure }`. It uses one of your plugin’s own tools. With `sure`, it asks that first.
 - **To have more than one part,** give a link or a cell what to `open`, such as `open: { id: '7' }`. Your function gets it as its second argument, and it’s all text: `menu: (context, { id }) => …`.
 - **What’s open is in the address,** so Back works, and people can send each other a link. So never put what’s private in `open`, only something like an id.
@@ -364,6 +371,8 @@ Once a screen has several jobs, give the plugin `pages`. They go under its place
 ```
 
 Each one works like a screen. Its name is the end of its address, such as `/plugins/waiting-list/people`. To lead there from another page or place, put its name in `to`, beside `open`: `{ text: 'Ana', to: 'people', open: { id: '7' } }`. The plugin’s first page is `to: 'menu'`.
+
+If people only get to a page from your own screens, such as one with tabs, add `inside: true` and the menu leaves it out.
 
 ## Data for dashboards
 

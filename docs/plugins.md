@@ -124,11 +124,12 @@ import { Form } from 'wiblet/forms'
 
 It’s kept in [the website’s database](deploying.md#the-websites-database). It stays through new builds, and through going back to an older one. **[Back it up](backups.md).** It’s the only place these are.
 
-In the admin, **Forms** lists every form in the website’s code, with how many people sent it, when the last one did and from which pages. Under it are:
+In the admin, **Forms** lists every form in the website’s code, with the last 30 days and who gets an email, and what came in last. With only one form, it opens on that form. A form has:
 
-- **Answers:** what people wrote. Open one to read all of it, delete it, or say whether it’s spam. **Download as a spreadsheet** gives a CSV file.
-- **Results:** how many came each day, and how often each choice was picked.
+- **Answers:** what people wrote, as mail is read. The list is on the left, and all of one answer is on the right. Reply by email, delete it, or say whether it’s spam. **Download a spreadsheet** gives a CSV file.
+- **Results:** how many came each day, how often each choice was picked, and which pages they came from.
 - **Emails:** who hears about each answer.
+- **The form:** what it asks and where it is.
 
 A page that people have sent a form from also says so in its editor. Agents get the same with `forms_list_forms`, `forms_results` and `forms_list_answers`.
 
@@ -192,7 +193,7 @@ Nothing is counted on the draft website, on a developer’s computer or in the a
 
 ### See the numbers in the admin
 
-Set two more, and **Visitors** in the admin’s menu shows the last 30 days. Each page’s editor then shows how often that page was opened.
+Set two more, and **Visitors** in the admin’s menu shows the last 30 days: how many came, the pages they opened most and where they came from. Each page then says how often it was opened on each day.
 
 - `POSTHOG_PERSONAL_KEY`: a personal API key from your PostHog account, with only the permission to read queries, for only this project.
 - `POSTHOG_PROJECT_ID`: the project’s number, from its settings.
