@@ -20,6 +20,7 @@
     "server": "node dev.ts server",
     "password": "node dev.ts password",
     "starter": "node scripts/starter.ts",
+    "release": "node scripts/release.ts",
     "build:ui": "vite build apps/admin/ui --logLevel warn",
     "build:site": "npm run build -w @wiblet/docs-site",
     "test": "node --test --test-timeout=60000 test/*.test.ts",

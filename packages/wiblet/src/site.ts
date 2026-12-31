@@ -8,6 +8,7 @@ import { listen } from './http.ts'
 import type { Site } from './index.ts'
 import { startLocalDatabase } from './local-database.ts'
 import { openLocalSecrets } from './local-secrets.ts'
+import { saySlips, slipsAt } from './slips.ts'
 import { createWebsite } from './website.ts'
 
 export interface SiteOptions {
@@ -83,6 +84,9 @@ export async function startSite({ root, port, key, data = join(root, '.wiblet'),
   let imported: string[] = []
   const change = watch ? watchCode(root) : undefined
   // Word of a save can come while the file is only half written, and Vite's watcher leaves out a second save within 50 ms, such as an editor tidying the code. So each file gets a moment, and if it was saved again in that time, everyone hears of it again.
+  /** Says what people or agents can't use well in the code, once for each thing. */
+  const warned = new Set<string>()
+  const warn = () => { const fresh = slipsAt(root).filter(({ file, message }) => !warned.has(file + message)); for (const { file, message } of fresh) warned.add(file + message); if (fresh.length) console.warn(`\n${saySlips(fresh)}\n`) }
   const settling = new Map<string, ReturnType<typeof setTimeout>>()
   // Publishing shows on open pages too, but it isn't a change to the code.
   for (const event of ['change', 'add', 'unlink'] as const) vite.watcher.on(event, (file) => {
@@ -94,6 +98,7 @@ export async function startSite({ root, port, key, data = join(root, '.wiblet'),
       if (savedAt(file) !== saved) return void vite.watcher.emit('change', file)
       vite.ws.send('wiblet:changed', file === published ? {} : change?.(file))
       work.saved(file)
+      if (watch && file.startsWith(join(root, 'src') + sep)) warn()
     }, 55))
   })
 
@@ -140,6 +145,7 @@ export async function startSite({ root, port, key, data = join(root, '.wiblet'),
       else vite.middlewares(request, response, () => void website.answer(request, response))
     })
     const url = await listen(server, port)
+    if (watch) warn()
     return { url, unpublished: await website.unpublished().catch(() => []), stop }
   } catch (error) {
     await stop().catch(() => undefined)

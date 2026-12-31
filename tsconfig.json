@@ -4,6 +4,6 @@
     "jsx": "react-jsx", "strict": true, "noEmit": true, "allowImportingTsExtensions": true, "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true, "noUncheckedIndexedAccess": true, "skipLibCheck": true, "types": ["node", "vite/client"]
   },
-  "include": ["dev.ts", "packages", "apps", "sites", "test"],
+  "include": ["dev.ts", "packages", "scripts", "apps", "sites", "test"],
   "exclude": ["**/dist"]
 }

@@ -5,12 +5,14 @@ import { join, relative, resolve } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
 import { parseEnv } from 'node:util'
 import { buildSite } from './build.ts'
-import { addressFrom, addressOf, ConnectProblem, copyContent, lastCopy, saveAddress } from './connect.ts'
+import { addressOf, copyContent, lastCopy, saveAddress } from './connect.ts'
+import { addressFrom, ConnectProblem } from './given.ts'
 import { importEntries } from './import.ts'
 import { adminIn, init, update, updateRules } from './init.ts'
 import { addMedia, listMedia, mediaInCode, useMedia } from './library.ts'
 import { localKeys } from './keys.ts'
 import { openSecrets, sayLost } from './secrets.ts'
+import { saySlips, slipsAt } from './slips.ts'
 import { needPort, runTogether, startOrExplain, type Part } from './terminal.ts'
 
 const HELP = `Usage: wiblet <command>
@@ -25,12 +27,13 @@ const HELP = `Usage: wiblet <command>
   import <file>      Adds many entries to a collection from a JSON file. Add --check to only look, or --publish.
                      They go to the admin on this computer, unless --to says another
   build              Makes the live website, in dist
+  check              Says what in the code people or agents can’t use well. It never stops a build
   password [email]   Makes a link to choose a new password, for the admin on this computer
   start              Builds the website and runs that build, the way a server would
   update <folder>    Gives a website this copy of Wiblet, from Wiblet’s own folder
   update             Brings Wiblet’s part of AGENTS.md up to date, after you put a newer wiblet.tgz in
 
-Run dev, connect, pull, media, import, build, password and start in the website’s folder.`
+Run dev, connect, pull, media, import, build, check, password and start in the website’s folder.`
 
 const stop = (message: string): never => { console.error(message); process.exit(1) }
 
@@ -41,7 +44,7 @@ const port = process.env.WIBLET_SITE_PORT ?? '4800'
 const adminPort = process.env.WIBLET_ADMIN_PORT ?? '4700'
 
 if (Number(process.versions.node.split('.')[0]) < 24) stop(`Wiblet needs Node 24 or newer. This is ${process.version}.`)
-if (['dev', 'connect', 'pull', 'media', 'import', 'build', 'password', 'start'].includes(command!) && !existsSync(join(root, 'src/site.tsx'))) stop('There’s no website in this folder, because it has no src/site.tsx. Go to the website’s folder, or make a new one with: wiblet init my-website')
+if (['dev', 'connect', 'pull', 'media', 'import', 'build', 'check', 'password', 'start'].includes(command!) && !existsSync(join(root, 'src/site.tsx'))) stop('There’s no website in this folder, because it has no src/site.tsx. Go to the website’s folder, or make a new one with: wiblet init my-website')
 
 const from = (address: string, why = `copy the website’s content from ${new URL(address).host}`) => ({ root, data, address, say: (link: string) => console.log(`\nTo ${why}, let this computer in. If your browser doesn’t open, go to:\n\n  ${link}\n`) })
 /** Brings what's live to this computer, and says what came. */
@@ -183,6 +186,11 @@ if (command === 'init') {
   await update(resolve(given[0]!)).catch((error: Error) => stop(error.message))
 } else if (command === 'build') {
   console.log(`Built ${relative(root, await buildSite({ root }))}`)
+  const slips = slipsAt(root)
+  if (slips.length) console.warn(`\n${saySlips(slips)}`)
+} else if (command === 'check') {
+  const slips = slipsAt(root)
+  if (slips.length) console.warn(saySlips(slips))
 } else if (command === 'password') {
   const [child] = runTogether([ownAdmin('password', ...given) ?? process.exit(1)])
   child!.on('exit', (code) => process.exit(code ?? 1))

@@ -13,6 +13,8 @@ It’s built with Wiblet: React pages, whose words and pictures people edit in W
 | Which keys and settings there are | Their values |
 
 - To change the words, the name or the address of a page that exists, or the menu, change it in the admin or over MCP. In the code, `start`, `title` and `path` are only what it says until someone does.
+- A new page needs a link to it. Add it to `MENU` in `src/layout.tsx`, which is what the menu says until someone changes it in the admin. After that, add it in the admin on the server.
+- What you write or publish in the admin on this computer never goes to the server. Only code does, when someone pushes it.
 - Never put a key or a password in the code or the content. Ask a person to set it in the admin, on this computer too. Don’t ask for the value.
 - `npx wiblet pull` brings the real website’s content here, if `package.json` says which Wiblet it belongs to. Nothing goes back. If it asks someone to open a link, give them the link.
 

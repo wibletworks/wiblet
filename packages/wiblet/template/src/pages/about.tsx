@@ -9,14 +9,15 @@ export default definePage({
   },
   start: {
     heading: 'About us',
-    body: `Say who you are and how you started. Write it the way you’d tell someone at the door.
+    body: `We’re a small team, and we like what we do.
 
-## Give each part a heading
+## How we work
 
-- Lists are good for things that go together
-- **Bold** is good for the one thing to remember
+- We listen first
+- We say what we **can’t** do, too
+- We finish what we start
 
-> Something that someone said about you goes well in a quote.`,
+> The best part is when someone comes back.`,
   },
   component: ({ content }) => (
     <article>

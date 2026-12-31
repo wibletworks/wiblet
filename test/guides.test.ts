@@ -10,7 +10,7 @@ import { slugFrom } from 'wiblet/content'
 import { richOf } from 'wiblet/rich'
 import { operations } from '../apps/admin/src/operations.ts'
 import { JSDOM } from 'jsdom'
-import { entries, toFiles } from '../sites/docs/guides.ts'
+import { entries, sortFor, toFiles } from '../sites/docs/guides.ts'
 import { addPackages, guides, install, startAlone } from './install.ts'
 
 const root = join(import.meta.dirname, '..')
@@ -82,6 +82,24 @@ test('the guides go into Wiblet with every word, and come back as they were', as
   for (const { slug, content } of answer.entries) if (content.body) assert.equal(`# ${content.title}\n\n${toFiles(content.body)}`, richTidy(read(`${slug}.md`)), slug)
   // Again, and nothing changes.
   assert.ok((await it.call('save_entries', { collection: 'guides', entries: given })).body.entries.every((one: any) => one.does === 'same'))
+})
+
+test('newer guides take the place of older ones, and never of what someone wrote in Wiblet', async (t) => {
+  const it = await install(t, join(root, 'sites/docs'))
+  const sort = async () => { const before = (await it.call('list_entries', { collection: 'guides' })).body; const sorted = await sortFor(async (name, input) => (await it.call(name, input)).body); assert.deepEqual((await it.call('list_entries', { collection: 'guides' })).body, before, 'it only looks'); return Object.fromEntries(Object.entries(sorted).map(([kind, some]) => [kind, some.map(({ slug }) => slug)])) as Record<'fresh' | 'older' | 'theirs', string[]> }
+  // As it was some time ago: two guides less, and one in an older version.
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' })
+  const [old] = git('log', '--format=%H', '--', 'docs/plugins.md').trim().split('\n').slice(-1)
+  const [, title, body] = /^# (.+)\n+([^]+)$/.exec(git('show', `${old}:docs/plugins.md`))!
+  const given = entries().filter(({ slug }) => !['getting-started', 'build-it-for-wiblet'].includes(slug)).map((one) => (one.slug === 'plugins' ? { ...one, content: { ...one.content, title: title!, body: body!.replaceAll(/\]\((?!https?:)([a-z-]+)\.md(#[\w-]+)?\)/g, '](/guides/$1$2)').trim() } } : one))
+  assert.equal((await it.call('save_entries', { collection: 'guides', entries: given })).status, 200)
+  assert.deepEqual(await sort(), { fresh: ['getting-started', 'build-it-for-wiblet'], older: ['plugins'], theirs: [] })
+
+  // Someone changes a word in that one, and the summary of another.
+  const change = async (page: string, changes: object) => { const { revision } = (await it.call('get_page', { page })).body; assert.equal((await it.call('save_draft', { page, revision, changes })).status, 200) }
+  await change('guides/plugins', { title: 'Plugins, by Sam' })
+  await change('guides/backups', { summary: 'Sam’s own words.' })
+  assert.deepEqual(await sort(), { fresh: ['getting-started', 'build-it-for-wiblet'], older: [], theirs: ['plugins', 'backups'] })
 })
 
 test('the docs website has every guide, every link in it goes somewhere, and it can be searched', async (t) => {

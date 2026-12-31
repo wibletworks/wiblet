@@ -256,11 +256,36 @@ If the database can’t be reached, the website’s pages still work, and `datab
 Each name in `routes` is an address: `join` is `/_plugins/subscribers/join`, unless the website gives it [a tidier one](plugins.md#give-a-plugins-page-a-tidy-address). It gets a standard [`Request`](https://developer.mozilla.org/en-US/docs/Web/API/Request) and gives back a `Response`. A request can hold up to 1 MB.
 
 - **Pages send no JavaScript,** so use a plain form with `method="post"`. Answer with `context.page` to show the same page again with a message on it.
-- **A page can’t show what a plugin keeps,** such as how many places are left, because everyone gets the same page. Show that from a route of your own, with `context.page` and what to show as its `state`, and link there. [It can have a tidy address](plugins.md#give-a-plugins-page-a-tidy-address).
+- **A page can’t show what a plugin keeps,** such as how many places are left, because everyone gets the same page. [Show it from a route of your own](#show-what-a-plugin-keeps).
 - **If sending something twice matters,** such as a vote, answer with a redirect in place of `context.page`. Otherwise it’s sent again when someone loads the page again. Use `new Response(null, { status: 303, headers: { location: `${page}?joined=1` } })`, and have the component read `query.get('joined')`, which `useVisit` gives as well. Check first that `page` starts with one `/` and not two, as above, or it could lead to another website.
 - **Check everything that comes.** Anyone can send anything to a public address, without using your form. Check each value and how long it is.
 - **Only change something on a POST.** A GET is for looking, because any website can link to it. A HEAD, which only asks whether something is there, comes to your code as a GET too.
 - **What people send about themselves is personal.** Give the tools that show it the level `edit`, not `read`. Don’t write it to the log.
+
+### Show what a plugin keeps
+
+A route can draw one of the website’s pages with something on it that the page can’t know by itself, such as the places that are left:
+
+```tsx
+// In routes
+async places(request, context) {
+  // People can move the page in the admin, so ask where it is. Until it’s published, it’s where the code says.
+  const path = context.site.pages({ hidden: true }).find(({ id }) => id === 'workshops')?.path ?? '/workshops'
+  return context.page(request, path, { left: await list(context).left() } satisfies Shown)
+}
+```
+
+```tsx
+// On that page, or in any component
+export function Places() {
+  const { state, addressOf } = useVisit<Shown>('places')
+  return state ? <p>{state.left} places left</p> : <a href={addressOf('places')}>See what’s left</a>
+}
+```
+
+`id` is the page’s name in `pages`. The page itself has no `state`, so `<Places />` links to the route there.
+
+Give the route [a tidy address](plugins.md#give-a-plugins-page-a-tidy-address) of its own, such as `/places`, because the page has its own already. Link to that one from the menu. The layout’s `path` is the page’s address there too.
 
 ### Remember something about a visitor
 
@@ -542,7 +567,7 @@ Then set `SUBSCRIBERS_TO` to `you@example.com` on the plugin’s page, under **S
 
 For another service, let your plugin take its address as an option, such as `shop({ api: 'http://localhost:9000' })`, and run a small server there that answers like the real one. Do nothing that others can see when `context.mode` is `test`.
 
-**`npm run check` only looks at types.** Run `npm run build` as well, because that’s what finds a plugin that’s missing something, or two that offer the same thing.
+**`npm run check` doesn’t run your code.** Run `npm run build` as well, because that’s what finds a plugin that’s missing something, or two that offer the same thing.
 
 ## Share it as a package
 

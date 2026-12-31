@@ -63,7 +63,8 @@ async function openScreens(t: TestContext, adminUrl: string, path = '/', cookies
     }
     throw new Error(`Never saw: ${what}\n${document.body.textContent}`)
   }
-  const button = (name: string) => [...document.querySelectorAll('button')].find((one) => one.textContent?.trim() === name || one.getAttribute('aria-label') === name)
+  /** A view's button can say how many things to look at it has, as soon as that's known. */
+  const button = (name: string) => [...document.querySelectorAll('button')].find((one) => one.textContent?.trim() === name || one.getAttribute('aria-label') === name || (one.closest('.views') && one.textContent!.replace(/\d+$/, '') === name))
   const press = async (name: string) => { (await until(`button ${name}`, () => { const one = button(name); return one && !one.disabled && one })).click() }
   /** Follows a link. */
   const follow = async (name: string) => { (await until(`link ${name}`, () => [...document.querySelectorAll('a')].find((one) => one.textContent?.trim() === name))).click() }
@@ -830,7 +831,7 @@ test('every page is in one list, and one with its words in the code opens with i
   await screen.sees('Words in the code')
   const { pages } = (await it.call('list_pages')).body
   assert.deepEqual([...screen.document.querySelectorAll('.names a')].map((one) => one.textContent), pages.map((one: { title: string }) => one.title))
-  assert.equal(pages.length, 17)
+  assert.equal(pages.length, 18)
   ;(await screen.until('a guide', () => screen.document.querySelector<HTMLAnchorElement>('a[href="/pages/using-the-admin/edit"]'))).click()
   await screen.sees('The words on this page are in the website’s code, in docs/using-the-admin.md.')
   await screen.until('its name', () => screen.document.querySelector<HTMLInputElement>('[data-field=page_title] input')?.value === 'Using the admin')
@@ -1659,7 +1660,7 @@ test('a writer and someone who looks after search run Wiblet’s own website, an
   await sees('It’s live')
   const news = (await it.visit('/news')).html
   assert.match(news, /<title>Blog, from Wiblet docs<\/title>.*<meta name="description" content="Short notes on what changed\.".*<h1>What’s new<\/h1>.*Written by people\./s)
-  assert.deepEqual(menu(/<nav aria-label="Docs">.*?<\/nav>/s.exec(news)![0]), [['Guides', '/guides/building-a-website'], ['News', '/blog'], ['Wiblet Works', 'https://wiblet.example']])
+  assert.deepEqual(menu(/<nav aria-label="Docs">.*?<\/nav>/s.exec(news)![0]), [['Guides', '/guides/getting-started'], ['News', '/blog'], ['Wiblet Works', 'https://wiblet.example']])
   assert.equal((await fetch(`${it.site.url}/blog`, { redirect: 'manual' })).headers.get('location'), '/news')
   assert.match((await it.visit('/guides/backups')).html, /<title>[^<]*, from Wiblet docs<\/title>.*Anything wrong here\?.*What should we fix\?/s)
 

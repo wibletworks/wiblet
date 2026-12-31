@@ -6,7 +6,7 @@ import { test } from 'node:test'
 const root = join(import.meta.dirname, '..')
 
 test('nothing that ends up inside a website comes from the platform', () => {
-  for (const folder of ['packages/wiblet', 'sites/docs']) {
+  for (const folder of ['packages/wiblet', 'packages/create-wiblet', 'sites/docs']) {
     assert.equal(JSON.parse(readFileSync(join(root, folder, 'package.json'), 'utf8')).license, 'MIT')
     for (const file of readdirSync(join(root, folder), { recursive: true, encoding: 'utf8' })) {
       if (!/\.tsx?$/.test(file) || /(^|\/)(node_modules|dist|\.wiblet)\//.test(file)) continue

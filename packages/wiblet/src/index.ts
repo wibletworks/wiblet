@@ -381,7 +381,7 @@ const SEO: Fields = {
 /** What people can change about any page: what it's called and where it is. The home page stays where it is. */
 const about = ({ title, path }: Page): Fields => ({
   [TITLE]: { ...field.text({ label: 'Page name', help: 'What the browser’s tab, search engines and this admin call it.', max: 80 }), start: title },
-  ...(path !== '/' && { [ADDRESS]: { ...field.text({ label: 'Address', help: 'Such as /about. Once it’s published, the old address leads to the new one.' }), start: path } }),
+  ...(path !== '/' && { [ADDRESS]: { ...field.text({ label: 'Address', help: 'Such as /about. If the page has been live, its old address leads to the new one.' }), start: path } }),
 })
 
 /** The fields that say where an entry of a nested collection is. People don't fill these in. They move the entry. */
