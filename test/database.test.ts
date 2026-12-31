@@ -172,6 +172,8 @@ test('a backup that’s put back while the website runs needs no restart', async
 
 test('the pages work while the database is off, and its plugins do again once it’s back', async (t) => {
   const real = new URL(await openDatabaseFor(t))
+  // It's behind an address here, so nobody waits for its first start.
+  await askDatabase(real.href, 'SELECT 1')
   const socket = real.searchParams.get('host')
   let off = true
   const open = new Set<Socket>()
@@ -202,6 +204,30 @@ test('the pages work while the database is off, and its plugins do again once it
   list.set(({ database }) => database`SELECT count(*) AS many FROM people`)
   assert.deepEqual((await site.tool('list', 'ask')).body.answer, [{ many: 0 }])
   assert.ok(!/postgres:|password/.test((await check()).trouble ?? ''))
+})
+
+test('a website waits for the database that comes with Wiblet while that’s being made', async (t) => {
+  const real = new URL(await openDatabaseFor(t))
+  const socket = real.searchParams.get('host')
+  const folder = mkdtempSync(join(tmpdir(), 'wiblet-slow-'))
+  // On a small server the first start takes longer than anyone would wait for a database that's stuck.
+  let up = false
+  const slow = createServer(async (one) => {
+    one.on('error', () => undefined)
+    if (!up) await new Promise((done) => setTimeout(done, 6500))
+    up = true
+    const other = socket ? connect(join(socket, '.s.PGSQL.5432')) : connect(Number(real.port), real.hostname)
+    for (const end of [one, other]) { end.on('error', () => undefined); end.on('close', () => { one.destroy(); other.destroy() }) }
+    one.pipe(other).pipe(one)
+  })
+  await new Promise<void>((done) => slow.listen(join(folder, '.s.PGSQL.5432'), done))
+  t.after(() => { slow.close(); rmSync(folder, { recursive: true, force: true }) })
+  const url = new URL(real)
+  url.searchParams.set('host', folder)
+  const site = await openWebsite(t, [plugin('list', { tables: ['CREATE TABLE people (name text)'] }, ({ database }) => database`SELECT 1 AS here`)], {}, { database: url.href })
+  const check = await fetch(`${site.url}/_wiblet/check`, { headers: { authorization: 'Bearer key' } })
+  assert.equal((await check.json() as { trouble?: string }).trouble, undefined)
+  assert.deepEqual((await site.tool('list', 'ask')).body.answer, [{ here: 1 }])
 })
 
 test('a plugin that asks for what can’t be is stopped before it runs', async (t) => {

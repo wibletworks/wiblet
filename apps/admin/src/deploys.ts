@@ -375,10 +375,21 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
     return all.digest('hex').slice(0, 24)
   }
 
+  /** A website that waits only a moment for its database gives up while that's still being made, so it's asked again once it's there. */
+  async function sendToDraft(id: string) {
+    const wasUp = local?.isUp()
+    try { return await send(testing, id) } catch (error) {
+      const start = local?.starting()
+      if (!start || wasUp || stopped) throw error
+      await start.catch(() => undefined)
+      return send(testing, id)
+    }
+  }
+
   /** Has the draft website run a build. The one before it stays if the admin can't work with this one. */
   async function toDraft(id: string) {
     const before = onDraft()
-    const { problems } = await send(testing, id)
+    const { problems } = await sendToDraft(id)
     try { writeFileSync(sitePlace(id), JSON.stringify((await testing!.describe()).site)) } catch (error) {
       if (!(error instanceof Problem) || error.code !== 'website_refused') throw error
       if (before && before !== id) await send(testing, before).catch(() => undefined)
@@ -468,7 +479,7 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
       drafted = undefined
       // After the admin was put back from a backup, which leaves out what this website runs.
       const last = onDraft()
-      if (last && existsSync(packed(last)) && !(await testing.builds()).now) await send(testing, last).then(() => fillTest(true), () => undefined)
+      if (last && existsSync(packed(last)) && !(await testing.builds()).now) await sendToDraft(last).then(() => fillTest(true), () => undefined)
     } catch (error) {
       trouble.test = (error as { code?: string }).code === 'EADDRINUSE' ? `The draft website can’t start, because something else is using port ${test.port}.` : `The draft website can’t start. ${(error as Error).message}`
     }

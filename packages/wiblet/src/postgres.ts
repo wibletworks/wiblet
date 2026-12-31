@@ -1,4 +1,5 @@
 // How Wiblet talks to Postgres: the website for its plugins, and the admin for itself. Each has a database of its own.
+import type { Socket } from 'node:net'
 import pg from 'pg'
 import type { Database } from './tables.ts'
 
@@ -26,6 +27,8 @@ export function clean(value: unknown): unknown {
 const QUIET = 40_000
 export const ask = <Row extends pg.QueryResultRow>(one: pg.ClientBase, text: string, values: unknown[] = []) => one.query<Row>({ text, values, query_timeout: QUIET } as pg.QueryConfig)
 
+/** The one that comes with Wiblet starts when something first asks for it, and has to be made before that the very first time. A small server can take a while over it. */
+const STARTING = 60_000
 export interface Whose { /** Such as "website". */ who: string; /** The setting that has its address. */ setting: string }
 export function openPool(url: string | undefined, { who, setting }: Whose) {
   let pool: pg.Pool | undefined
@@ -33,9 +36,22 @@ export function openPool(url: string | undefined, { who, setting }: Whose) {
   /** What's still under way. */
   const busy = new Set<Promise<unknown>>()
   const settings = { connectionString: url, connectionTimeoutMillis: 5000, types, application_name: 'wiblet', keepAlive: true }
+  /** Whether it's on this computer, in a folder, such as the one that comes with Wiblet. */
+  const isHere = !!url && !!URL.parse(url)?.searchParams.get('host')?.startsWith('/')
+  /** It has answered. After that, one that takes long isn't starting but stuck. */
+  let up: Promise<void> | undefined
+  const waiting = new Set<pg.Client>()
+  async function reach() {
+    const one = new pg.Client({ ...settings, ...(isHere && { connectionTimeoutMillis: STARTING }) })
+    one.on('error', () => undefined)
+    waiting.add(one)
+    try { await one.connect() } finally { waiting.delete(one) }
+    return one
+  }
   const check = () => { if (!url) throw new DatabaseOff(`This ${who} has no database yet. Set ${setting} to the address of one, such as postgres://user:password@host/${who}.`) }
-  function connect() {
+  async function connect() {
     check()
+    if (isHere) await (up ??= reach().then((one) => one.end()).catch((error) => { up = undefined; throw error }))
     if (stopped) throw new DatabaseOff(`The ${who} is stopping.`)
     if (pool) return pool.connect()
     pool = new pg.Pool({ ...settings, max: 8, idleTimeoutMillis: 30_000 })
@@ -82,12 +98,9 @@ export function openPool(url: string | undefined, { who, setting }: Whose) {
     /** A connection that stays open, for whoever has to be the only one. */
     async line() {
       check()
-      const one = new pg.Client(settings)
-      one.on('error', () => undefined)
-      try { await one.connect() } catch (error) { throw off(error) }
-      return one
+      try { const one = await reach(); up ??= Promise.resolve(); return one } catch (error) { throw off(error) }
     },
-    stop: async () => { stopped = true; await Promise.allSettled([...busy]); await pool?.end().catch(() => undefined) },
+    stop: async () => { stopped = true; for (const one of waiting) (one as unknown as { connection: { stream: Socket } }).connection.stream.destroy(); await Promise.allSettled([...busy]); await pool?.end().catch(() => undefined) },
   }
 }
 
