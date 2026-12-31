@@ -587,7 +587,7 @@ test('someone writes rich text on the page, with an agent and someone else in it
   on.press('Enter')
   on.press('Enter')
   paste('', 'One<br>Two<p>Three</p><table><tr><td>Mon</td><td>9am</td></tr><tr><td>Tue</td><td>10am</td></tr></table>')
-  await screen.until('each row', async () => /One\nTwo\n\nThree\n\n\| Mon \| 9am \|\n\| - \| - \|\n\| Tue \| 10am \|$/.test(await says()))
+  await screen.until('each row', async () => /One\nTwo\n\nThree\n\n\| Mon \| 9am \|\n\| --- \| --- \|\n\| Tue \| 10am \|$/.test(await says()))
 
   // Two lines that become a heading keep a space between them.
   await select('Two', 1)
@@ -603,10 +603,10 @@ test('someone writes rich text on the page, with an agent and someone else in it
   await screen.until('a new row', async () => (await table()).endsWith('| Tue | 10am |\n| Wed | |'))
   ;(await bar('Add a column')).click()
   paste('Late')
-  await screen.until('a new column', async () => await table() === '| Mon | | 9am |\n| - | - | - |\n| Tue | | 10am |\n| Wed | Late | |')
+  await screen.until('a new column', async () => await table() === '| Mon | | 9am |\n| --- | --- | --- |\n| Tue | | 10am |\n| Wed | Late | |')
   ;(await bar('Delete this column')).click()
   ;(await bar('Delete this row')).click()
-  await screen.until('as it was', async () => await table() === '| Mon | 9am |\n| - | - |\n| Tue | 10am |')
+  await screen.until('as it was', async () => await table() === '| Mon | 9am |\n| --- | --- |\n| Tue | 10am |')
   assert.equal(page.querySelector('table')!.outerHTML.replaceAll(/<br[^>]*>/g, ''), '<table><tbody><tr><th>Mon</th><th>9am</th></tr><tr><td>Tue</td><td>10am</td></tr></tbody></table>')
   await select('10am', 4)
   on.press('Enter')

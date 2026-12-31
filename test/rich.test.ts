@@ -38,7 +38,7 @@ a * a
 ---
 
 | What | Cost |
-| :- | -: |
+| :--- | ---: |
 | **Hall** hire | $90 a\\|b |
 | [Chairs](/chairs) | |
 
@@ -62,6 +62,7 @@ function madeUp(seed: number) {
 }
 
 test('Markdown and blocks turn into each other, whatever someone writes', () => {
+  for (const one of ['**`one` and *two* go together.** Not this.', '**a** **b**']) assert.equal(writeRich(readRich(one)), one)
   assert.equal(writeRich(readRich(WHOLE)), WHOLE)
   const { text, blocks } = madeUp(1)
   for (let count = 0; count < 1500; count++) {
