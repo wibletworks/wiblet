@@ -455,8 +455,8 @@ test('paragraphs can be started, joined and pasted on the page', async (t) => {
   // A website whose code splits a longer text into paragraphs by itself.
   const place = mkdtempSync(join(tmpdir(), 'wiblet-site-'))
   t.after(() => rmSync(place, { recursive: true, force: true }))
-  const website = join(place, 'sites/docs')
-  cpSync(join(root, 'sites/docs'), website, { recursive: true, filter: (from) => !/node_modules|dist|\.wiblet/.test(from.slice(root.length)) })
+  const website = join(place, 'test/example')
+  cpSync(join(root, 'test/example'), website, { recursive: true, filter: (from) => !/node_modules|dist|\.wiblet/.test(from.slice(root.length)) })
   for (const name of ['node_modules', 'docs']) symlinkSync(join(root, name), join(place, name))
   const posts = join(website, 'src/posts.tsx')
   writeFileSync(posts, readFileSync(posts, 'utf8').replace('field.richText', 'field.longText').replace(/<RichText [^>]+>/, '{content.body.split(/\\n\\s*\\n/).map((one, index) => <p key={index}>{one}</p>)}'))

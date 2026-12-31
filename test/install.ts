@@ -1,4 +1,4 @@
-// A whole Wiblet for one test: the docs website, an admin with an empty database, and folders that go away afterwards.
+// A whole Wiblet for one test: the website in test/example, an admin with an empty database, and folders that go away afterwards.
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from 'node:fs'
@@ -22,10 +22,11 @@ const root = join(import.meta.dirname, '..')
 const { fetch } = globalThis
 export const keys = { site: 'site-key-for-tests', agent: 'agent-key-for-tests' }
 
+const EXAMPLE = join(root, 'test/example')
 /** The docs website's guides, as if someone had brought them in and published them. */
 export const guides = () => Object.fromEntries(entries().map(({ slug, under, content }, index) => [`guides/${slug}`, { version: `guide-${index}`, by: 'Sam Lee', publishedAt: '2026-12-30T00:00:00.000Z', content: { ...content, [UNDER]: under ? `guides/${under}` : '', [ORDER]: index } }]))
 
-export async function install(test: TestContext, website = join(root, 'sites/docs'), published?: Parameters<typeof writePublished>[1]) {
+export async function install(test: TestContext, website = EXAMPLE, published?: Parameters<typeof writePublished>[1]) {
   const folder = mkdtempSync(join(tmpdir(), 'wiblet-'))
   if (published) writePublished(folder, published)
   const openSite = (port = 0) => startSite({ root: website, port, key: keys.site, data: folder, watch: false })

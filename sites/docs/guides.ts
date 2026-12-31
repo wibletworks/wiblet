@@ -32,7 +32,7 @@ const SECTIONS: { slug: string; title: string; drawing: string; summary: string;
 
 /** A link to another guide goes to its address on the website, or to its file. */
 const toWebsite = (markdown: string) => markdown.replaceAll(/\]\((?!https?:)([a-z-]+)\.md(#[\w-]+)?\)/g, '](/guides/$1$2)')
-const toFiles = (markdown: string) => markdown.replaceAll(/\]\(\/guides\/([a-z-]+)(#[\w-]+)?\)/g, ']($1.md$2)')
+export const toFiles = (markdown: string) => markdown.replaceAll(/\]\(\/guides\/([a-z-]+)(#[\w-]+)?\)/g, ']($1.md$2)')
 
 /** Every section and guide as an entry, each one after the one that it's under. */
 export function entries(): Entry[] {
