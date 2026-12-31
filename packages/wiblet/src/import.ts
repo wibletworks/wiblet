@@ -1,7 +1,8 @@
 // Many entries at once, from a JSON file on this computer. Wiblet's admin checks and saves them. This reads the file, sends the pictures and says what happened.
 import { existsSync, readFileSync } from 'node:fs'
 import { basename, dirname, relative, resolve } from 'node:path'
-import { ConnectProblem, openConnection, operate, type Where } from './connect.ts'
+import { openConnection, operate, type Where } from './connect.ts'
+import { ConnectProblem } from './given.ts'
 
 interface Given { slug: string; under?: string; content: object }
 interface Saved { id: string; path: string; does: 'added' | 'changed' | 'same' | 'kept'; state: string; revision: number; differs?: string[]; left?: string[]; takenDown?: true }

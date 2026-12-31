@@ -1,6 +1,7 @@
 // The rules for content. The admin and the website both use these, so they always agree.
 import type { Content, Field, Fields, Link, ListField, Media, RichContent, Section, SectionsField, StartPicture } from './index.ts'
 import { isNest, UNDER } from './nest.ts'
+export { slugFrom } from './given.ts'
 import { ADDRESS, addressTrouble, asSaved, changedIn, GIVEN, isAbout, isSetting, markOf, marksIn, STARTS, startsOf, TITLE } from './settings.ts'
 import { everyBlock, linksOf, picturesOf, richOf, wordsOf, type Block } from './rich.ts'
 
@@ -296,7 +297,6 @@ export const sameContent = (a: unknown, b: unknown) => JSON.stringify(a) === JSO
 
 /** The last part of an entry's address: small letters, numbers and single dashes. */
 export const isSlug = (text: string) => text.length <= 80 && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(text)
-export const slugFrom = (title: string) => title.normalize('NFKD').replaceAll(/[\u0300-\u036f'’]/g, '').toLowerCase().replaceAll(/[^a-z0-9]+/g, '-').slice(0, 80).replaceAll(/^-+|-+$/g, '')
 
 /** The first words of a longer text, cut at the end of a word. */
 export function shorten(text: string, most = 155) {

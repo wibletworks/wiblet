@@ -6,3 +6,4 @@ website.env
 admin.env
 backups
 sites/docs/guides.json
+release

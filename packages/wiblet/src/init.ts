@@ -1,10 +1,10 @@
-// Makes a new website from the template, with its own copy of Wiblet.
+// Makes a new website with its own copy of Wiblet, and gives an older one a newer copy.
 import { execFileSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { basename, dirname, join } from 'node:path'
-import { slugFrom } from './content.ts'
+import { dirname, join } from 'node:path'
+import { makeWebsite } from './new.ts'
 import { writeRules } from './rules.ts'
 
 const here = join(import.meta.dirname, '..')
@@ -42,16 +42,10 @@ export function adminIn(folder: string) {
 }
 
 export async function init(folder: string) {
-  if (existsSync(folder) && readdirSync(folder).length) throw new Error(`${folder} already has something in it. Choose a new folder.`)
-  mkdirSync(folder, { recursive: true })
-  cpSync(join(here, 'template'), folder, { recursive: true })
-  // npm leaves a real .gitignore out of a package.
-  renameSync(join(folder, 'gitignore'), join(folder, '.gitignore'))
-  writeRules(folder, guides)
-  const file = join(folder, 'package.json')
+  makeWebsite({ folder, template: join(here, 'template'), guides })
   await packInto(folder)
-  const about = readFileSync(file, 'utf8').replace('"my-website"', JSON.stringify(slugFrom(basename(folder)) || 'my-website'))
-  writeFileSync(file, existsSync(join(folder, ADMIN)) ? about : about.replace(/\n.*"@wiblet\/admin".*/, ''))
+  const file = join(folder, 'package.json')
+  if (!existsSync(join(folder, ADMIN))) writeFileSync(file, readFileSync(file, 'utf8').replace(/\n.*"@wiblet\/admin".*/, ''))
 }
 
 /** Gives the website that this copy of Wiblet is in its rules, such as after someone put a newer one there by hand. */
