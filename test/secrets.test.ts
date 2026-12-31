@@ -374,6 +374,8 @@ ${code.replace('settings })', "settings: { ...settings, RESEND_API_KEY: { label:
   // Taken out of the code, its key is kept in case it comes back, and an owner can take that out too.
   const code = join(root, 'src/site.tsx')
   writeFileSync(code, readFileSync(code, 'utf8').replace(", RESEND_API_KEY: { label: 'the same key' }", '').replace("email({ from: 'hello@example.com' }), ", ''))
+  // The website sees its new code a moment later.
+  for (let tries = 0; (await list()).plugins.length > 1; tries++) { assert.ok(tries < 100); await new Promise((done) => setTimeout(done, 30)) }
   assert.deepEqual((await list()).plugins.map(({ plugin }: any) => plugin), ['posthog'])
   const left = (await secrets()).secrets.at(-1)
   assert.deepEqual([left.name, left.for, left.label, left.live.from], ['RESEND_API_KEY', [], 'Email isn’t on the website now. It’s kept in case it comes back', 'admin'])

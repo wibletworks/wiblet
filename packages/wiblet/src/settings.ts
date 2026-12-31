@@ -6,6 +6,11 @@ import type { Content, Field, Fields } from './index.ts'
 export const TITLE = 'page_title', ADDRESS = 'page_address'
 export const isAbout = (name: string) => name === TITLE || name === ADDRESS
 
+/** The id of what's set about the whole website, and of what's set about a collection. They're kept, published and undone like a page, and nobody visits them. */
+export const SITE = '_site'
+export const partId = (collection: string) => `_${collection}`
+export const isPart = (id: string) => id.startsWith('_')
+
 /** Whether a field is a setting. Those say what they start with, and work with nothing published. */
 export const isSetting = (field: Field | undefined): field is Field & { start: unknown } => !!field && Object.hasOwn(field, 'start')
 /** Whether a page's code has nothing in it for people to write. Its settings are still theirs. */
@@ -79,6 +84,9 @@ export function asksAbout(content: Content, name: string, says: unknown) {
   const now = markOf(says)
   return theirs && against !== undefined && against !== now && markOf(content[name]) !== now
 }
+
+/** Everything that the code has words for, or that has something set about it: each page, the website itself and every collection. An entry has nothing in the code. */
+export const withWords = <One>(site: { pages: One[]; parts?: One[] | undefined } | undefined): One[] => [...site?.pages ?? [], ...site?.parts ?? []]
 
 /** Addresses that the website itself needs. */
 const TAKEN = /^\/(_wiblet|_plugins|media|api)(\/|$)|^\/(robots\.txt|sitemap\.xml)$/

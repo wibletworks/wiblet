@@ -5,10 +5,14 @@ import { readablePath } from 'wiblet/content'
 import { searchKey } from 'wiblet/http'
 import { linksOf, linkWords, richOf } from 'wiblet/rich'
 import { readHead, type Head } from 'wiblet/seo'
+import { SITE } from 'wiblet/settings'
 import type { PageState } from './operations.ts'
 import { Problem } from './problem.ts'
 import type { Store } from './store.ts'
 import type { Website } from './website.ts'
+
+/** Whether visitors’ website keeps all of itself out of search. */
+export const isKeptOut = (store: Store) => store.live(SITE)?.content.site_hidden === true
 
 /** A page or entry, as the admin has it. */
 export interface SeoItem { /** The labels of the fields that aren't as they are live. */ changed?: string[] | undefined; publishedAt?: string | undefined; id: string; title: string; path: string; state: PageState; collection?: string | undefined; draft: Content; /** Its rich text, by field. */ rich?: Record<string, string>; /** Whether only what search engines get differs from what's live. */ onlySeo: boolean; /** What someone wrote for search engines, that's live. */ liveWords?: { title: boolean; description: boolean } }
@@ -34,7 +38,7 @@ export interface SeoProblem {
 }
 export interface LinkIdea { page: string; /** The rich text field that says the words, where they can be made a link. */ field?: string; title: string; words: string; to: string; toTitle: string; toPath: string }
 export interface SeoPage { id: string; title: string; path: string; state: PageState; collection?: string; /** What someone wrote for search engines, in the draft. */ written?: { title: string; description: string; hidden: boolean }; /** What search engines get now, if it's live. */ live?: Pick<Head, 'title' | 'description' | 'picture' | 'hidden'> & { /** Which of them someone wrote. The others come from the page's own words. */ wrote: ('title' | 'description')[] }; /** Only its search words differ from what's live, so publishing changes nothing else. */ onlySeo: boolean; linksIn: number; linksOut: number; /** How many words visitors read on it. Only of what's live. */ words?: number; /** When its words last went live. */ publishedAt?: string }
-export interface SeoReport { checkedAt?: string; checking: boolean; trouble?: string; pages: SeoPage[]; problems: SeoProblem[]; ideas: LinkIdea[]; /** Telling search engines about each change. It's missing where they couldn't open the website anyway. */ telling?: Telling }
+export interface SeoReport { checkedAt?: string; checking: boolean; trouble?: string; pages: SeoPage[]; problems: SeoProblem[]; ideas: LinkIdea[]; /** The whole live website is kept out of search engines. */ hidden?: true; /** Telling search engines about each change. It's missing where they couldn't open the website anyway. */ telling?: Telling }
 export interface Telling { on: boolean; /** The last time it told them. */ last?: { at: string; pages: number; trouble?: string } }
 
 const readable = (html: string) => html.replaceAll(/<(script|style|template)\b[\s\S]*?<\/\1>/gi, ' ').replaceAll(/<[^>]+>/g, ' ').replaceAll('&amp;', '&').replaceAll(/&#x27;|&#39;/g, "'").replaceAll('&quot;', '"').replaceAll(/\s+/g, ' ').trim()
@@ -232,6 +236,7 @@ export function openSeo({ store, website, siteKey, everything, changed, indexNow
           }
         }),
         problems: (checked?.problems ?? []).flatMap((one) => { const page = known.get(one.page); return page ? [{ ...one, title: page.title, path: page.path, isNew: checked!.fresh.includes(one.key), ignored: ignored.has(one.key) }] : [] }).sort((a, b) => Number(b.isNew) - Number(a.isNew)),
+        ...(isKeptOut(store) && { hidden: true as const }),
         ...(telling() && { telling: telling()! }),
         // An idea is done with once the draft has the link, though the live page doesn't yet.
         ideas: (checked?.ideas ?? []).filter((one) => known.has(one.page) && known.has(one.to)).flatMap((one) => {

@@ -2,7 +2,7 @@
 import { listDashboards } from './dashboards.ts'
 import { codeMoves } from './deploys.ts'
 import { records, wasTakenDown } from './publishing.ts'
-import { everything, knownSite, type Context } from './operations.ts'
+import { describe, everything, knownSite, partsOf, type Context } from './operations.ts'
 
 export interface Change { by: string; /** Whose commit it is, if Wiblet did it by itself. */ from?: string; at: string; did: 'published' | 'edited' | 'changed' | 'brought_in'; /** A page's or an entry's id, a dashboard's, or a commit. */ id: string; title: string; /** What it is, such as page, post, dashboard or commit. */ what: string; /** Visitors don't have it yet. */ waits?: true; /** The labels of its fields that aren't as they are live, whoever changed them. */ fields?: string[]; /** It isn't in the website any more. */ gone?: true }
 const newestFirst = (a: Change, b: Change) => b.at.localeCompare(a.at)
@@ -11,8 +11,8 @@ export async function listChanges(context: Context, by: string | undefined, most
   const { store } = context
   // Before the first build there are no pages, so nobody has changed one yet.
   const site = await knownSite(context).then((known) => known.site, () => undefined)
-  const [rows, releases, last] = [new Map((site ? await everything(context) : []).map((one) => [one.id, one])), await store.releases(most, by), await store.lastReleases()]
-  const what = (id: string) => (id.includes('/') ? site?.collections?.find((one) => one.id === id.split('/')[0])?.item ?? 'entry' : 'page')
+  const [rows, releases, last] = [new Map([...(site ? await everything(context) : []), ...partsOf(site).map((one) => { const { id, title, state, changed } = describe(context, one).summary; return { id, title, state, changed } })].map((one) => [one.id, one])), await store.releases(most, by), await store.lastReleases()]
+  const what = (id: string) => (id.includes('/') ? site?.collections?.find((one) => one.id === id.split('/')[0])?.item ?? 'entry' : id.startsWith('_') ? 'settings' : 'page')
   const published = (one: typeof releases[number]): Change => ({ by: one.by, at: one.at, did: 'published', id: one.page, title: rows.get(one.page)?.title ?? one.page, what: what(one.page), ...(site && !rows.has(one.page) && { gone: true as const }) })
   // Only the newest change to a draft is known, and once it's live that's there as what was published.
   const drafts = [...rows.values()].flatMap(({ id, title, state, changed }): Change[] => { const draft = store.draft(id); return draft && (state === 'changed' || state === 'not_published') ? [{ by: draft.editedBy, at: draft.editedAt, did: 'edited', id, title, what: what(id), ...(changed?.length && { fields: changed }), ...(!(state === 'not_published' && wasTakenDown(store, id)) && { waits: true as const }) }] : [] })

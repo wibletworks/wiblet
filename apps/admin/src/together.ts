@@ -3,7 +3,7 @@ import { createDecoder, hasContent, readVarString, readVarUint, readVarUint8Arra
 import { createEncoder, toUint8Array, writeVarString, writeVarUint, writeVarUint8Array } from 'lib0/encoding'
 import type { Content, Fields, Person } from 'wiblet'
 import { asKept, sameContent } from 'wiblet/content'
-import { startsOf } from 'wiblet/settings'
+import { startsOf, withWords } from 'wiblet/settings'
 import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import { lastWords } from './rich.ts'
@@ -40,7 +40,7 @@ export function openTogether(store: Store, changed: () => void, moved = () => {}
   const drafts = new Map<string, Draft>()
   const revisionOf = (page: string) => store.draft(page)?.revision ?? 0
   /** What a page's code starts it with. An entry has none. */
-  const startOf = (page: string) => store.website()?.pages.find(({ id }) => id === page)?.start
+  const startOf = (page: string) => withWords(store.website()).find(({ id }) => id === page)?.start
 
   /** Opens a draft, and fits it to the fields that the code has now. It asks what the draft says at this very moment, because someone may have typed since anyone last looked. */
   function open(page: string, fields: Fields, says: () => Content): Draft {

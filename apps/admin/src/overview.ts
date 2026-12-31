@@ -55,7 +55,7 @@ export async function overview(context: Context, id: string): Promise<PageOvervi
   return {
     ...summary, website: status,
     says: Object.entries(page.fields).filter(([name, one]) => isContent(name, one)).map(([field, about]) => ({ field, label: about.label, words: shorten(saying(about, draft[field], titleOf), 320) })),
-    settings: Object.entries(page.fields).flatMap(([field, about]) => (isSetting(about) && (isOwn(field) || isAbout(field)) ? [{ field, label: about.label, words: shorten(saying(about, draft[field], titleOf), 320), ...(!sameContent(draft[field], about.start) && { changed: true as const }) }] : [])),
+    settings: Object.entries(page.fields).flatMap(([field, about]) => (isSetting(about) && (page.part || isOwn(field) || isAbout(field)) ? [{ field, label: about.label, words: shorten(saying(about, draft[field], titleOf), 320), ...(!sameContent(draft[field], about.start) && { changed: true as const }) }] : [])),
     waiting: liveContent ? changesIn(page.fields, liveContent, draft, titleOf) : [],
     toFix: toFix(context, page, draft).map(({ field, message }) => ({ field, message, label: page.fields[field.split('.')[0]!]?.label ?? field })),
     ...(report.checkedAt && seen && { search: {

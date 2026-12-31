@@ -23,7 +23,8 @@ A new website’s `AGENTS.md` has the same rules without the reasons, so a codin
 
 - **Make a collection of anything that people add more of, or that needs a page of its own.** Posts, projects, people and gear are collections. The five steps on one page are a list.
 - **Put how a page looks in `options`, and what visitors read in `fields`.** Then the form has only words and pictures in it. [More about options](building-a-website.md#options).
-- **Ask where a page is with `useAddress(page)`, and use `entry.path` for an entry.** People can move both, so an address in the code gets old.
+- **Put the menu, the footer and anything else that’s on every page in `shared`, and use `site.name` for the website’s name.** People change them once for every page, under **Settings**. [More about `shared`](building-a-website.md#what-every-page-has).
+- **Ask where a page is with `useAddress(page)`, where a collection is with `useAddress(posts)`, and use `entry.path` for an entry.** People can move both, so an address in the code gets old.
 
 ## Names, labels and first words
 

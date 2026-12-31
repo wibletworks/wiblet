@@ -61,6 +61,19 @@ const SETTINGS: [page: string, field: string, values: [unknown, unknown], shows:
   ['home', 'news', [false, true], (html, value) => html.includes('id="news"') === value],
   ['posts/first', 'big', [false, true], (html, value) => html.includes(`data-big="${value}"`)],
   ['posts/first', 'seo_hidden', [true, false], (_, value, seo) => seo.hidden === value],
+  ['_site', 'site_name', ['Three people', 'Two and a half people'], (html, value) => html.includes(`<title>Home | ${value}</title>`)],
+  ['_site', 'site_phone', ['+61 2 5550 1234', '+61 2 5550 4321'], (html, value) => html.includes(`"telephone":"${value}"`)],
+  ['_site', 'site_email', ['hello@example.com', 'hi@example.com'], (html, value) => html.includes(`"email":"${value}"`)],
+  ['_site', 'site_profiles', [[{ address: 'https://social.example/two' }], [{ address: 'https://social.example/people' }]], (html, value) => html.includes(`"sameAs":["${value[0].address}"]`)],
+  ['_site', 'site_titles', ['{page} at {site}', '{page} | {site}'], (html) => html.includes('<title>Two and a half people</title>')],
+  ['_site', 'site_hidden', [true, false], (_, value, seo) => seo.hidden === value],
+  ['_site', 'menu', [[{ link: { label: 'Us', href: '/about' } }], [{ link: { label: 'Terms', href: '/terms' } }, { link: { label: 'Us', href: '/about' } }]], (html, value) => value.every(({ link }: any) => new RegExp(`<a[^>]* href="${link.href}"[^>]*>${link.label}</a>`).test(html))],
+  ['_site', 'footer', ['Made by three people.', 'Made by hand.'], (html, value) => html.includes(value)],
+  ['_site', 'accent', ['ink', 'sea'], (html, value) => html.includes(`data-accent="${value}"`)],
+  ['_posts', 'page_title', ['Stories', 'News'], () => true],
+  ['_posts', 'page_address', ['/stories', '/latest'], (html, value, seo) => seo.address.includes(`${value}/`) && html.includes(`id="news-link" href="${value}"`)],
+  ['_posts', 'big', [false, true], (html) => /data-big="(true|false)"/.test(html)],
+  ['_posts', 'seo_hidden', [true, false], (_, __, seo) => typeof seo.hidden === 'boolean'],
 ]
 
 test('each setting is read and changed over the API and over MCP, and shows in the admin and on the draft', async (t) => {
@@ -79,10 +92,17 @@ test('each setting is read and changed over the API and over MCP, and shows in t
     drawn = await it.preview(page)
     assert.ok(shows(drawn.html, second, drawn.seo), `${field} on the draft, over MCP`)
   }
-  // The picture for sharing comes from the library.
+  // Each picture comes from the library.
   const picture = (await it.call('add_media', { path: join(root, 'test/example/src/pages/editor.jpg'), name: 'van.jpg' })).body
   await it.save('about', { seo_picture: { id: picture.id, alt: '' } })
   assert.match((await it.preview('about')).seo.picture, new RegExp(picture.id))
+  await it.save('_site', { site_icon: { id: picture.id, alt: '' }, site_picture: { id: picture.id, alt: '' } })
+  const { html: withIcon, seo } = await it.preview('_site')
+  assert.match(withIcon, new RegExp(`<link rel="icon" href="[^"]*${picture.id}"`))
+  assert.equal(withIcon.match(/rel="icon"/g)!.length, 1, 'in place of the one in the code')
+  assert.match(seo.picture, new RegExp(picture.id))
+  await it.save('_posts', { seo_picture: { id: picture.id, alt: '' } })
+  assert.match((await it.preview('_posts')).seo.picture, new RegExp(picture.id))
   // Nothing of this has reached a visitor.
   const { html, status } = await it.visit('/about')
   assert.equal(status, 200)
@@ -277,4 +297,75 @@ test('on a server, settings show on the draft website first, and code that goes 
   await save('about', { page_address: now.fields.page_address.start, page_title: now.fields.page_title.start })
   await ask('publish_page', { page: 'about', revision: (await page('about')).revision })
   assert.match(await visitors('/about-us'), /^200 \/team .*<title>The team \| Two people/)
+})
+
+test('the website’s own settings are published once for every page, and undone the same way', async (t) => {
+  const it = await open(t)
+  await it.publish('home')
+  const { parts } = (await it.call('list_pages')).body
+  assert.deepEqual(parts.map(({ id, title, state }: any) => [id, title, state]), [['_site', 'Settings for the website', 'live'], ['_posts', 'Settings for Posts', 'live']])
+  const start = await it.visit('/about')
+  assert.match(start.html, /<title>About \| Two people<\/title>.*href="\/about">About us.*Made by two people\./)
+  assert.match((await it.visit('/nowhere')).html, /<h1 class="missing">Nothing here\.<\/h1>/)
+
+  await it.save('_site', { site_name: 'Three people', footer: 'Made by three people.', missing: 'That page is gone.', site_titles: '{page} at {site}' })
+  assert.equal((await it.visit('/about')).html, start.html, 'a draft until it’s published')
+  const waits = (await it.call('waiting_changes')).body
+  assert.deepEqual(waits.changes.map(({ id, title, kind, fields }: any) => [id, title, kind, fields.length]), [['_site', 'Settings for the website', 'changed', 4]])
+  await it.call('publish_changes', { pages: waits.changes.map(({ id, revision }: any) => ({ page: id, revision })) })
+  assert.match((await it.visit('/about')).html, /<title>About at Three people<\/title>.*Made by three people\./)
+  assert.match((await it.visit()).html, /<title>Three people<\/title>/, 'the home page has the website’s name')
+  assert.match((await it.visit('/nowhere')).html, /That page is gone\./)
+  assert.equal((await it.call('list_pages')).body.website.name, 'Three people')
+  await it.call('undo_publish', { publish: (await it.call('waiting_changes')).body.last.id })
+  assert.equal((await it.visit('/about')).html, start.html)
+
+  // Newer code changes what nobody set, here too.
+  await it.save('_site', { footer: 'Ours.', site_name: 'Two people', site_titles: '', missing: 'Nothing here.' })
+  await it.publish('_site')
+  await it.code((code) => code.replace("footer: 'Made by two people.', missing: 'Nothing here.'", "footer: 'Made by us.', missing: 'Not here.'").replace("name: 'Two people'", "name: 'Us two'"))
+  assert.match((await it.visit('/nowhere')).html, /\| Us two<.*Not here\..*Ours\./)
+
+  const fix = (await it.save('_site', { site_titles: 'Us', site_name: '', site_profiles: [{ address: 'instagram' }] })).mustFixToPublish
+  assert.deepEqual(fix.map((one: any) => one.field), ['site_name', 'site_titles', 'site_profiles.0.address'])
+  assert.equal((await it.call('take_down_page', { page: '_site' })).status, 422)
+})
+
+test('the whole website stays out of search while someone says so, and is still there', async (t) => {
+  const it = await open(t)
+  await it.publish('home')
+  assert.match((await it.visit('/sitemap.xml')).html, /<loc>/)
+  assert.ok((await it.page('_site')).fields.site_hidden.sure, 'it says what that does before it’s switched on')
+  await it.save('_site', { site_hidden: true })
+  await it.publish('_site')
+  for (const path of ['/', '/about']) assert.match((await it.visit(path)).html, /<meta name="robots" content="noindex"/)
+  assert.doesNotMatch((await it.visit('/sitemap.xml')).html, /<loc>/)
+  assert.equal((await (await fetch(`${it.site.url}/api/pages`)).json() as any).pages.length, 2, 'programs that read the website still can')
+  await it.save('_site', { site_hidden: false })
+  await it.publish('_site')
+  assert.doesNotMatch((await it.visit('/about')).html, /noindex/)
+})
+
+test('a collection’s entries go along with what’s set for all of them, unless someone chose something else', async (t) => {
+  const it = await open(t)
+  await it.publish('home')
+  for (const title of ['First', 'Second']) { const { id } = (await it.call('create_entry', { collection: 'posts', title })).body; await it.publish(id) }
+  await it.save('_posts', { big: false, seo_hidden: true, page_address: '/stories' })
+  assert.match((await it.visit()).html, /data-big="true">First/)
+  await it.publish('_posts')
+  await it.save('posts/second', { big: true })
+  await it.publish('posts/second')
+  const { html } = await it.visit()
+  assert.match(html, /data-big="false">First/)
+  assert.match(html, /data-big="true">Second/)
+  assert.match((await it.visit('/stories/first')).html, /noindex/)
+  const moved = await fetch(`${it.site.url}/news/first`, { redirect: 'manual' })
+  assert.deepEqual([moved.status, new URL(moved.headers.get('location')!, it.site.url).pathname], [301, '/stories/first'])
+  const { entries } = (await it.call('list_entries', { collection: 'posts' })).body
+  assert.deepEqual(entries.map(({ path, state }: any) => [path, state]), [['/stories/second', 'live'], ['/stories/first', 'live']])
+  assert.equal((await it.call('create_entry', { collection: 'posts', title: 'Third' })).body.draft.big, false, 'a new one starts like that')
+  // It can't go where a page would be in the way.
+  await it.save('about', { page_address: '/people/first' })
+  await it.publish('about')
+  assert.match((await it.save('_posts', { page_address: '/people' })).mustFixToPublish[0].message, /“About” is at \/people already/)
 })

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useReducer, useRef, useState, type FocusEvent, type
 import type { Content, Fields } from 'wiblet'
 import { isContent, isMany, isSeo, itemFields, sameContent } from 'wiblet/content'
 import { isNest } from 'wiblet/nest'
-import { isAbout, isSetting } from 'wiblet/settings'
+import { isAbout, isSetting, SITE } from 'wiblet/settings'
 import type { Me } from '../src/people.ts'
 import { call, type Answer, type ApiError } from './api.ts'
 import { Address, Form, OneField } from './Fields.tsx'
@@ -29,7 +29,7 @@ function useDraft(id: string, me: Me) {
 
 type Panel = 'content' | 'search' | 'settings' | 'history'
 /** The part of the panel that a field is in. */
-const panelOf = (fields: Fields, path: string): Panel => { const [name = ''] = path.split('.'); return isSeo(name) ? 'search' : isAbout(name) || isSetting(fields[name]) ? 'settings' : 'content' }
+const panelOf = (fields: Fields, path: string): Panel => { const [name = ''] = path.split('.'); return isSeo(name) || name.startsWith('site_') && !['site_name', 'site_icon'].includes(name) ? 'search' : isAbout(name) || isSetting(fields[name]) ? 'settings' : 'content' }
 const only = (fields: Fields, panel: Panel) => Object.fromEntries(Object.entries(fields).filter(([name]) => !isNest(name) && panelOf(fields, name) === panel))
 
 const SMALL = '(max-width: 760px)'
@@ -152,7 +152,7 @@ export function Editor({ id, field, go, me, find, plugins = [] }: { id: string; 
   }
 
   const toFix = (panel: Panel) => problems.filter((one) => !isNest(one.field) && panelOf(page.fields, one.field) === panel).length
-  const tabs: [Panel, string, number][] = [...(page.inCode ? [] : [['content', 'Content', toFix('content')] satisfies [Panel, string, number]]), ['settings', 'Settings', toFix('settings')], ['search', 'Search', toFix('search') + (seo?.advice.length ?? 0)], ['history', 'History', 0]]
+  const tabs: [Panel, string, number][] = [...(page.inCode || page.part ? [] : [['content', 'Content', toFix('content')] satisfies [Panel, string, number]]), ['settings', 'Settings', toFix('settings')], ['search', 'Search', toFix('search') + (page.part ? 0 : seo?.advice.length ?? 0)], ['history', 'History', 0]]
   const open = panel ?? tabs[0]![0]
   /** Where it is in its collection isn't in the form. */
   const place = problems.find((one) => isNest(one.field))
@@ -162,7 +162,7 @@ export function Editor({ id, field, go, me, find, plugins = [] }: { id: string; 
       <header>
         <div className="title">
           <Back page={page} />
-          <h1><button type="button" className="switch" title="Open another page" aria-haspopup="dialog" onClick={find}>{page.title}<Icon name="down" /></button></h1>
+          {page.part ? <h1>{page.title}</h1> : <h1><button type="button" className="switch" title="Open another page" aria-haspopup="dialog" onClick={find}>{page.title}<Icon name="down" /></button></h1>}
           <State state={page.state === 'live' && !upToDate ? 'changed' : page.state} />
           <span className="saving" role="status" data-failed={!draft.connected || undefined}>
             {published === draft.revision && upToDate ? <>Published. <a href={page.url} target="_blank" rel="noreferrer">See it live</a></> : upToDate && draft.connected ? '' : saving}
@@ -198,16 +198,16 @@ export function Editor({ id, field, go, me, find, plugins = [] }: { id: string; 
             <button type="button" className="to-page" aria-pressed={onlyPage} onClick={() => setOnlyPage(true)}>Page</button>
           </div>
           <form ref={form} aria-label={`Content of ${page.title}`} hidden={open === 'history'} onSubmit={(event) => event.preventDefault()} {...inForm}>
-            {!page.inCode && <div className="in" hidden={open !== 'content'}>
+            {!page.inCode && !page.part && <div className="in" hidden={open !== 'content'}>
               <Form fields={only(page.fields, 'content')} content={content} editing={editing} />
               {page.state !== 'not_published' && plugins.map((one) => <PluginPart key={one} plugin={one} place="page" params={{ page: id, path: page.path }} quiet />)}
             </div>}
             <div className="in" hidden={open !== 'settings'}>
               <Form fields={only(page.fields, 'settings')} content={content} editing={editing} />
               {page.inCode && <p className="where">The words on this page are in the website’s code, in {page.source ? <code>{page.source}</code> : 'its repository'}.</p>}
-              <Visibility page={page} draft={draft} remove={() => void call('delete_entry', { entry: id, ...(page.under && { everything_under: true }) }).then(() => go(`/collections/${page.collection}`), draft.fail)} />
+              {!page.part && <Visibility page={page} draft={draft} remove={() => void call('delete_entry', { entry: id, ...(page.under && { everything_under: true }) }).then(() => go(`/collections/${page.collection}`), draft.fail)} />}
             </div>
-            <div className="in" hidden={open !== 'search'}><Search page={page} seo={seo} content={content} editing={editing} /></div>
+            <div className="in" hidden={open !== 'search'}><Search page={page} fields={only(page.fields, 'search')} seo={seo} content={content} editing={editing} /></div>
           </form>
           {open === 'history' && <section className="in" aria-label="History"><History id={id} stamp={page.publishedAt} restore={(version) => void draft.restore(version).then((done) => { if (done) pick(tabs[0]![0]) })} /></section>}
         </div>
@@ -216,7 +216,7 @@ export function Editor({ id, field, go, me, find, plugins = [] }: { id: string; 
   )
 }
 
-const Back = ({ page }: { page: Answer<'get_page'> }) => <a className="tool" href={pagePath(page.id)} aria-label={`Back to ${page.title}`} title={`Back to ${page.title}`}><Icon name="back" /></a>
+const Back = ({ page }: { page: Answer<'get_page'> }) => page.id === SITE ? null : page.part ? <a className="tool" href={`/collections/${page.id.slice(1)}`} aria-label="Back to the list" title="Back to the list"><Icon name="back" /></a> : <a className="tool" href={pagePath(page.id)} aria-label={`Back to ${page.title}`} title={`Back to ${page.title}`}><Icon name="back" /></a>
 
 /** Who else has the page open. */
 function Who({ others }: { others: Other[] }) {
