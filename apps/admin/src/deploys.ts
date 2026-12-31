@@ -617,6 +617,7 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
       const one = builds().find((each) => each.commit === commit && existsSync(sitePlace(each.id)))
       return one && JSON.parse(readFileSync(sitePlace(one.id), 'utf8'))
     },
+    siteOfBuild(id: string): SiteDescription | undefined { return existsSync(sitePlace(id)) ? JSON.parse(readFileSync(sitePlace(id), 'utf8')) : undefined },
     /** Where the draft website is, once it has something to show. */
     draftAddress: () => (repository() && test && onDraft() ? test.address : undefined),
     /** The same, with what lets a browser in for the next few minutes. */

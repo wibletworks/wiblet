@@ -426,7 +426,10 @@ export const team = definePage({ title: 'Team', path: '/team', fields: { names: 
   // Whoever looked before someone else changed it is told.
   const old = everything(now)
   await change('home', { heading: 'Newest words' })
-  now = await ask('publish_changes', old)
+  // The team's page and a note go off with this code, and that takes saying it.
+  assert.deepEqual(now.code.takesOff, [{ id: 'team', title: 'Team', path: '/team' }, { id: 'notes/hello', title: 'Hello', path: '/notes/hello' }])
+  assert.equal((await me.post('publish_changes', old)).status, 422)
+  now = await ask('publish_changes', { ...old, takes_off: 2 })
   assert.deepEqual([now.last.code.message, now.last.pages.map(({ id }: any) => id), /Someone changed the draft/.test(now.last.left[0].message)], ['Say more', ['about'], true])
   assert.deepEqual([/All about it/.test(await seen('/about') as string), /id="newer"/.test(await seen('/') as string), await seen('/team')], [true, true, 404])
 
@@ -535,7 +538,7 @@ test('the admin and the draft website have the commit that someone brought in, a
   assert.deepEqual([back.code.goesBack.map(({ message }: any) => message), back.code.commits, back.code.hides.map(({ fields }: any) => fields)], [['Two', 'Elsewhere'], [], [['Extra']]])
   // One that was built already says what would change.
   const { would } = await ask('bring_in_commit', { commit: two, check: true })
-  assert.deepEqual(would, { adds: [], takesAway: [], hides: [], gains: [{ id: 'home', title: 'Home', path: '/', fields: ['Extra'] }] })
+  assert.deepEqual(would, { adds: [], takesAway: [], hides: [], gains: [{ id: 'home', title: 'Home', path: '/', fields: ['Extra'] }], takesOff: [] })
   assert.equal((await ask('deploys')).broughtIn.commit, one, 'looking changes nothing')
 
   // A restart changes nothing either.

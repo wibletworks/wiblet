@@ -4,7 +4,7 @@ import { isMany, isOwn, itemFields, itemName, sameContent, shorten, tidy, type C
 import { ORDER } from 'wiblet/nest'
 import { richOf, wordsOf } from 'wiblet/rich'
 import type { CodeWaiting } from './deploys.ts'
-import { backTo, describe, entryItems, knownSite, look, publish, publishEarly, takeDown, toFix, type Context, type Item, type WebsiteStatus } from './operations.ts'
+import { backTo, describe, entryItems, knownSite, look, openAddresses, publish, publishEarly, takeDown, toFix, type Context, type Item, type WebsiteStatus } from './operations.ts'
 import { Problem } from './problem.ts'
 import type { Store } from './store.ts'
 
@@ -119,9 +119,30 @@ export function compareCode(store: Store, from: SiteDescription | undefined, to:
   }
 }
 
+/** An address that visitors can open now, and that the code has nothing at. */
+export interface TakenOff extends Place { /** The change that's waiting and has this address. It's only gone if that doesn't go along. */ back?: string; /** Where the same page is with this code. The old address doesn't lead there. */ now?: string }
+export async function takesOff(context: Context, to: SiteDescription, /** The code that the drafts are for. */ here = to): Promise<TakenOff[]> {
+  const { store, website } = context
+  const from = store.liveSite()
+  if (!from) return []
+  const after = openAddresses(store, to)
+  const there = new Set(after.map(({ path }) => path))
+  const gone = openAddresses(store, from).filter(({ path }) => !there.has(path))
+  if (!gone.length) return []
+  const { redirects } = await website.addresses().catch(() => ({ redirects: [] }))
+  const waits = new Map(itemsWaiting(context, here).map(({ summary }) => [summary.path, summary.id]))
+  return gone.filter(({ path }) => !redirects.some((one) => one.from === path)).map((one) => { const [back, now] = [waits.get(one.path), after.find(({ id }) => id === one.id)?.path]; return { ...one, ...(back && { back }), ...(now && { now }) } })
+}
+/** Nothing that visitors can open goes away unless whoever publishes says that they know. */
+export function sayTakesOff(gone: TakenOff[], said = 0) {
+  if (!gone.length || gone.length === said) return
+  const some = gone.slice(0, 20).map(({ path }) => path).join(', ')
+  throw new Problem('invalid', `This takes ${gone.length === 1 ? '1 page' : `${gone.length} pages`} off the live website, and visitors would get “not found” there: ${some}${gone.length > 20 ? ` and ${gone.length - 20} more` : ''}. Nothing has gone live. If that’s right, publish again with takes_off set to ${gone.length}.${gone.some(({ back }) => back) ? ' Some of them are waiting here, so publishing those along with it keeps them.' : ''}`)
+}
+
 export interface Waiting {
   /** The code in Wiblet, if it isn't live yet. */
-  code?: CodeWaiting & CodeChanges
+  code?: CodeWaiting & CodeChanges & { takesOff: TakenOff[] }
   /** A commit that's being brought in, so it isn't in here yet. */
   building?: { commit: string; message: string }
   changes: ChangeWaiting[]
@@ -174,7 +195,7 @@ export async function waiting(context: Context): Promise<Waiting> {
   })
   const [last] = records(store)
   return {
-    ...(code && { code: { ...code, ...compareCode(store, store.liveSite(), site) } }), ...(building && { building }), changes, website: status,
+    ...(code && { code: { ...code, ...compareCode(store, store.liveSite(), site), takesOff: code.first ? [] : await takesOff(context, site) } }), ...(building && { building }), changes, website: status,
     ...(last && (last.running ? { publishing: last } : { last: { ...last, canUndo: canUndo(last) } })),
   }
 }
@@ -213,7 +234,7 @@ const busy = new WeakSet<Store>()
 /** Longer than this, and what's in front of the admin may stop waiting. It carries on by itself. */
 const ANSWERS = 45_000
 
-export async function publishChanges(context: Context, { build, pages }: { build?: string | undefined; pages: { page: string; revision: number }[] }) {
+export async function publishChanges(context: Context, { build, pages, takes_off }: { build?: string | undefined; pages: { page: string; revision: number }[]; takes_off?: number | undefined }) {
   const { store, deploys } = context
   if (busy.has(store)) throw new Problem('invalid', 'Someone is publishing now. Look again in a moment.')
   if (!build && !pages.length) throw new Problem('invalid', 'There’s nothing to publish in that. Give the code’s build, or at least one page.')
@@ -226,6 +247,7 @@ export async function publishChanges(context: Context, { build, pages }: { build
     const { site } = await knownSite(context)
     code = await deploys?.waiting()
     if (build && code?.build !== build) throw new Problem('changed_since', 'The code in Wiblet is another commit now, or it’s live already. Look at what’s waiting, then try again.')
+    if (build && !code?.first && site) sayTakesOff((await takesOff(context, site)).filter(({ back }) => !pages.some(({ page }) => page === back)), takes_off)
     const titles = new Map(itemsWaiting(context, site).map(({ summary }) => [summary.id, summary.title]))
     keep({})
     const work = run(titles).catch((error: unknown) => { if (!(error instanceof Problem)) console.error(error); keep({ failed: error instanceof Problem ? error.message : 'Wiblet hit a fault of its own. The admin’s log shows more.' }) }).finally(() => { keep({ running: undefined }); busy.delete(store) })

@@ -171,3 +171,12 @@ export function Copy({ text, label }: { text: string; label: string }) {
 }
 
 export const count = (many: number, what: string) => `${many} ${what}${many === 1 ? '' : 's'}`
+
+/** The addresses that go away. */
+export function Addresses({ all }: { all: { path: string; now?: string }[] }) {
+  const [most, setMost] = useState(6)
+  return <>
+    <ul className="gone">{all.slice(0, most).map(({ path, now }) => <li key={path}><span className="path">{path}</span>{now && <span className="when">now at {now}</span>}</li>)}</ul>
+    {all.length > most && <button type="button" className="plain" onClick={() => setMost(all.length)}>Show all {all.length}</button>}
+  </>
+}
