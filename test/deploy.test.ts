@@ -7,8 +7,11 @@ import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { startHost } from 'wiblet/host'
 import { listen } from 'wiblet/http'
-import { overSsh, repositoryAddress } from '../apps/admin/src/deploys.ts'
+import { openAdminDatabase } from '../apps/admin/src/database.ts'
+import { overSsh, repositoryAddress, type Build } from '../apps/admin/src/deploys.ts'
 import { openHistory, sayMerge } from '../apps/admin/src/history.ts'
+import { openKeeping } from '../apps/admin/src/keeping.ts'
+import { openStore } from '../apps/admin/src/store.ts'
 import sharp from 'sharp'
 import { browser } from './browser.ts'
 import { freePort, install } from './install.ts'
@@ -619,6 +622,18 @@ export const team = definePage({ title: 'Team', path: '/team', fields: { names: 
   it.admin = await start()
   await settled()
   assert.equal((await ask('deploys')).commits[0].inWiblet, true)
+
+  // It may also stop after the draft website has the build, and before the build says that it's done.
+  await it.admin.stop()
+  const keeping = await openKeeping({ database: openAdminDatabase(await it.placeOf('admin')), lost: () => {} })
+  const store = await openStore(keeping)
+  store.keep('builds', store.kept<Build[]>('builds')!.map((one) => ({ ...one, state: 'building', doing: 'draft' })))
+  await keeping.stop()
+  it.admin = await start()
+  await settled()
+  const again = await ask('deploys')
+  assert.deepEqual([again.commits[0].inWiblet, again.builds.length, again.builds[0].state, again.builds[0].doing], [true, 1, 'ready', undefined])
+  assert.ok((await ask('waiting_changes')).code, 'so it can go live')
 
   const photo = (await sharp({ create: { width: 40, height: 20, channels: 3, background: '#246' } }).png().toBuffer()).toString('base64')
   const { id: picture } = await ask('add_media', { name: 'crew.png', data: photo })
