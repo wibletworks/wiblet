@@ -5,8 +5,11 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { slugFrom } from './content.ts'
+import { writeRules } from './rules.ts'
 
 const here = join(import.meta.dirname, '..')
+/** The guides, which are beside the packages in Wiblet's own repository. */
+const guides = [join(here, 'docs'), join(here, '../../docs')].find((folder) => existsSync(folder))!
 
 /** The website's own copies of Wiblet, as files that npm can install. The admin is only for its developers' computers. */
 const [WIBLET, ADMIN] = ['wiblet.tgz', 'wiblet-admin.tgz']
@@ -44,16 +47,21 @@ export async function init(folder: string) {
   cpSync(join(here, 'template'), folder, { recursive: true })
   // npm leaves a real .gitignore out of a package.
   renameSync(join(folder, 'gitignore'), join(folder, '.gitignore'))
+  writeRules(folder, guides)
   const file = join(folder, 'package.json')
   await packInto(folder)
   const about = readFileSync(file, 'utf8').replace('"my-website"', JSON.stringify(slugFrom(basename(folder)) || 'my-website'))
   writeFileSync(file, existsSync(join(folder, ADMIN)) ? about : about.replace(/\n.*"@wiblet\/admin".*/, ''))
 }
 
+/** Gives the website that this copy of Wiblet is in its rules, such as after someone put a newer one there by hand. */
+export const updateRules = (folder: string) => writeRules(folder, guides)
+
 /** Gives a website that init made this copy of Wiblet, in place of the one it has. */
 export async function update(folder: string) {
   if (!existsSync(join(folder, WIBLET))) throw new Error(`The website in ${folder} has no ${WIBLET}, so it has no copy of Wiblet to update.`)
   await packInto(folder)
+  if (writeRules(folder, guides)) console.log('Changed Wiblet’s part of AGENTS.md. The rest of it is as it was.')
   const files = [WIBLET, ADMIN].filter((name) => existsSync(join(folder, name)))
   const file = join(folder, 'package.json')
   const about = JSON.parse(readFileSync(file, 'utf8')) as { devDependencies?: Record<string, string> }

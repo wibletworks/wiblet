@@ -7,7 +7,7 @@ import { parseEnv } from 'node:util'
 import { buildSite } from './build.ts'
 import { addressFrom, addressOf, ConnectProblem, copyContent, lastCopy, saveAddress } from './connect.ts'
 import { importEntries } from './import.ts'
-import { adminIn, init, update } from './init.ts'
+import { adminIn, init, update, updateRules } from './init.ts'
 import { addMedia, listMedia, mediaInCode, useMedia } from './library.ts'
 import { localKeys } from './keys.ts'
 import { openSecrets, sayLost } from './secrets.ts'
@@ -27,7 +27,8 @@ const HELP = `Usage: wiblet <command>
   build              Makes the live website, in dist
   password [email]   Makes a link to choose a new password, for the admin on this computer
   start              Builds the website and runs that build, the way a server would
-  update <folder>    Gives a website this copy of Wiblet
+  update <folder>    Gives a website this copy of Wiblet, from Wiblet’s own folder
+  update             Brings Wiblet’s part of AGENTS.md up to date, after you put a newer wiblet.tgz in
 
 Run dev, connect, pull, media, import, build, password and start in the website’s folder.`
 
@@ -177,6 +178,7 @@ if (command === 'init') {
     if (failed.length) stop(`${entries(failed.length)} didn’t go live, and ${failed.length === 1 ? 'is still a draft' : 'are still drafts'}:\n${failed.map(({ page, message, problems = [] }) => `  ${page}: ${problems.length ? problems.map((one) => `${one.field}, ${one.message}`).join(' ') : message}`).join('\n')}`)
   })
 } else if (command === 'update') {
+  if (!given.length && existsSync(join(root, 'src/site.tsx'))) { console.log(updateRules(root) ? 'Changed Wiblet’s part of AGENTS.md. The rest of it is as it was.' : 'AGENTS.md has the newest rules already, or there isn’t one here.'); process.exit() }
   if (given.length !== 1) stop('Say which website’s folder, such as: npx wiblet update ~/Developer/my-website')
   await update(resolve(given[0]!)).catch((error: Error) => stop(error.message))
 } else if (command === 'build') {

@@ -61,6 +61,11 @@ export const subscribers = () => definePlugin({
     },
   },
 
+  // What people and agents can put on a dashboard. Everyone who looks at the admin sees it, so it’s only a number.
+  data: {
+    total: { title: 'Subscribers', description: 'How many people are on the list.', gives: 'number', run: async (context) => ({ value: await list(context).count() }) },
+  },
+
   // The screen’s buttons use these. Agents have them too, as subscribers_list and so on.
   tools: {
     list: {

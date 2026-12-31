@@ -7,7 +7,7 @@ import { Subscribe } from './plugins/subscribers/index.tsx'
 import styles from './site.css?url'
 
 export const NAME = 'My website'
-const MENU = [about, blog, contact]
+const MENU: Page[] = [about, blog, contact]
 
 /** People can move a page in the admin, so this asks where it is. */
 function MenuLink({ page, here }: { page: Page; here: string }) {

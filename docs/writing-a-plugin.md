@@ -4,7 +4,7 @@ A plugin is an object that says what it adds to a website. Write one when someth
 
 Yours can live in one website’s own code, or in [a package](#share-it-as-a-package) that others add. Start in a website, because that’s where you can try it.
 
-A plugin runs with the website’s code, and Wiblet doesn’t lock it away from the rest. People who add yours are trusting it like their own code.
+A plugin runs with the website’s code, and Wiblet doesn’t lock it away from the rest. People who add yours are trusting it like their own code. [The rules for plugins](build-it-for-wiblet.md#plugins) are the short version of this guide.
 
 ## A whole plugin
 
@@ -73,6 +73,11 @@ export const subscribers = () => definePlugin({
         },
       ]
     },
+  },
+
+  // What people and agents can put on a dashboard. Everyone who looks at the admin sees it, so it’s only a number.
+  data: {
+    total: { title: 'Subscribers', description: 'How many people are on the list.', gives: 'number', run: async (context) => ({ value: await list(context).count() }) },
   },
 
   // The screen’s buttons use these. Agents have them too, as subscribers_list and so on.
@@ -380,14 +385,14 @@ If people only get to a page from your own screens, such as one with tabs, add `
 People and agents build [dashboards](using-the-admin.md#build-a-dashboard) from what plugins offer. Each thing in `data` is one that they can pick:
 
 ```tsx
-  data: {
-    subscribers: {
-      title: 'Subscribers',
-      description: 'How many people are on the list.',
-      gives: 'number',
-      run: async (context) => ({ value: await list(context).count() }),
-    },
+data: {
+  total: {
+    title: 'Subscribers',
+    description: 'How many people are on the list.',
+    gives: 'number',
+    run: async (context) => ({ value: await list(context).count() }),
   },
+},
 ```
 
 | `gives` | What `run` gives back | How it shows |

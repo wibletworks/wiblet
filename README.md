@@ -42,6 +42,7 @@ npm run starter -- ../wiblet-starter
 - [Using the admin](docs/using-the-admin.md)
 - [Signing in](docs/signing-in.md)
 - [Building a website](docs/building-a-website.md)
+- [Build it so Wiblet can use it](docs/build-it-for-wiblet.md)
 - [Moving a website](docs/moving-a-website.md)
 - [Plugins](docs/plugins.md)
 - [Writing a plugin](docs/writing-a-plugin.md)

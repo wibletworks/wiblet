@@ -99,10 +99,10 @@ test('each example can be taken out, as its README says', (t) => {
     assert.equal(check(), '')
   }
   const cut = (...parts: (string | RegExp)[]) => (code: string) => parts.reduce<string>((now, part) => { const next = now.replace(part, ''); assert.notEqual(next, now, String(part)); return next }, code)
-  without(['src/blog.tsx', 'posts.json'], [['src/site.tsx', cut(/import .*blog.*\n/, ' blog,', /.*posts.*\n/)], ['src/pages/home.tsx', cut(/import .*blog.*\n/, /.*LatestPosts.*\n/)]])
-  without(['src/contact.tsx'], [['src/site.tsx', cut(/import .*contact.*\n/, /import .*forms.*\n/, ', contact', 'forms({ forms: { contact: contactForm } }), ')]])
+  without(['src/blog.tsx', 'posts.json'], [['src/site.tsx', cut(/import .*blog.*\n/, ' blog,', /.*posts.*\n/)], ['src/pages/home.tsx', cut(/import .*blog.*\n/, /.*LatestPosts.*\n/)], ['src/layout.tsx', cut(/import .*blog.*\n/, ' blog,')]])
+  without(['src/contact.tsx'], [['src/site.tsx', cut(/import .*contact.*\n/, /import .*forms.*\n/, ', contact', 'forms({ forms: { contact: contactForm } }), ')], ['src/layout.tsx', cut(/import .*contact.*\n/, ', contact')]])
   without(['src/plugins/subscribers'], [['src/site.tsx', cut(/import .*subscribers.*\n/, /.*plugins.*\n/)], ['src/layout.tsx', cut(/import .*subscribers.*\n/, /.*<Subscribe \/>.*\n/)]])
-  without(['src/pages/about.tsx'], [['src/site.tsx', cut(/import about.*\n/, ', about')]])
+  without(['src/pages/about.tsx'], [['src/site.tsx', cut(/import about.*\n/, ', about')], ['src/layout.tsx', cut(/import about.*\n/, 'about')]])
   assert.equal(build().status, 0)
 })
 
@@ -137,4 +137,26 @@ test('the command that fills its repository leaves changes there alone', (t) => 
 test('it says which licence each part has', () => {
   const read = (file: string) => readFileSync(join(root, 'packages/wiblet', file), 'utf8').replaceAll(/\s+/g, ' ').trim()
   assert.ok(read('template/LICENSES.md').endsWith(read('LICENSE').replace('MIT License ', '')))
+})
+
+test('AGENTS.md has the guide’s rules, and an update leaves the rest of it alone', (t) => {
+  const { folder, own, change } = starter(t)
+  const read = () => readFileSync(join(folder, 'AGENTS.md'), 'utf8')
+  const rules = [...readFileSync(join(root, 'docs/build-it-for-wiblet.md'), 'utf8').matchAll(/^- \*\*(.+?)\*\*/gm)].map(([, rule]) => rule!)
+  assert.ok(rules.length > 30)
+  for (const rule of rules) { assert.ok(read().includes(`\n- ${rule}\n`), rule); assert.doesNotMatch(rule, /\]\(/, 'a link in a rule wouldn’t work in there') }
+  const update = () => execFileSync(process.execPath, [own, 'update'], { cwd: folder, encoding: 'utf8' })
+  assert.match(update(), /newest rules already/)
+
+  // Theirs is above and below, and the rules are from an older Wiblet.
+  change('AGENTS.md', (words) => `Call Sam first.\n\n${words.replace(`- ${rules[0]}\n`, '- An old rule.\n')}\nWe use tabs.\n`)
+  assert.match(update(), /Changed Wiblet’s part/)
+  assert.ok(read().startsWith('Call Sam first.\n') && read().endsWith('\nWe use tabs.\n') && read().includes(rules[0]!) && !read().includes('An old rule'))
+  // One from before there were any.
+  writeFileSync(join(folder, 'AGENTS.md'), '# Ours\n\nWe use tabs.\n')
+  update()
+  assert.ok(read().startsWith('# Ours\n\nWe use tabs.\n\n<!-- Wiblet’s rules.') && read().includes(rules.at(-1)!))
+  rmSync(join(folder, 'AGENTS.md'))
+  update()
+  assert.ok(!existsSync(join(folder, 'AGENTS.md')), 'someone who took it out doesn’t get it back')
 })

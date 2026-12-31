@@ -1,6 +1,6 @@
 # Building a website
 
-A Wiblet website is a React project. You write the pages, and each page says which parts people can edit. Wiblet makes the form from that.
+A Wiblet website is a React project. You write the pages, and each page says which parts people can edit. Wiblet makes the form from that. [Build it so Wiblet can use it](build-it-for-wiblet.md) has the rules in short.
 
 ## Start a website
 
@@ -40,8 +40,8 @@ If you have access to the repository `wibletworks/wiblet-starter`, you don’t n
 | `npx wiblet pull` | Copies what’s live again |
 | `npx wiblet media` | Lists the media library, and [adds to it](#use-a-picture-by-name) |
 
-- **`wiblet.tgz` and `wiblet-admin.tgz`** are the website’s own copy of Wiblet and of its admin, because Wiblet isn’t on npm yet. Commit them with the code. Changing Wiblet doesn’t change your website. To give it newer ones, run `npx wiblet update ~/Developer/my-website` in Wiblet’s folder. Without that folder, replace both files with newer ones, such as those in the starter’s repository, and run `npm install ./wiblet.tgz ./wiblet-admin.tgz`.
-- **`AGENTS.md`** tells a coding agent how the website works. This guide comes with Wiblet’s package, so an agent can read it there.
+- **`wiblet.tgz` and `wiblet-admin.tgz`** are the website’s own copy of Wiblet and of its admin, because Wiblet isn’t on npm yet. Commit them with the code. Changing Wiblet doesn’t change your website. To give it newer ones, run `npx wiblet update ~/Developer/my-website` in Wiblet’s folder. Without that folder, replace both files with newer ones, such as those in the starter’s repository, and run `npm install ./wiblet.tgz ./wiblet-admin.tgz` and then `npx wiblet update`.
+- **`AGENTS.md`** tells a coding agent how the website works, with [Wiblet’s rules](build-it-for-wiblet.md) in a part of their own. Those change with `npx wiblet update`. Add whatever you like around that part, and it stays. The guides come with Wiblet’s package, so an agent can read them there.
 
 ### What stays on your computer
 

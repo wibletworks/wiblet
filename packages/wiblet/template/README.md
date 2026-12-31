@@ -32,7 +32,7 @@ Both are only on this computer. Code goes up when you push it, and content only 
 
 `src/site.tsx` puts them together, and `src/layout.tsx` has the header, the menu and the footer.
 
-**To take one out,** delete its file or folder. Then run `npm run check` and delete what it names, until it names nothing. Its styles are under a comment in `src/site.css`. For the blog, also delete `posts.json`, the `wiblet` part of `package.json` and the link in the menu.
+**To take one out,** delete its file or folder. Then run `npm run check` and delete what it names, until it names nothing. Its styles are under a comment in `src/site.css`. For the blog, also delete `posts.json` and the `wiblet` part of `package.json`.
 
 ## Commands
 
@@ -59,12 +59,15 @@ In the other website, `npm install` the file that makes. `node_modules/wiblet/do
 
 ## Wiblet’s own files
 
-The guides are in `node_modules/wiblet/docs`. Start with `building-a-website.md`, and `deploying.md` says how to put this on a server.
+The guides are in `node_modules/wiblet/docs`. Start with `building-a-website.md`. `build-it-for-wiblet.md` has the rules that keep a website easy to run, and `deploying.md` says how to put this on a server.
 
 `wiblet.tgz` and `wiblet-admin.tgz` are this website’s own copy of Wiblet and its admin, because Wiblet isn’t on npm yet. Commit them with the code. For a newer Wiblet, replace both files and run:
 
 ```sh
 npm install ./wiblet.tgz ./wiblet-admin.tgz
+npx wiblet update
 ```
+
+The second command brings Wiblet’s part of `AGENTS.md` up to date.
 
 What you write is yours. `LICENSES.md` says which licence each part that came with it has.
