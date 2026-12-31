@@ -12,7 +12,7 @@ import * as Y from 'yjs'
 import { startHost } from 'wiblet/host'
 import { connectWebsite } from '../apps/admin/src/website.ts'
 import { startSite } from '../packages/wiblet/src/site.ts'
-import { addPackages, freePort, install, keys, startAlone } from './install.ts'
+import { addPackages, freePort, install, keys, plainWebsite, startAlone } from './install.ts'
 import { packShop, repository } from './repository.ts'
 import { openTab } from './tab.ts'
 
@@ -877,7 +877,7 @@ for (const command of ['dev', 'start']) test(`the preview has the website’s ow
   t.after(() => rmSync(place, { recursive: true, force: true }))
   const folder = join(place, 'site')
   const cli = join(folder, 'node_modules/wiblet/src/cli.js')
-  execFileSync(process.execPath, [join(root, 'packages/wiblet/src/cli.ts'), 'init', folder])
+  plainWebsite(folder)
   addPackages(folder)
   mkdirSync(join(folder, 'public'), { recursive: true })
   for (const file of ['public/plain.woff2', 'src/own.woff2']) writeFileSync(join(folder, file), Buffer.alloc(9000, file))

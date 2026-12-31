@@ -1,0 +1,21 @@
+{
+  "collection": "posts",
+  "entries": [
+    {
+      "slug": "writing-a-post",
+      "content": {
+        "title": "Writing a post",
+        "summary": "Posts are written in the admin, on the page itself, and go live when you publish them.",
+        "body": "Open **Posts** in the admin and press **New post**. Type right on the page. The bar above the words has headings, links, lists and pictures.\n\n## What the code decides\n\nThe template in `src/blog.tsx` says which fields a post has and how it looks. Add a field there, such as an author, and every post gets it.\n\n## What you can put in one\n\n- Headings, **bold** and *italic* words, and [links](/about)\n- Lists, quotes and tables\n- Pictures from the media library, and code\n\n> A quote looks like this. Its style is under `.prose` in `src/site.css`."
+      }
+    },
+    {
+      "slug": "where-this-came-from",
+      "content": {
+        "title": "Where this post came from",
+        "summary": "The two example posts came from a file, which is also a way to bring in a whole blog.",
+        "body": "They’re in `posts.json`. The first `npm run dev` brought them in, only on this computer.\n\nTo start with none, delete both in the admin, then the file and the `examples` line in `package.json`.\n\n## Bring in your own\n\nWrite a file like it with your real posts, and run this while the website is running:\n\n```sh\nnpx wiblet import posts.json\n```\n\nThey come in as drafts, so you can read them before anyone else does."
+      }
+    }
+  ]
+}

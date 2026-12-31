@@ -1,0 +1,10 @@
+{
+  "name": "wiblet-subscribers",
+  "version": "1.0.0",
+  "type": "module",
+  "exports": "./index.tsx",
+  "peerDependencies": {
+    "react": "^19.3.0",
+    "wiblet": "*"
+  }
+}

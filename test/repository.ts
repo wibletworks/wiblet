@@ -6,16 +6,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { TestContext } from 'node:test'
 import { buildSite } from 'wiblet/build'
-import { addPackages } from './install.ts'
-
-const root = join(import.meta.dirname, '..')
+import { addPackages, plainWebsite } from './install.ts'
 
 /** A website's repository, and a folder for a server that can build it without the network. */
 export function repository(t: TestContext) {
   const place = realpathSync(mkdtempSync(join(tmpdir(), 'wiblet-deploy-')))
   t.after(() => rmSync(place, { recursive: true, force: true, maxRetries: 5 }))
   const folder = join(place, 'website')
-  execFileSync(process.execPath, [join(root, 'packages/wiblet/src/cli.ts'), 'init', folder])
+  plainWebsite(folder)
   // The packages are above both the repository and where it's built, so npm has none to get.
   addPackages(folder)
   renameSync(join(folder, 'node_modules'), join(place, 'node_modules'))
@@ -46,7 +44,7 @@ export default`)
 /** A website that asks for them, built and packed. */
 export async function packShop(place: string, more = (code: string) => code) {
   const site = join(place, 'site')
-  execFileSync(process.execPath, [join(root, 'packages/wiblet/src/cli.ts'), 'init', site])
+  plainWebsite(site)
   addPackages(site)
   for (const [file, change] of [['src/pages/home.tsx', (code: string) => more(usesIt(code))], ['src/site.tsx', (code: string) => code.replace('pages: { home }', `${NEEDS}pages: { home }`)]] as const) writeFileSync(join(site, file), change(readFileSync(join(site, file), 'utf8')))
   const out = await buildSite({ root: site, out: join(place, 'out') })

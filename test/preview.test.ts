@@ -1,6 +1,5 @@
 // The local preview: which component a change to the code is in, and what open pages are told about it.
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
 import { closeSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync, writeSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,10 +10,9 @@ import { WebSocket } from 'ws'
 import { findComponent, findPlaces, whatChanged } from '../packages/wiblet/src/code.ts'
 import { BRIDGE_VERSION } from 'wiblet'
 import { patch } from 'wiblet/patch'
-import { addPackages, install, keys, startAlone } from './install.ts'
+import { addPackages, install, keys, plainWebsite, startAlone } from './install.ts'
 import { openTab, until } from './tab.ts'
 
-const root = join(import.meta.dirname, '..')
 const code = `import { definePage } from 'wiblet'
 
 const Price = ({ amount }: { amount: number }) => <b>\${amount}</b>
@@ -58,7 +56,7 @@ test('a change goes by the component it’s in, and the smallest element that ho
 async function preview(t: TestContext) {
   const folder = join(realpathSync(mkdtempSync(join(tmpdir(), 'wiblet-preview-'))), 'site')
   t.after(() => rmSync(join(folder, '..'), { recursive: true, force: true }))
-  execFileSync(process.execPath, [join(root, 'packages/wiblet/src/cli.ts'), 'init', folder])
+  plainWebsite(folder)
   addPackages(folder)
   // Whatever starts it may have been building something for production.
   const { url } = await startAlone(t, [join(folder, 'node_modules/wiblet/src/cli.js'), 'dev'], { WIBLET_SITE_PORT: '0', NODE_ENV: 'production' }, folder)

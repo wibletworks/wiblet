@@ -113,10 +113,10 @@ test('a website brings an admin of its own, which works only with the website be
 
   // A plugin's screen is there as soon as its code is, with nothing committed.
   const code = join(folder, 'src/site.tsx')
-  writeFileSync(code, `import { defineForm, forms } from 'wiblet/forms'\n${readFileSync(code, 'utf8').replace('pages: { home },', 'pages: { home },\n  plugins: [forms({ forms: { contact: defineForm({ title: "Contact", fields: { name: { kind: "text", label: "Name" } } }) } })],')}`)
+  writeFileSync(code, readFileSync(code, 'utf8').replace('subscribers()]', "subscribers(), { name: 'extra', title: 'Extra' }]"))
   let plugins: { name: string }[] = []
-  for (let tries = 0; tries < 100 && !plugins.length; tries++) { await new Promise((done) => setTimeout(done, 100)); ({ plugins } = await call('list_pages')) }
-  assert.deepEqual(plugins.map(({ name }) => name), ['forms'])
+  for (let tries = 0; tries < 100 && !plugins.some(({ name }) => name === 'extra'); tries++) { await new Promise((done) => setTimeout(done, 100)); ({ plugins } = await call('list_pages')) }
+  assert.deepEqual(plugins.map(({ name }) => name), ['forms', 'subscribers', 'extra'])
 
   // Entries from a file come here too, though the website belongs to a Wiblet on a server.
   writeFileSync(join(folder, 'gear.json'), JSON.stringify({ collection: 'gear', entries: [{ slug: 'sm58', content: { name: 'Shure SM58' } }] }))

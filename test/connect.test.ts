@@ -9,7 +9,7 @@ import sharp from 'sharp'
 import { addressFrom, copyContent, lastCopy } from '../packages/wiblet/src/connect.ts'
 import { startSite } from 'wiblet/site'
 import { browser } from './browser.ts'
-import { addPackages, install, keys, startAlone } from './install.ts'
+import { addPackages, install, keys, plainWebsite, startAlone } from './install.ts'
 
 const root = join(import.meta.dirname, '..')
 const cli = join(root, 'packages/wiblet/src/cli.ts')
@@ -134,7 +134,7 @@ const runner = (t: TestContext, folder: string) => (args: string[], env: object 
 test('a clone gets its content the first time it runs', async (t) => {
   const it = await install(t)
   const folder = join(place(t), 'my-website')
-  execFileSync(process.execPath, [cli, 'init', folder])
+  plainWebsite(folder)
   addPackages(folder)
   const run = runner(t, folder)
   await publish(it, 'home', { heading: 'From the real one' })
@@ -186,7 +186,7 @@ test('leave to publish from the terminal is only for that once', async (t) => {
 test('a picture goes in the library from the terminal, and the code uses it by name', async (t) => {
   const it = await install(t)
   const folder = join(place(t), 'my-website')
-  execFileSync(process.execPath, [cli, 'init', folder])
+  plainWebsite(folder)
   addPackages(folder)
   const run = runner(t, folder)
   const photo = join(folder, 'Harbour at night.jpg')
