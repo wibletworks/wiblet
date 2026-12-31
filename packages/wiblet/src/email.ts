@@ -74,7 +74,7 @@ export function email({ from, replyTo, api = API }: {
   return definePlugin({
     name: 'email',
     title: 'Email',
-    about: 'Sends mail for the other plugins, through Resend',
+    about: 'Sends email through Resend',
     tables: TABLES,
     settings: { RESEND_API_KEY: { label: 'an API key from Resend that can send' } },
     offers: [offer(sendsEmail, (context) => ({ trouble: () => trouble(context), send: (one) => send(context, one) }))],

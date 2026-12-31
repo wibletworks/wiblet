@@ -108,7 +108,7 @@ function ConnectOne({ list, none, done, onServer, onlyHere, look, go }: { list: 
       <header><h1>{title}</h1>{none && list.agents.length > 0 && <div className="actions"><button type="button" className="button" onClick={done}>See every agent</button></div>}</header>
       <div className="hook">
         <section>
-          {none && <><h2 className="large">Work on the website by asking</h2><p>An agent such as Claude Code can do what you do here, as far as you let it. It writes, fills in and tidies up, and you see every change before visitors do, if you want that.</p></>}
+          {none && <><p>An agent such as Claude Code can do what you do here, as far as you let it. It writes, fills in and tidies up, and you see every change before visitors do, if you want that.</p></>}
           <div className="choice" role="group" aria-label="Which agent">{KINDS.map(([key, label]) => <button key={key} type="button" aria-pressed={kind === key} onClick={() => setKind(key)}>{label}</button>)}</div>
           {kind === 'script' ? <Token url={list.url} look={look} /> : (
             <ol className="big-steps">

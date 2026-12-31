@@ -200,7 +200,7 @@ export function searchConsole({ property, api }: {
   return definePlugin({
     name: 'google-search',
     title: 'Google',
-    about: 'What people search for before they find you, from Google Search Console',
+    about: 'What people search on Google',
     tables: ['CREATE TABLE pages (path text PRIMARY KEY, at timestamptz NOT NULL, shown boolean NOT NULL, says text NOT NULL, read timestamptz, instead text)'],
     settings: { GOOGLE_SEARCH_KEY: { label: 'the key of a Google service account that can see the website in Search Console' } },
     screens: {

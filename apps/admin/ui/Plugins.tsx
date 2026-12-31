@@ -10,16 +10,16 @@ type Plugin = Answer<'list_pages'>['plugins'][number]
 const HOME = { path: '/settings/plugins', title: 'Plugins' }
 /** What comes with Wiblet, for a website that doesn't have it yet. */
 const COMES: Record<string, { title: string; about: string; shows: string; needs: number; ask: string; code: string }> = {
-  forms: { title: 'Forms', about: 'Forms on any page, and an inbox for what people send', shows: 'Forms', needs: 0, ask: 'Add the Forms plugin to our Wiblet website, with a contact form.', code: "import { forms } from 'wiblet/forms'\n\nplugins: [forms({ forms: { contact } })]," },
-  email: { title: 'Email', about: 'Sends mail for the other plugins, through Resend', shows: 'Forms', needs: 1, ask: 'Add the Email plugin to our Wiblet website, and send from hello@example.com.', code: "import { email } from 'wiblet/email'\n\nplugins: [email({ from: 'Us <hello@example.com>' })]," },
-  posthog: { title: 'PostHog', about: 'Counts visits to the live website, without cookies', shows: 'Visitors, each page', needs: 3, ask: 'Add the PostHog plugin to our Wiblet website.', code: "import { posthog } from 'wiblet/posthog'\n\nplugins: [posthog({ region: 'eu' })]," },
-  'google-search': { title: 'Google Search Console', about: 'What people search for before they find you', shows: 'SEO, each page', needs: 1, ask: 'Add the Google Search Console plugin to our Wiblet website.', code: "import { searchConsole } from 'wiblet/search-console'\n\nplugins: [searchConsole({ property: 'sc-domain:example.com' })]," },
+  forms: { title: 'Forms', about: 'Forms, and their answers', shows: 'Forms', needs: 0, ask: 'Add the Forms plugin to our Wiblet website, with a contact form.', code: "import { forms } from 'wiblet/forms'\n\nplugins: [forms({ forms: { contact } })]," },
+  email: { title: 'Email', about: 'Sends email through Resend', shows: 'Forms', needs: 1, ask: 'Add the Email plugin to our Wiblet website, and send from hello@example.com.', code: "import { email } from 'wiblet/email'\n\nplugins: [email({ from: 'Us <hello@example.com>' })]," },
+  posthog: { title: 'PostHog', about: 'Counts visits, without cookies', shows: 'Visitors, each page', needs: 3, ask: 'Add the PostHog plugin to our Wiblet website.', code: "import { posthog } from 'wiblet/posthog'\n\nplugins: [posthog({ region: 'eu' })]," },
+  'google-search': { title: 'Google Search Console', about: 'What people search on Google', shows: 'SEO, each page', needs: 1, ask: 'Add the Google Search Console plugin to our Wiblet website.', code: "import { searchConsole } from 'wiblet/search-console'\n\nplugins: [searchConsole({ property: 'sc-domain:example.com' })]," },
 }
 const missingOf = ({ settings }: Plugin) => settings.filter((one) => !one.set && !one.optional)
 const keys = (many: number) => `${many} ${many === 1 ? 'key' : 'keys'}`
 const readsOf = ({ reads = [] }: Plugin) => reads.map((one) => (one === 'content' ? 'Everything that’s published' : one)).join(', ')
 /** Where people meet it in the admin. */
-const placesOf = ({ title, screens }: Plugin) => [screens.includes('menu') && title, screens.includes('seo') && 'SEO', screens.includes('page') && 'Each page'].filter(Boolean).join(', ')
+const placesOf = ({ title, screens }: Plugin) => [screens.includes('menu') && title, screens.includes('seo') && 'SEO', screens.includes('page') && 'each page'].filter(Boolean).join(', ').replace(/^./, (first) => first.toUpperCase())
 const State = ({ plugin }: { plugin: Plugin }) => { const missing = missingOf(plugin).length; return <span className="state" data-state={missing ? 'changed' : 'live'}>{missing ? `${keys(missing)} missing` : 'Ready'}</span> }
 
 export function Plugins({ plugins, one, at, onServer }: { plugins: Plugin[]; /** The plugin whose page is open, or add/ and one that isn't there. */ one: string | undefined; at: Place; onServer: boolean }) {

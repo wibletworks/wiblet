@@ -60,7 +60,7 @@ export function Secrets({ owner, onServer, name, go }: { owner: boolean; onServe
 /** Nothing asks for a key, so this says how one gets here. */
 const None = ({ trouble, cannot, onServer }: { trouble: boolean; cannot: ReactNode; onServer: boolean }) => (
   <div className="inside-tab">
-    <h2 className="large">{trouble ? 'Once its code runs, what it needs shows here' : 'Nothing needs a key right now'}</h2>
+    <h2 className="large under-title">{trouble ? 'Once its code runs, what it needs shows here' : 'Nothing needs a key right now'}</h2>
     <p>A key lets the website use something of yours, such as Resend for email. When a plugin or the code needs one, it’s listed here.</p>
     <ol className="three">
       <li><strong>The code asks</strong><p className="help">{onServer ? 'You bring in a commit' : 'The code gets a plugin'} that adds, say, Email. Its key shows up here as missing.</p></li>

@@ -434,6 +434,7 @@ export const team = definePage({ title: 'Team', path: '/team', fields: { names: 
   const { publishes } = await ask('list_publishes')
   assert.deepEqual([publishes[0].id, publishes[0].code.commit, publishes[0].pages, publishes[0].canUndo, publishes[1].canUndo], [now.last.id, newest, [{ id: 'about', title: 'About', first: true }], true, undefined])
   assert.ok(publishes.some((one: any) => one.code?.commit !== newest && one.pages.some(({ id }: any) => id === 'home')))
+  assert.equal((await ask('list_changes')).changes.filter((one: any) => one.did === 'published' && one.what === 'commit' && one.title === 'Say more' && one.id === newest).length, 1)
 
   // All of it back, and none of the words are gone.
   now = await ask('undo_publish', { publish: now.last.id })
@@ -581,6 +582,9 @@ test('the admin and the draft website have the commit that someone brought in, a
   await ask('build_now')
   now = await settled()
   assert.deepEqual([where(now)[0], now.broughtIn.by, await drawn()], ['Add five (#5) here', 'Jo', 'five'])
+  // Each time someone brought one in is there under their name.
+  const brought = (await ask('list_changes', { by: 'Jo' })).changes.filter(({ did }: any) => did === 'brought_in')
+  assert.deepEqual([brought[0].title, brought[0].id, brought[0].what, brought.length > 1], ['Add five (#5)', now.broughtIn.commit, 'commit', true])
 })
 
 test('when draft and live run different code, visitors only get what someone could see and publish', async (t) => {

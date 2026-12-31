@@ -144,7 +144,7 @@ The quickest way is to ask an agent that’s [connected](connecting-an-agent.md)
 
 > Build a dashboard in Wiblet that shows how our website is doing.
 
-It appears under **Dashboards**, and you see each change as the agent makes it. To do it yourself, pick one of the three to start with, or press **New dashboard**. Then **Change** shows what you can add. Press a part to give it another title, make it a table or bars, move it or take it off.
+It appears under **Dashboards**, and you see each change as the agent makes it. To do it yourself, pick one to start with, or press **New dashboard**. Then **Change** shows what you can add. Press a part to give it another title, make it a table or bars, move it or take it off.
 
 - **It’s always up to date.** A dashboard only says where each thing comes from. What it shows is looked up when you open it, and again every minute.
 - **Each title leads to where its numbers are from,** such as **Forms**. A chart can also be read as a table.
