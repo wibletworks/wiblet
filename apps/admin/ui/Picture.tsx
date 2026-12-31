@@ -12,6 +12,13 @@ export function Picture({ page, live, stamp, url, to, label, tall = 200, out, at
   useEffect(() => { let here = true; call('preview_page', { page, ...(live && { live }) }).then((answer) => { if (here) setHtml(answer.html) }, () => { if (here) setHtml(undefined) }); return () => { here = false } }, [page, live, stamp])
   useEffect(() => { if (box.current?.clientWidth) setScale(box.current.clientWidth / WIDE) }, [html])
   if (!html) return null
-  const show = ({ currentTarget }: { currentTarget: HTMLIFrameElement }) => { const page = currentTarget.contentDocument; const part = at && page?.getElementById(at); if (part) page!.documentElement.scrollTop = part.getBoundingClientRect().top - 60 }
+  const show = ({ currentTarget }: { currentTarget: HTMLIFrameElement }) => {
+    const page = currentTarget.contentDocument
+    const part = at && page?.getElementById(at)
+    if (!part) return
+    // What's folded shut around it is opened first, or there'd be nothing to see.
+    for (let around: Element | null = part; around; around = around.parentElement) if (around.matches('details, dialog')) around.setAttribute('open', '')
+    page!.documentElement.scrollTop = part.getBoundingClientRect().top - 60
+  }
   return <>{above}<a ref={box} className="picture-of" href={to} aria-label={label} {...(out && { target: '_blank', rel: 'noreferrer' })}><iframe title="" tabIndex={-1} aria-hidden="true" sandbox="allow-same-origin" srcDoc={ready(html, url)} onLoad={show} style={{ width: WIDE, height: tall / scale, transform: `scale(${scale})` }} /></a></>
 }

@@ -30,7 +30,7 @@ export function Look({ page, now }: { page: SeoPage; now?: Words | undefined }) 
   return (
     <div className="looks">
       <div className="seg" role="group" aria-label="Where it shows">{([[false, 'In results'], [true, 'When shared']] as const).map(([on, label]) => <button key={label} type="button" aria-pressed={shared === on} onClick={() => setShared(on)}>{label}</button>)}</div>
-      {shared ? <div className="share">{picture && <img src={picture} alt="" />}<div><strong>{title}</strong><p>{description}</p></div></div>
+      {shared ? <div className="when-shared">{picture && <img src={picture} alt="" />}<div><strong>{title}</strong><p>{description}</p></div></div>
         : <div className="serp"><span>{page.path}</span><strong>{title}</strong><p>{description ? description.slice(0, FITS.description) + (description.length > FITS.description ? '…' : '') : page.live && !page.live.wrote.includes('description') ? 'No description, so search engines choose their own words.' : 'It comes from the page’s first words.'}</p></div>}
     </div>
   )
