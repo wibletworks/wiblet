@@ -277,7 +277,7 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
   /** Answers that were deleted for their age can't be counted any more. */
   const kept = keepDays ? { goesBack: keepDays } : {}
   const PAGE_INPUT = { type: 'text', description: 'Only what was sent from this page, by its address on the website, such as /hire. Left out, it’s all of them', optional: true } as const
-  const FORM_INPUT = { type: 'text', description: `The form’s name: ${Object.entries(all).map(([id, { title }]) => `${id} (${title})`).join(', ')}` } as const
+  const FORM_INPUT = { type: 'text', description: `The form’s name: ${Object.entries(all).map(([id, { title }]) => `${id} (${title})`).join(', ')}`, options: Object.entries(all).map(([value, { title }]) => ({ value, title })) } as const
   /** Every form in the website's code, and the ones that were, and how each is doing. Spam isn't counted. */
   async function overview(context: PluginContext) {
     const { database, site } = context

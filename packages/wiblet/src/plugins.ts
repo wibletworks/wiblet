@@ -72,7 +72,7 @@ export interface Viewer { owner: boolean }
 export type ScreenPlace = 'menu' | 'start' | 'seo' | 'page' | 'settings'
 export type Screen = (context: PluginContext, params: Params, who: Viewer) => Block[] | Promise<Block[]>
 
-export interface ToolInput { type: 'text' | 'number' | 'toggle'; description: string; optional?: true }
+export interface ToolInput { type: 'text' | 'number' | 'toggle'; description: string; optional?: true; /** What it can be, if there are only a few. The admin then lets people pick one. */ options?: { value: string; title: string }[] }
 export interface Tool {
   title: string
   description: string

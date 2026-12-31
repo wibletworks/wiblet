@@ -108,6 +108,46 @@ test('a private dashboard isn’t there for anyone else, and only whoever made i
   assert.equal((await sam.post('save_dashboard', { dashboard: mine.id, revision: 5, private: true })).body.private, true)
 })
 
+test('people pick something at the top, and the parts that go by it follow', async (t) => {
+  const it = await install(t, join(import.meta.dirname, 'gigs'))
+  const ask = async (name: string, input: object = {}) => { const { status, body } = await it.call(name, input); assert.equal(status, 200, JSON.stringify(body)); return body }
+  await send(it.site.url, { _form: 'hire' })
+  const days = { name: 'days', title: 'Period', options: [7, 30, 365].map((value) => ({ value, title: `${value} days` })), start: 30 }
+  const form = { name: 'form', title: 'Form', options: [{ value: null, title: 'All' }, { value: 'hire', title: 'Hire' }, { value: 'play', title: 'Play' }], start: null }
+  const made = await ask('save_dashboard', { title: 'Forms', filters: [days, form], blocks: [
+    { id: 'sent', show: 'number', data: 'forms/answers', input: { form: { filter: 'form' } } }, { show: 'chart', data: 'forms/each_day', input: { days: 14 } }, { show: 'table', data: 'forms/forms' }, { show: 'text', text: 'Hello' },
+  ] })
+  assert.deepEqual(made.blocks.map((one: any) => one.id), ['sent', 'each-day', 'forms', 'text'], 'a part without a name gets one')
+  assert.deepEqual([made.filters, made.blocks[0].gives, made.blocks[1].gives.points.length], [[days, form], { value: 1, note: 'last 30 days' }, 14])
+  const picked = await ask('get_dashboard', { dashboard: made.id, pick: { days: '7', form: 'play' } })
+  assert.deepEqual([picked.blocks[0].gives, picked.blocks[1].gives.points.length, picked.blocks[2].gives.columns[1]], [{ value: 0, note: 'last 7 days' }, 14, 'Last 7 days'])
+  assert.equal((await ask('get_dashboard', { dashboard: made.id })).blocks[0].gives.value, 1, 'and it stays so for nobody else')
+  for (const [pick, says] of [[{ days: 8 }, /Period can’t be 8\. It can be: 7, 30, 365/], [{ page: '/' }, /no filter called "page"\. It has: days, form/]] as const) { const { status, body } = await it.call('get_dashboard', { dashboard: made.id, pick }); assert.equal(status, 422); assert.match(body.message, says) }
+
+  // Whatever someone could pick has to work.
+  const wrong = async (change: object, says: RegExp) => { const { status, body } = await it.call('save_dashboard', { dashboard: made.id, revision: 1, ...change }); assert.equal(status, 422, JSON.stringify(body)); assert.match(body.message, says) }
+  const plain = { show: 'number', data: 'wiblet/live' }
+  await wrong({ filters: [days], blocks: [plain] }, /Nothing goes by the filter Period/)
+  await wrong({ filters: [form], blocks: [{ show: 'number', data: 'forms/answers' }] }, /Nothing goes by the filter Form\. Give a part \{"filter": "form"\}/)
+  await wrong({ filters: [days], blocks: [{ show: 'number', data: 'forms/answers', input: { form: { filter: 'form' } } }] }, /goes by a filter called form, and there isn’t one/)
+  await wrong({ filters: [{ ...days, start: 90 }] }, /Period opens on 90, and that isn’t one of its options/)
+  await wrong({ filters: [{ ...days, options: [...days.options, { value: 730, title: 'Two years' }] }, form] }, /Number 1 on the dashboard, with Period: Two years: days has to be a whole number from 1 to 365/)
+  await wrong({ filters: [form], blocks: [{ show: 'bars', data: 'forms/choices', input: { form: { filter: 'form' }, field: 'when' } }] }, /forms\/choices: form: /)
+  await wrong({ blocks: [{ id: 'one', ...plain }, { id: 'one', ...plain }] }, /two parts with the id one/)
+
+  // An agent changes one part and leaves the rest.
+  const change = (revision: number, ...changes: object[]) => it.call('change_dashboard', { dashboard: made.id, revision, changes })
+  const { body: next } = await change(1, { change: 'sent', to: { title: 'Sent', input: null } }, { add: { show: 'number', data: 'wiblet/live' }, before: 'each-day' }, { move: 'text', before: 'sent' }, { remove: 'forms' }, { filters: [days] })
+  assert.deepEqual(next.blocks.map((one: any) => one.id), ['text', 'sent', 'live', 'each-day'])
+  assert.deepEqual([next.blocks[1].title, next.blocks[1].input, next.filters.length, next.revision], ['Sent', undefined, 1, 2])
+  assert.match((await change(2, { remove: 'forms' })).body.message, /no part with the id forms\. There’s: text, sent, live, each-day/)
+  assert.equal((await change(1, { remove: 'text' })).status, 409)
+  // Without the last part that goes by it, there's nothing left to pick.
+  assert.deepEqual((await change(2, { remove: 'sent' })).body.filters, [])
+  const back = await ask('restore_dashboard', { dashboard: made.id, number: 1, revision: 3 })
+  assert.deepEqual([back.filters, back.blocks.length], [[days, form], 4], 'going back brings the filters back too')
+})
+
 test('data can look at an earlier period, and says so when there’s nothing that old', async (t) => {
   for (const [given, days, before, note] of [[{}, 30, 0, 'last 30 days'], [{ days: 1 }, 1, 0, 'last day'], [{ days: 7, before: 7 }, 7, 7, 'the 7 days before that'], [{ days: 7, before: 1 }, 7, 1, '7 days, up to 1 day ago']] as const) {
     const period = periodOf(given, { until: Date.parse('2026-12-31T06:00:00Z') })

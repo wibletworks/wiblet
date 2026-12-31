@@ -116,6 +116,7 @@ To put several changes live, or newer code with its pages, use `waiting_changes`
 | `list_data` | Lists every number, chart and list that a dashboard can show | No |
 | `get_data` | Gives what one of those says now | No |
 | `save_dashboard` | Makes a dashboard or changes one, while people watch | No |
+| `change_dashboard` | Changes some parts of a dashboard and leaves the rest | No |
 | `delete_dashboard` | Takes a dashboard away | No |
 | `restore_dashboard` | Brings back a deleted dashboard, or what one was before | No |
 | `read_guide` | Gives these guides | No |
