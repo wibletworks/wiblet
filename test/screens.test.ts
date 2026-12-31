@@ -1362,6 +1362,24 @@ test('someone adds a section, fills it in and moves it up', async (t) => {
   assert.equal(document.querySelectorAll('.list .list').length, 1)
 })
 
+test('one missed look in the background says nothing, and what two say goes away by itself', async (t) => {
+  const it = await install(t)
+  const { document, sees, until } = await openScreens(t, it.admin.url, '/publish')
+  await sees('Home')
+  const through = globalThis.fetch
+  let [asked, off] = [0, true]
+  globalThis.fetch = async (path, options) => { if (!String(path).endsWith('/waiting_changes')) return through(path, options); asked++; return off ? new Response('<h1>502</h1>', { status: 502 }) : through(path, options) }
+  const look = async () => { const before = asked; document.dispatchEvent(new (document.defaultView as unknown as { Event: typeof Event }).Event('visibilitychange')); await until('it asked', () => asked > before); await new Promise((done) => setTimeout(done, 50)) }
+  await look()
+  assert.equal(document.querySelector('.notice'), null)
+  await look()
+  await sees('This may be out of date')
+  assert.ok(document.querySelector('.changes'), 'the list stays')
+  off = false
+  await look()
+  await until('it says nothing', () => !document.querySelector('.notice'))
+})
+
 test('someone looks over what’s waiting, leaves one out, publishes the rest and takes it back', async (t) => {
   const it = await install(t)
   await it.call('publish_page', { page: 'home', revision: 0 })

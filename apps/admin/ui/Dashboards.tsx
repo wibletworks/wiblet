@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { Block } from 'wiblet'
 import { call, type Answer, type ApiError } from './api.ts'
 import { Piece } from './Plugin.tsx'
-import { ago, Copy, exactly, Icon, Notice, useRepeating } from './parts.tsx'
+import { ago, Copy, exactly, Icon, Notice, OutOfDate, useLook, useRepeating } from './parts.tsx'
 
 type Dashboard = Answer<'get_dashboard'>
 type Shown = Dashboard['blocks'][number]
@@ -13,13 +13,13 @@ const ASK = 'Build a dashboard in Wiblet that shows how our website is doing.'
 export function Dashboards({ go }: { go: (path: string) => void }) {
   const [list, setList] = useState<Answer<'list_dashboards'>>()
   const [failure, setFailure] = useState<ApiError>()
-  const refresh = () => call('list_dashboards', {}).then((answer) => { setList(answer); setFailure(undefined) }, setFailure)
-  useRepeating(() => void refresh(), 30)
+  const { off, look } = useLook(() => call('list_dashboards', {}), setList, 30)
   const make = () => void call('save_dashboard', { title: 'New dashboard' }).then(({ id }) => go(`/dashboards/${id}`), setFailure)
-  if (!list) return <div className="screen" aria-busy={!failure}><h1>Dashboards</h1>{failure ? <Notice tone="stop" title="This didn’t load"><p>{failure.message}</p></Notice> : <div className="waiting" />}</div>
+  if (!list) return <div className="screen" aria-busy={!off}><h1>Dashboards</h1>{off ? <Notice tone="stop" title="This didn’t load"><p>{off.message}</p></Notice> : <div className="waiting" />}</div>
   return (
     <div className="screen">
       <div className="top"><h1>Dashboards</h1><button type="button" className="button main" onClick={make}><Icon name="add" /> New dashboard</button></div>
+      <OutOfDate off={off} />
       {failure && <Notice tone="stop" title="That didn’t work"><p>{failure.message}</p></Notice>}
       {list.dashboards.length > 0 ? (
         <ul className="addresses">{list.dashboards.map((one) => (
@@ -35,7 +35,7 @@ export function Dashboards({ go }: { go: (path: string) => void }) {
       {list.deleted.length > 0 && (
         <details className="deleted">
           <summary>Deleted ({list.deleted.length})</summary>
-          <ul>{list.deleted.map((one) => <li key={one.id}><span>{one.title}</span><button type="button" className="button" onClick={() => void call('restore_dashboard', { dashboard: one.id }).then(refresh, setFailure)}>Bring this back</button></li>)}</ul>
+          <ul>{list.deleted.map((one) => <li key={one.id}><span>{one.title}</span><button type="button" className="button" onClick={() => void call('restore_dashboard', { dashboard: one.id }).then(look, setFailure)}>Bring this back</button></li>)}</ul>
         </details>
       )}
     </div>
@@ -69,7 +69,8 @@ export function DashboardScreen({ id, go }: { id: string; go: (path: string) => 
   const [changing, setChanging] = useState(false)
   const [busy, setBusy] = useState(false)
   const [adding, setAdding] = useState(false)
-  const take = (answer: Dashboard) => { setNow((before) => (before && before.revision > answer.revision ? before : answer)); setFailure(undefined) }
+  const take = (answer: Dashboard) => { setNow((before) => (before && before.revision > answer.revision ? before : answer)); setFailure(undefined); missed.current = 0 }
+  const missed = useRef(0)
   const asked = useRef({ at: 0, waiting: false })
   /** Everything again once a minute. In between, only if the dashboard itself changed, because that asks nobody else for anything. */
   const look = async () => {
@@ -79,7 +80,7 @@ export function DashboardScreen({ id, go }: { id: string; go: (path: string) => 
       if (Date.now() - asked.current.at < 55_000 && (await call('list_dashboards', {})).dashboards.find((one) => one.id === id)?.at === latest.current?.at) return
       asked.current.at = Date.now()
       take(await call('get_dashboard', { dashboard: id }))
-    } catch (error) { setFailure(error as ApiError) } finally { asked.current.waiting = false }
+    } catch (error) { if (++missed.current > 1 || !latest.current) setFailure(error as ApiError) } finally { asked.current.waiting = false }
   }
   const latest = useRef(now)
   latest.current = now

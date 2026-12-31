@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import type { ApiError } from './api.ts'
 import type { PageState, WebsiteStatus } from '../src/operations.ts'
 import { whenChanged } from './live.ts'
 
@@ -115,6 +116,16 @@ export function Panel({ title, shut, children }: { title: string; shut: () => vo
   }, [])
   return <div className="over" onMouseDown={(event) => { if (event.target === event.currentTarget) shut() }}><section ref={box} role="dialog" aria-modal="true" aria-label={title}><header><h2>{title}</h2><button type="button" className="button calm small" aria-label="Close" onClick={shut}><Icon name="close" /></button></header>{children}</section></div>
 }
+
+/** Asks for something again and again. One miss in the background says nothing, because the next one mostly works, and whatever it said goes away when it does. */
+export function useLook<Answer>(ask: () => Promise<Answer>, take: (answer: Answer) => void, seconds: number, busy = false) {
+  const [off, setOff] = useState<ApiError>()
+  const went = useRef({ ever: false, missed: 0 })
+  const look = () => ask().then((answer) => { went.current = { ever: true, missed: 0 }; setOff(undefined); take(answer) }, (error: ApiError) => { if (++went.current.missed > 1 || !went.current.ever) setOff(error) })
+  useRepeating(() => { if (!busy) void look() }, seconds)
+  return { off, look }
+}
+export const OutOfDate = ({ off }: { off: ApiError | undefined }) => off && <Notice tone="stop" title="This may be out of date"><p>{off.message}</p></Notice>
 
 export function Copy({ text, label }: { text: string; label: string }) {
   const [said, say] = useState('')

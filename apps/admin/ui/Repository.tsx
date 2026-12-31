@@ -3,16 +3,16 @@ import { useState, type FormEvent } from 'react'
 import type { Build, Deploys } from '../src/deploys.ts'
 import { call, type Answer, type ApiError } from './api.ts'
 import { DOING } from './Commits.tsx'
-import { Copy, count, Icon, Notice, useRepeating } from './parts.tsx'
+import { Copy, count, Icon, Notice, OutOfDate, useLook } from './parts.tsx'
 
 export function Repository({ owner, site }: { owner: boolean; site: Answer<'list_pages'> | undefined }) {
   const [now, setNow] = useState<Deploys>()
   const [failure, setFailure] = useState<ApiError>()
   const [busy, setBusy] = useState<string>()
   const [asking, setAsking] = useState(false)
-  useRepeating(() => { if (!busy) call('deploys', {}).then(setNow, setFailure) }, 3)
+  const { off } = useLook(() => call('deploys', {}), setNow, 3, !!busy)
   const act = (what: string, work: Promise<Deploys>) => { setBusy(what); setFailure(undefined); work.then(setNow, setFailure).finally(() => { setBusy(undefined); setAsking(false) }) }
-  if (!now) return <div className="screen reading" aria-busy={!failure}><h1>Repository</h1>{failure ? <Notice tone="stop" title="This didn’t load"><p>{failure.message}</p></Notice> : <div className="waiting" />}</div>
+  if (!now) return <div className="screen reading" aria-busy={!off}><h1>Repository</h1>{off ? <Notice tone="stop" title="This didn’t load"><p>{off.message}</p></Notice> : <div className="waiting" />}</div>
 
   const { repository, test, live, builds } = now
   const newest = builds[0]
@@ -34,6 +34,7 @@ export function Repository({ owner, site }: { owner: boolean; site: Answer<'list
   if (!here && !isLive) return (
     <div className="screen reading">
       <h1>Setting up the website</h1>
+      <OutOfDate off={off} />
       {failure && <Notice tone="stop" title="That didn’t work"><p className="said-by">{failure.message}</p></Notice>}
       {now.trouble && <Notice title="The repository can’t be read"><p>{now.trouble}</p></Notice>}
       {test?.trouble && <Notice tone="stop" title="The draft website isn’t running"><p>{test.trouble}</p></Notice>}
@@ -52,6 +53,7 @@ export function Repository({ owner, site }: { owner: boolean; site: Answer<'list
   return (
     <div className="screen reading">
       <h1>Repository</h1>
+      <OutOfDate off={off} />
       {failure && <Notice tone="stop" title="That didn’t work"><p className="said-by">{failure.message}</p></Notice>}
       {now.trouble && <Notice title="The repository can’t be read"><p>{now.trouble} New commits don’t show up until it can. The website isn’t affected.</p></Notice>}
       {here && !isLive && <div className="ready">

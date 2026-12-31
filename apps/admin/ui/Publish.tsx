@@ -5,7 +5,7 @@ import type { ChangeWaiting, Publishing } from '../src/publishing.ts'
 import { call, type Answer, type ApiError } from './api.ts'
 import { Commits, words } from './Commits.tsx'
 import { editPath, pagePath } from './PagesTable.tsx'
-import { ago, count, exactly, Icon, Notice, useRepeating, websiteTrouble } from './parts.tsx'
+import { ago, count, exactly, Icon, Notice, OutOfDate, useLook, websiteTrouble } from './parts.tsx'
 
 type Waiting = Answer<'waiting_changes'>
 const CODE = 'code'
@@ -19,13 +19,14 @@ export function Publish({ path, onServer }: { path: string; onServer: boolean })
   const [most, setMost] = useState(30)
   const act = (what: string, work: Promise<Deploys>) => { setBusy(what); setFailure(undefined); work.then(setNow, setFailure).finally(() => setBusy(undefined)) }
   // Only a server has commits. On someone's own computer, the website follows its code.
-  useRepeating(() => { if (onServer && !busy) call('deploys', { commits: most }).then(setNow, setFailure) }, 3)
+  const { off } = useLook(() => call('deploys', { commits: most }), setNow, 3, !onServer || !!busy)
   const tab = path === '/publish/commits' && onServer ? 'commits' : 'waiting'
   return (
     <div className="screen publish">
       <div className="top"><h1>Publish</h1>{now?.test?.now && <a className="button" href={now.test.link} target="_blank" rel="noreferrer">Open the draft website <Icon name="external" /></a>}</div>
       {onServer && <nav className="tabs" aria-label="Publish"><a href="/publish" aria-current={tab === 'waiting' ? 'page' : undefined}>Waiting</a><a href="/publish/commits" aria-current={tab === 'commits' ? 'page' : undefined}>Commits{!!now?.newCommits && <> <span className="many">{now.newCommits} new</span></>}</a></nav>}
-      {tab === 'waiting' ? <WaitingChanges deploys={now} /> : now ? <Commits now={now} act={act} busy={busy} failure={failure} more={() => setMost(most + 60)} /> : failure ? <Notice tone="stop" title="This didn’t load"><p>{failure.message}</p></Notice> : <div className="waiting" />}
+      {tab === 'commits' && now && <OutOfDate off={off} />}
+      {tab === 'waiting' ? <WaitingChanges deploys={now} /> : now ? <Commits now={now} act={act} busy={busy} failure={failure} more={() => setMost(most + 60)} /> : off ? <Notice tone="stop" title="This didn’t load"><p>{off.message}</p></Notice> : <div className="waiting" />}
     </div>
   )
 }
@@ -43,8 +44,8 @@ function WaitingChanges({ deploys }: { deploys: Deploys | undefined }) {
   /** Each draft as it was when it was first on this screen. */
   const first = useRef(new Map<string, number>())
   const take = (answer: Waiting) => { for (const { id, revision } of answer.changes) if (!first.current.has(id)) first.current.set(id, revision); setNow(answer) }
-  useRepeating(() => { if (!busy) call('waiting_changes', {}).then((answer) => { take(answer); setFailure((was) => (was?.code === 'admin_off' ? undefined : was)) }, setFailure) }, 3)
-  if (!now) return failure ? <Notice tone="stop" title="This didn’t load"><p>{failure.message}</p></Notice> : <div className="waiting" aria-busy="true" />
+  const { off } = useLook(() => call('waiting_changes', {}), take, 3, !!busy)
+  if (!now) return off ? <Notice tone="stop" title="This didn’t load"><p>{off.message}</p></Notice> : <div className="waiting" aria-busy="true" />
 
   const { code, building, changes, publishing, last, website } = now
   const byId = new Map(changes.map((one) => [one.id, one]))
@@ -73,6 +74,7 @@ function WaitingChanges({ deploys }: { deploys: Deploys | undefined }) {
   const newest = deploys?.newCommits ? deploys.commits.find((one) => one.isNew) : undefined
 
   return <>
+    <OutOfDate off={off} />
     {failure && <Notice tone="stop" title={busy === 'undo' ? 'Not undone' : 'That didn’t work'}><p className="said-by">{failure.message}</p></Notice>}
     {!website.on && <Notice title={websiteTrouble(website)}><p>{website.message}</p></Notice>}
     {publishing && <p className="note" role="status">{publishing.by} is publishing: {publishing.pages.length + (publishing.code ? 1 : 0)} of {publishing.of} done.</p>}

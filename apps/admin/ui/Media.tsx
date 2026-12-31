@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { mediaFiles, mediaSize, type MediaChoice } from 'wiblet/content'
 import { call, type Answer, type ApiError } from './api.ts'
-import { Icon, Notice, useRepeating } from './parts.tsx'
+import { Icon, Notice, OutOfDate, useLook } from './parts.tsx'
 
 type Library = Answer<'list_media'>
 const TAKES = '.jpg,.jpeg,.png,.webp,.gif,.avif'
@@ -53,10 +53,9 @@ export function MediaScreen() {
   const [library, setLibrary] = useState<Library>()
   const [failure, setFailure] = useState<ApiError>()
   const [over, setOver] = useState(false)
-  const refresh = () => call('list_media', {}).then((answer) => { setLibrary(answer); setFailure(undefined) }, setFailure)
-  useRepeating(() => void refresh(), 5)
-  const adding = useAdding(() => void refresh())
-  const act = (name: 'delete_media' | 'undelete_media', media: string) => void call(name, { media }).then(refresh, setFailure)
+  const { off, look } = useLook(() => call('list_media', {}), setLibrary, 5)
+  const adding = useAdding(() => void look())
+  const act = (name: 'delete_media' | 'undelete_media', media: string) => { setFailure(undefined); void call(name, { media }).then(look, setFailure) }
   const drop = (event: DragEvent) => {
     event.preventDefault()
     setOver(false)
@@ -64,11 +63,12 @@ export function MediaScreen() {
   }
 
   return (
-    <div className="screen media-screen" data-over={over || undefined} aria-busy={!library && !failure} onDragOver={(event) => { event.preventDefault(); setOver(true) }} onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false) }} onDrop={drop}>
+    <div className="screen media-screen" data-over={over || undefined} aria-busy={!library && !off} onDragOver={(event) => { event.preventDefault(); setOver(true) }} onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false) }} onDrop={drop}>
       <div className="top"><h1>Media</h1><FileButton label="Add pictures" main many {...adding} /></div>
       {adding.failures.length > 0 && <Notice tone="stop" title={adding.failures.length === 1 ? 'One picture wasn’t added' : `${adding.failures.length} pictures weren’t added`}>{adding.failures.map((one) => <p key={one}>{one}</p>)}</Notice>}
+      <OutOfDate off={off} />
       {failure && <Notice tone="stop" title="That didn’t work"><p>{failure.message}</p></Notice>}
-      {!library ? !failure && <div className="waiting" /> : library.media.length ? (
+      {!library ? !off && <div className="waiting" /> : library.media.length ? (
         <ul className="media">
           {library.media.map((one) => (
             <li key={one.id}>
