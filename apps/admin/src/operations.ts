@@ -548,12 +548,14 @@ export interface SecretRow {
   optional?: true
   /** It isn't a secret, so says has what it is. */
   plain?: true
+  /** The draft website never uses it. */
+  onlyLive?: true
   says?: { live?: string; test?: string }
   test?: SecretState
   live: SecretState
 }
-/** A plugin, and what someone can set for it. One that comes with Wiblet and isn't on the website is here too, so its key can be there first. */
-export interface PluginSettings { plugin: string; title: string; /** It's in the website's code. */ added: boolean; settings: SecretRow[] }
+/** A plugin that's on the website, and what someone can set for it. */
+export interface PluginSettings { plugin: string; title: string; settings: SecretRow[] }
 const CODE = 'The website’s code'
 /** What the live website and the draft website need set, and where each one stands. A key is never in here, because neither website ever tells. */
 async function standing({ store, website, deploys }: Context) {
@@ -564,8 +566,7 @@ async function standing({ store, website, deploys }: Context) {
   const test = await testing?.describe().catch(() => undefined)
   const sites = [live?.site ?? store.liveSite(), test?.site]
   const all = sites.flatMap((site, index) => (site ? [{ plugin: '', title: CODE, settings: site.settings ?? [] }, ...(site.plugins ?? []).map(({ name, title, settings }) => ({ plugin: name, title, settings }))] : []).map((one) => ({ ...one, on: index ? 'test' as const : 'live' as const })))
-  const known = KNOWN.filter(({ name }) => !all.some(({ plugin }) => plugin === name)).map(({ name, title, settings }) => ({ plugin: name, title, settings }))
-  const names = [...new Set([...all, ...known].flatMap(({ settings }) => settings.map(({ name }) => name)))]
+  const names = [...new Set(all.flatMap(({ settings }) => settings.map(({ name }) => name)))]
   const [its, tests] = await Promise.all([website.secrets(names), test && testing!.secrets(names)])
   const [onLive, onTest, folder] = [its?.secrets, tests?.secrets, live?.local?.folder ?? its?.folder]
 
@@ -574,26 +575,28 @@ async function standing({ store, website, deploys }: Context) {
     const { name, label, optional } = one
     // An older website doesn't say where to find one.
     const more = one.title ? one : { ...KNOWN.find((known) => known.name === plugin)?.settings.find((known) => known.name === name), ...one }
-    const row = rows.get(name) ?? rows.set(name, { name, label, for: [], live: {}, plain: true, ...(optional && { optional }), plugins: new Set(), code: false }).get(name)!
+    const row = rows.get(name) ?? rows.set(name, { name, label, for: [], live: {}, plain: true, onlyLive: true, ...(optional && { optional }), plugins: new Set(), code: false }).get(name)!
     if (!row.for.includes(title)) row.for.push(title)
     if (plugin) row.plugins.add(plugin); else row.code = true
     // What a plugin says of one goes first, because that's where it's set.
     if (plugin || !row.title) { if (more.title) row.title = more.title; if (more.find) row.find = more.find; if (more.link) row.link = more.link; if (plugin) row.label = label }
-    // It's only optional if everything that uses it can do without, and only plain if nothing keeps it secret.
+    // It's only optional if everything that uses it can do without, only plain if nothing keeps it secret, and only for live if none of them uses it on draft.
+    if (!more.onlyLive) delete row.onlyLive
     if (!optional) delete row.optional
     if (!more.plain) { delete row.plain; delete row.says } else if (row.plain && one.value) row.says = { ...row.says, [on]: one.value }
   }
   const kept = new Set([...Object.keys(onLive ?? {}), ...Object.keys(onTest ?? {})])
-  for (const { plugin, settings } of known) for (const one of settings) if (!rows.has(one.name)) rows.set(one.name, { ...one, for: [], live: {}, plugins: new Set([plugin]), code: false })
-  for (const name of kept) if (!rows.has(name)) rows.set(name, { name, label: trouble ? 'Its code doesn’t run, so Wiblet can’t tell what this is for' : 'Nothing uses this any more', for: [], live: {}, plugins: new Set(), code: true })
+  // A plugin that was taken out may come back, so its key is kept until someone takes it out too.
+  const leftBy = (name: string) => { const whose = KNOWN.find(({ settings }) => settings.some((one) => one.name === name)); return whose ? `${whose.title} isn’t on the website now. It’s kept in case it comes back` : 'Nothing uses this any more' }
+  for (const name of kept) if (!rows.has(name)) rows.set(name, { name, label: trouble ? 'Its code doesn’t run, so Wiblet can’t tell what this is for' : leftBy(name), for: [], live: {}, plugins: new Set(), code: true })
   const isSet = (name: string) => !!live && all.some(({ on, settings }) => on === 'live' && settings.some((one) => one.name === name && one.set))
   for (const row of rows.values()) {
     // A website that can't be sent any still says which it found.
     row.live = onLive?.[row.name] ?? (isSet(row.name) ? { from: 'server' } : {})
     if (onTest) row.test = onTest[row.name] ?? {}
   }
-  const titles = new Map([...known, ...all.filter(({ plugin }) => plugin)].map(({ plugin, title }) => [plugin, title]))
-  return { about: { canSet: !!onLive, hasTest: !!onTest, ...(folder && { folder }), ...(trouble && { trouble }) }, rows, titles, added: new Set(all.map(({ plugin }) => plugin)) }
+  const titles = new Map(all.filter(({ plugin }) => plugin).map(({ plugin, title }) => [plugin, title]))
+  return { about: { canSet: !!onLive, hasTest: !!onTest, ...(folder && { folder }), ...(trouble && { trouble }) }, rows, titles }
 }
 type Standing = Awaited<ReturnType<typeof standing>>
 const rowOf = ({ plugins: _, code: __, ...row }: Standing['rows'] extends Map<string, infer Row> ? Row : never): SecretRow => row
@@ -604,9 +607,9 @@ async function secrets(context: Context) {
   return { ...about, secrets: all.filter(({ plugins }) => !plugins.size).map(rowOf), elsewhere: all.flatMap(({ name, plugins: [plugin] }) => (plugin ? [{ name, plugin, title: titles.get(plugin)! }] : [])) }
 }
 async function pluginSettings(context: Context, only?: string) {
-  const { about, rows, titles, added } = await standing(context)
+  const { about, rows, titles } = await standing(context)
   if (only && !titles.has(only)) throw new Problem('not_found', `The website has no plugin called "${only}". Its plugins are in list_pages.`)
-  return { ...about, plugins: [...titles].filter(([plugin]) => !only || plugin === only).map(([plugin, title]): PluginSettings => ({ plugin, title, added: added.has(plugin), settings: [...rows.values()].filter((row) => row.plugins.has(plugin)).map(rowOf) })) }
+  return { ...about, plugins: [...titles].filter(([plugin]) => !only || plugin === only).map(([plugin, title]): PluginSettings => ({ plugin, title, settings: [...rows.values()].filter((row) => row.plugins.has(plugin)).map(rowOf) })) }
 }
 /** A key is for owners. A plugin's setting that isn't secret is for whoever may publish, agents too. */
 async function changeSetting(context: Context, { name, where, plugin }: { name: string; where: 'test' | 'live'; plugin?: string }, value: string | null) {
@@ -1452,7 +1455,7 @@ export const operations = {
   }),
   list_plugin_settings: operation({
     title: 'List what plugins need set',
-    description: 'Lists each plugin with its settings, the same ones that its page in the admin shows: what each one is, where to find it, and whether it’s set on the draft website and on the live one. If it’s plain, says has what it is now, and change_plugin_setting changes it. The rest are keys, such as the one for sending email. Nobody can read what a key says, and only an owner can set one, on the plugin’s page under Settings, Plugins. Never ask anyone to give you one. The plugins that come with Wiblet and aren’t on the website yet are here too, with added as false.',
+    description: 'Lists each plugin with its settings, the same ones that its page in the admin shows: what each one is, where to find it, and whether it’s set on the draft website and on the live one. If it’s plain, says has what it is now, and change_plugin_setting changes it. The rest are keys, such as the one for sending email. Nobody can read what a key says, and only an owner can set one, on the plugin’s page under Settings, Plugins. Never ask anyone to give you one.',
     input: { plugin: z.string().optional().describe('Only this one, by its name, such as "email"') },
     reads: true,
     run: (context, input) => pluginSettings(context, input.plugin),

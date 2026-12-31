@@ -131,9 +131,9 @@ export function posthog({ region, cookies = 'never', question = QUESTION, clicks
     title: 'Visitors',
     about: 'Counts visits, without cookies',
     settings: {
-      POSTHOG_PROJECT_KEY: { title: 'Project API key', label: 'the project’s API key from PostHog, which starts with phc_', find: 'In PostHog, in the project’s settings, under General. Visitors’ browsers get it too, so it isn’t a secret.', ...at('project'), public: true },
-      POSTHOG_PERSONAL_KEY: { title: 'Personal API key', label: 'a personal API key that can read queries, to show the numbers here', find: 'In PostHog, in your own settings, under Personal API keys. Only let it read queries, and only for this project.', ...at('user-api-keys'), optional: true },
-      POSTHOG_PROJECT_ID: { title: 'Project number', label: 'the project’s number, to show the numbers here', find: 'In PostHog, in the project’s settings, under General.', ...at('project'), plain: true, optional: true },
+      POSTHOG_PROJECT_KEY: { title: 'Project API key', label: 'the project’s API key from PostHog, which starts with phc_', find: 'In PostHog, in the project’s settings, under General. Visitors’ browsers get it too, so it isn’t a secret.', ...at('project'), public: true, onlyLive: true },
+      POSTHOG_PERSONAL_KEY: { title: 'Personal API key', label: 'a personal API key that can read queries, to show the numbers here', find: 'In PostHog, in your own settings, under Personal API keys. Only let it read queries, and only for this project.', ...at('user-api-keys'), optional: true, onlyLive: true },
+      POSTHOG_PROJECT_ID: { title: 'Project number', label: 'the project’s number, to show the numbers here', find: 'In PostHog, in the project’s settings, under General.', ...at('project'), plain: true, optional: true, onlyLive: true },
     },
     everyPage({ settings, mode }) {
       // Only real visits to the live website count.

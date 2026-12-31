@@ -38,16 +38,16 @@ Each plugin only gets its own tables there. One that reads another’s says so i
 
 A plugin’s keys and settings are on its own page, under **Settings**, **Plugins**. Each one says where to find it. An owner pastes it there, once. That’s the same on a server and [on your own computer](#on-your-own-computer). **Never put a key in the code or in the content.**
 
-For one of Wiblet’s own plugins, you can do that before the website has it: press **Add** beside it and paste the key there.
+If a plugin is taken out of the website’s code, its settings go too. Its key is kept in case it comes back. To remove it, open **Secrets**, then **Not used now**.
 
 The website’s own code [can ask for keys too](building-a-website.md#ask-for-a-key-or-a-setting). Those are under **Settings**, **Secrets**. If the code and a plugin ask for the same name, it’s one value, and it’s on the plugin’s page. Secrets says so.
 
 On a server, the website starts again with it by itself, and draws every page first. If that breaks a page, nothing changes and the screen says why. Visitors notice nothing.
 
-- **The draft website and the live one each have their own.** Use a test key or a made-up value for the draft one, because code that nobody has looked at yet runs there. Drafts are drawn with the test value too.
+- **The draft website and the live one each have their own.** Wiblet’s own plugins only use theirs on the live one, so they ask for one. Use a test key or a made-up value for the draft one, because code that nobody has looked at yet runs there. Drafts are drawn with the test value too.
 - **Nobody can read it again.** The admin only shows whether it’s set, who set it and when, and it keeps no copy. An agent can see which ones are missing, and can’t set one.
 - **Some settings aren’t secret,** such as the number of a PostHog project. Those show what they say, and an agent that may publish can change them with `change_plugin_setting`.
-- **To change or stop one,** paste a new one over it, or press **Take it out**. It works at once, with no deploy. [Going back to an older build](deploying.md#go-back-to-an-older-commit) keeps what’s set now.
+- **To change or stop one,** press **Replace** or **Take it out**. It works at once, with no deploy. [Going back to an older build](deploying.md#go-back-to-an-older-commit) keeps what’s set now.
 
 If you’d rather not use the admin, set it in the settings of the website’s own server, not the admin’s, and start the website again. With Wiblet’s `compose.yaml`, that’s a file called `website.env` beside it, which git leaves out. What’s set there always wins. The admin then says **Set on the server**, and can’t change it.
 
@@ -67,7 +67,7 @@ They’re in a file called `secrets.json` in the website’s data folder, encryp
 On your own computer, that folder is `.wiblet` in the website’s folder, which git leaves out. The key is in there too, in `keys.json`. So a value doesn’t show by accident when you or an agent open a file, but anyone who can read the whole folder could work it out.
 
 - **A stolen copy of that folder or of a database** gives nothing away, as long as `WIBLET_SITE_KEY` isn’t stored with it. The database has none of them in it.
-- **If you change `WIBLET_SITE_KEY`,** each one has to be set again. The website runs without them until then, and the admin says **Set it again** beside each.
+- **If you change `WIBLET_SITE_KEY`,** each one has to be set again. The website runs without them until then, and the admin asks for each one again.
 - **On the way there,** they only travel over HTTPS, or inside one server. The admin refuses to send one to an `http://` address that others could listen in on.
 - **Messages and logs** leave out any that has 8 letters or more, and a page that would show one of those to visitors can’t go live. A shorter one would match too many ordinary words, so don’t use one that short.
 - **The website’s code can read them, because it uses them.** So can code that anyone puts live, plugins included. Only connect a repository whose authors you trust, and only let an agent publish if you’d trust it with that. A plugin is given only the ones it names, but nothing stops it from looking for others, so only add plugins you trust.

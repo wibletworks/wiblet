@@ -335,7 +335,7 @@ import { posthog } from 'wiblet/posthog'
 ${code.replace('settings })', "settings: { ...settings, RESEND_API_KEY: { label: 'the same key' } }, plugins: [email({ from: 'hello@example.com' }), posthog({ region: 'eu' })] })")}`)
   const list = async (plugin?: string, headers = {}) => (await it.call('list_plugin_settings', plugin ? { plugin } : {}, headers)).body
   const all = await list()
-  assert.deepEqual(all.plugins.map(({ plugin, added, settings }: any) => [plugin, added, settings.map(({ name }: any) => name)]), [['google-search', false, ['GOOGLE_SEARCH_KEY']], ['email', true, ['RESEND_API_KEY']], ['posthog', true, ['POSTHOG_PROJECT_KEY', 'POSTHOG_PERSONAL_KEY', 'POSTHOG_PROJECT_ID']]].sort((a: any, b: any) => all.plugins.findIndex(({ plugin }: any) => plugin === a[0]) - all.plugins.findIndex(({ plugin }: any) => plugin === b[0])))
+  assert.deepEqual(all.plugins.map(({ plugin, settings }: any) => [plugin, settings.map(({ name }: any) => name)]), [['email', ['RESEND_API_KEY']], ['posthog', ['POSTHOG_PROJECT_KEY', 'POSTHOG_PERSONAL_KEY', 'POSTHOG_PROJECT_ID']]], 'only what’s on the website')
   const [resend] = (await list('email')).plugins[0].settings
   assert.deepEqual([resend.title, resend.link, resend.for, resend.plain, resend.live], ['Resend API key', 'https://resend.com/api-keys', ['The website’s code', 'Email'], undefined, {}])
   // Secrets only has what the code asks for by itself, and says where the shared one is.
@@ -347,9 +347,8 @@ ${code.replace('settings })', "settings: { ...settings, RESEND_API_KEY: { label:
   assert.deepEqual([set.status, set.body.plugins[0].settings[0].live.from, set.body.plugins[0].settings[0].says], [200, 'admin', undefined])
   assert.equal((await change({ plugin: 'email', name: 'SHOP_KEY', value: 'x' })).body.message, 'Email has no setting called SHOP_KEY. list_plugin_settings has the ones there are.')
   assert.equal((await change({ plugin: 'shop', name: 'SHOP_KEY', value: 'x' })).status, 404)
-  // One can be there before the plugin is, and it isn't among the code's.
-  assert.equal((await change({ plugin: 'google-search', name: 'GOOGLE_SEARCH_KEY', value: '{"type":"service_account"}' })).body.plugins[0].settings[0].live.from, 'admin')
-  assert.ok(!JSON.stringify((await secrets()).secrets).includes('GOOGLE'))
+  // One that isn't on the website has nothing to set.
+  assert.deepEqual([(await change({ plugin: 'google-search', name: 'GOOGLE_SEARCH_KEY', value: 'x' })).status, (await it.call('list_plugin_settings', { plugin: 'google-search' })).status], [404, 404])
 
   // What isn't a secret can be read, and .env still wins.
   const number = async (headers = {}) => (await list('posthog', headers)).plugins[0].settings[2]
@@ -367,8 +366,17 @@ ${code.replace('settings })', "settings: { ...settings, RESEND_API_KEY: { label:
     assert.deepEqual([no.status, /is a key, and an agent never handles one/.test(no.body.message)], [403, true])
   }
   const told = JSON.stringify([await list(undefined, publisher), (await it.call('list_secrets', {}, publisher)).body, (await it.call('list_pages', {}, publisher)).body])
-  assert.ok(told.includes('phc_theirs') && !told.includes('re_not_for') && !told.includes('service_account'))
+  assert.ok(told.includes('phc_theirs') && !told.includes('re_not_for') )
   assert.ok(await page())
   assert.ok(!everything(join(root, '.wiblet')).includes('re_not_for'))
-  assert.equal((await change({ plugin: 'email', name: 'RESEND_API_KEY', value: null })).body.plugins[0].settings[0].live.from, undefined)
+  assert.equal((await change({ plugin: 'posthog', name: 'POSTHOG_PROJECT_KEY', value: null })).body.plugins[0].settings[0].live.from, undefined)
+
+  // Taken out of the code, its key is kept in case it comes back, and an owner can take that out too.
+  const code = join(root, 'src/site.tsx')
+  writeFileSync(code, readFileSync(code, 'utf8').replace(", RESEND_API_KEY: { label: 'the same key' }", '').replace("email({ from: 'hello@example.com' }), ", ''))
+  assert.deepEqual((await list()).plugins.map(({ plugin }: any) => plugin), ['posthog'])
+  const left = (await secrets()).secrets.at(-1)
+  assert.deepEqual([left.name, left.for, left.label, left.live.from], ['RESEND_API_KEY', [], 'Email isn’t on the website now. It’s kept in case it comes back', 'admin'])
+  assert.equal((await it.call('remove_secret', { name: 'RESEND_API_KEY', where: 'live' })).status, 200)
+  assert.ok(!(await secrets()).secrets.some(({ name }: any) => name === 'RESEND_API_KEY'))
 })

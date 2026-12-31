@@ -76,7 +76,7 @@ export function email({ from, replyTo, api = API }: {
     title: 'Email',
     about: 'Sends email through Resend',
     tables: TABLES,
-    settings: { RESEND_API_KEY: { title: 'Resend API key', label: 'an API key from Resend that can send', find: 'In Resend, under API keys. Sending access is enough.', link: 'https://resend.com/api-keys' } },
+    settings: { RESEND_API_KEY: { title: 'Resend API key', label: 'an API key from Resend that can send', find: 'In Resend, under API keys. Sending access is enough.', link: 'https://resend.com/api-keys', onlyLive: true } },
     offers: [offer(sendsEmail, (context) => ({ trouble: () => trouble(context), send: (one) => send(context, one) }))],
     screens: {
       settings: async (context, _, { owner }) => { const { now, isOwn, changes } = await sender(context); return [

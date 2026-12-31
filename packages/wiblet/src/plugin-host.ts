@@ -30,10 +30,10 @@ function isFromElsewhere({ method, headers }: IncomingMessage) {
 
 /** The names that anything on the website keeps secret. One that two of them use is only as open as the stricter one says. */
 const keptSecret = (site: Site) => new Set([site.settings, ...(site.plugins ?? []).map((one) => one.settings)].flatMap((all) => Object.entries(all ?? {}).filter(([, one]) => !one.plain && !one.public).map(([name]) => name)))
-export const describeSettings = (settings: Settings = {}, env: NodeJS.ProcessEnv, site: Site): SettingDescription[] => Object.entries(settings).map(([name, { label, title, find, link, optional }]) => {
+export const describeSettings = (settings: Settings = {}, env: NodeJS.ProcessEnv, site: Site): SettingDescription[] => Object.entries(settings).map(([name, { label, title, find, link, optional, onlyLive }]) => {
   const plain = !keptSecret(site).has(name)
   const value = env[name]?.trim()
-  return { name, label, ...(title && { title }), ...(find && { find }), ...(link && { link }), ...(optional && { optional }), ...(plain && { plain: true, ...(value && { value }) }), set: !!value }
+  return { name, label, ...(title && { title }), ...(find && { find }), ...(link && { link }), ...(optional && { optional }), ...(onlyLive && { onlyLive }), ...(plain && { plain: true, ...(value && { value }) }), set: !!value }
 })
 
 /** What a plugin gives for a dashboard, cut to a page's worth. The admin draws it as it is, so anything else is trouble here and not there. */

@@ -52,7 +52,7 @@ const missingOf = ({ settings }: Described) => settings.filter((one) => !one.set
 export function Setup({ plugin }: { plugin: Described }) {
   const { name: whose, title } = plugin
   const missing = missingOf(plugin)
-  return missing.length > 0 && <Notice title={`${title} isn’t set up yet`}><p>It needs {missing.map(({ name, label }, index) => <span key={name}>{index > 0 && ', and '}{label}</span>)}.</p><a className="button" href={`/settings/plugins/${whose}`}>Set up {title}</a></Notice>
+  return missing.length > 0 && <Notice title={`${title} isn’t set up yet`}><p>It needs {missing.map(({ name, label }, index) => <span key={name}>{index > 0 && ', and '}{label}</span>)}.</p><a className="button" href={`/settings/plugins/${whose}?set=${missing[0]!.name}`}>Set up {title}</a></Notice>
 }
 
 const NONE: Params = {}
@@ -145,7 +145,7 @@ function SetUp({ own }: { own: string | undefined }) {
   const all = useContext(PluginsHere)
   const mine = all.find(({ name }) => name === own)
   const to = mine?.settings.some((one) => !one.set) ? mine : all.find((one) => missingOf(one).length > 0)
-  return <a className="button" href={to ? `/settings/plugins/${to.name}` : '/settings/plugins'}>{to ? `Set up ${to.title}` : 'See the plugins'}</a>
+  return <a className="button" href={to ? `/settings/plugins/${to.name}?set=${(missingOf(to)[0] ?? to.settings.find((one) => !one.set))?.name ?? ''}` : '/settings/plugins'}>{to ? `Set up ${to.title}` : 'See the plugins'}</a>
 }
 
 export interface PieceProps { /** The plugin that says it. */ plugin?: string | undefined; lead: Lead; use: (tool: string, input?: Record<string, unknown>) => Promise<boolean>; busy: boolean }

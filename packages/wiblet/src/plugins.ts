@@ -175,13 +175,15 @@ export type Settings = Record<string, {
   link?: string
   /** It isn't a secret, such as an account's number. The admin shows what it says, and agents can read and change it. What's public counts as this too. */
   plain?: true
+  /** The draft website never uses it, so the admin only asks for the live one's. */
+  onlyLive?: true
   /** The website works without it. */
   optional?: true
   /** Visitors may see it. Anything else that turns up on a page stops that page from going live. */
   public?: true
 }>
 /** Whether one is there. What it says is only here if it isn't a secret. */
-export interface SettingDescription { name: string; label: string; title?: string; find?: string; link?: string; optional?: true; plain?: true; value?: string; set: boolean }
+export interface SettingDescription { name: string; label: string; title?: string; find?: string; link?: string; optional?: true; plain?: true; onlyLive?: true; value?: string; set: boolean }
 
 /** What the admin knows about a plugin. */
 export interface PluginDescription {
