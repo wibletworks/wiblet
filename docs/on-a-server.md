@@ -50,7 +50,7 @@ The file stays where it is, as it was. Stop the old admin before you start the n
 
 [Deploying a website](deploying.md) has the quickest way: one file that runs the admin, a draft website and the live website. [They can also be on two servers](two-servers.md).
 
-For the admin alone, Wiblet’s folder has a `Dockerfile`. It needs the settings above, storage at `/data`, and port 4700. In Coolify, make an application from Wiblet’s repository with the **Dockerfile** build pack, set its port to 4700, add the settings, and add storage at `/data`.
+For the admin alone, Wiblet’s folder has a `Dockerfile`. It needs the settings above, storage at `/data`, and port 4700. [Coolify has files of its own](coolify.md).
 
 Make a key with `openssl rand -base64 32`, and keep it out of git.
 

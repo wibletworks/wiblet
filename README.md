@@ -41,6 +41,7 @@ It comes with an admin of its own for your computer, so from then on you don’t
 - [Using the API](docs/using-the-api.md)
 - [The admin on a server](docs/on-a-server.md)
 - [Deploying a website](docs/deploying.md)
+- [On Coolify](docs/coolify.md)
 - [The website and the admin on two servers](docs/two-servers.md)
 - [Backups](docs/backups.md)
 

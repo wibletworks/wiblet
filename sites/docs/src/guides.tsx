@@ -8,6 +8,7 @@ import backups from '../../../docs/backups.md?raw'
 import moving from '../../../docs/moving-a-website.md?raw'
 import building from '../../../docs/building-a-website.md?raw'
 import server from '../../../docs/on-a-server.md?raw'
+import coolify from '../../../docs/coolify.md?raw'
 import deploying from '../../../docs/deploying.md?raw'
 import plugins from '../../../docs/plugins.md?raw'
 import servers from '../../../docs/two-servers.md?raw'
@@ -55,6 +56,7 @@ export const ALL: Guide[] = [
   guide('Add to it', 'Plugins', 'plugins', plugins),
   guide('Add to it', 'Writing a plugin', 'writing-a-plugin', writing),
   guide('Run it', 'Deploying a website', 'deploying', deploying),
+  guide('Run it', 'On Coolify', 'coolify', coolify),
   guide('Run it', 'Two servers', 'two-servers', servers),
   guide('Run it', 'The admin on a server', 'on-a-server', server),
   guide('Run it', 'Signing in', 'signing-in', signing),
