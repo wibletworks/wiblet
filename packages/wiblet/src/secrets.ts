@@ -50,6 +50,12 @@ export const showsOne = (html: string, secrets: Record<string, string | undefine
 const isKept = (one: unknown): one is Kept => { const { at, by, sealed } = (one ?? {}) as Partial<Kept>; return typeof at === 'string' && typeof by === 'string' && Array.isArray(sealed) && sealed.length === 3 && sealed.every((part) => typeof part === 'string') }
 const LARGEST_FILE = 20_000_000
 
+/** Says which ones it can't open any more. */
+export function sayLost({ about }: Pick<ReturnType<typeof openSecrets>, 'about'>) {
+  const lost = Object.entries(about([])).filter(([, one]) => one.lost).map(([name]) => name)
+  if (lost.length) console.error(`These secrets were kept with another WIBLET_SITE_KEY, so the website runs without them: ${lost.join(', ')}. Set them again in the admin.`)
+}
+
 export function openSecrets({ data, key, env }: { data: string; /** What the website was started with. */ key: string; /** The server's own settings. */ env: NodeJS.ProcessEnv }) {
   const place = join(data, 'secrets.json')
   const onServer = (name: string) => !!env[name]?.trim()

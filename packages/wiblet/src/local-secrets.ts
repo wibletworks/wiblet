@@ -1,8 +1,8 @@
-// The keys and other settings of a website that runs from its code on someone's own computer. An owner sets them in the admin, as on a server. What's in the terminal or in the website's .env wins, and a change to either of those two files works without starting the website again.
+// The keys and other settings of a website that runs from its code on someone's own computer. An owner sets them in the admin, as on a server. What's in the terminal or in the website's .env wins, and a change to .env works without starting the website again, for the names that the admin could set too.
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseEnv } from 'node:util'
-import { isSecretName, openSecrets, type SecretState } from './secrets.ts'
+import { isSecretName, openSecrets, sayLost, type SecretState } from './secrets.ts'
 
 export function openLocalSecrets({ root, data, key, dotEnv = true, changed = () => {} }: { root: string; data: string; key: string; /** Whether the website's .env counts. */ dotEnv?: boolean; /** The website's code has to run again. */ changed?: () => void }) {
   const place = join(root, '.env')
@@ -34,8 +34,7 @@ export function openLocalSecrets({ root, data, key, dotEnv = true, changed = () 
   }
   const wanted = () => ({ ...Object.fromEntries(Object.entries(outside).filter(([name]) => !Object.hasOwn(terminal, name) && isSecretName(name))), ...secrets.values() })
   put(wanted())
-  const lost = Object.entries(secrets.about([])).filter(([, one]) => one.lost).map(([name]) => name)
-  if (lost.length) console.error(`These secrets were kept with another key, so the website runs without them: ${lost.join(', ')}. Set them again in the admin.`)
+  sayLost(secrets)
 
   return {
     /** Someone may have changed .env. */
@@ -49,6 +48,9 @@ export function openLocalSecrets({ root, data, key, dotEnv = true, changed = () 
     about(names: string[]): Record<string, SecretState> {
       return Object.fromEntries(Object.entries(secrets.about(names)).map(([name, one]) => [name, one.from === 'server' ? { ...one, in: Object.hasOwn(terminal, name) ? 'terminal' : '.env' } : one]))
     },
+    folder: root,
+    /** The ones from the admin, for the website's own code. */
+    values: () => secrets.values(),
     onServer: secrets.onServer,
     set(name: string, value: string | undefined, by: string) {
       secrets.prepare(name, value, by)()

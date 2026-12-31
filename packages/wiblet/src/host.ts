@@ -6,7 +6,7 @@ import { Agent, createServer, request as ask, type IncomingMessage, type ServerR
 import { join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { listen, readJson, sameKey, send } from './http.ts'
-import { hide, openSecrets, takeSecret, type SecretState } from './secrets.ts'
+import { hide, openSecrets, sayLost, takeSecret, type SecretState } from './secrets.ts'
 
 export interface HostOptions {
   /** The key that the admin publishes and deploys with. */
@@ -112,8 +112,7 @@ export async function startHost({ key, data: place, port, host, test, passes = (
   const now = () => { try { const id = readFileSync(pointer, 'utf8').trim(); return isBuild(id) && existsSync(join(builds, id, 'server.js')) ? id : undefined } catch { return undefined } }
 
   const secrets = openSecrets({ data, key, env })
-  const lost = Object.entries(secrets.about([])).filter(([, one]) => one.lost).map(([name]) => name)
-  if (lost.length) console.error(`These secrets were kept with another WIBLET_SITE_KEY, so the website runs without them: ${lost.join(', ')}. Set them again in the admin.`)
+  sayLost(secrets)
   const start = async (id: string, values = secrets.values()) => ({ id, ...await startBuild({ folder: join(builds, id), data, key, env, secrets: values, test: !!test }) })
 
   /** Every page has to be drawn with what's published before anyone sees it. */

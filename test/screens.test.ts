@@ -1022,6 +1022,16 @@ test('secrets are set in the admin on your own computer too, and it says when .e
   await screen.sees('SHOP_KEY is set.')
   await screen.sees('by You, just now')
   assert.doesNotMatch(screen.document.body.innerHTML, /key-12345|on the server|live website|Draft/)
+  // While its code doesn't run, it's still the website on this computer.
+  writeFileSync(join(root, 'src/site.tsx'), "throw new Error('Not today')\n")
+  await screen.press('Replace SHOP_KEY')
+  await screen.type('New value', 'other-key-12345')
+  await screen.press('Replace it')
+  await screen.sees('The website’s code doesn’t run')
+  await screen.sees('Not today')
+  await screen.press('Replace SHOP_KEY')
+  await screen.sees('It’s only for this computer')
+  assert.doesNotMatch(screen.document.body.innerHTML, /for Live|visitors/)
 })
 
 test('someone who’s writing hears once that the admin’s database is off, and what that means for their words', async (t) => {

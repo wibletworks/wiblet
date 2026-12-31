@@ -119,9 +119,10 @@ export async function startSite({ root, port, key, data = join(root, '.wiblet'),
             told = ''
             return withInfo(await vite.transformIndexHtml(path, html), { ...info, doing: work.doing() })
           },
-          error: (path, error) => {
+          error: (path, error, clean) => {
             if (error instanceof Error) vite.ssrFixStacktrace(error)
-            const fault = faultOf(root, error)
+            const raw = faultOf(root, error)
+            const fault = { ...raw, message: clean(raw.message), ...(raw.stack && { stack: clean(raw.stack) }), ...(raw.frame && { frame: clean(raw.frame) }) }
             const words = `\n${fault.message}${fault.loc && !fault.message.includes(' ]\n') ? `\n  at ${relative(root, fault.loc.file)}:${fault.loc.line}:${fault.loc.column}\n${fault.frame ?? ''}` : ''}\n`
             if (words !== told) console.error(told = words)
             return vite.transformIndexHtml(path, faultPage(fault))

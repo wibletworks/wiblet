@@ -24,7 +24,7 @@ export function Secrets({ owner, onServer }: { owner: boolean; onServer: boolean
   useEffect(() => { if (!open && back.current) { document.getElementById(back.current)?.focus(); back.current = undefined } }, [open])
   if (!list) return <div className="screen reading" aria-busy={!off}><h1>Secrets</h1>{off ? <Notice tone="stop" title="This didn’t load"><p>{off.message}</p></Notice> : <div className="waiting" />}</div>
 
-  const { secrets, canSet, hasTest, folder } = list
+  const { secrets, canSet, hasTest, folder, trouble } = list
   const missing = secrets.filter((one) => one.for.length && !one.optional && (!one.live.from || one.live.lost))
   const places: Where[] = hasTest ? ['test', 'live'] : ['live']
   const row = (one: SecretRow, where: Where) => {
@@ -39,7 +39,7 @@ export function Secrets({ owner, onServer }: { owner: boolean; onServer: boolean
         <span className="state" data-state={colour}>{said}</span>
         <span className="when">{now.lost ? 'The website’s key changed, so it can’t be read' : now.from === 'server' ? now.at ? 'That one wins over the one set here' : now.in === '.env' && 'To set it here, take it out of there' : now.at && <span title={exactly(now.at)}>by {now.by}, {ago(now.at)}</span>}</span>
         {mayChange && !isOpen && <div className="actions">
-          {one.for.length > 0 && <button type="button" className="button" disabled={busy} aria-label={`${now.from ? 'Replace' : 'Set'} ${its}`} onClick={() => begin({ name: one.name, where, what: 'set' })}>{now.from ? 'Replace' : 'Set'}</button>}
+          {(one.for.length > 0 || trouble && now.from) && <button type="button" className="button" disabled={busy} aria-label={`${now.from ? 'Replace' : 'Set'} ${its}`} onClick={() => begin({ name: one.name, where, what: 'set' })}>{now.from ? 'Replace' : 'Set'}</button>}
           {now.from && <button type="button" className="button" disabled={busy} aria-label={`Remove ${its}`} onClick={() => begin({ name: one.name, where, what: 'remove' })}>Remove</button>}
         </div>}
         {isOpen && open.what === 'set' && <Value one={one} where={where} here={!!folder} busy={busy} cancel={close} send={(value) => act(call('set_secret', { name: one.name, where, value }), `${one.name} is set${folder ? '' : ` for ${where}`}.`)} />}
@@ -56,13 +56,14 @@ export function Secrets({ owner, onServer }: { owner: boolean; onServer: boolean
       <h1>Secrets</h1>
       {off && <Notice tone="stop" title="This may be out of date"><p>{off.message}</p></Notice>}
       {done && (done.problems.length ? <Notice title={done.said}><p>The website still doesn’t work everywhere. It may need another one too.</p>{done.problems.slice(0, 3).map((one) => <p key={one.path} className="said-by">{one.path && <><code>{one.path}</code> </>}{one.message}</p>)}</Notice> : <p className="after" role="status">{done.said}</p>)}
+      {trouble && folder && <Notice tone="stop" title="The website’s code doesn’t run"><p className="said-by">{trouble}</p></Notice>}
       {missing.length > 0 && <Notice title={`The ${folder ? '' : 'live '}website still needs ${missing.length === 1 ? 'one' : missing.length}`}><p>{missing.map((one, index) => <span key={one.name}>{index > 0 && ', '}<code>{one.name}</code></span>)}</p></Notice>}
-      <p>These are the keys and other settings that the website’s code and its plugins ask for.{folder ? <> Each one stays on this computer, in the website’s <code>.wiblet</code> folder, and is never sent to a server. Once it’s set, nobody can read it here again.</> : onServer && ' Each one is kept on the website’s own server, encrypted. Once it’s set, nobody can read it here again.'}</p>
+      <p>These are the keys and other settings that the website’s code and its plugins ask for.{folder ? canSet && <> Each one stays on this computer, in the website’s <code>.wiblet</code> folder, and is never sent to a server. Once it’s set, nobody can read it here again.</> : onServer && ' Each one is kept on the website’s own server, encrypted. Once it’s set, nobody can read it here again.'}</p>
       {!canSet ? <p className="after">{onServer ? 'This website’s server can’t take them from here. Set them in the settings it’s started with, or update its Wiblet and run it with Wiblet’s website image.'
         : folder ? <>This website’s Wiblet is older and can’t take them from here. In Wiblet’s folder, run <code>npx wiblet update {folder}</code>. Until then, write each one in a file called <code>.env</code> in the website’s folder, such as <code>SHOP_KEY=…</code>, and start it again.</>
         : <>This is the finished website that <code>npm start</code> runs, and it gets them as it starts. To change one, stop it, run <code>npm run dev</code>, and set it here.</>}</p>
         : !owner && <p className="after">Only an owner can set them.</p>}
-      {secrets.length === 0 ? <p className="after">The website doesn’t ask for any yet.</p> : (
+      {secrets.length === 0 ? <p className="after">{trouble ? 'Once its code runs, what it needs shows here.' : 'The website doesn’t ask for any yet.'}</p> : (
         <ul className="secrets">
           {secrets.map((one) => (
             <li key={one.name}>

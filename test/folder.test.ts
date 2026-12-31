@@ -76,6 +76,7 @@ test('a new website runs, checks, builds and is edited in Wiblet from its own fo
   openSecrets({ data: join(folder, '.wiblet'), key: JSON.parse(readFileSync(join(folder, '.wiblet/keys.json'), 'utf8')).site, env: {} }).prepare('MAIL_KEY', 'sealed_secret', 'You')()
   const kept = await startAlone(t, [own, 'start'], { WIBLET_SITE_PORT: '0' }, folder)
   assert.match(kept.said(), /so these aren’t set: PEM_KEY, SHOP_KEY\./)
+  assert.match(kept.said(), /MAIL_KEY is set in the admin and in \.env\. npm start uses the admin’s/)
   assert.doesNotMatch(kept.said(), /_secret/)
   // It can make another website too, from the copy it was given.
   execFileSync(process.execPath, [own, 'init', join(place, 'second')])

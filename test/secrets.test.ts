@@ -112,7 +112,7 @@ test('the website starts again with a new secret, and keeps the old one if it do
   await website.setSecret('SHOP_NAME', 'The corner shop', 'Sam')
   clearInterval(visitors)
   assert.deepEqual([await page(), failed], [`The corner shop with a key of ${SECRET.length}`, 0])
-  const states = (await website.secrets(['SHOP_KEY', 'NOT_SET']))!
+  const states = (await website.secrets(['SHOP_KEY', 'NOT_SET']))!.secrets
   assert.deepEqual([states.SHOP_KEY!.by, states.NOT_SET], ['Sam', {}])
   assert.ok(!JSON.stringify([states, await website.describe()]).includes('sk_live'))
 
@@ -146,7 +146,7 @@ test('the website starts again with a new secret, and keeps the old one if it do
   host = await start(other)
   website = connectWebsite(host.url, other)
   assert.equal(await page(), 'The server’s shop with no key')
-  assert.equal((await website.secrets([]))!.SHOP_KEY!.lost, true)
+  assert.equal((await website.secrets([]))!.secrets.SHOP_KEY!.lost, true)
   await website.setSecret('SHOP_KEY', 'once-more', 'Jo')
   assert.equal(await page(), 'The server’s shop with a key of 9')
   assert.ok(!everything(join(data, 'builds')).includes('once-more'))
@@ -259,6 +259,10 @@ export const shop = key ? 'has a key of ' + key.length : 'has none'
 
 test('on your own computer, a secret from the admin works at once and stays there', async (t) => {
   const { it, root, site, open, page, list, set } = await atHome(t)
+  const said: string[] = []
+  const { error } = console
+  console.error = (...words) => { said.push(words.join(' ')) }
+  t.after(() => { console.error = error })
   assert.equal(await page(), 'Hello has none nowhere')
   assert.deepEqual(await list(), { SHOP_KEY: {}, SHOP_CITY: {} })
   assert.equal((await set('SHOP_KEY', 'good-key-12345')).status, 200)
@@ -273,6 +277,12 @@ test('on your own computer, a secret from the admin works at once and stays ther
   // The code may not run with it. It stays, so whoever builds the website can see why, and can still take it back.
   const bad = await set('SHOP_KEY', 'bad-key-12345')
   assert.deepEqual([bad.status, bad.body.problems], [200, [{ path: '', message: 'The shop said no to [SHOP_KEY]' }]])
+  // Nobody reads it anywhere else either.
+  const [pages, stuck] = [await it.call('list_pages'), (await it.call('list_secrets')).body]
+  const wrong = await (await fetch(site.url)).text()
+  assert.match(pages.body.website.message + wrong + stuck.trouble, /no to \[SHOP_KEY\].*no to \[SHOP_KEY\].*no to \[SHOP_KEY\]/s)
+  assert.doesNotMatch(JSON.stringify(pages.body) + wrong + JSON.stringify(stuck) + said.join(''), /key-12345/)
+  assert.deepEqual([stuck.canSet, stuck.folder], [true, root])
   const gone = await it.call('remove_secret', { name: 'SHOP_KEY', where: 'live' })
   assert.deepEqual([gone.status, gone.body.problems, await page()], [200, [], 'Hello has none nowhere'])
   assert.equal((await set('NODE_OPTIONS', 'x')).status, 404)
@@ -283,6 +293,12 @@ test('on your own computer, a secret from the admin works at once and stays ther
   assert.equal(process.env.SHOP_KEY, undefined)
   const again = await open()
   assert.match(await (await fetch(again.url)).text(), /has a key of 14/)
+
+  // A file from a newer Wiblet is left alone, and the owner hears why nothing changed.
+  await again.stop()
+  writeFileSync(join(root, '.wiblet/secrets.json'), '{"format":9}')
+  const odd = connectWebsite((await open()).url, key)
+  await assert.rejects(odd.setSecret('SHOP_KEY', 'good-key-12345', 'You'), /Nothing was changed, because secrets\.json in the website’s \.wiblet folder can’t be read/)
 })
 
 test('a .env still works and wins, and taking a line out of it works at once', async (t) => {
