@@ -29,7 +29,7 @@ After 5 wrong passwords, that address has to wait 15 minutes. People stay signed
 
 ## Use accounts you already have
 
-Wiblet works with any OpenID Connect provider, such as Authentik, Keycloak, Google or Microsoft Entra. An owner sets it up under **Settings**, **Sign in**, where Wiblet tries it before saving it.
+Wiblet works with OpenID Connect providers, such as Microsoft Entra, Google Workspace, Okta, Authentik or Keycloak. An owner sets it up under **Settings**, **Sign in**, where Wiblet checks its address before saving it.
 
 It needs four things: what people call it, its address, a client ID and a client secret. The provider asks for these in return. They’re on the same screen, with your own address filled in and a button to copy each one. If your admin is at `https://admin.example.com`:
 
@@ -42,18 +42,13 @@ It needs four things: what people call it, its address, a client ID and a client
 
 The redirect URI has to match to the letter: `https://` and not `http://`, with no `/` at the end. On your own computer it’s `http://localhost:4700/signed-in`.
 
-### Authentik
+[Sign-in providers](sign-in-providers.md) has the steps for Microsoft Entra ID, Google Workspace, Okta, Authentik, Keycloak and nine more, and says which ones don’t work, such as GitHub.
 
-1. In Authentik’s admin interface, open **Applications**, then **Applications**, and make a new application with a provider. Remember the application’s **slug**, such as `wiblet`.
-2. Choose **OAuth2/OpenID** as the provider type, with a **Confidential** client.
-3. Under **Redirect URIs**, choose **Strict** and put `https://admin.example.com/signed-in`, with your own admin’s address. Leave the logout one empty. Under **Launch URL** in the application’s settings, you can put `https://admin.example.com/`. The scopes that Authentik starts with are the right ones.
-4. Choose a **Signing Key**. Without one, Authentik signs in a way that Wiblet doesn’t accept.
-5. Copy the client ID and the client secret into Wiblet. The address is `https://auth.example.com/application/o/wiblet/`, with your own Authentik’s address and slug.
-6. Press **Continue with Authentik** to try it, in a private window. If your address there is the one you use here, Wiblet asks for your password once and connects the two.
+Once it’s saved, press **Continue with** and the provider’s name to try it, in a private window. If your address there is the one you use here, Wiblet asks for your password once and connects the two.
 
 ### Who can come in
 
-> **Everyone that the provider lets in can join,** and then edit and publish like anyone else here. So choose at the provider who may use Wiblet. In Authentik that’s under the application’s **Policy / Group / User Bindings**. With a provider where anybody can have an account, such as Google, limit it there first, or it lets in anybody.
+> **Everyone that the provider lets in can join,** and then edit and publish like anyone else here. So choose at the provider who may use Wiblet. [Each example](sign-in-providers.md) says where. With a provider where anybody can have an account, such as Google, limit it there first, or it lets in anybody.
 
 - **Nobody becomes an owner that way.** An owner makes someone else one, on their page under **People**.
 - **If your address already has an account here,** Wiblet asks for that account’s password once, and connects the two. Someone could give themselves your address at the provider, so the address alone isn’t enough. It doesn’t matter whether the provider says that it’s verified.

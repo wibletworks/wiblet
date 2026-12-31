@@ -67,7 +67,7 @@ test('an agent sees the pages written in code, and which file each one is in', a
   const { pages } = (await use('list_pages')).body
   assert.deepEqual(pages, (await it.call('list_pages')).body.pages, 'the same list as the admin')
   const inCode = pages.filter((one: { inCode?: true }) => one.inCode)
-  assert.equal(inCode.length, 17)
+  assert.equal(inCode.length, 18)
   for (const one of inCode) assert.ok(existsSync(join(import.meta.dirname, '..', one.source)), one.source)
   assert.match((await use('preview_page', { page: 'using-the-admin' })).body.html, /Using the admin/)
   const refused = await use('save_draft', { page: 'using-the-admin', revision: 0, changes: { heading: 'x' } })
@@ -92,7 +92,7 @@ test('an agent can read the guides', async (t) => {
   const it = await install(t)
   const { client, use } = await connect(it.admin.url, keys.agent)
   const { guides, urls } = (await use('read_guide')).body
-  assert.deepEqual(guides, ['backups', 'build-it-for-wiblet', 'building-a-website', 'connecting-an-agent', 'coolify', 'deploying', 'getting-started', 'moving-a-website', 'on-a-server', 'plugins', 'signing-in', 'two-servers', 'using-the-admin', 'using-the-api', 'writing-a-plugin'])
+  assert.deepEqual(guides, ['backups', 'build-it-for-wiblet', 'building-a-website', 'connecting-an-agent', 'coolify', 'deploying', 'getting-started', 'moving-a-website', 'on-a-server', 'plugins', 'sign-in-providers', 'signing-in', 'two-servers', 'using-the-admin', 'using-the-api', 'writing-a-plugin'])
   const one = (await use('read_guide', { name: 'connecting-an-agent' })).body
   assert.match(one.markdown, /^# /)
   assert.deepEqual([one.url, Object.keys(urls)], [urls['connecting-an-agent'], guides])
