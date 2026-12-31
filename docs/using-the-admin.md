@@ -102,14 +102,15 @@ They change with the page, when you publish it. Search engines take days or week
 
 ## Check the whole website
 
-**SEO** in the menu looks at the live website as a search engine would. It checks again by itself after anything is published.
+**SEO** in the menu looks at the live website as a search engine would. It checks again by itself after anything is published, or when you press **Check now**.
 
-- **Check** lists what’s worth fixing, with what’s new since the last change first: links to pages that aren’t there, links that send people the long way round, titles and descriptions that are missing or the same as another page’s, pages that say almost the same, and pages that nothing links to. Open the page to fix it. Press **Ignore** if you don’t mind it, and it stays out of the way.
-- **Links worth adding** are pages that name another page without linking to it. Where the words are in rich text, **Link it in the draft** adds the link for you to publish. Wiblet never adds one by itself.
-- **Not changed for a year** lists old pages to read again.
-- **Tell search engines** sends each address that changes to Bing and the others that use IndexNow, so they look sooner. Google isn’t one of them. It’s off until an owner turns it on, and only shows when the website has a public `https://` address.
-- **Titles and descriptions** has every page’s in one place, with what search engines get now in grey. They save as you leave each box. **Publish** sends only the pages where nothing else has changed.
-- **Redirects** is [where old addresses lead](#move-something).
+- **Overview** has what to do next, what search engines get, and what was checked and is fine.
+- **To do** has everything worth fixing, one kind at a time: links to pages that aren’t there, links that send people the long way round, titles and descriptions that are missing or the same as another page’s, pages that say almost the same, and pages that nothing links to. Open one to see its pages, and fix it there where you can. Press **Ignore** if you don’t mind it, and it stays out of the way.
+- **Links worth adding** are in To do too. They’re pages that name another page without linking to it. Where the words are in rich text, one press adds the link to the draft for you to publish. Wiblet never adds one by itself. Pages that haven’t changed for a year are there to read again.
+- **Pages** has a row for each page that was checked.
+- **Titles and descriptions** has every page’s in one place, and shows how each looks in results and when it’s shared. Leave a box empty and it comes from the page. They save as you leave each box. Publishing from here is only for pages where nothing else has changed.
+- **Redirects** is [where old addresses lead](#move-something), with the addresses that visitors didn’t find.
+- **Tell Bing when something changes** sends each address that changes to Bing and the others that use IndexNow, so they look sooner. Google isn’t one of them. It’s off until an owner turns it on, and only shows when the website has a public `https://` address.
 
 It has no score, because search engines don’t use one.
 
