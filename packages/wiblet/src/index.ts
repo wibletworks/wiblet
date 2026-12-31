@@ -9,6 +9,7 @@ export { RichText, type RichParts } from './rich-text.ts'
 export type { Database, TableChange } from './tables.ts'
 
 import { everyField, isDay, isMediaId, isStartPicture, mediaSource, type MediaChoice } from './content.ts'
+import { ORDER, UNDER } from './nest.ts'
 import type { Block } from './rich.ts'
 
 interface Common {
@@ -203,11 +204,18 @@ export interface EntryInfo {
   /** When what visitors see was published. A preview of a new entry has neither time. */
   publishedAt?: string
   firstPublishedAt?: string
+  /** In a nested collection, the id of the entry that this one is under. */
+  parent?: string
+  /** In a nested collection, how many entries this one is under. */
+  depth?: number
 }
 export interface Entry<C = Content> extends EntryInfo { content: C }
 
 /** What useEntries gives for each entry of a collection, for a component that takes one or a list: EntryOf<typeof posts>[]. */
 export type EntryOf<From extends Collection<any>> = Entry<ContentOf<From['fields']>>
+
+/** Entries can be under each other. With true, an entry's address starts with the one that it's under: /services/lighting/moving-heads. With 'flat' they all stay side by side, /services/moving-heads, so an address never changes when an entry is moved. */
+export type Nesting = true | 'flat'
 
 /** A template in code, for content that people add to: posts, projects, people. */
 export interface Collection<F extends Fields = Fields> {
@@ -217,6 +225,7 @@ export interface Collection<F extends Fields = Fields> {
   item: string
   path: string
   titledBy: string
+  nested?: Nesting
   fields: F
   start: Content
   seo?: SeoDefaults | ((content: any) => SeoDefaults)
@@ -234,6 +243,8 @@ export function defineCollection<const F extends Fields>(collection: {
   fields: F
   /** The text field that names an entry in the admin and in the browser's tab. */
   titledBy: TextNames<F>
+  /** Lets people and agents put entries under each other, and in the order they like, such as the sections and pages of a guide. True puts each one's address under its parent's, and 'flat' keeps them side by side. */
+  nested?: Nesting
   /** What each new entry starts with. */
   start?: Partial<StartOf<F>>
   /** Only if an entry’s own words and first picture aren’t the right ones. */
@@ -246,10 +257,28 @@ export function defineCollection<const F extends Fields>(collection: {
 /** How a page finds published entries. The website sets this from its own copy. */
 export const PublishedEntries = createContext<(collection: string) => Entry[]>(() => [])
 
-/** The published entries of a collection, newest first. */
+/** The published entries of a collection, newest first. In a nested one they're in reading order: each entry, then everything under it. */
 export const useEntries = <F extends Fields>(collection: Collection<F>) => useContext(PublishedEntries)(collection.id) as Entry<ContentOf<F>>[]
 /** One published entry, by the id that field.entry gives. It's undefined when none is chosen, or the chosen one isn't published. */
 export const useEntry = <F extends Fields>(collection: Collection<F>, id: string) => useEntries(collection).find((entry) => entry.id === id)
+
+/** An entry of a nested collection, with the ones under it. */
+export type Branch<C = Content> = Entry<C> & { children: Branch<C>[] }
+/** The published entries of a nested collection as a tree, in the order that people gave them. Use it for a menu. */
+export function useTree<F extends Fields>(collection: Collection<F>): Branch<ContentOf<F>>[] {
+  const top: Branch<ContentOf<F>>[] = []
+  const known = new Map<string, Branch<ContentOf<F>>>()
+  // One comes after the one it's under.
+  for (const entry of useEntries(collection)) { const one = { ...entry, children: [] }; known.set(one.id, one); (known.get(one.parent ?? '')?.children ?? top).push(one) }
+  return top
+}
+/** The entries that one of a nested collection is under, from the top down, such as for a trail of links above its title. */
+export function useParents<F extends Fields>(collection: Collection<F>, { parent }: Pick<EntryInfo, 'parent'>): Entry<ContentOf<F>>[] {
+  const known = new Map(useEntries(collection).map((one) => [one.id, one]))
+  const all: Entry<ContentOf<F>>[] = []
+  for (let one = known.get(parent ?? ''); one; one = known.get(one.parent ?? '')) all.unshift(one)
+  return all
+}
 
 export interface LayoutProps { title: string; path: string; children: ReactNode }
 export interface Site {
@@ -287,12 +316,18 @@ const SEO: Fields = {
   seo_hidden: field.toggle({ label: 'Keep this out of search engines', help: 'Anyone with the address can still open it.', optional: true }),
 }
 
+/** The fields that say where an entry of a nested collection is. People don't fill these in. They move the entry. */
+const nest = (from: Collection<any>): Fields => ({
+  [UNDER]: field.entry({ label: 'What it’s under', from, optional: true }),
+  [ORDER]: field.number({ label: 'Place in the list', optional: true }),
+})
+
 export function defineSite(site: Site): Site {
   for (const one of [...Object.values(site.pages), ...Object.values(site.collections ?? {})]) {
-    const own = Object.keys(one.fields).filter((name) => !Object.hasOwn(SEO, name))
-    const taken = own.find((name) => name.startsWith('seo_'))
-    if (taken) throw new Error(`The field “${taken}” needs another name, because Wiblet’s own fields start with seo_`)
-    if (own.length) one.fields = { ...one.fields, ...SEO }
+    const own = Object.keys(one.fields).filter((name) => !Object.hasOwn(SEO, name) && name !== UNDER && name !== ORDER)
+    const taken = own.find((name) => /^(seo|nest)_/.test(name))
+    if (taken) throw new Error(`The field “${taken}” needs another name, because Wiblet’s own fields start with seo_ and nest_`)
+    if (own.length) one.fields = { ...one.fields, ...SEO, ...('nested' in one && one.nested && nest(one)) }
   }
   const paths = new Set<string>()
   const parts = Object.entries<{ path: string; fields: Fields }>({ ...site.pages, ...site.collections })
@@ -313,6 +348,8 @@ export function defineSite(site: Site): Site {
       if (field.kind === 'entry' && !Object.hasOwn(site.collections ?? {}, field.collection)) throw new Error(`The field "${name}" of ${what} "${id}" picks from a collection that isn’t in the site’s collections`)
     }
   }
+  const collections = Object.values(site.collections ?? {})
+  for (const outer of collections) for (const inner of collections) if (outer.nested === true && inner.path.startsWith(`${outer.path}/`)) throw new Error(`The path of collection "${inner.id}" can’t be inside ${outer.path}, because collection "${outer.id}" is nested and may have an entry there`)
   checkPlugins(site)
   checkApi(site)
   if (site.api) site.settings = { ...site.settings, [API_KEY]: { label: 'a long key that you make up, for programs that use this website’s API', optional: true } }
@@ -320,7 +357,7 @@ export function defineSite(site: Site): Site {
     const page = Object.keys(site.pages).find((id) => site.pages[id]!.path === path)
     if (page) throw new Error(`The address ${path} in pluginAddresses is where page "${page}" is. Change one of them`)
     // People add entries later, and one of them would never be seen.
-    const collection = Object.values(site.collections ?? {}).find((one) => path.slice(0, path.lastIndexOf('/')) === one.path)
+    const collection = collections.find((one) => (one.nested === true ? path.startsWith(`${one.path}/`) : path.slice(0, path.lastIndexOf('/')) === one.path))
     if (collection) throw new Error(`The address ${path} in pluginAddresses is where collection "${collection.id}" puts its entries. Choose one outside ${collection.path}/`)
   }
   return site
@@ -328,7 +365,7 @@ export function defineSite(site: Site): Site {
 
 /** The part of a site that the admin needs: everything but the React. */
 export interface PageDescription { id: string; title: string; path: string; fields: Fields; start: Content; source?: string }
-export interface CollectionDescription extends PageDescription { item: string; titledBy: string }
+export interface CollectionDescription extends PageDescription { item: string; titledBy: string; nested?: Nesting }
 /**
  * The version of what the admin and a website say to each other. It only goes up when an older website couldn't understand a newer admin.
  * A live website keeps the version it was built with, so the admin checks this first and leaves the website alone if they don't match.
@@ -372,6 +409,6 @@ const described = (fields: Fields): Fields => Object.fromEntries(Object.entries(
 export const describeSite = (site: Site): SiteDescription => ({
   name: site.name,
   pages: Object.entries(site.pages).map(([id, { title, path, fields, start, source }]) => ({ id, title, path, fields: described(fields), start, ...(source && { source }) })),
-  collections: Object.values(site.collections ?? {}).map(({ id, title, item, path, titledBy, fields, start }) => ({ id, title, item, path, titledBy, fields: described(fields), start })),
+  collections: Object.values(site.collections ?? {}).map(({ id, title, item, path, titledBy, nested, fields, start }) => ({ id, title, item, path, titledBy, ...(nested && { nested }), fields: described(fields), start })),
   ...(inCode.size && { media: mediaInCode() }),
 })

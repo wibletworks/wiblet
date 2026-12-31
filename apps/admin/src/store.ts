@@ -131,7 +131,7 @@ export async function openStore(keeping: Keeping) {
     entries: (collection: string): EntryRow[] => [...entries.values()].filter(({ id }) => id.startsWith(`${collection}/`)).reverse(),
     addEntry: (id: string, by: string, slug = id.split('/')[1] ?? '') => { saveEntry({ id, slug, madeBy: by, madeAt: now(), deletedAt: undefined }) },
     setSlug(id: string, slug: string) { const one = entries.get(id); if (one) saveEntry({ ...one, slug }) },
-    setDeleted(id: string, deleted: boolean) { const one = entries.get(id); if (one) saveEntry({ ...one, deletedAt: deleted ? now() : undefined }) },
+    setDeleted(id: string, deleted: boolean, at = now()) { const one = entries.get(id); if (one) saveEntry({ ...one, deletedAt: deleted ? at : undefined }) },
     media: (id: string): MediaRow | undefined => media.get(id),
     allMedia: (): MediaRow[] => [...media.values()].reverse(),
     /** Adding one that was deleted brings it back. */

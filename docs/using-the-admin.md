@@ -142,6 +142,16 @@ The website’s code can have collections, such as blog posts. They’re all und
 
 A page can show a post, such as a featured post on Home. Choose it by its title, or choose **None**. The page always shows the published version, so publishing a new headline changes it everywhere at once.
 
+## Put entries under each other
+
+In some collections an entry can be under another one, such as the pages of a guide under their section. The website’s code decides which collections do that. Their list shows each entry with the ones under it set in below, in the order that visitors read them.
+
+- **To add one,** press the button at the top and choose what it goes **Under**. Or tick an entry and press **Add one under it**.
+- **To move some,** tick them and press **Move**. Choose what they go under, and what they come after. Everything under them comes along.
+- **To see it on the website,** publish what moved, like any other change. If the address changes with it, the old one leads to the new one.
+
+An entry can’t be taken down or deleted by itself while others are under it. The form says how many there are, and they go together. Or move them somewhere else first.
+
 ## Add pictures
 
 **Media** holds every picture. Press **Add pictures**, or drop files anywhere on that screen. Each one says which pages use it.

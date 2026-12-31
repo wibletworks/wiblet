@@ -74,7 +74,7 @@ To put several changes live, or newer code with its pages, use `waiting_changes`
 | Tool | What it does | Visitors see it |
 | --- | --- | --- |
 | `list_pages` | Lists the pages and where each one stands, and the collections | No |
-| `list_entries` | Lists a collection’s entries, and the deleted ones | No |
+| `list_entries` | Lists a collection’s entries, and the deleted ones. In a nested collection each says what it’s under | No |
 | `create_entry` | Adds an entry to a collection, as a draft | No |
 | `save_entries` | Adds many entries at once, each with its content, as drafts. It checks them all first, and it’s safe to call again | No |
 | `get_page` | Gives the fields, the draft and what to fix before publishing | No |
@@ -88,6 +88,7 @@ To put several changes live, or newer code with its pages, use `waiting_changes`
 | `undo_publish` | Puts back what visitors saw before the last `publish_changes` | Yes |
 | `take_down_page` | Removes a page or entry from the website | Yes |
 | `move_entry` | Changes an entry’s address, and the old one leads to the new one | Yes |
+| `place_entry` | Puts an entry of a nested collection under another one, or somewhere else in the order, in the drafts | No |
 | `seo_report` | Lists what’s worth fixing on the live website, links worth adding, and what search engines get from each page | No |
 | `link_words` | Makes some words in a page’s rich text a link, such as for an idea from `seo_report` | No |
 | `check_site` | Checks the live website again now | No |

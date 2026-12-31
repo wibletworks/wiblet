@@ -5,7 +5,7 @@ import type { Plugin } from 'vite'
 import { findComponent, findPlaces, whatChanged, type CodeChange } from './code.ts'
 import { mediaIn } from './content.ts'
 import type { Content, Local, Person, Shown, Site, Work } from './index.ts'
-import { placeById } from './render.ts'
+import { placeById, type Published } from './render.ts'
 
 /** Where a page stands, for the corner of the preview. */
 export interface PageInfo { id: string; title: string; state: 'live' | 'draft' | 'not_published' | 'code' | 'missing'; /** Whether it's shown as visitors see it, with no drafts. */ asVisitors: boolean }
@@ -104,11 +104,11 @@ export function openWork(root: string, tell: (news: Doing & { drafts: string[] }
     drew(page: Drawn) { answered?.(page) },
     /** A file was changed. */
     saved(file: string) { places = undefined; if (looking && file === join(root, looking.file)) { find(); say() } },
-    async hear(work: Work, site: Site): Promise<Shown | object> {
+    async hear(work: Work, site: Site, published: Published): Promise<Shown | object> {
       for (const [id, content] of Object.entries(work.drafts ?? {})) if (content) drafts.set(id, content); else drafts.delete(id)
       if (work.drafts) media = new Set(mediaIn([...drafts.values()]))
       if (work.people) {
-        const people = work.people.flatMap((one) => { const place = placeById(site, one.page); return place ? [{ ...one, title: place.title(drafts.get(one.page) ?? place.start), address: place.path }] : [] })
+        const people = work.people.flatMap((one) => { const place = placeById(site, one.page, published); return place ? [{ ...one, title: place.title(drafts.get(one.page) ?? place.start), address: place.path }] : [] })
         clearTimeout(gone)
         if (people.length) gone = later(() => { doing.people = []; say() }, PEOPLE_STAY)
         const same = JSON.stringify(people) === JSON.stringify(doing.people)

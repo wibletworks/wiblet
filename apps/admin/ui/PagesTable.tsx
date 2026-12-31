@@ -13,7 +13,7 @@ const changedAt = (page: Listed) => (page.state !== 'live' && page.editedAt ? { 
 export const pagePath = (id: string) => `/pages/${encodeURIComponent(id)}`
 export const editPath = (id: string) => `${pagePath(id)}/edit`
 
-export function PagesTable({ id, one, many, pages, go, empty, bringBack }: { id: string; one: string; /** What several are called. */ many: string; pages: Listed[] | undefined; go: (path: string) => void; empty: ReactNode; /** For entries that someone deleted. */ bringBack?: (entry: string) => void }) {
+export function PagesTable({ id, one, many, pages, go, empty, bringBack, more }: { id: string; one: string; /** What several are called. */ many: string; pages: Listed[] | undefined; go: (path: string) => void; empty: ReactNode; /** For entries that someone deleted. */ bringBack?: (entry: string) => void; /** What else someone can do with the ones they ticked. */ more?: (picked: Listed[]) => ReactNode }) {
   const [report, setReport] = useState<Answer<'seo_report'>>()
   // The list works without it.
   useEffect(() => { const look = () => void call('seo_report', {}).then(setReport, () => {}); look(); const timer = setInterval(look, 30_000); return () => clearInterval(timer) }, [])
@@ -23,7 +23,7 @@ export function PagesTable({ id, one, many, pages, go, empty, bringBack }: { id:
   const read = (page: Listed) => { const found = checked?.get(page.id); return found?.live && found }
 
   const columns: Column<Listed>[] = [
-    { key: 'title', label: one[0]!.toUpperCase() + one.slice(1), by: (page) => page.title, show: (page) => <div className="names">{!page.deleted && <State state={page.state} down={page.takenDown} />}<div>{page.deleted ? <strong>{page.title}</strong> : <a href={pagePath(page.id)} tabIndex={-1}>{page.title}</a>}<small>{waits(page) || page.path}</small></div>{page.deleted && <button type="button" className="button" onClick={() => bringBack!(page.id)}>Bring this back</button>}</div> },
+    { key: 'title', label: one[0]!.toUpperCase() + one.slice(1), by: (page) => page.title, show: (page, asTheyCame) => <div className="names" style={asTheyCame && page.depth ? { paddingInlineStart: `calc(var(--in) * ${page.depth})` } : undefined}>{!page.deleted && <State state={page.state} down={page.takenDown} />}<div>{page.deleted ? <strong>{page.title}</strong> : <a href={pagePath(page.id)} tabIndex={-1}>{page.title}</a>}<small>{waits(page) || page.path}</small></div>{page.deleted && <button type="button" className="button" onClick={() => bringBack!(page.id)}>Bring this back</button>}</div> },
     { key: 'path', label: 'Address', leaves: 'early', by: (page) => page.path, show: (page) => <span className="path">{page.path}</span> },
     { key: 'waiting', label: 'Waiting to go live', leaves: 'phone', by: (page) => waits(page) || '\uffff', show: (page) => page.takenDown ? <span className="by-who">Taken down</span> : waits(page) && <span className="waits" title={page.changed?.join(', ')}>{waits(page)}{page.needsCode === 'all' && !page.inCode && ', needs the code'}</span> },
     ...(checked ? [
@@ -53,6 +53,7 @@ export function PagesTable({ id, one, many, pages, go, empty, bringBack }: { id:
       const ready = picked.filter((page) => !page.deleted && !page.inCode && page.state !== 'live')
       return <>
         <button type="button" className="button" disabled={!ready.length} title={ready.length ? undefined : 'Nothing here waits to go live'} onClick={() => go(`/publish?only=${ready.map((page) => encodeURIComponent(page.id)).join(',')}`)}>{ready.length && ready.length < picked.length ? `Publish ${ready.length} of ${picked.length}` : 'Publish'}</button>
+        {more?.(picked)}
         <Copy text={picked.map((page) => page.url).join('\n')} label={picked.length === 1 ? 'Copy address' : 'Copy addresses'} />
       </>
     }} />
