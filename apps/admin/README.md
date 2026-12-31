@@ -4,4 +4,4 @@ Where people and agents edit a [Wiblet](https://www.npmjs.com/package/create-wib
 
 It’s a program of its own, under AGPL-3.0-only. The website only talks to it over HTTP, and nothing of it ends up in a live website. `source` has the code that this was made from.
 
-On a server, the admin runs from Wiblet’s own repository, and not from this package.
+On a server, the admin runs from [Wiblet’s own repository](https://github.com/wibletworks/wiblet), and not from this package.

@@ -10,6 +10,12 @@
     "mcp"
   ],
   "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/wibletworks/wiblet.git",
+    "directory": "apps/admin"
+  },
+  "bugs": "https://github.com/wibletworks/wiblet/issues",
   "type": "module",
   "engines": {
     "node": ">=24"
