@@ -1,6 +1,6 @@
 // Signing in, and what an invite or a new password link opens.
-import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
-import { door, whoAmI, type ApiError, type Session } from './api.ts'
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { door, frontPage, whoAmI, type ApiError, type Session } from './api.ts'
 import { Lockup, Notice } from './parts.tsx'
 
 /** What someone types to sign in or make an account. */
@@ -47,9 +47,27 @@ export function AccountForm({ parts, start, isNew = false, plain = false, action
   )
 }
 
-export const Door = ({ title, children }: { title: string; children: ReactNode }) => (
-  <div className="door"><main><p className="lockup"><Lockup /></p><h1>{title}</h1>{children}</main></div>
+export const Door = ({ title, children, beside }: { title: string; children: ReactNode; /** What stands next to it, where there's room. */ beside?: ReactNode }) => (
+  <div className="door" data-beside={!!beside || undefined}><main><p className="lockup"><Lockup /></p><h1>{title}</h1>{children}</main>{beside && <div className="beside-door">{beside}</div>}</div>
 )
+
+type Front = Awaited<ReturnType<typeof frontPage>>
+/** The website that they're about to work on. Without one that visitors can open, there's only the form. */
+function useFront() {
+  const [front, setFront] = useState<Front>({})
+  useEffect(() => { let here = true; frontPage().then((answer) => { if (here) setFront(answer) }, () => undefined); return () => { here = false } }, [])
+  return front
+}
+const WIDE = 1280
+function Website({ front: { url, html } }: { front: Front }) {
+  const box = useRef<HTMLDivElement>(null)
+  const [scale, setScale] = useState(560 / WIDE)
+  useEffect(() => { const fit = () => { if (box.current?.clientWidth) setScale(box.current.clientWidth / WIDE) }; fit(); addEventListener('resize', fit); return () => removeEventListener('resize', fit) }, [])
+  return <>
+    <div className="its-website" ref={box} aria-hidden="true"><iframe title="" tabIndex={-1} sandbox="" srcDoc={html!.replace(/^(<!doctype html>)?/i, (start) => `${start}<base href="${url}/" target="_blank">`)} style={{ width: WIDE, transform: `scale(${scale})` }} /></div>
+    <p className="help"><span className="path">{url!.replace(/^https?:\/\//, '')}</span>, as visitors see it now</p>
+  </>
+}
 
 /** Goes to the other place to sign in. In another tab, what's open here stays as it is. */
 export function Elsewhere({ name, why = {}, apart = false, children, plain = false }: { name: string; why?: { token?: string; connect?: true }; apart?: boolean; children?: ReactNode; plain?: boolean }) {
@@ -68,11 +86,12 @@ export function Elsewhere({ name, why = {}, apart = false, children, plain = fal
   </>
 }
 
-const Forgot = ({ onServer, off }: { onServer: true | undefined; /** Nobody signs in with a password here now. */ off: boolean }) => <p role="status">Ask an owner. They can {off && 'turn passwords on and '}make you a link on the <strong>People</strong> screen. If there’s nobody to ask, run <code>{onServer ? 'node apps/admin/src/main.ts password' : 'npx wiblet password'}</code> in {onServer ? 'Wiblet’s folder on the server' : 'the website’s folder'}.</p>
+const Forgot = ({ onServer, off }: { onServer: true | undefined; /** Nobody signs in with a password here now. */ off: boolean }) => <p role="status">Ask an owner. They can {off && 'turn passwords on and '}make you a link, on your page under <strong>Settings</strong>, <strong>People</strong>. If there’s nobody to ask, run <code>{onServer ? 'node apps/admin/src/main.ts password' : 'npx wiblet password'}</code> in {onServer ? 'Wiblet’s folder on the server' : 'the website’s folder'}.</p>
 
 /** With over, it goes on top of what someone was doing when they were signed out, so nothing they typed is lost. */
 export function SignIn({ session: { passwords, provider, problem, onServer, nobodyYet, same }, done, over = false }: { session: Session; done: (session: Session) => void; over?: boolean }) {
   const [forgot, setForgot] = useState(false)
+  const front = useFront()
   if (nobodyYet) return <Door title="Nobody has an account yet"><p>Wiblet’s log on the server has a link to make the first one. If it’s more than 7 days old, start Wiblet again for a new one.</p></Door>
   if (same) return (
     <Door title={`Connect ${provider} to your account`}>
@@ -84,7 +103,7 @@ export function SignIn({ session: { passwords, provider, problem, onServer, nobo
     </Door>
   )
   return (
-    <Door title={over ? 'Sign in again' : 'Sign in'}>
+    <Door title={over ? 'Sign in again' : `Sign in${front.name ? ` to ${front.name}` : ''}`} beside={!over && front.html && <Website front={front} />}>
       {over && <p>You were signed out. What you were doing is still here.</p>}
       {problem && <Notice tone="stop" title="You’re not signed in"><p>{problem}</p></Notice>}
       {provider && <Elsewhere name={provider} apart={over} />}
@@ -105,12 +124,13 @@ export function Join() {
   const [link, setLink] = useState<{ name: string; for: 'join' | 'password' | 'first' }>()
   const [session, setSession] = useState<Session>()
   const [failure, setFailure] = useState<ApiError>()
+  const front = useFront()
   useEffect(() => { whoAmI().then(setSession, setFailure); door('link', { token }).then(setLink, setFailure) }, [token])
   if (failure) return <Door title="This link doesn’t work"><p>{failure.message}</p><p><a href="/">Go to Wiblet</a></p></Door>
   if (!link || !session) return <Door title="Opening your link…">{null}</Door>
   const send = async (typed: Typed) => { await door('join', { token, ...typed }); location.replace('/') }
-  if (link.for === 'first') return <Door title="Make the first account"><p>You’ll be the owner, so you decide who else can sign in. Nobody can use this admin until you’ve done this.</p><AccountForm parts={['name', 'email', 'password']} isNew action="Make my account" send={send} /></Door>
+  if (link.for === 'first') return <Door title="Make the first account"><p>You’ll be the owner, so you decide who else can sign in. Nobody can use this admin until you’ve done this.</p><AccountForm parts={['name', 'email', 'password']} isNew action="Make my account" send={send} />{session.onServer && <p className="help">Next, you connect the website’s repository.</p>}</Door>
   return link.for === 'password'
     ? <Door title="Choose a new password"><p>This is for {link.name}. It signs you out everywhere else.</p><AccountForm parts={['password']} isNew action="Save and sign in" send={send} /></Door>
-    : <Door title={`Hello ${link.name}`}><p>Make an account to work on the website. People see your name on what you change.</p>{session.provider && <Elsewhere name={session.provider} why={{ token }} />}{session.provider && session.passwords && <p className="or">or with a password</p>}{session.passwords && <AccountForm parts={['name', 'email', 'password']} start={{ name: link.name }} isNew plain={!!session.provider} action="Make my account" send={send} />}</Door>
+    : <Door title={`Hello ${link.name}`} beside={front.html && <Website front={front} />}><p>You’re invited to work on {front.name ?? 'the website'}. You can change what it says, and publish. People see your name on what you change.</p>{session.provider && <Elsewhere name={session.provider} why={{ token }} />}{session.provider && session.passwords && <p className="or">or with a password</p>}{session.passwords && <AccountForm parts={['name', 'email', 'password']} start={{ name: link.name }} isNew plain={!!session.provider} action="Make my account" send={send} />}</Door>
 }

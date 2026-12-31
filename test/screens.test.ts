@@ -991,7 +991,7 @@ test('someone adds pictures, uses one on a post and tidies up', async (t) => {
   await open('/media')
   await screen.sees('On Home')
   await screen.upload('Add pictures', 'First.png', await png('#f00'))
-  await screen.sees('60 × 40')
+  await screen.until('it’s on the wall', () => screen.document.querySelector('a[aria-label="Open First"]'))
   await screen.upload('Add pictures', 'words.png', Buffer.from('words'))
   await screen.sees('words.png: Wiblet can’t read that picture')
 
@@ -1022,11 +1022,39 @@ test('someone adds pictures, uses one on a post and tidies up', async (t) => {
 
   await open('/media')
   await screen.sees('On With a picture')
-  assert.equal(screen.button('Delete Second'), undefined)
-  await screen.press('Delete First')
-  await screen.sees('Deleted (1)')
-  await screen.press('Bring this back')
-  await screen.until('it is back', () => screen.button('Delete First'))
+  // Each has a page, with what it shows on each page that uses it.
+  const openPicture = async (name: string) => (await screen.until(name, () => screen.document.querySelector<HTMLAnchorElement>(`a[aria-label="Open ${name}"]`))).click()
+  await openPicture('Second')
+  await screen.sees('It can’t be deleted while a page shows it')
+  const words = await screen.until('its words', () => screen.document.querySelector<HTMLTextAreaElement>('textarea[aria-label="What Second shows on With a picture"]'))
+  assert.equal(words.value, 'A blue one')
+  // Its address is its own, and not the picture's file, so it opens after a reload too.
+  assert.match(screen.document.location.pathname, /^\/media\/second-[0-9a-f]{12}-60x40$/)
+  assert.match((await globalThis.fetch(screen.document.location.pathname)).headers.get('content-type')!, /^text\/html/)
+  await screen.type('On With a picture', '')
+  await screen.sees('Saved to the draft')
+  // The ones that say nothing are a list to type in, and one stays there once it says something.
+  await screen.follow('Media')
+  await screen.follow('No description1')
+  await screen.sees('One picture is on a page without saying what it shows')
+  await screen.type('On With a picture', 'A bluer one')
+  await screen.sees('Saved to the draft')
+  await screen.sees('All of them say what they show now')
+  await screen.follow('Review and publish')
+  await screen.sees('With a picture')
+
+  await open('/media')
+  await screen.follow('Not used1')
+  ;(await screen.until('its box', () => screen.document.querySelector<HTMLInputElement>('input[aria-label="Tick First"]'))).click()
+  await screen.press('Delete 1')
+  await screen.sees('Every picture is used somewhere')
+  await screen.follow('Deleted1')
+  await screen.press('Bring back First')
+  await screen.sees('Nothing has been deleted')
+  await screen.follow('Not used1')
+  await openPicture('First')
+  await screen.press('Delete it')
+  await screen.until('it’s off the wall', () => screen.document.querySelector('.wall') && !screen.document.querySelector('a[aria-label="Open First"]'))
 })
 
 test('someone turns on sign-in, invites someone, and sees them by name', async (t) => {
@@ -1180,7 +1208,7 @@ test('an owner connects a repository, and sees why it doesn’t build', async (t
   // This website runs from its code, so nothing can be sent to it.
   await page.sees('runs a build that was copied there by hand')
   await page.press('Use another repository')
-  await page.sees('Before you connect it')
+  await page.sees('only connect one whose authors you trust')
 })
 
 test('an owner sets a secret, hears why one doesn’t work, and never sees it again', async (t) => {
@@ -1558,8 +1586,8 @@ test('an owner connects a repository, puts the whole website live, and goes back
   await page.type('Repository', repo.folder)
   await page.press('Connect')
   await page.sees('Wiblet is setting up')
-  await page.sees('all of it is in this admin now')
-  await page.follow('Put the website live')
+  await page.sees('Everything in the code is in this admin now')
+  await page.follow('Review and publish')
   await page.sees('This puts all of it up at once')
   await page.press('Put the website live')
   await page.sees('Jo Park published the code and Home')
@@ -1594,7 +1622,35 @@ test('an owner connects a repository, puts the whole website live, and goes back
   await page.sees('The repository has no branch called “nowhere”')
   await page.press('Disconnect')
   await page.press('Disconnect it')
-  await page.sees('Before you connect it')
+  await page.sees('only connect one whose authors you trust')
+})
+
+test('everything can be found by its name, from anywhere', async (t) => {
+  const it = await install(t)
+  const { document, until, type, sees, press } = await openScreens(t, it.admin.url, '/media')
+  const key = (key: string, more: object = {}) => (document.activeElement ?? document.body).dispatchEvent(new (document.defaultView as any).KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...more }))
+  await press('Find anything Ctrl K')
+  const list = () => [...document.querySelectorAll('[role=option]')].map((one) => one.textContent)
+  const find = async (words: string) => { const box = await until('the box', () => document.querySelector<HTMLInputElement>('.finding input')); Object.getOwnPropertyDescriptor((document.defaultView as any).HTMLInputElement.prototype, 'value')!.set!.call(box, words); box.dispatchEvent(new (document.defaultView as any).Event('input', { bubbles: true })) }
+  await until('where to go', () => list().includes('PagesGo to'))
+  // What starts with it comes before what only has it, and entries are in it too.
+  await find('re')
+  await until('screens and entries', () => list()[0] === 'RedirectsSEO')
+  await find('no such thing')
+  await sees('Nothing by that name.')
+  await find('new post')
+  await until('what can be added', () => list()[0] === 'New postAdd')
+  key('Enter')
+  await until('the panel', () => document.querySelector('[role=dialog][aria-label="New post"]'))
+  assert.equal(document.location.pathname + document.location.search, '/collections/posts')
+  await type('Title', 'Found')
+  await press('Create post')
+  await sees('Not live yet')
+  key('k', { ctrlKey: true })
+  await find('found')
+  await until('the new post', () => list()[0] === 'FoundBlog posts')
+  key('Escape')
+  await until('it’s shut', () => !document.querySelector('.finding'))
 })
 
 test('the menu keeps collections under one entry, and what’s set up once in Settings', async (t) => {

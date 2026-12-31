@@ -6,6 +6,8 @@ Its menu has the website’s name at the top, which opens the live website in a 
 
 On a server, it has an address of its own. On your own computer, `npm run dev` in the website’s folder starts one at `http://localhost:4700`. That one says **On this computer** under its name, and what you do there stays there.
 
+**Find anything**, or ⌘K (Ctrl K on Windows and Linux), opens any page, entry, dashboard, setting or person by its name. It can start a new entry too. In rich text, those keys make a link.
+
 The admin has a light look, Day, and a dark one, Ink. It follows your device until you pick one in your account, which opens from your name at the bottom of the menu. On your own computer it’s under **Settings**, **Look**. Your pick is only for that browser.
 
 ## Edit a page
@@ -174,7 +176,11 @@ An entry can’t be taken down or deleted by itself while others are under it. T
 
 ## Add pictures
 
-**Media** holds every picture. Press **Add pictures**, or drop files anywhere on that screen. Each one says which pages use it.
+**Media** holds every picture. Press **Add pictures**, or drop files anywhere on that screen. Press one for its page: where it’s used, what it says on each page, its size and who added it.
+
+- **No description** lists the pictures that a page shows without saying what they are. Type it right there, and it’s in that page’s draft. An agent can write them too, and you read them before they go live.
+- **Not used** lists what no page shows. Tick some and delete them together.
+- **Deleted** keeps those, so you can bring one back.
 
 To put one on a page, open the page and find its picture field. **Choose from media** picks one you already have, and **Add a picture** takes one from your computer. Then fill in **What it shows**, for people who can’t see it and for search engines.
 

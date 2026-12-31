@@ -15,7 +15,7 @@ export function settingsOf(session: Session, site: Site | undefined) {
     ...(session.signIn ? [] : [['This browser', [['account', 'Look', 'columns'] as const]] as const])] as const
 }
 
-export function Menu({ site, session, at, signOut }: { site: Site | undefined; session: Session & { me: NonNullable<Session['me']> }; at: At; signOut: () => void }) {
+export function Menu({ site, session, at, find, signOut }: { site: Site | undefined; session: Session & { me: NonNullable<Session['me']> }; at: At; /** Opens the way to everything by name. */ find: () => void; signOut: () => void }) {
   const { path, collection, page, plugin, pluginPage } = at
   const [shown, show] = useState(false)
   /** Collections stay open or shut the way someone left them. */
@@ -33,10 +33,12 @@ export function Menu({ site, session, at, signOut }: { site: Site | undefined; s
     <div className="phone-bar">
       <button type="button" className="tool" aria-label="Menu" aria-expanded={shown} onClick={() => show(!shown)}><Icon name={shown ? 'close' : 'menu'} /></button>
       <img src="/mark.svg" alt="" width="24" height="24" /><strong>{website?.name ?? 'Wiblet'}</strong>
+      <button type="button" className="tool" aria-label="Find anything" onClick={find}><Icon name="search" /></button>
     </div>
     <aside data-shown={shown || undefined}>
       <a className="lockup" href="/"><Lockup /></a>
       {opens ? <a className="brand" href={website.url} target="_blank" rel="noreferrer" title="It opens in a new tab">{name}</a> : <div className="brand">{name}</div>}
+      <button type="button" className="find-all" onClick={find}><Icon name="search" /> Find anything <kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}</kbd></button>
       {settings ? (
         <nav aria-label="Settings">
           <a className="back" href="/"><Icon name="back" /> Settings</a>
@@ -49,7 +51,7 @@ export function Menu({ site, session, at, signOut }: { site: Site | undefined; s
             <button type="button" aria-expanded={open} data-inside={!open && !!collection || undefined} onClick={press}><Icon name="entries" /> Collections{!open && waits > 0 && <span className="many" aria-label={`${waits} waiting`}>{waits}</span>}<Icon name={open ? 'up' : 'down'} /></button>
             {open && site.collections.map((one) => <a key={one.id} className="under" href={`/collections/${one.id}`} aria-current={here(collection === one.id)}>{one.title}{one.waiting > 0 && <span className="many" aria-label={`${one.waiting} waiting`}>{one.waiting}</span>}</a>)}
           </>}
-          <a href="/media" aria-current={here(path === '/media')}><Icon name="media" /> Media</a>
+          <a href="/media" aria-current={here(path === '/media' || path.startsWith('/media/'))}><Icon name="media" /> Media</a>
           <div role="group" aria-label="The website">
             <h2>The website</h2>
             <a href="/publish" aria-current={here(/^\/publish(\/|$)/.test(path))}><Icon name="publish" /> Publish{!!site?.waiting && <span className="how-many" aria-label={`${site.waiting} waiting`}>{site.waiting}</span>}</a>

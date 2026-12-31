@@ -105,6 +105,7 @@ To put several changes live, or newer code with its pages, use `waiting_changes`
 | `undelete_entry` | Brings a deleted entry back as a draft | No |
 | `list_media` | Lists the pictures, and which pages use each one | No |
 | `add_media` | Adds a picture to the library | No |
+| `describe_media` | Says what a picture shows on one page, in its draft | No |
 | `delete_media` | Deletes a picture that nothing uses | No |
 | `undelete_media` | Brings a deleted picture back | No |
 | `list_dashboards` | Lists the [dashboards](using-the-admin.md#build-a-dashboard) | No |

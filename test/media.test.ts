@@ -54,7 +54,7 @@ test('an agent adds a photo, and it goes public only with the page that uses it'
   rmSync(join(it.folder, copies[0]!.src))
   assert.equal((await sharp(Buffer.from(await (await fetch(it.site.url + copies[0]!.src)).arrayBuffer())).metadata()).width, 1200)
 
-  assert.deepEqual((await agent(it, 'list_media', {})).body.media.find((one: any) => one.id === added.id).usedOn, [{ id: post.id, title: 'Harbour', live: true }])
+  assert.deepEqual((await agent(it, 'list_media', {})).body.media.find((one: any) => one.id === added.id).usedOn, [{ id: post.id, title: 'Harbour', live: true, shows: 'The harbour "at night"' }])
 
   // The website has its own copy.
   await it.admin.stop()
@@ -177,4 +177,27 @@ test('only the admin’s key can send a picture, and only whole', async (t) => {
   assert.equal(await put('..%2fpublished.json', keys.site, 'x'), 422)
   assert.equal((await it.visit(`/_wiblet/media/${id}`)).status, 401)
   assert.ok(!existsSync(join(it.folder, 'media')))
+})
+
+test('an agent says what a picture shows, on each page by itself, in fields and in rich text', async (t) => {
+  const it = await install(t)
+  const { body: added } = await it.call('add_media', { name: 'ferry.png', data: (await picture().png().toBuffer()).toString('base64') })
+  const [one, two] = [await postWith(it, 'One', added.id, ''), await postWith(it, 'Two', added.id, 'The ferry')]
+  await it.call('save_draft', { page: one.id, revision: one.revision, changes: { body: `Words before.\n\n> ![](/media/${added.id})\n\nWords *after*.` } })
+  const uses = async () => ((await it.call('list_media')).body.media as any[]).find(({ id }) => id === added.id).usedOn.map((use: any) => [use.title, use.shows, !!use.undescribed])
+  assert.deepEqual((await uses()).sort(), [['One', '', true], ['Two', 'The ferry', false]])
+
+  const { body } = await agent(it, 'describe_media', { media: added.id, page: one.id, shows: '  The [last] ferry\ncoming in ' })
+  assert.deepEqual(body.usedOn.find((use: any) => use.id === one.id).shows, 'The [last] ferry coming in')
+  assert.deepEqual((await uses()).sort(), [['One', 'The [last] ferry coming in', false], ['Two', 'The ferry', false]])
+  const { draft, mustFixToPublish } = (await it.call('get_page', { page: one.id })).body
+  assert.deepEqual([draft.picture.alt, mustFixToPublish], ['The [last] ferry coming in', []])
+  assert.match(draft.body, /^Words before\.\n\n> !\[The \\\[last\\?\] ferry coming in\]\(\/media\/ferry-[^)]+\)\n\nWords \*after\*\.$/)
+  assert.equal((await it.visit(`/media/${added.id}`)).status, 404, 'it’s only in the draft')
+
+  // Saying the same again changes nothing, and a page without it says so.
+  assert.equal((await agent(it, 'describe_media', { media: added.id, page: one.id, shows: 'The [last] ferry coming in' })).failed, false)
+  const wrong = await agent(it, 'describe_media', { media: added.id, page: 'home', shows: 'A ferry' })
+  assert.deepEqual([wrong.failed, wrong.body.message], [true, '“ferry” isn’t on that page, or it’s only decoration there, which needs no words.'])
+  assert.equal((await it.call('get_page', { page: two.id })).body.draft.picture.alt, 'The ferry')
 })
