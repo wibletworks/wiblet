@@ -49,20 +49,22 @@ export function cleanWords(words: Words[], oneLine = false): Words[] {
       push({ ...one, text: !before || before.text.endsWith('\n') ? line.replace(/^[ \t]+/, '') : line })
     }
   }
-  // What's only space looks the same however it's set.
-  const plain = all.map((one) => (/\S/.test(one.text) || one.href !== undefined ? one : { text: one.text }))
+  // What's only space looks the same however it's set, so only what's on both sides of it counts.
+  const plain = all.map((one, index) => (/\S/.test(one.text) || one.href !== undefined ? one : { text: one.text, ...goesOn(one, all[index - 1], all[index + 1]) }))
   while (plain.length) { const end = plain.at(-1)!; end.text = end.text.trimEnd(); if (end.text) break; plain.pop() }
   while (plain.length) { const [first] = plain; first!.text = first!.text.trimStart(); if (first!.text) break; plain.shift() }
-  return plain.flatMap(apart).reduce<Words[]>((joined, one) => { const before = joined.at(-1); if (before && same(before, one)) before.text += one.text; else joined.push({ ...one }); return joined }, [])
+  return plain.flatMap((one, index) => apart(one, plain[index - 1], plain[index + 1])).reduce<Words[]>((joined, one) => { const before = joined.at(-1); if (before && same(before, one)) before.text += one.text; else joined.push({ ...one }); return joined }, [])
 }
-/** Bold and italic stop at the words, and the space around them is plain. Code keeps its own. */
-function apart(one: Words): Words[] {
-  if (one.code || !(one.bold || one.italic)) return [one]
+/** The bold and italic that go on in what's beside it. A link starts them again. */
+const goesOn = (one: Words, ...beside: (Words | undefined)[]) => { const has = (look: 'bold' | 'italic') => one[look] && beside.every((other) => other?.[look] && other.href === one.href); return { ...(has('bold') && { bold: true as const }), ...(has('italic') && { italic: true as const }) } }
+/** Bold and italic stop at the words, and the space around them is plain, unless they go on in what's beside it. Code keeps its own. */
+function apart(one: Words, left?: Words, right?: Words): Words[] {
+  if (one.code || !(one.bold || one.italic) || !/\S/.test(one.text)) return [one]
   const middle = one.text.trim()
   const start = one.text.indexOf(middle)
   const [before, after] = [one.text.slice(0, start), one.text.slice(start + middle.length)]
-  const plain = { ...(one.href !== undefined && { href: one.href }) }
-  return [{ ...plain, text: before }, { ...one, text: middle }, { ...plain, text: after }].filter(({ text }) => text)
+  const beside = (other: Words | undefined) => ({ ...(one.href !== undefined && { href: one.href }), ...goesOn(one, other) })
+  return [{ ...beside(left), text: before }, { ...one, text: middle }, { ...beside(right), text: after }].filter(({ text }) => text)
 }
 
 /** How far lists and quotes can go inside each other. What's further in comes out to here, so nothing gets too deep to draw. */
@@ -169,6 +171,10 @@ function phrasing(words: Words[]): PhrasingContent[] {
   return group(words, (one) => one.href, (part, href: string | undefined) => (href === undefined ? bold(part) : [{ type: 'link', url: href, children: bold(part) as never }]))
 }
 
+const tables = gfmTableToMarkdown({ tablePipeAlign: false })
+/** The line under a table's head has three dashes for each column, as most people and some readers of Markdown expect. */
+const writeTable: typeof tables.handlers = { ...tables.handlers, table: (...given) => tables.handlers!.table!(...given).replace(/(?<=\n)[^\n]+/, (line) => line.replaceAll('-', '---')) }
+
 /** Writes blocks as Markdown. Reading that gives the same blocks again. */
 export function writeRich(blocks: Block[]): string {
   const nodes = (all: Block[]): RootContent[] => all.map((one): RootContent => {
@@ -186,7 +192,7 @@ export function writeRich(blocks: Block[]): string {
   return toMarkdown({ type: 'root', children: nodes(clean) }, {
     bullet: '-', emphasis: '*', fences: true, rule: '-', listItemIndent: 'one',
     // The columns aren't lined up, because then one longer word would change every row.
-    extensions: [gfmTableToMarkdown({ tablePipeAlign: false })],
+    extensions: [{ ...tables, handlers: writeTable }],
     // Words that only look like the line under a table's head stay words.
     unsafe: [{ atBreak: true, character: '|' }],
     // Right under some words, a table would go on from them.
