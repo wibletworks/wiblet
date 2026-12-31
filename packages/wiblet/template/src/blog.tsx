@@ -39,9 +39,9 @@ export const blog = definePage({
   },
 })
 
-/** The newest three, for the home page. It shows nothing while there are none. */
-export function LatestPosts() {
-  const latest = useEntries(posts).slice(0, 3)
+/** The newest ones, for the home page. It shows nothing while there are none. */
+export function LatestPosts({ most }: { most: number }) {
+  const latest = useEntries(posts).slice(0, most)
   return latest.length > 0 && <section><h2>From the blog</h2><PostList all={latest} /></section>
 }
 

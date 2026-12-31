@@ -20,6 +20,10 @@ export default definePage({
       },
     }),
   },
+  // What people can choose about how it looks. It’s under Settings, beside the form.
+  options: {
+    posts: field.number({ label: 'Newest posts to show', min: 0, max: 12, whole: true }),
+  },
   // What the page says until someone changes it.
   start: {
     heading: 'Your website is running',
@@ -30,8 +34,9 @@ export default definePage({
       { title: 'Another one', text: 'Add as many of these as you need, or take them all out.' },
       { title: 'And one more', text: 'People and agents can do that without changing the code.' },
     ],
+    posts: 3,
   },
-  component: ({ content }) => (
+  component: ({ content, options }) => (
     <>
       <section className="opening">
         <h1>{content.heading}</h1>
@@ -44,7 +49,7 @@ export default definePage({
           {content.offers.map((offer, index) => <li key={index}><h2>{offer.title}</h2><p>{offer.text}</p></li>)}
         </ul>
       )}
-      <LatestPosts />
+      <LatestPosts most={options.posts ?? 0} />
     </>
   ),
 })
