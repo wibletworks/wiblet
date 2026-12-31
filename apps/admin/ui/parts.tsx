@@ -67,7 +67,7 @@ export const initials = (name: string) => { const words = name.trim().split(/\s+
 export const Initials = ({ name }: { name: string }) => <span className="badge" data-who="more" aria-hidden="true">{initials(name)}</span>
 
 /** Who did something, and when. */
-export const Who = ({ name, at }: { name: string; at: string }) => <span className="by-who" title={`${name}, ${exactly(at)}`}><Initials name={name} />{ago(at)}</span>
+export const Who = ({ name, at }: { name: string; at: string }) => <span className="by-who" title={`${name}, ${exactly(at)}`}><Initials name={name} /><span className="fact">{ago(at)}</span></span>
 
 export const websiteTrouble = (website: WebsiteStatus) => (website.refused ? 'The website can’t work with this admin' : 'The website is off')
 
@@ -78,7 +78,16 @@ export function ago(time: string, now = Date.now()) {
   if (minutes < 60 * 24) return `${Math.floor(minutes / 60)} hr ago`
   return new Date(time).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
 }
-export const exactly = (time: string) => new Date(time).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })
+export const exactly = (time: string) => new Date(time).toLocaleString('en-AU', { day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' })
+
+/** Wiblet's own, day and ink. The drawings are only for a screen with nothing on it yet, and never beside trouble, a permission or a secret. */
+const Pair = ({ name, alt }: { name: (look: 'day' | 'night') => string; alt: string }) => <><img className="for-day" src={name('day')} alt={alt} /><img className="for-ink" src={name('night')} alt={alt} /></>
+export const Lockup = () => <Pair name={(look) => `/brand/lockup-product${look === 'night' ? '-night' : ''}.svg`} alt="Wiblet" />
+export const Art = ({ name }: { name: 'compositor' | 'pages' | 'tray' | 'spanner' | 'ink-pot' }) => <span className="art" data-wide={name === 'compositor' || undefined}><Pair name={(look) => `/brand/${name}-${look}.svg`} alt="" /></span>
+export const LOOKS = [['', 'Auto'], ['day', 'Day'], ['ink', 'Ink']] as const
+/** The look that someone picked in this browser. Without one, it's the device's. */
+export const lookNow = () => { try { return localStorage.getItem('look') ?? '' } catch { return '' } }
+export function setLook(look: string) { if (look) document.documentElement.dataset.look = look; else delete document.documentElement.dataset.look; try { localStorage.setItem('look', look) } catch { /* It isn't kept. */ } }
 
 /** Runs now, when anything changes, and when someone comes back to the tab. It also runs every few seconds, for what nobody announces, such as the website going off. */
 export function useRepeating(work: () => void, seconds: number) {

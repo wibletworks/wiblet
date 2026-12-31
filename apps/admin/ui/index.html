@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Wiblet</title>
     <link rel="icon" href="/mark.svg" />
+    <!-- Before anything is drawn, so that someone who picked a look never sees the other one flash. -->
+    <script>try { const look = localStorage.getItem('look'); if (look) document.documentElement.dataset.look = look } catch {}</script>
     <link rel="stylesheet" href="./admin.css" />
   </head>
   <body>

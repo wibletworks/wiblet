@@ -1,7 +1,7 @@
 // Signing in, and what an invite or a new password link opens.
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
 import { door, whoAmI, type ApiError, type Session } from './api.ts'
-import { Notice } from './parts.tsx'
+import { Lockup, Notice } from './parts.tsx'
 
 /** What someone types to sign in or make an account. */
 export interface Typed { name: string; email: string; password: string }
@@ -48,7 +48,7 @@ export function AccountForm({ parts, start, isNew = false, plain = false, action
 }
 
 export const Door = ({ title, children }: { title: string; children: ReactNode }) => (
-  <div className="door"><main><p className="brand"><img src="/mark.svg" alt="" width="26" height="26" /> Wiblet</p><h1>{title}</h1>{children}</main></div>
+  <div className="door"><main><p className="lockup"><Lockup /></p><h1>{title}</h1>{children}</main></div>
 )
 
 /** Goes to the other place to sign in. In another tab, what's open here stays as it is. */

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { Block } from 'wiblet'
 import { call, type Answer, type ApiError } from './api.ts'
 import { Piece } from './Plugin.tsx'
-import { ago, Copy, exactly, Icon, Notice, OutOfDate, useLook, useRepeating } from './parts.tsx'
+import { ago, Art, Copy, exactly, Icon, Notice, OutOfDate, useLook, useRepeating } from './parts.tsx'
 
 type Dashboard = Answer<'get_dashboard'>
 type Shown = Dashboard['blocks'][number]
@@ -27,6 +27,7 @@ export function Dashboards({ go }: { go: (path: string) => void }) {
         ))}</ul>
       ) : (
         <div className="empty">
+          <Art name="ink-pot" />
           <strong>No dashboards yet</strong>
           <p>A dashboard shows numbers, charts and lists about the website, such as visitors and what people sent with forms. Ask <a href="/settings/agents">an agent that’s connected</a> to build one, and watch it appear here. You can also make one yourself.</p>
           <p className="ask"><q>{ASK}</q> <Copy text={ASK} label="Copy" /></p>

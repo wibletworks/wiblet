@@ -7,7 +7,7 @@ import { Commits, words } from './Commits.tsx'
 import { editPath } from './PagesTable.tsx'
 import { FIELD, pathsOf } from './page-typing.ts'
 import { ready } from './Preview.tsx'
-import { ago, count, exactly, Icon, Notice, OutOfDate, useLook, websiteTrouble } from './parts.tsx'
+import { ago, Art, count, exactly, Icon, Notice, OutOfDate, useLook, websiteTrouble } from './parts.tsx'
 
 type Waiting = Answer<'waiting_changes'>
 const CODE = 'code'
@@ -104,6 +104,7 @@ function WaitingChanges({ deploys, onServer, seeing, go }: { deploys: Deploys | 
     {last && <Last last={last} url={website.url} asking={asking} busy={!!busy} ask={setAsking} undo={() => act('undo', call('undo_publish', { publish: last.id }))} />}
     {nothing ? <>
       <div className="empty">
+        <Art name="pages" />
         <strong>Nothing is waiting</strong>
         <p>{website.notLive ? 'Nothing is live yet, and there’s nothing to publish either.' : 'Visitors see everything that’s in here. When someone edits a page or brings in a commit, it waits here until you publish it.'}</p>
         {website.notLive && <a className="button main" href="/settings/repository">Connect the repository</a>}
