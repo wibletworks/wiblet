@@ -304,7 +304,7 @@ test('on your own computer, a secret from the admin works at once and stays ther
 test('a .env still works and wins, and taking a line out of it works at once', async (t) => {
   process.env.SHOP_CITY = 'Sydney'
   t.after(() => { delete process.env.SHOP_CITY })
-  const { it, root, site, page, list, set } = await atHome(t, 'SHOP_KEY=from-the-file\nSHOP_CITY=Hornsby\nWIBLET_SOMETHING=1\n')
+  const { it, root, site, page, list, set } = await atHome(t, 'SHOP_KEY=from-the-file\nSHOP_CITY=Springfield\nWIBLET_SOMETHING=1\n')
   assert.equal(await page(), 'Hello has a key of 13 Sydney')
   assert.deepEqual(await list(), { SHOP_KEY: { from: 'server', in: '.env' }, SHOP_CITY: { from: 'server', in: 'terminal' } })
   const [file, terminal] = [await set('SHOP_KEY', 'mine-is-longer-1'), await set('SHOP_CITY', 'Perth')]

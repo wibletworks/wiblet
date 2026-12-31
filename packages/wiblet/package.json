@@ -11,6 +11,12 @@
     "website"
   ],
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/wibletworks/wiblet.git",
+    "directory": "packages/wiblet"
+  },
+  "bugs": "https://github.com/wibletworks/wiblet/issues",
   "type": "module",
   "engines": {
     "node": ">=24"
