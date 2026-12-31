@@ -587,7 +587,7 @@ test('someone writes rich text on the page, with an agent and someone else in it
   on.press('Enter')
   on.press('Enter')
   paste('', 'One<br>Two<p>Three</p><table><tr><td>Mon</td><td>9am</td></tr><tr><td>Tue</td><td>10am</td></tr></table>')
-  await screen.until('each row', async () => /One\nTwo\n\nThree\n\n\| Mon \| 9am \|\n\| - \| - \|\n\| Tue \| 10am \|$/.test(await says()))
+  await screen.until('each row', async () => /One\nTwo\n\nThree\n\n\| Mon \| 9am \|\n\| --- \| --- \|\n\| Tue \| 10am \|$/.test(await says()))
 
   // Two lines that become a heading keep a space between them.
   await select('Two', 1)
