@@ -5,7 +5,8 @@ import { Icon } from './parts.tsx'
 export interface Column<Row> {
   key: string
   label: string
-  show: (row: Row) => ReactNode
+  /** The second one says that the rows are all here, in the order they came in. */
+  show: (row: Row, asTheyCame: boolean) => ReactNode
   /** What it sorts by. Without it, nobody can sort by this one. */
   by?: (row: Row) => string | number
   /** It starts out of sight, and someone can turn it on. */
@@ -88,6 +89,7 @@ export function Table<Row extends { id: string }>({ id, one, many, rows, columns
   const visible = columns.filter(({ key, off }, index) => !index || (shown[key] ?? !off))
   const picked = listed.filter((row) => ticked.has(row.id))
   const here = listed.some((row) => row.id === at) ? at : listed[0]?.id
+  const asTheyCame = !sorting && !cut && view === views[0]
   const find = `Find ${/^[aeiou]/.test(one) ? 'an' : 'a'} ${one}`
   const clear = () => change({ search: '', filters: {} })
 
@@ -138,7 +140,7 @@ export function Table<Row extends { id: string }>({ id, one, many, rows, columns
           <tbody ref={body}>{listed.slice(0, most).map((row) => (
             <tr key={row.id} tabIndex={row.id === here ? 0 : -1} data-opens={open(row) ? '' : undefined} data-ticked={ticked.has(row.id) ? '' : undefined} onFocus={() => setAt(row.id)} onKeyDown={(event) => move(event, row)} onClick={(event) => press(event, row)}>
               <td className="tick">{chosen && <input type="checkbox" tabIndex={-1} aria-label={`Tick ${name(row)}`} checked={ticked.has(row.id)} onChange={() => tick(row)} />}</td>
-              {visible.map(({ key, show, leaves }) => <td key={key} data-leaves={leaves}>{show(row)}</td>)}
+              {visible.map(({ key, show, leaves }) => <td key={key} data-leaves={leaves}>{show(row, asTheyCame)}</td>)}
               {edit && <td className="to-edit" data-leaves="phone">{((to) => to && <a className="button" href={to.path} tabIndex={-1} aria-label={`${to.label} ${name(row)}`}>{to.label}</a>)(edit(row))}</td>}
             </tr>
           ))}</tbody>

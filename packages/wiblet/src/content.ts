@@ -1,5 +1,6 @@
 // The rules for content. The admin and the website both use these, so they always agree.
 import type { Content, Field, Fields, Link, ListField, Media, RichContent, Section, SectionsField, StartPicture } from './index.ts'
+import { isNest, UNDER } from './nest.ts'
 import { everyBlock, linksOf, picturesOf, richOf, wordsOf, type Block } from './rich.ts'
 
 export interface ContentProblem {
@@ -54,6 +55,8 @@ export const isSafeHref = (href: string) => /^(https?:\/\/\S+|mailto:\S+|tel:\S+
 
 /** Whether a field is one of Wiblet's own, for search engines, and not from the page's code. */
 export const isSeo = (name: string) => name.startsWith('seo_')
+/** Whether a field is from the page's code. The others are Wiblet's: what search engines get, and where an entry is in its collection. */
+export const isOwn = (name: string) => !isSeo(name) && !isNest(name)
 
 /** A day such as 2026-12-30, if there is one like that. */
 export const isDay = (text: string) => /^[1-9]\d{3}-\d\d-\d\d$/.test(text) && new Date(`${text}T00:00Z`).toJSON()?.slice(0, 10) === text
@@ -238,7 +241,7 @@ export function publishProblems(fields: Fields, content: Content, has: { entry: 
       else if (field.max !== undefined && value > field.max) add(name, `The highest this can be is ${field.max}.`)
     } else if (field.kind === 'entry') {
       if (!value) { if (!field.optional) blank(name, 'Choose one.') }
-      else if (!has.entry(value as string)) add(name, 'This one isn’t published, so it can’t be shown here. Publish it first, or choose another.')
+      else if (!has.entry(value as string)) add(name, name === UNDER ? 'What this is under isn’t live. Publish that first, or move this somewhere else.' : 'This one isn’t published, so it can’t be shown here. Publish it first, or choose another.')
     } else {
       const text = value as string
       if (!text.trim() && !field.optional) blank(name, 'Fill this in.')

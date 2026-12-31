@@ -142,8 +142,8 @@ Each name is `pages`, one of your [collections](building-a-website.md#collection
 | `GET /api` | What’s here for whoever asks, as OpenAPI. It makes types [in the same way](#see-everything-it-can-do) |
 | `GET /api/pages` | Every page’s title and address |
 | `GET /api/pages/home` | One page with its content, by the name it has in `pages` in your code |
-| `GET /api/gear` | A collection’s entries with their content, newest first. `?limit=50` gives up to that many, 100 at most. If there are more, the answer has `after`: send it back as `?after=…` |
-| `GET /api/gear/shure-sm58` | One entry, by the last part of its address |
+| `GET /api/gear` | A collection’s entries with their content, newest first. In a [nested one](building-a-website.md#put-entries-under-each-other) they’re in reading order, and each has the id of its `parent`. `?limit=50` gives up to that many, 100 at most. If there are more, the answer has `after`: send it back as `?after=…` |
+| `GET /api/gear/shure-sm58` | One entry, by the last part of its address. If addresses are nested, by all that comes after the collection’s: `/api/gear/microphones/shure-sm58` |
 | `POST /api/posthog/page_visits` | What a plugin’s tool gives, with its input as JSON |
 
 ```sh

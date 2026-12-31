@@ -1,7 +1,7 @@
 // What search engines and share previews get for each page. It works with nothing filled in, from what the page already says. No files and no network.
-import { forPage, isSeo, richStart, shorten, tidy } from './content.ts'
+import { forPage, isOwn, richStart, shorten, tidy } from './content.ts'
 import type { Content, Fields, Media, SectionOf, SeoDefaults, Site } from './index.ts'
-import { isWrittenInCode, placeById, type Place, type Published } from './render.ts'
+import { isWrittenInCode, parentsOf, placeById, type Place, type Published } from './render.ts'
 
 export interface Seo { /** Only if someone wrote one. Otherwise the layout decides. */ title?: string; description?: string; picture?: { src: string; alt?: string; width?: number; height?: number }; hidden: boolean; structured?: Record<string, unknown> | false }
 
@@ -11,7 +11,7 @@ export function seoOf({ fields, seo }: { fields: Fields; seo?: SeoDefaults | ((c
   const written = (name: string) => (typeof values[name] === 'string' ? (values[name] as string).trim() : '')
   const coded = typeof seo === 'function' ? seo(values) : seo ?? {}
   // The page's own fields, and those of its sections.
-  const all = (fields: Fields, content: Content, values: Content): { kind: string; saved: unknown; shows: unknown }[] => Object.entries(fields).filter(([name]) => !isSeo(name)).flatMap(([name, field]) => (field.kind === 'sections'
+  const all = (fields: Fields, content: Content, values: Content): { kind: string; saved: unknown; shows: unknown }[] => Object.entries(fields).filter(([name]) => isOwn(name)).flatMap(([name, field]) => (field.kind === 'sections'
     ? (values[name] as SectionOf<any>[]).flatMap((one, index) => all(field.of[one.section as string]!.fields, (content[name] as Content[])[index]!, one.content))
     : [{ kind: field.kind, saved: content[name], shows: values[name] }]))
   const own = all(fields, content, values)
@@ -33,7 +33,9 @@ function structured(site: Site, place: Place, seo: Seo, title: string, content: 
   const release = published[place.id]
   const collection = place.slug ? Object.values(site.collections ?? {}).find((one) => place.id.startsWith(`${one.id}/`)) : undefined
   const list = collection && Object.values(site.pages).find((one) => one.path === collection.path)
-  const crumbs = [Object.values(site.pages).find((one) => one.path === '/'), list].filter((one) => one !== undefined && one.path !== place.path) as { title: string; path: string }[]
+  // In a nested collection, also everything that it's under.
+  const parents = collection?.nested ? parentsOf(place.id, { ...published, [place.id]: { ...release!, content } }).reverse().flatMap((id) => { const one = placeById(site, id, published); return one ? [{ title: one.title(tidy(one.fields, published[id]!.content, one.start, true)), path: one.path }] : [] }) : []
+  const crumbs = [Object.values(site.pages).find((one) => one.path === '/'), list, ...parents].filter((one) => one !== undefined && one.path !== place.path) as { title: string; path: string }[]
   const who = { '@type': 'Organization', name: site.name, url: `${origin}/`, ...site.structured }
   return [
     ...(place.path === '/' ? [{ '@type': 'WebSite', name: site.name, url: `${origin}/` }, who] : []),

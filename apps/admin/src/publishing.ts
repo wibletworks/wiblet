@@ -1,9 +1,10 @@
 // Everything that's waiting to go live, code and content together, and putting it live in one go.
 import type { Content, Field, Fields, SiteDescription } from 'wiblet'
-import { isMany, isSeo, itemFields, itemName, sameContent, shorten, tidy, type ContentProblem } from 'wiblet/content'
+import { isMany, isOwn, itemFields, itemName, sameContent, shorten, tidy, type ContentProblem } from 'wiblet/content'
+import { ORDER } from 'wiblet/nest'
 import { richOf, wordsOf } from 'wiblet/rich'
 import type { CodeWaiting } from './deploys.ts'
-import { backTo, describe, entryItem, knownSite, look, publish, takeDown, toFix, type Context, type Item, type WebsiteStatus } from './operations.ts'
+import { backTo, describe, entryItems, knownSite, look, publish, takeDown, toFix, type Context, type Item, type WebsiteStatus } from './operations.ts'
 import { Problem } from './problem.ts'
 import type { Store } from './store.ts'
 
@@ -82,6 +83,8 @@ export function changesIn(fields: Fields, live: Content, draft: Content, titleOf
     if (sameContent(live[name], draft[name])) return []
     const [a, b] = [live[name], draft[name]]
     const label = names + field.label
+    // The number means nothing to anyone. That it moved does.
+    if (name === ORDER) return [{ field: name, label, live: '', draft: 'Moved in the list' }]
     if (isMany(field) && Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((one: Content, index) => one.section === (b[index] as Content).section)) {
       return a.flatMap((one: Content, index) => changesIn(itemFields(field, one) ?? {}, one, b[index] as Content, titleOf, `${at}${name}.${index}.`, `${label} ${index + 1}, `))
     }
@@ -96,7 +99,7 @@ export function compareCode(store: Store, from: SiteDescription | undefined, to:
   const all = (site: SiteDescription | undefined) => [...site?.pages ?? [], ...site?.collections ?? []]
   const seen = (id: string) => [id, ...store.entries(id).map((one) => one.id)].flatMap((one): Content[] => { const its = here ? store.draft(one) ?? store.live(one) : store.live(one); return its ? [its.content] : [] })
   const now = all(to)
-  const named = ({ fields }: { fields: Fields }) => Object.keys(fields).filter((name) => !isSeo(name))
+  const named = ({ fields }: { fields: Fields }) => Object.keys(fields).filter(isOwn)
   const shared = all(from).flatMap((one) => { const next = now.find(({ id }) => id === one.id); return next && !sameContent(next.fields, one.fields) ? [[one, next] as const] : [] })
   return {
     adds: from ? now.filter((one) => !all(from).some(({ id }) => id === one.id)).map(place) : [],
@@ -132,7 +135,7 @@ export interface Waiting {
 /** Every page and entry that has something visitors don't see yet. */
 function itemsWaiting(context: Context, site: SiteDescription) {
   const { store } = context
-  const items: Item[] = [...site.pages, ...(site.collections ?? []).flatMap((one) => store.entries(one.id).filter((entry) => !entry.deletedAt).map((entry) => entryItem(one, entry.id, entry.slug)))]
+  const items: Item[] = [...site.pages, ...entryItems(store, site)]
   return items.map((item) => ({ item, ...describe(context, item) })).filter(({ summary: { state, inCode } }) => !inCode && state !== 'live')
 }
 /** Whether visitors saw it once and someone took it down since. Undoing the publish that brought it doesn't count. */
@@ -182,7 +185,7 @@ export async function wentLive(context: Context): Promise<{ publishes: WentLive[
   const { store } = context
   const { site } = await look(context)
   const titles = new Map<string, string>()
-  const items: Item[] = [...site?.pages ?? [], ...(site?.collections ?? []).flatMap((one) => store.entries(one.id).map((entry) => entryItem(one, entry.id, entry.slug)))]
+  const items: Item[] = [...site?.pages ?? [], ...entryItems(store, site)]
   for (const item of items) {
     const { summary, liveContent } = describe(context, item)
     // What went live, and not what someone has typed since.

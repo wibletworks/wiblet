@@ -20,6 +20,7 @@ import { openDatabase, TablesWrong } from './database.ts'
 import { DatabaseOff, plainly } from './postgres.ts'
 import { hasOldRows, oldRows } from './sqlite.ts'
 import { forOlderAdmin, type Block, type Params, type ScreenPlace } from './plugins.ts'
+import { above, UNDER, underOf } from './nest.ts'
 import { publishedMark, readDrafts, readPublished, writeDrafts, writePublished } from './published.ts'
 import { draw as drawPage, isWrittenInCode, placeById, placeByPath, type Place, type Published } from './render.ts'
 import { hide, showsOne, takeSecret } from './secrets.ts'
@@ -64,7 +65,7 @@ export interface WebsiteOptions {
     /** Says what broke. */
     error: (path: string, error: unknown, clean: (words: string) => string) => Promise<string>
     /** Takes in what people and agents are doing in the admin. */
-    hear: (work: Work, site: Site) => Promise<Shown | object>
+    hear: (work: Work, site: Site, published: Published) => Promise<Shown | object>
     /** Where the website's code is. */
     where: (site: Site) => Omit<Local, 'started'>
     draft: (id: string) => Content | undefined
@@ -228,7 +229,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
 
     const body = await readJson(request, test ? 100_000_000 : undefined) as Partial<Release> & Omit<Work, 'drafts'> & { page?: string; bridge?: number; published?: Published; redirects?: Redirect[]; drafts?: Record<string, { content: Content; slug?: string } | null>; all?: boolean; from?: string; to?: string | null; remove?: boolean; plugin?: string; tool?: string; data?: string; everywhere?: boolean; only?: string[]; input?: unknown; screen?: ScreenPlace; params?: Params; owner?: boolean; /** Which kinds of blocks the admin knows. */ draws?: number }
     if (body.bridge !== BRIDGE_VERSION) return send(response, 409, { message: 'The admin and this website are from versions of Wiblet that can’t talk to each other. The website was left as it is.' })
-    if (dev && action === 'work') return send(response, 200, await dev.hear(body as Work, site))
+    if (dev && action === 'work') return send(response, 200, await dev.hear(body as Work, site, published))
     // A draft website gets what's live, whether or not it fits the new code. Seeing how it does is what the test is for.
     if (test && action === 'content') { keep(body.published ?? {}); addresses.replace(body.redirects ?? []); return send(response, 200, { problems: await check(site) }) }
     // It shows what people haven't published yet as well, but a build is only held to what's published.
@@ -276,11 +277,14 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     }
 
     if (body.slug !== undefined && (!isSlug(body.slug) || !id.includes('/'))) return send(response, 422, { message: 'That can’t be the end of an address.' })
-    const place = placeById(site, id, { ...published, ...(body.slug && { [id]: { slug: body.slug } as Release }) })
-    if (!place) return send(response, 404, { message: `This website has nothing with the id "${id}".` })
     const content = body.content ?? {}
+    /** As it would be with this. */
+    const around: Published = { ...published, [id]: { ...now!, ...(body.slug && { slug: body.slug }), content } }
+    const place = placeById(site, id, around)
+    if (!place) return send(response, 404, { message: `This website has nothing with the id "${id}".` })
     const problems = shapeProblems(place.fields, content, true)
     if (action === 'publish' && !problems.length) problems.push(...publishProblems(place.fields, content, { entry: (entry) => Object.hasOwn(published, entry), media: media.has }))
+    if (action === 'publish' && place.nested && above(id, (one) => underOf(around[one]?.content)).length === 0 && underOf(content)) problems.push({ field: UNDER, message: 'What this is under is live under this one. Publish that first, or move this somewhere else.' })
     if (problems.length) return send(response, 422, { message: 'The content doesn’t fit the page’s fields.', problems })
 
     // The admin keeps a copy of what's live beside the process that draws drafts, and may have just changed it.
@@ -305,7 +309,9 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     // Drawing comes first, so content that breaks the page's code never goes live.
     let html: string
     try {
-      html = action === 'preview' ? drawWithFields(place.fields, (change) => draw(site, place, content, published, change, { origin: originFor(site, request) })) : tryOut(site, place, content)
+      // In a nested collection the page shows where it is, so that goes by what this says.
+      const beside = place.nested ? around : published
+      html = action === 'preview' ? drawWithFields(place.fields, (change) => draw(site, place, content, beside, change, { origin: originFor(site, request) })) : tryOut(site, place, content, beside)
     } catch (error) {
       return send(response, 422, { message: `The page’s code failed with this content: ${said(error)}`, ...(unset.size && { unset: [...unset] }) })
     }

@@ -3,9 +3,10 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { CollectionDescription, Content, Field, Fields, Local, PageDescription, PluginDescription, Release, SiteDescription, Tool } from 'wiblet'
-import { everyField, isMany, isSafeHref, isSeo, isSlug, isStartPicture, itemFields, mediaAt, mediaIn, mediaSize, publishProblems, richIn, sameContent, shapeProblems, slugFrom, tidy, type ContentProblem } from 'wiblet/content'
+import { everyField, isMany, isOwn, isSafeHref, isSeo, isSlug, isStartPicture, itemFields, mediaAt, mediaIn, mediaSize, publishProblems, richIn, sameContent, shapeProblems, slugFrom, tidy, type ContentProblem } from 'wiblet/content'
 import type { SecretState } from 'wiblet/secrets'
 import { mediaCheck, type openMedia } from 'wiblet/media'
+import { above, inReadingOrder, isNest, ORDER, UNDER, underOf } from 'wiblet/nest'
 import { linkWords, richTrouble } from 'wiblet/rich'
 import { readHead, seoAdvice } from 'wiblet/seo'
 import { z } from 'zod'
@@ -56,7 +57,7 @@ export interface Context {
 }
 
 export type PageState = 'not_published' | 'changed' | 'live'
-export interface PageSummary { id: string; collection?: string; title: string; path: string; url: string; state: PageState; /** All of it is written in the website's code, so there's nothing to change here. */ inCode?: true; /** Visitors saw it once, and someone took it down. */ takenDown?: true; /** The file that it's written in. */ source?: string; /** What the fields are called whose words aren't live yet, for a page that's live. */ changed?: string[]; editedBy?: string; editedAt?: string; publishedBy?: string; publishedAt?: string; /** What waits to be published needs code that's in Wiblet and not live yet: all of it, or some of the fields. */ needsCode?: 'all' | 'some' }
+export interface PageSummary { id: string; collection?: string; /** In a nested collection, the id of the entry that this one is under in the draft, and how many it's under. */ parent?: string; depth?: number; title: string; path: string; url: string; state: PageState; /** All of it is written in the website's code, so there's nothing to change here. */ inCode?: true; /** Visitors saw it once, and someone took it down. */ takenDown?: true; /** The file that it's written in. */ source?: string; /** What the fields are called whose words aren't live yet, for a page that's live. */ changed?: string[]; editedBy?: string; editedAt?: string; publishedBy?: string; publishedAt?: string; /** What waits to be published needs code that's in Wiblet and not live yet: all of it, or some of the fields. */ needsCode?: 'all' | 'some' }
 export interface Choice { id: string; title: string; published: boolean }
 export interface PageDetails extends PageSummary {
   fields: Fields
@@ -64,6 +65,8 @@ export interface PageDetails extends PageSummary {
   draft: Content
   canDiscard: boolean
   mustFixToPublish: ContentProblem[]
+  /** How many entries of a nested collection are under this one, at any depth, and how many of those visitors see. */
+  under?: { all: number; live: number }
   /** What publishing would change for visitors, field by field. It's missing if the page isn't live, because then all of it is new. */
   unpublished?: { field: string; live: unknown; draft: unknown }[]
   /** Where its component is in the website's code, as show_work takes it. Only while the website runs from its code on this computer. */
@@ -195,7 +198,11 @@ function leaving({ store }: Context, site: SiteDescription | undefined) {
 /** The same page or collection as the live website's code has it. */
 const onLive = (store: Store, { id, collection }: Item): PageDescription | CollectionDescription | undefined => (collection ? store.liveSite()?.collections?.find((one) => one.id === collection.id) : store.liveSite()?.pages.find((one) => one.id === id))
 /** Where visitors find it now, which the code in Wiblet may have changed. */
-export function livePath(store: Store, item: Item) { const there = onLive(store, item)?.path; return there === undefined ? item.path : item.collection ? there + item.path.slice(item.collection.path.length) : there }
+export function livePath(store: Store, item: Item, /** What visitors are about to see there. */ content = store.live(item.id)?.content) {
+  const there = onLive(store, item)
+  if (!there || !item.collection) return there?.path ?? item.path
+  return pathOf(store, there as CollectionDescription, item.id, (id) => { const one = id === item.id ? content : store.live(id)?.content; const under = underOf(one); return under !== undefined && store.live(under) ? under : undefined })
+}
 /** What a list says that the code in Wiblet has no place for: whole sections, and fields inside its items. */
 function unseen(there: Field, here: Field | undefined, value: unknown) {
   const [whole, inside]: [string[], string[]] = [[], []]
@@ -241,11 +248,13 @@ export function describe({ store, website }: Pick<Context, 'store' | 'website'>,
   const inCode = !item.collection && !Object.keys(item.fields).length
   const saysTheSame = !!live && sameContent(draft, liveContent)
   const needsCode = saysTheSame ? undefined : waitsForCode(store, item, draft, liveContent)
+  const over = item.collection?.nested ? above(item.id, draftParent(store)) : []
   // One that's written in the code is live as soon as its code is.
   const state: PageState = inCode ? needsCode ? 'not_published' : 'live' : !live ? 'not_published' : saysTheSame ? 'live' : 'changed'
   const summary: PageSummary = {
     id: item.id, title: item.collection ? String(draft[item.collection.titledBy]).trim() || `Untitled ${item.collection.item}` : item.title, path: item.path, url: website.url + (live ? livePath(store, item) : item.path), state, ...(needsCode && { needsCode }),
     ...(item.collection && { collection: item.collection.id }),
+    ...(item.collection?.nested && { ...(over[0] && { parent: over[0] }), depth: over.length }),
     ...(state === 'changed' && { changed: Object.keys(item.fields).filter((name) => !sameContent(draft[name], liveContent![name])).map((name) => item.fields[name]!.label) }),
     ...(!live && !inCode && wasTakenDown(store, item.id) && { takenDown: true as const }),
     ...(inCode && { inCode, ...(item.source && { source: item.source }) }),
@@ -255,19 +264,45 @@ export function describe({ store, website }: Pick<Context, 'store' | 'website'>,
   return { summary, draft, revision: saved?.revision ?? 0, before, liveContent }
 }
 
-export const entryItem = (collection: CollectionDescription, id: string, slug: string): Item => ({ ...collection, id, path: `${collection.path}/${slug}`, collection })
+/** Where an entry's draft says it is, if what it's under is there. */
+const draftParent = (store: Store) => (id: string) => { const under = underOf((store.draft(id) ?? store.live(id))?.content); const there = under === undefined ? undefined : store.entry(under); return there && !there.deletedAt ? under : undefined }
+/** What an entry is under in the draft, from the top down. */
+export const overIn = (store: Store, id: string) => above(id, draftParent(store)).reverse()
+/** The address that an entry has, by which one each is under. */
+function pathOf(store: Store, { path, nested }: CollectionDescription, id: string, parent = draftParent(store), slug = store.entry(id)?.slug ?? id.slice(id.indexOf('/') + 1)) {
+  return [path, ...(nested === true ? above(id, parent).reverse().map((one) => store.entry(one)?.slug ?? one.slice(one.indexOf('/') + 1)) : []), slug].join('/')
+}
+export const entryItem = (store: Store, collection: CollectionDescription, id: string, path = pathOf(store, collection, id)): Item => ({ ...collection, id, path, collection })
+/** Every entry of a collection that's there, or every one that was deleted. In a nested collection they're in reading order. */
+function rowsOf(store: Store, collection: CollectionDescription, deleted = false): { id: string; parent?: string; depth?: number }[] {
+  const rows = store.entries(collection.id).filter((entry) => !!entry.deletedAt === deleted).map(({ id }) => ({ id }))
+  if (!collection.nested || deleted) return rows
+  return inReadingOrder(rows.reverse(), ({ id }) => (store.draft(id) ?? store.live(id))?.content).map(({ one, parent, depth }) => ({ ...one, ...(parent && { parent }), depth }))
+}
+/** Every entry of every collection. */
+export const entryItems = (store: Store, site: SiteDescription | undefined): Item[] => (site?.collections ?? []).flatMap((one) => rowsOf(store, one).map(({ id }) => entryItem(store, one, id)))
+/** The entries under this one, at any depth, in reading order. */
+function below(store: Store, collection: CollectionDescription, id: string): string[] {
+  if (!collection.nested) return []
+  const rows = rowsOf(store, collection)
+  const at = rows.findIndex((one) => one.id === id)
+  const end = rows.findIndex((one, index) => index > at && one.depth! <= rows[at]!.depth!)
+  return at < 0 ? [] : rows.slice(at + 1, end < 0 ? undefined : end).map((one) => one.id)
+}
+/** The entries that visitors see under this one. */
+const liveBelow = (store: Store, collection: CollectionDescription, id: string) => (collection.nested ? store.entries(collection.id).filter((one) => store.live(one.id) && above(one.id, (id) => underOf(store.live(id)?.content)).includes(id)).map((one) => one.id) : [])
 
-/** The entries of a collection, last made first. */
+/** The entries of a collection, last made first, or in reading order if it's nested. */
 const entriesOf = (context: Context, collection: CollectionDescription, deleted = false) =>
-  context.store.entries(collection.id).filter((entry) => !!entry.deletedAt === deleted).map((entry) => describe(context, entryItem(collection, entry.id, entry.slug)).summary)
+  rowsOf(context.store, collection, deleted).map(({ id }) => describe(context, entryItem(context.store, collection, id)).summary)
 
 /** The ids in the list that a page or an entry is in, in its order. */
-export const siblings = ({ store }: Pick<Context, 'store'>, site: SiteDescription, { collection }: Item) => (collection ? store.entries(collection.id).filter((entry) => !entry.deletedAt) : site.pages).map(({ id }) => id)
+export const siblings = ({ store }: Pick<Context, 'store'>, site: SiteDescription, { collection }: Item) => (collection ? rowsOf(store, collection) : site.pages).map(({ id }) => id)
 
 /** What every draft says that isn't what visitors see. */
 export function openDrafts(context: Pick<Context, 'store' | 'website'>): Record<string, Content> {
   const site = context.store.website()
-  const items: Item[] = [...site?.pages ?? [], ...(site?.collections ?? []).flatMap((one) => context.store.entries(one.id).filter((entry) => !entry.deletedAt).map((entry) => entryItem(one, entry.id, entry.slug)))]
+  const items: Item[] = [...site?.pages ?? [], ...entryItems(context.store, site)]
   return Object.fromEntries(items.flatMap((item) => { const { summary, draft, revision } = describe(context, item); return revision && summary.state !== 'live' && !summary.inCode ? [[item.id, draft]] : [] }))
 }
 
@@ -294,7 +329,7 @@ export async function open(context: Context, id: string, needsWebsite = false) {
     const collection = findCollection(site, id.split('/')[0]!, status)
     const entry = context.store.entry(id)
     if (!entry || entry.deletedAt) throw new Problem('not_found', `There is no ${collection.item} with the id "${id}". ${entry ? 'It was deleted, and undelete_entry brings it back.' : 'list_entries lists the ones there are.'}`)
-    item = entryItem(collection, id, entry.slug)
+    item = entryItem(context.store, collection, id)
   }
   if (!item) throw new Problem('not_found', `There is no page with the id "${id}". The pages are: ${site.pages.map((one) => one.id).join(', ')}.${status.older ? ` ${status.older}` : ''}`)
   return { page: item, site, status, code: code[item.collection?.id ?? item.id], ...describe(context, item) }
@@ -311,15 +346,15 @@ export const toFix = ({ store }: Context, page: Pick<Item, 'fields'>, draft: Con
 async function details(context: Context, id: string): Promise<PageDetails> {
   const { page, site, status, code, summary, draft, revision, before, liveContent } = await open(context, id)
   if (!summary.inCode) context.together.remember(id, page.fields, () => describe(context, page).draft)
-  const picks = everyField(page.fields).flatMap(([, field]) => (field.kind === 'entry' ? [field.collection] : []))
+  const picks = everyField(page.fields).flatMap(([name, field]) => (field.kind === 'entry' && !isNest(name) ? [field.collection] : []))
   const choices = Object.fromEntries([...new Set(picks)].map((name) => [name, entriesOf(context, findCollection(site, name)).map(({ id, title, state }) => ({ id, title, published: state === 'live' || state === 'changed' }))]))
-  return { ...summary, revision, fields: page.fields, draft, canDiscard: !sameContent(draft, before), mustFixToPublish: toFix(context, page, draft), ...(liveContent && { unpublished: Object.keys(page.fields).filter((field) => !sameContent(draft[field], liveContent[field])).map((field) => ({ field, live: liveContent[field], draft: draft[field] })) }), ...(code && { code }), choices, website: status }
+  return { ...summary, revision, fields: page.fields, draft, canDiscard: !sameContent(draft, before), mustFixToPublish: toFix(context, page, draft), ...((all, live) => all + live > 0 && { under: { all, live } })(page.collection ? below(context.store, page.collection, id).length : 0, page.collection ? liveBelow(context.store, page.collection, id).length : 0), ...(liveContent && { unpublished: Object.keys(page.fields).filter((field) => !sameContent(draft[field], liveContent[field])).map((field) => ({ field, live: liveContent[field], draft: draft[field] })) }), ...(code && { code }), choices, website: status }
 }
 
 /** The library, with every page and entry that uses each picture, in its draft or live. */
 function library(context: Context, site: SiteDescription | undefined, rows: MediaRow[]): MediaItem[] {
   const { store } = context
-  const items: Item[] = [...site?.pages ?? [], ...(site?.collections ?? []).flatMap((one) => store.entries(one.id).filter((entry) => !entry.deletedAt).map((entry) => entryItem(one, entry.id, entry.slug)))]
+  const items: Item[] = [...site?.pages ?? [], ...entryItems(store, site)]
   const uses = items.map((item) => {
     const { summary, draft } = describe(context, item)
     const live = new Set(mediaIn(store.live(item.id)?.content))
@@ -348,10 +383,41 @@ async function addPicture({ media, store, by }: Context, called: string, bytes: 
 }
 
 /** Whether an address in a collection is free, for a new entry or one that moves there. */
-function checkSlug({ store }: Context, site: SiteDescription, chosen: CollectionDescription, slug: string, mine?: string) {
+function checkSlug(context: Context, site: SiteDescription, chosen: CollectionDescription, slug: string, mine?: string, under?: string) {
   if (!isSlug(slug)) throw new Problem('invalid', 'The address can have small letters, numbers and single dashes between them, up to 80 in all.')
-  const other = store.entries(chosen.id).find((one) => one.slug === slug && one.id !== mine)
-  if (other || site.pages.some((one) => one.path === `${chosen.path}/${slug}`)) throw new Problem('invalid', `Something already uses the address ${chosen.path}/${slug}${other?.deletedAt ? `, a ${chosen.item} that was deleted` : ''}. Choose another.`)
+  const { path, other } = whoIsAt(context, site, chosen, slug, mine, under)
+  if (other) throw new Problem('invalid', `Something already uses the address ${path}${other.deletedAt ? `, a ${chosen.item} that was deleted` : ''}. Choose another.`)
+}
+/** What an address would be under some entry, and what has it already, in someone's draft or for visitors. */
+function whoIsAt({ store }: Context, site: SiteDescription, chosen: CollectionDescription, slug: string, mine: string | undefined, under: string | undefined) {
+  const at = chosen.nested === true && under ? pathOf(store, chosen, under) : chosen.path
+  const path = `${at}/${slug}`
+  const other: { deletedAt?: string | undefined } | undefined = store.entries(chosen.id).find((one) => one.slug === slug && one.id !== mine && (chosen.nested !== true || pathOf(store, chosen, one.id) === path || store.live(one.id) && livePath(store, entryItem(store, chosen, one.id)) === path)) ?? site.pages.find((one) => one.path === path) as object | undefined
+  return { path, other }
+}
+
+/** The entry that another one is to go under. It has to be there, and not under the one that moves. */
+function findParent({ store }: Context, chosen: CollectionDescription, given: string, mine?: string) {
+  if (!chosen.nested) throw new Problem('invalid', `${chosen.title} isn’t a nested collection, so its entries can’t be under each other. The website’s code decides that, with nested.`)
+  const row = store.entry(given)
+  if (!row || row.deletedAt || !given.startsWith(`${chosen.id}/`)) throw new Problem('not_found', `There is no ${chosen.item} with the id "${given}" to go under. list_entries lists the ones there are.`)
+  if (given === mine || mine && above(given, draftParent(store)).includes(mine)) throw new Problem('invalid', `“${titleIn(store, chosen, given)}” is ${given === mine ? 'the one that moves' : 'under it already'}, so it can’t go under that.`)
+  return given
+}
+export const titleIn = (store: Store, { titledBy, item }: CollectionDescription, id: string) => String((store.draft(id) ?? store.live(id))?.content[titledBy] ?? '').trim() || `Untitled ${item}`
+/** The entries right under one, or at the top, in order. */
+export const inside = (store: Store, collection: CollectionDescription, under: string | undefined) => rowsOf(store, collection).filter(({ parent }) => parent === under).map(({ id }) => id)
+const orderOf = (store: Store, id: string) => { const order = (store.draft(id) ?? store.live(id))?.content[ORDER]; return typeof order === 'number' ? order : undefined }
+/** Numbers that put an entry before another one, or last. Mostly only the one that moves gets a new number. The others do as well if they never had one, or if there's none left between two. */
+function ordersFor(store: Store, beside: string[], mine: string, before: string | undefined): Map<string, number> {
+  const others = beside.filter((id) => id !== mine)
+  const at = before === undefined ? others.length : others.indexOf(before)
+  const orders = others.map((id) => orderOf(store, id))
+  const [low, high] = [at ? orders[at - 1] : undefined, orders[at]]
+  const settled = orders.every((one, index) => one !== undefined && (!index || one > orders[index - 1]!))
+  const place = !others.length ? 1 : low === undefined ? high! - 1 : high === undefined ? low + 1 : (low + high) / 2
+  if (settled && place !== low && place !== high) return new Map([[mine, place]])
+  return new Map(others.toSpliced(at, 0, mine).flatMap((id, index): [string, number][] => (id !== mine && orderOf(store, id) === index + 1 ? [] : [[id, index + 1]])))
 }
 /** The end of an entry's address, if it isn't the one in its id. */
 const movedTo = ({ store }: Pick<Context, 'store'>, id: string) => { const slug = store.entry(id)?.slug; return slug && !id.endsWith(`/${slug}`) ? { slug } : {} }
@@ -362,7 +428,7 @@ function wentLive({ deploys, seo }: Context, paths: string[], again = false) { d
 /** Every page and entry, for looking at the website as a whole. */
 export const everything = async (context: Context) => allOf(context, (await knownSite(context)).site)
 export function allOf(context: Context, site: SiteDescription): SeoItem[] {
-  const items: Item[] = [...site.pages, ...(site.collections ?? []).flatMap((one) => context.store.entries(one.id).filter((entry) => !entry.deletedAt).map((entry) => entryItem(one, entry.id, entry.slug)))]
+  const items: Item[] = [...site.pages, ...entryItems(context.store, site)]
   return items.map((item) => {
     const { summary: { id, title, state, publishedAt }, draft, liveContent } = describe(context, item)
     const path = livePath(context.store, item)
@@ -397,10 +463,14 @@ function forLive(context: Context, item: Item, content: Content) {
 }
 
 async function goLive(context: Context, item: Item, content: Content, old: string[] = []) {
-  const [page, path] = [item.id, livePath(context.store, item)]
+  const [page, path] = [item.id, livePath(context.store, item, content)]
+  // Everything under it moves along with it.
+  const under = item.collection?.nested === true ? liveBelow(context.store, item.collection, page).map((id) => entryItem(context.store, item.collection!, id)) : []
+  const before = under.map((one) => livePath(context.store, one))
   await release(context, page, content)
+  const moved = under.flatMap((one, index) => { const now = livePath(context.store, one); return now === before[index] ? [] : [before[index]!, now] })
   // One that's kept out of search is nobody's news.
-  wentLive(context, content.seo_hidden === true ? old : [path, ...old])
+  wentLive(context, [...(content.seo_hidden === true ? [] : [path]), ...old, ...moved])
 }
 /** Tries it out, and then has the website show it. */
 async function release(context: Context, page: string, content: Content) {
@@ -490,11 +560,12 @@ export const publish = (context: Context, page: string, revision: number) => inT
   sameRevision(revision, now.revision)
   const problems = toFix(context, now.page, now.draft)
   if (problems.length) throw new Problem('invalid', 'Some fields need fixing before this can be published.', problems)
+  if (now.page.collection?.nested) { const { store } = context; const under = underOf(now.draft); if (under && above(under, (id) => underOf(store.live(id)?.content)).includes(page)) throw new Problem('invalid', `“${titleIn(store, now.page.collection, under)}”, which this is under, is live under this one. Publish that first.`) }
   if (now.summary.needsCode === 'all') throw new Problem('invalid', 'What’s new here needs code that isn’t live yet. Publish it together with that code, on the Publish page.')
   if (now.summary.state !== 'live') await goLive(context, now.page, forLive(context, now.page, now.draft))
 })
 
-interface Given { slug: string; content: Content }
+interface Given { slug: string; /** The address of the one it goes under, after the collection's. Empty is the top. */ under?: string | undefined; content: Content }
 /** Characters, of all the entries together. */
 const MOST_AT_ONCE = 3_000_000
 /** Changes what's in each media field, in lists too. */
@@ -514,43 +585,76 @@ function withoutFiles(fields: Fields, content: Content, given: Content): Content
   }))
 }
 
+/** An id that nothing has yet. An entry that moved away keeps the one that its first address gave it. */
+function freeId(store: Store, chosen: CollectionDescription, slug: string, more: Map<string, string> = new Map()) {
+  const all = new Set(more.values())
+  let id = `${chosen.id}/${slug}`
+  for (let count = 2; store.entry(id) || all.has(id); count++) id = `${chosen.id}/${slug.slice(0, 74)}-${count}`
+  return id
+}
 /** What saving these entries would do, and everything that's in the way. It changes nothing. files has the library's id for each picture that comes from a file, or nothing if it isn't there yet. */
 function planEntries(context: Context, site: SiteDescription, chosen: CollectionDescription, raw: Given[], files: Map<string, string>, replace = false) {
   const { store } = context
   const problems: ContentProblem[] = []
-  const slugs = new Set<string>()
+  const taken = new Set<string>()
   const [seen, ids] = [new Set<string>(), new Set(raw.map(({ slug }) => `${chosen.id}/${slug}`))]
   const has = { entry: (id: string) => ids.has(id) || !!store.entry(id) && !store.entry(id)!.deletedAt, media: (id: string) => { const found = store.media(id); return !!found && !found.deletedAt } }
   const known = store.entries(chosen.id)
-  const plans = raw.flatMap(({ slug, content: given }) => {
+  /** Every entry by its address after the collection's, those that are only on their way too. */
+  const places = new Map(known.filter((one) => !one.deletedAt).map((one) => [chosen.nested === true ? pathOf(store, chosen, one.id).slice(chosen.path.length + 1) : one.slug, one.id]))
+  /** The last number that's taken in each place. */
+  const last = new Map<string | undefined, number>()
+  const nextIn = (under: string | undefined) => { const next = (last.get(under) ?? Math.max(0, ...inside(store, chosen, under).map((id, index) => orderOf(store, id) ?? index + 1))) + 1; last.set(under, next); return next }
+  const plans = raw.flatMap(({ slug, under, content: given }) => {
     const content = mapMedia(chosen.fields, given, (value) => { const path = fileOf(value); return path === undefined ? value : { id: files.get(path) ?? '', alt: (value as { alt?: unknown }).alt ?? '' } })
     const look = (one: Content) => (files.size && [...files.values()].includes('') ? withoutFiles(chosen.fields, one, given) : one)
     const wrong = (message: string, field = '') => { problems.push({ field: field ? `${slug}: ${field}` : slug, message }) }
-    if (slugs.has(slug)) { wrong('This is here twice. Each entry needs an address of its own.'); return [] }
-    slugs.add(slug)
+    if (under !== undefined && !chosen.nested) { wrong(`${chosen.title} isn’t a nested collection, so leave out under.`); return [] }
+    const parent = under ? places.get(under) : undefined
+    if (under && !parent) { wrong(`There’s no ${chosen.item} at “${under}” for this to go under. If it’s in this list too, put it before this one.`); return [] }
+    const name = chosen.nested === true && under ? `${under}/${slug}` : slug
+    if (taken.has(name)) { wrong('This is here twice. Each entry needs an address of its own.'); return [] }
+    taken.add(name)
     // One that moved since it was first saved is still the same entry.
-    const row = known.find((one) => one.slug === slug) ?? store.entry(`${chosen.id}/${slug}`)
+    const row = chosen.nested === true ? store.entry(places.get(name) ?? '') : known.find((one) => one.slug === slug) ?? store.entry(`${chosen.id}/${slug}`)
     if (row && seen.has(row.id)) { wrong(`This is the same entry as another one here, because it moved to ${row.slug}.`); return [] }
     if (row) seen.add(row.id)
     if (row?.deletedAt) { wrong('This entry was deleted. Bring it back with undelete_entry, or give the new one another address.'); return [] }
-    if (!row) try { checkSlug(context, site, chosen, slug) } catch (error) { wrong((error as Error).message); return [] }
-    const item = entryItem(chosen, row?.id ?? `${chosen.id}/${slug}`, row?.slug ?? slug)
+    if (!row) try { checkSlug(context, site, chosen, slug, undefined, parent) } catch (error) { wrong((error as Error).message); return [] }
+    const id = row?.id ?? freeId(store, chosen, slug, places)
+    if (!row) places.set(name, id)
+    const item = entryItem(store, chosen, id, row ? undefined : `${chosen.path}/${name}`)
     const shape = shapeProblems(chosen.fields, content)
     for (const one of shape) wrong(one.message, one.field)
     if (shape.length) return []
-    const tidied = tidy(chosen.fields, content, chosen.start)
-    const names = Object.keys(content)
+    // One that's there already only moves if this says where to.
+    const moves = !!row && under !== undefined && underOf((store.draft(id) ?? store.live(id))?.content) !== parent
+    if (moves && parent && (parent === id || above(parent, draftParent(store)).includes(id))) { wrong(`What it would go under is under it already.`); return [] }
+    const place = chosen.nested && (!row || moves) ? { [UNDER]: parent ?? '', [ORDER]: nextIn(parent) } : {}
+    const tidied = tidy(chosen.fields, { ...content, ...place }, chosen.start)
+    const names = [...Object.keys(content), ...Object.keys(place)]
     if (!row && !String(content[chosen.titledBy] ?? '').trim()) wrong(`Give the ${chosen.item} a title.`, chosen.titledBy)
     for (const [field, words] of Object.entries(richIn(chosen.fields, content))) if (typeof words === 'string') for (const message of richTrouble(words)) wrong(message, field)
     // What's only empty can wait for publishing.
     for (const one of publishProblems(chosen.fields, tidied, has)) if (!one.blank && names.includes(one.field.split('.')[0]!)) wrong(one.message, one.field)
     const now = row && describe(context, item)
     const differs = now ? names.filter((name) => !sameContent(look(tidied)[name], look(now.draft)[name])) : []
-    const left = row ? [] : Object.keys(chosen.fields).filter((name) => !isSeo(name) && !names.includes(name))
+    const left = row ? [] : Object.keys(chosen.fields).filter((name) => isOwn(name) && !names.includes(name))
     return [{ item, tidied, now, differs, left, does: !now ? 'added' as const : !differs.length ? 'same' as const : replace ? 'changed' as const : 'kept' as const }]
   })
   if (problems.length) throw new Problem('invalid', `Nothing was saved, because ${problems.length === 1 ? 'one thing needs' : `${problems.length} things need`} fixing first.${problems.length > 100 ? ' These are the first 100.' : ''}`, problems.slice(0, 100))
   return plans
+}
+/** Which live entry each live one is under. */
+const liveParent = (store: Store) => (id: string) => { const under = underOf(store.live(id)?.content); return under !== undefined && store.live(under) ? under : undefined }
+const countOf = (many: number, item: string) => `${many} ${item}${many === 1 ? '' : 's'}`
+const everythingUnder = z.boolean().optional().describe('Also everything under it, in a nested collection')
+/** Changes where an entry's draft says it is. False if it says so already. */
+function placeAt(context: Context, chosen: CollectionDescription, id: string, place: Content) {
+  const item = entryItem(context.store, chosen, id)
+  const { draft, revision } = describe(context, item)
+  if (Object.entries(place).every(([name, value]) => sameContent(draft[name], value))) return false
+  return context.together.change(id, item.fields, () => describe(context, item).draft, revision, place, context.by)
 }
 const secretName = z.string().describe('Its name, from list_secrets')
 const onWebsite = z.enum(['draft', 'live']).default('draft').describe('Whose code: the draft website’s, which has the commit that’s in Wiblet, or the live one’s')
@@ -608,44 +712,43 @@ export const operations = {
   }),
   list_entries: operation({
     title: 'List a collection’s entries',
-    description: 'Lists the entries of a collection, newest first, with where each one stands, and the ones that were deleted. get_page, save_draft, publish_page and the others work on an entry’s id just as on a page’s.',
+    description: 'Lists the entries of a collection, newest first, with where each one stands, and the ones that were deleted. In a nested collection they’re in reading order, each one before the ones under it, and parent and depth say where it is. place_entry moves one. get_page, save_draft, publish_page and the others work on an entry’s id just as on a page’s.',
     input: { collection },
     reads: true,
     run: async (context, input) => {
       const { status, site } = await knownSite(context)
-      const { id, title, item, path, ...chosen } = findCollection(site, input.collection, status)
-      const whole = { id, title, item, path, ...chosen }
-      return { website: status, collection: { id, title, item, path }, entries: entriesOf(context, whole), deleted: entriesOf(context, whole, true) }
+      const whole = findCollection(site, input.collection, status)
+      const { id, title, item, path, nested } = whole
+      return { website: status, collection: { id, title, item, path, ...(nested && { nested }) }, entries: entriesOf(context, whole), deleted: entriesOf(context, whole, true) }
     },
   }),
   create_entry: operation({
     title: 'Create an entry',
-    description: 'Adds an entry to a collection, as a draft made from the collection’s template. Visitors see nothing until publish_page. The address comes from the title unless you give a slug, and move_entry can change it later.',
-    input: { collection, title: z.string().describe('Its title'), slug: z.string().optional().describe('The last part of its address, such as first-post') },
+    description: 'Adds an entry to a collection, as a draft made from the collection’s template. Visitors see nothing until publish_page. The address comes from the title unless you give a slug, and move_entry can change it later. In a nested collection it goes last under the entry you give, or last at the top, and place_entry moves it.',
+    input: { collection, title: z.string().describe('Its title'), slug: z.string().optional().describe('The last part of its address, such as first-post'), under: z.string().optional().describe('In a nested collection, the id of the entry that it goes under') },
     run: async (context, input) => {
       const { status, site } = await knownSite(context)
       const chosen = findCollection(site, input.collection, status)
       if (!input.title.trim()) throw new Problem('invalid', `Give the ${chosen.item} a title.`)
-      if (input.slug !== undefined) checkSlug(context, site, chosen, input.slug)
+      const under = input.under ? findParent(context, chosen, input.under) : undefined
+      if (input.slug !== undefined) checkSlug(context, site, chosen, input.slug, undefined, under)
       const wanted = input.slug ?? (slugFrom(input.title) || chosen.item.toLowerCase().replaceAll(/[^a-z0-9]+/g, '-'))
-      const known = context.store.entries(chosen.id)
-      const taken = (slug: string) => known.some((one) => one.slug === slug) || site.pages.some((one) => one.path === `${chosen.path}/${slug}`)
       let slug = wanted
-      for (let count = 2; taken(slug); count++) slug = `${wanted.slice(0, 74)}-${count}`
-      // An entry that moved away keeps the id that its first address gave it.
-      let id = `${chosen.id}/${slug}`
-      for (let count = 2; context.store.entry(id); count++) id = `${chosen.id}/${slug.slice(0, 74)}-${count}`
+      for (let count = 2; whoIsAt(context, site, chosen, slug, undefined, under).other; count++) slug = `${wanted.slice(0, 74)}-${count}`
+      const id = freeId(context.store, chosen, slug)
+      const orders = chosen.nested ? ordersFor(context.store, inside(context.store, chosen, under), id, undefined) : undefined
       context.store.addEntry(id, context.by, slug)
-      write(context, entryItem(chosen, id, slug), tidy(chosen.fields, { [chosen.titledBy]: input.title.trim() }, chosen.start))
+      write(context, entryItem(context.store, chosen, id), tidy(chosen.fields, { [chosen.titledBy]: input.title.trim(), ...(orders && { [UNDER]: under ?? '', [ORDER]: orders.get(id) }) }, chosen.start))
+      for (const [one, order] of orders ?? []) if (one !== id) placeAt(context, chosen, one, { [ORDER]: order })
       return details(context, id)
     },
   }),
   save_entries: operation({
     title: 'Save several entries',
-    description: 'Adds many entries to a collection at once, each with its content, as drafts. Everything is checked first, and if one thing is wrong, nothing is saved and you get a list of what to fix. An entry goes by its slug, so it’s safe to call again with the same ones: what’s there already is “same”. One that says something else is “kept” as it is, with the fields that differ, unless replace is true. takenDown marks one that visitors could see before, so ask before you publish it again. content takes the fields that save_draft does. A media field is {"id", "alt"}, or {"path", "alt"} with the whole path of a file if the admin runs on the same computer as you. left names the fields that you didn’t give, which say what the template starts with. Then publish_pages makes them live. A path can go in check too, which doesn’t look at whether the picture itself is another one. If the content is in files, npx wiblet import in the website’s folder does all of this from a JSON file.',
+    description: 'Adds many entries to a collection at once, each with its content, as drafts. Everything is checked first, and if one thing is wrong, nothing is saved and you get a list of what to fix. An entry goes by its slug, with under in front if addresses are nested, so it’s safe to call again with the same ones: what’s there already is “same”. One that says something else is “kept” as it is, with the fields that differ, unless replace is true. takenDown marks one that visitors could see before, so ask before you publish it again. content takes the fields that save_draft does. A media field is {"id", "alt"}, or {"path", "alt"} with the whole path of a file if the admin runs on the same computer as you. left names the fields that you didn’t give, which say what the template starts with. Then publish_pages makes them live. A path can go in check too, which doesn’t look at whether the picture itself is another one. If the content is in files, npx wiblet import in the website’s folder does all of this from a JSON file.',
     input: {
       collection,
-      entries: z.array(z.object({ slug: z.string().describe('The last part of its address, such as first-post'), content: z.record(z.string(), z.unknown()).describe('The value of each field, by field name') })).min(1).max(500),
+      entries: z.array(z.object({ slug: z.string().describe('The last part of its address, such as first-post'), under: z.string().optional().describe('In a nested collection, the one that it goes under: that one’s address after the collection’s, such as lighting. Empty is the top. New ones go last there, in the order you give, so put each one before the ones under it'), content: z.record(z.string(), z.unknown()).describe('The value of each field, by field name') })).min(1).max(500),
       replace: z.boolean().optional().describe('Changes the entries that are there already, in the fields that you give'),
       check: z.boolean().optional().describe('Only says what would happen, and saves nothing'),
     },
@@ -674,7 +777,7 @@ export const operations = {
       if (!input.check) {
         // Nothing waits here, so the new ones are all there or none is. Nobody has them open yet, so each is only its content.
         for (const { item, tidied, does } of plans) if (does === 'added') {
-          context.store.addEntry(item.id, context.by, item.path.slice(chosen.path.length + 1))
+          context.store.addEntry(item.id, context.by, item.path.slice(item.path.lastIndexOf('/') + 1))
           context.store.saveDraft(item.id, { content: tidied, revision: 1, editedBy: context.by, editedAt: new Date().toISOString() })
         }
         // These are joined with whatever someone is typing there. That takes longer, so everyone else gets a turn in between.
@@ -722,6 +825,8 @@ export const operations = {
       const before = new Set(Object.values(richIn(now.page.fields, now.draft)).flatMap(richTrouble))
       if (!problems.length) for (const [field, words] of Object.entries(richIn(now.page.fields, input.changes))) if (typeof words === 'string') problems.push(...richTrouble(words).filter((one) => !before.has(one)).map((message) => ({ field, message })))
       if (problems.length) throw new Problem('invalid', 'The changes don’t fit the page’s fields, so nothing was saved.', problems)
+      const under = underOf(input.changes)
+      if (now.page.collection && under && under !== underOf(now.draft)) findParent(context, now.page.collection, under, input.page)
       const tidied = tidy(now.page.fields, input.changes)
       const changes = Object.fromEntries(Object.keys(input.changes).map((name) => [name, tidied[name]]))
       // A revision from too long ago can't say what was changed.
@@ -815,8 +920,8 @@ export const operations = {
   }),
   take_down_page: operation({
     title: 'Take a page down',
-    description: 'Removes a page or entry from the website at once. The draft and history stay, and publish_page puts it back. Visitors who open its address get “not found”, unless send_to says where to send them instead.',
-    input: { page, send_to: z.string().optional().describe('An address for its visitors, such as /blog. "gone" tells search engines that it won’t come back') },
+    description: 'Removes a page or entry from the website at once. The draft and history stay, and publish_page puts it back. Visitors who open its address get “not found”, unless send_to says where to send them instead. If others are live under it in a nested collection, it’s refused, unless everything_under is true, which takes them all down.',
+    input: { page, everything_under: everythingUnder, send_to: z.string().optional().describe('An address for its visitors, such as /blog. "gone" tells search engines that it won’t come back') },
     goesLive: true,
     run: (context, input) => inTurn(context, input.page, async () => {
       const now = await open(context, input.page, true)
@@ -825,6 +930,10 @@ export const operations = {
       if (to && to !== 'gone' && (!/^(\/|https?:)/i.test(to) || !isSafeHref(to))) throw new Problem('invalid', 'send_to has to start with / or https://, or be "gone".')
       if (to && now.page.path === '/') throw new Problem('invalid', 'The home page’s address can’t lead anywhere else. Leave out send_to, and visitors see “not found” there.')
       if (to?.split(/[?#]/)[0] === now.page.path) throw new Problem('invalid', 'That would send visitors round in a circle.')
+      const under = now.page.collection ? liveBelow(context.store, now.page.collection, input.page) : []
+      if (under.length && !input.everything_under) throw new Problem('invalid', `Visitors can see ${countOf(under.length, now.page.collection!.item)} under this one. Move ${under.length === 1 ? 'it' : 'them'} somewhere else first, or take everything under it down too.`)
+      // From the bottom up, so none of them is ever at the top by itself.
+      for (const id of [...under].sort((a, b) => above(b, liveParent(context.store)).length - above(a, liveParent(context.store)).length)) { const from = livePath(context.store, entryItem(context.store, now.page.collection!, id)); await takeDown(context, id); if (input.send_to) await context.website.redirect({ from, to: input.send_to === 'gone' ? null : input.send_to, by: context.by }) }
       if (context.store.live(input.page)) {
         // Taking it down must not lose what it said, so a draft that only ever matched the live version is written down first.
         if (!context.store.draft(input.page)) write(context, now.page, now.draft)
@@ -839,7 +948,7 @@ export const operations = {
   }),
   move_entry: operation({
     title: 'Change an entry’s address',
-    description: 'Changes the last part of an entry’s address. If it’s live, it moves at once, and its old address leads to the new one from then on. Its id, draft and history stay the same.',
+    description: 'Changes the last part of an entry’s address. If it’s live, it moves at once, and its old address leads to the new one from then on. Its id, draft and history stay the same. If addresses are nested, everything under it moves along. place_entry changes where it is in its collection.',
     input: { entry, slug: z.string().describe('The new last part of its address, such as first-post') },
     goesLive: true,
     run: (context, input) => inTurn(context, input.entry, async () => {
@@ -847,14 +956,35 @@ export const operations = {
       if (!now.page.collection) throw new Problem('invalid', 'A page’s address is in the website’s code. Change it there, and its old address leads to the new one by itself.')
       const old = context.store.entry(input.entry)!.slug
       if (input.slug === old) return details(context, input.entry)
-      checkSlug(context, now.site, now.page.collection, input.slug, input.entry)
-      context.store.setSlug(input.entry, input.slug)
+      checkSlug(context, now.site, now.page.collection, input.slug, input.entry, draftParent(context.store)(input.entry))
       const live = context.store.live(input.entry)
+      const its = [input.entry, ...liveBelow(context.store, now.page.collection, input.entry)].map((id) => entryItem(context.store, now.page.collection!, id))
+      const before = live ? its.map((one) => livePath(context.store, one)) : []
+      context.store.setSlug(input.entry, input.slug)
       try {
-        if (live) await goLive(context, { ...now.page, path: `${now.page.collection.path}/${input.slug}` }, context.store.live(input.entry)!.content, [livePath(context.store, now.page)])
+        if (live) { await goLive(context, now.page, live.content, before); if (now.page.collection.nested === true) wentLive(context, its.map((one) => livePath(context.store, one))) }
       } catch (error) { context.store.setSlug(input.entry, old); throw error }
       return details(context, input.entry)
     }),
+  }),
+  place_entry: operation({
+    title: 'Move an entry in its collection',
+    description: 'In a nested collection, puts an entry under another one, or somewhere else in the order. Everything under it comes along. It changes drafts, and visitors see it once those are published. moved lists them: mostly only this one, and sometimes others beside it that needed a new place too. If the collection’s addresses are nested, its address changes when it’s published, and the old ones lead to the new ones from then on.',
+    input: { entry, under: z.string().optional().describe('The id of the entry that it goes under. Empty is the top. Leave it out to keep the one it has'), before: z.string().optional().describe('The id of the entry there that it goes in front of. Leave it out to put it last') },
+    run: async (context, input) => {
+      const { store } = context
+      const now = await open(context, input.entry)
+      const chosen = now.page.collection
+      if (!chosen?.nested) throw new Problem('invalid', chosen ? `${chosen.title} isn’t a nested collection, so its entries have no order of their own. The website’s code decides that, with nested.` : 'Only an entry of a nested collection can be moved. Pages are in the website’s code.')
+      const under = input.under === undefined ? draftParent(store)(input.entry) : input.under ? findParent(context, chosen, input.under, input.entry) : undefined
+      const beside = inside(store, chosen, under)
+      if (input.before !== undefined && (input.before === input.entry || !beside.includes(input.before))) throw new Problem('invalid', `“${input.before}” isn’t ${under ? 'right under that one' : 'at the top'}, so nothing can go in front of it there.`)
+      const { path, other } = whoIsAt(context, now.site, chosen, store.entry(input.entry)!.slug, input.entry, under)
+      if (other) throw new Problem('invalid', `Something already uses the address ${path}. Change one of their addresses first.`)
+      const orders = ordersFor(store, beside, input.entry, input.before)
+      const moved = [...orders].filter(([id, order]) => placeAt(context, chosen, id, { ...(id === input.entry && { [UNDER]: under ?? '' }), [ORDER]: order })).map(([id]) => id)
+      return { ...await details(context, input.entry), moved }
+    },
   }),
   seo_report: operation({
     title: 'Show how the website does in search',
@@ -946,23 +1076,36 @@ export const operations = {
   }),
   delete_entry: operation({
     title: 'Delete an entry',
-    description: 'Deletes an entry that isn’t live. Take it down first if it is. undelete_entry brings it back with its draft and history.',
-    input: { entry },
+    description: 'Deletes an entry that isn’t live. Take it down first if it is. If others are under it in a nested collection, it’s refused, unless everything_under is true, which deletes them all. undelete_entry brings it back with its draft and history.',
+    input: { entry, everything_under: everythingUnder },
     run: (context, input) => inTurn(context, input.entry, async () => {
       const now = await open(context, input.entry)
       if (!now.page.collection) throw new Problem('invalid', 'Pages come from the website’s code, so they can only be taken down here.')
       if (now.summary.state !== 'not_published') throw new Problem('invalid', `Visitors can see this ${now.page.collection.item}. Take it down first, then delete it.`)
-      context.store.setDeleted(input.entry, true)
-      return { deleted: input.entry, title: now.summary.title }
+      const under = below(context.store, now.page.collection, input.entry)
+      if (under.length && !input.everything_under) throw new Problem('invalid', `There ${under.length === 1 ? 'is' : 'are'} ${countOf(under.length, now.page.collection.item)} under this one. Move ${under.length === 1 ? 'it' : 'them'} somewhere else first, or delete everything under it too.`)
+      const seen = under.filter((id) => context.store.live(id))
+      if (seen.length) throw new Problem('invalid', `Visitors can see ${countOf(seen.length, now.page.collection.item)} under this one. Take ${seen.length === 1 ? 'it' : 'them'} down first, then delete it.`)
+      const at = new Date().toISOString()
+      for (const id of [input.entry, ...under]) context.store.setDeleted(id, true, at)
+      return { deleted: input.entry, title: now.summary.title, ...(under.length && { under }) }
     }),
   }),
   undelete_entry: operation({
     title: 'Bring back a deleted entry',
-    description: 'Brings back a deleted entry as a draft, with its history.',
+    description: 'Brings back a deleted entry as a draft, with its history, and what was deleted along with it from under it. If what it was under is gone, it’s at the top.',
     input: { entry },
     run: async (context, input) => {
       if (!context.store.entry(input.entry)) throw new Problem('not_found', `There was never an entry with the id "${input.entry}".`)
-      context.store.setDeleted(input.entry, false)
+      const { store } = context
+      const { deletedAt } = store.entry(input.entry)!
+      const { site } = await knownSite(context)
+      const chosen = findCollection(site, input.entry.split('/')[0]!)
+      const together = chosen.nested && deletedAt ? store.entries(chosen.id).filter((one) => one.deletedAt === deletedAt && above(one.id, (id) => underOf((store.draft(id) ?? store.live(id))?.content)).includes(input.entry)).map(({ id }) => id) : []
+      for (const id of [input.entry, ...together]) store.setDeleted(id, false)
+      // Its place may be gone, or someone may have put another one at its address there.
+      const under = underOf(store.draft(input.entry)?.content)
+      if (under && (!draftParent(store)(input.entry) || whoIsAt(context, site, chosen, store.entry(input.entry)!.slug, input.entry, under).other)) placeAt(context, chosen, input.entry, { [UNDER]: '' })
       return details(context, input.entry)
     },
   }),
@@ -989,7 +1132,8 @@ export const operations = {
       const now = await open(context, input.page)
       editable(now.page)
       sameRevision(input.revision, now.revision)
-      const content = tidy(now.page.fields, old.content, now.page.start)
+      // It says what it said then, and stays where it is now.
+      const content = tidy(now.page.fields, { ...old.content, ...Object.fromEntries(Object.entries(now.draft).filter(([name]) => isNest(name))) }, now.page.start)
       if (!sameContent(content, now.draft)) write(context, now.page, content)
       return { ...await details(context, input.page), discarded: now.draft }
     },

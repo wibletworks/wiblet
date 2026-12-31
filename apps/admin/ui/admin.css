@@ -696,7 +696,7 @@ kbd { display: inline-block; min-width: 18px; padding: 0 5px; border: 1px solid 
 .rows tr:focus-visible { outline-offset: -2px; }
 .rows td .button { min-height: 28px; }
 .rows .path { display: block; max-width: 300px; overflow: hidden; text-overflow: ellipsis; }
-.names { display: flex; align-items: center; gap: 9px; }
+.names { --in: 22px; display: flex; align-items: center; gap: 9px; }
 .names .state { gap: 0; font-size: 0; }
 .names > div { min-width: 0; }
 .names .button { margin-left: 12px; }
@@ -790,7 +790,7 @@ tr:is(:hover, :focus-within, [data-ticked]) .to-edit .button { opacity: 1; }
 .crumb { display: flex; align-items: center; gap: 7px; min-height: 32px; padding: 10px 20px 0; color: var(--soft); font-size: 13.5px; }
 .crumb a { color: inherit; text-decoration: none; }
 .crumb a:hover { color: var(--ink); text-decoration: underline; }
-.crumb > span:nth-of-type(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crumb > span:nth-last-of-type(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .crumb .neighbours { flex: none; display: flex; align-items: center; gap: 2px; margin-left: auto; }
 .button.small { min-height: 28px; padding: 0 6px; }
 .details > header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 6px 20px 8px; }
@@ -812,6 +812,7 @@ tr:is(:hover, :focus-within, [data-ticked]) .to-edit .button { opacity: 1; }
 .facts > div { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13.5px; }
 .facts dt { color: var(--soft); }
 .facts dd { overflow-wrap: anywhere; }
+.facts dd > a { display: block; }
 .facts .path { font-size: 12.5px; }
 .picture-of { display: block; height: 200px; margin-bottom: 14px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: #fff; overflow: hidden; }
 .picture-of:hover { border-color: var(--edge); }
@@ -948,6 +949,7 @@ tr:is(:hover, :focus-within, [data-ticked]) .to-edit .button { opacity: 1; }
   .uris dl > div { grid-template-columns: minmax(0, 1fr); justify-items: start; }
   [data-leaves=phone], .find kbd, .keys, .last-one { display: none; }
   .rows td { height: 58px; white-space: normal; }
+  .names { --in: 14px; }
   .names small { display: block; }
   .find, .views :is(a, button) { min-height: 44px; }
   .find { flex-basis: 200px; }

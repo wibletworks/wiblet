@@ -1,9 +1,10 @@
 // The website's own API: its published content and its plugins' tools, for other programs. It runs with the website, so it works with the admin off. Nothing is in it unless the site's code says so.
 import type { Fields, Content, Site } from './index.ts'
 import { API_KEY, toolOf } from './api-rules.ts'
-import { eachItem, forPage, isMany, tidy } from './content.ts'
+import { eachItem, forPage, isMany, isOwn, tidy } from './content.ts'
 import type { Tool } from './plugins.ts'
-import type { Place, Published } from './render.ts'
+import { inReadingOrder } from './nest.ts'
+import { parentsOf, type Place, type Published } from './render.ts'
 import { openPages, visiblePages } from './seo.ts'
 
 type Schema = Record<string, unknown>
@@ -29,7 +30,7 @@ const problem = (status: number, message: string, allow?: string): ApiAnswer => 
 function contentOf(place: Place, published: Published, origin = '') {
   const pick = (fields: Fields, given: Content): Content => {
     const its = forPage(fields, given)
-    return Object.fromEntries(Object.entries(fields).filter(([name]) => !name.startsWith('seo_')).map(([name, field]) => {
+    return Object.fromEntries(Object.entries(fields).filter(([name]) => isOwn(name)).map(([name, field]) => {
       if (field.kind === 'richText') return [name, given[name]]
       if (isMany(field)) return [name, eachItem(field, given[name] as Content[], pick)]
       const picture = its[name] as { src: string; srcSet?: string } | undefined
@@ -42,8 +43,9 @@ function contentOf(place: Place, published: Published, origin = '') {
 
 function about(place: Place, published: Published, origin = '') {
   const release = published[place.id]
+  const [parent] = place.nested ? parentsOf(place.id, published) : []
   return {
-    id: place.id, ...(place.slug && { slug: place.slug }), title: place.title({ ...place.start, ...release?.content }), path: place.path, url: `${origin}${encodeURI(place.path)}`,
+    id: place.id, ...(place.slug && { slug: place.slug }), ...(parent && { parent }), title: place.title({ ...place.start, ...release?.content }), path: place.path, url: `${origin}${encodeURI(place.path)}`,
     ...(release && { publishedAt: release.publishedAt, firstPublishedAt: release.firstPublishedAt ?? release.publishedAt }),
   }
 }
@@ -93,8 +95,10 @@ export async function answerApi({ site, published, method, path, query, key, ori
   if (method !== 'GET') return problem(405, 'Ask for that with GET.', 'GET')
 
   const belongs = ({ id, slug }: Place) => (what === 'pages' ? !slug : !!slug && id.startsWith(`${what}/`))
+  /** An entry goes by what comes after its collection in its address. That's only its last part, unless it's nested. */
+  const nameOf = ({ id, slug, path }: Place) => (slug ? path.slice(site.collections![what]!.path.length + 1) : id)
   if (one !== undefined) {
-    const place = visiblePages(site, published).find((place) => belongs(place) && (place.slug ?? place.id) === one)
+    const place = visiblePages(site, published).find((place) => belongs(place) && nameOf(place) === one)
     return place ? { status: 200, body: whole(place, published, origin) } : problem(404, `Nothing called “${one}” is published there.`)
   }
   const all = listed().filter(belongs)
@@ -102,21 +106,22 @@ export async function answerApi({ site, published, method, path, query, key, ori
 
   const limit = Number(query.get('limit') ?? 20)
   if (!Number.isInteger(limit) || limit < 1 || limit > MOST) return problem(422, `limit has to be a whole number from 1 to ${MOST}.`)
-  // The same order as useEntries: newest first.
+  // The same order as useEntries: newest first, or as people read them.
   const first = ({ id }: Place) => published[id]!.firstPublishedAt ?? published[id]!.publishedAt
   all.sort((a, b) => first(b).localeCompare(first(a)))
+  if (site.collections![what]!.nested) all.splice(0, all.length, ...inReadingOrder(all.toReversed(), ({ id }) => published[id]!.content).map(({ one }) => one))
   const after = query.get('after')
-  const start = after ? all.findIndex(({ slug }) => slug === after) + 1 : 0
+  const start = after ? all.findIndex((place) => nameOf(place) === after) + 1 : 0
   if (after && !start) return problem(422, `“${after}” isn’t one of them any more. Start again without after.`)
   const some = all.slice(start, start + limit)
-  return { status: 200, body: { entries: some.map((place) => whole(place, published, origin)), total: all.length, ...(start + limit < all.length && { after: some.at(-1)!.slug }) } }
+  return { status: 200, body: { entries: some.map((place) => whole(place, published, origin)), total: all.length, ...(start + limit < all.length && { after: nameOf(some.at(-1)!) }) } }
 }
 
 const text = { type: 'string' }
 const PICTURE = { type: 'object', properties: { src: text, alt: text, width: { type: 'number' }, height: { type: 'number' }, srcSet: text, sizes: text }, required: ['src', 'alt'] }
 /** What a page's fields give, as JSON Schema. */
 function schemaOf(fields: Fields): Schema {
-  const all = Object.entries(fields).filter(([name]) => !name.startsWith('seo_'))
+  const all = Object.entries(fields).filter(([name]) => isOwn(name))
   // These say nothing until there's one.
   const needed = all.filter(([, one]) => !['media', 'date', 'number'].includes(one.kind) && !(one.kind === 'choice' && one.optional)).map(([name]) => name)
   return {
@@ -150,14 +155,14 @@ function describe(site: Site, offered: string[], listed: Place[], origin = '') {
       paths['/api/pages'] = { get: { operationId: 'pages', summary: 'List the pages', ...safe(what), responses: answer({ type: 'object', properties: { pages: { type: 'array', items: { type: 'object', properties: said, required: ['id', 'title', 'path', 'url'] } } }, required: ['pages'] }) } }
       for (const { id, title, fields, slug } of listed) if (!slug) paths[`/api/pages/${id}`] = { get: { operationId: `pages_${id}`, summary: `Read ${title({})}`, ...safe(what), responses: answer({ type: 'object', properties: { ...said, content: schemaOf(fields) }, required: ['id', 'title', 'path', 'url', 'content'] }) } }
     } else if (Object.hasOwn(site.collections ?? {}, what)) {
-      const { title, item, fields } = site.collections![what]!
-      const entry = { type: 'object', properties: { ...said, slug: text, content: schemaOf(fields) }, required: ['id', 'slug', 'title', 'path', 'url', 'publishedAt', 'firstPublishedAt', 'content'] }
+      const { title, item, fields, nested } = site.collections![what]!
+      const entry = { type: 'object', properties: { ...said, slug: text, ...(nested && { parent: { ...text, description: `The id of the ${item} that it’s under` } }), content: schemaOf(fields) }, required: ['id', 'slug', 'title', 'path', 'url', 'publishedAt', 'firstPublishedAt', 'content'] }
       paths[`/api/${what}`] = { get: {
-        operationId: what, summary: `List ${title}`, description: 'Newest first. If there are more, after says where the next ones start.', ...safe(what),
+        operationId: what, summary: `List ${title}`, description: `${nested ? 'In reading order: each one, then everything under it' : 'Newest first'}. If there are more, after says where the next ones start.`, ...safe(what),
         parameters: [{ name: 'limit', in: 'query', description: `How many at once, up to ${MOST}`, schema: { type: 'integer', minimum: 1, maximum: MOST, default: 20 } }, { name: 'after', in: 'query', description: 'What after said in the last answer', schema: text }],
         responses: answer({ type: 'object', properties: { entries: { type: 'array', items: entry }, total: { type: 'integer' }, after: text }, required: ['entries', 'total'] }),
       } }
-      paths[`/api/${what}/{slug}`] = { get: { operationId: `${what}_one`, summary: `Read one ${item}`, ...safe(what), parameters: [at('slug', 'The last part of its address')], responses: answer(entry) } }
+      paths[`/api/${what}/{slug}`] = { get: { operationId: `${what}_one`, summary: `Read one ${item}`, ...safe(what), parameters: [at('slug', nested === true ? 'Its address after the collection’s, such as one/under-it' : 'The last part of its address')], responses: answer(entry) } }
     } else {
       const { tool, plugin } = toolOf(site.plugins, what)
       const input = Object.entries(tool!.input ?? {})

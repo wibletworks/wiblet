@@ -1,5 +1,5 @@
 // One page on its own, before anyone edits it: what waits to go live, what it says, how it does in search, its links and its history.
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { call, type Answer, type ApiError } from './api.ts'
 import { History } from './Editor.tsx'
 import { ago, Copy, exactly, Fact, Icon, Notice, OutOfDate, State, useLook, websiteTrouble } from './parts.tsx'
@@ -45,7 +45,7 @@ export function Details({ id, search, go, site }: { id: string; /** It can say w
 
   return (
     <div className="details" aria-busy={page.id !== id}>
-      <p className="crumb"><a href={collection ? `/collections/${collection.id}` : '/'}>{collection?.title ?? 'Pages'}</a> <span aria-hidden="true">/</span> <span>{page.title}</span><span className="neighbours">{at} of {of} {beside(before, 'The one before', 'up')}{beside(after, 'The next one', 'down')}</span></p>
+      <p className="crumb"><a href={collection ? `/collections/${collection.id}` : '/'}>{collection?.title ?? 'Pages'}</a> <span aria-hidden="true">/</span> {page.over?.map((one) => <Fragment key={one.id}><a href={pagePath(one.id)}>{one.title}</a> <span aria-hidden="true">/</span> </Fragment>)}<span>{page.title}</span><span className="neighbours">{at} of {of} {beside(before, 'The one before', 'up')}{beside(after, 'The next one', 'down')}</span></p>
       <header>
         <h1>{page.title}</h1><State state={page.state} />
         <div className="actions">
@@ -68,6 +68,7 @@ export function Details({ id, search, go, site }: { id: string; /** It can say w
           <Picture page={page.id} stamp={`${page.editedAt} ${page.publishedAt} ${page.website.on} ${page.website.codeVersion}`} url={page.website.url} to={editPath(page.id)} label={`Open ${page.title} in the editor`} />
           <dl className="facts">
             <Fact name="Address"><span className="path">{page.path}</span></Fact>
+            {!!page.under?.length && <Fact name="Under it">{page.under.slice(0, 8).map((one) => <a key={one.id} href={pagePath(one.id)}>{one.title}</a>)}{page.under.length > 8 && `and ${page.under.length - 8} more`}</Fact>}
             {page.editedAt && waits && <Fact name="Last change"><span title={exactly(page.editedAt)}>{page.editedBy}, {ago(page.editedAt)}</span></Fact>}
             {page.publishedAt && <Fact name="Went live"><span title={exactly(page.publishedAt)}>{page.publishedBy}, {ago(page.publishedAt)}</span></Fact>}
             <Fact name="Written in">{page.inCode ? page.source ? <span className="path">{page.source}</span> : 'The website’s code' : 'Wiblet, so you can edit it here'}</Fact>

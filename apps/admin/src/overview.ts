@@ -1,7 +1,7 @@
 // One page on its own: what it says, what waits, how search engines see it and what it links to. All in words, for whoever looks before they change anything.
 import type { Content, Field } from 'wiblet'
-import { isMany, isSeo, itemFields, shorten } from 'wiblet/content'
-import { allOf, livePath, open, siblings, toFix, type Context, type PageSummary, type WebsiteStatus } from './operations.ts'
+import { isMany, isOwn, itemFields, shorten } from 'wiblet/content'
+import { allOf, inside, livePath, open, overIn, siblings, titleIn, toFix, type Context, type PageSummary, type WebsiteStatus } from './operations.ts'
 import { changesIn, inWords, type FieldChange } from './publishing.ts'
 import type { LinkIdea, SeoPage, SeoProblem } from './seo.ts'
 
@@ -18,6 +18,9 @@ export interface PageOverview extends PageSummary {
   search?: Pick<SeoPage, 'written' | 'live' | 'words'> & { problems: Pick<SeoProblem, 'key' | 'message' | 'field' | 'ignored'>[]; ideas: Pick<LinkIdea, 'to' | 'toTitle' | 'words'>[] }
   /** The pages that link to it in their own part, and the ones that it links to. It's missing until it has been live for a check. */
   links?: { from: LinkedPage[]; to: LinkedPage[] }
+  /** In a nested collection, what it's under, from the top down, and the ones right under it. */
+  over?: { id: string; title: string }[]
+  under?: { id: string; title: string }[]
   /** The ones beside it in its list. */
   beside: { at: number; of: number; before?: string; after?: string }
 }
@@ -44,9 +47,11 @@ export async function overview(context: Context, id: string): Promise<PageOvervi
   const seen = known.get(id)
   const linked = (pages: SeoPage[]) => pages.map(({ id, title, path }) => ({ id, title, path }))
   const links = summary.state !== 'not_published' ? context.seo.links(livePath(context.store, page), id) : undefined
+  const nested = page.collection?.nested ? page.collection : undefined
+  const named = (id: string) => ({ id, title: titleIn(context.store, nested!, id) })
   return {
     ...summary, website: status,
-    says: Object.entries(page.fields).filter(([name]) => !isSeo(name)).map(([field, about]) => ({ field, label: about.label, words: shorten(saying(about, draft[field], titleOf), 320) })),
+    says: Object.entries(page.fields).filter(([name]) => isOwn(name)).map(([field, about]) => ({ field, label: about.label, words: shorten(saying(about, draft[field], titleOf), 320) })),
     waiting: liveContent ? changesIn(page.fields, liveContent, draft, titleOf) : [],
     toFix: summary.inCode ? [] : toFix(context, page, draft).map(({ field, message }) => ({ field, message, label: page.fields[field.split('.')[0]!]?.label ?? field })),
     ...(report.checkedAt && seen && { search: {
@@ -55,6 +60,7 @@ export async function overview(context: Context, id: string): Promise<PageOvervi
       ideas: report.ideas.filter((one) => one.page === id).map(({ to, toTitle, words }) => ({ to, toTitle, words })),
     } }),
     ...(links && { links: { from: linked(report.pages.filter((one) => links.from.includes(one.id))), to: linked(report.pages.filter((one) => one.id !== id && links.to.includes(one.path))) } }),
+    ...(nested && { over: overIn(context.store, id).map(named), under: inside(context.store, nested, id).map(named) }),
     beside: { at: at + 1, of: list.length, ...(at > 0 && { before: list[at - 1]! }), ...(list[at + 1] && { after: list[at + 1]! }) },
   }
 }

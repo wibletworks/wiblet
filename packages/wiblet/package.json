@@ -28,6 +28,7 @@
     "./keys": "./src/keys.ts",
     "./patch": "./src/patch.ts",
     "./posthog": "./src/posthog.ts",
+    "./nest": "./src/nest.ts",
     "./rich": "./src/rich.ts",
     "./published": "./src/published.ts",
     "./secrets": "./src/secrets.ts",

@@ -414,10 +414,50 @@ export default defineSite({
 - `titledBy` is the text field that names an entry in the admin and in the browser’s tab.
 - `start` is optional. It fills in some fields of each new entry.
 - An entry can move to another address, and its `id` stays the same. Use `entry.path` for links, and never make one from the `id`.
-- `entry` has the `id`, `slug`, `path`, `publishedAt` and `firstPublishedAt`. A preview of a new entry has no dates.
+- `entry` has the `id`, `slug`, `path`, `publishedAt` and `firstPublishedAt`, and in a [nested collection](#put-entries-under-each-other) its `parent` and `depth`. A preview of a new entry has no dates.
 - The name in `collections` ties entries to their template, so keep it.
 
 To add many at once, such as from an older website, [put them in a JSON file](moving-a-website.md#bring-many-entries-at-once).
+
+## Put entries under each other
+
+Add `nested` to a collection when its entries belong in a tree, such as the sections and pages of a guide, or services within services. People then move entries under each other in the admin, and put them in the order they like. Any entry can have others under it, as deep as you want.
+
+```tsx
+export const guides = defineCollection({
+  title: 'Guides',
+  item: 'guide',
+  path: '/guides',
+  nested: true,
+  fields: { title: field.text({ label: 'Title' }), body: field.richText({ label: 'Words' }) },
+  titledBy: 'title',
+  component: Guide,
+})
+```
+
+| `nested` | An entry’s address | When it moves under another one |
+| --- | --- | --- |
+| `true` | Starts with the one it’s under: `/guides/start/first-page` | Its address changes, and the old one leads to the new one. So do those of everything under it |
+| `'flat'` | Only its own: `/guides/first-page` | Its address stays the same |
+
+Use `useTree` for a menu, and `useParents` for the links above a title:
+
+```tsx
+import { useParents, useTree, type Branch, type EntryInfo } from 'wiblet'
+import { guides } from './guides.tsx'
+
+const Items = ({ all }: { all: Branch<{ title: string }>[] }) => (
+  <ul>{all.map(({ id, path, content, children }) => <li key={id}><a href={path}>{content.title}</a>{children.length > 0 && <Items all={children} />}</li>)}</ul>
+)
+export const Menu = () => <Items all={useTree(guides)} />
+export const Above = ({ entry }: { entry: EntryInfo }) => <nav>{useParents(guides, entry).map(({ id, path, content }) => <a key={id} href={path}>{content.title}</a>)}</nav>
+```
+
+- `useEntries` gives a nested collection in reading order: each entry, then everything under it. So the one before and the one after are its neighbours in that list. Each has a `depth`, and the id of its `parent`.
+- Where an entry is belongs to its draft, like its words. Visitors see it move once it’s published, and undoing that puts it back.
+- An entry can only go live once the one it’s under is. Search engines get the ones above it as its breadcrumbs.
+- A template that shows its own collection, such as a menu in a guide, needs a type for its content that doesn’t come from the collection: `ContentOf<typeof fields>`, with the fields in a constant of their own.
+- You can add `nested` to a collection that has entries already. They all start at the top. With `true`, no other collection can have a path inside this one’s.
 
 ## Show entries on other pages
 
@@ -445,7 +485,7 @@ export default definePage({
 })
 ```
 
-Both give you published content only, from the website’s own copy. Drafts never show in them, and the admin doesn’t have to be on. `useEntries` puts the newest first, by when each was first published. `useEntry` gives `undefined` when nothing is chosen or the entry has been taken down, so handle that.
+Both give you published content only, from the website’s own copy. Drafts never show in them, and the admin doesn’t have to be on. `useEntries` puts the newest first, by when each was first published, unless the collection is nested. `useEntry` gives `undefined` when nothing is chosen or the entry has been taken down, so handle that.
 
 To give an entry or a list of them to a component of your own, use `EntryOf`:
 
@@ -494,7 +534,7 @@ seo: (content) => ({ structured: { '@type': 'Event', name: content.title, startD
 - **`picture` in `defineSite`** is for pages that have none.
 - **Your layout’s own tags stay.** If it already has a description or a canonical, Wiblet doesn’t add another.
 
-Every page and collection with fields gets four more for this. Their names start with `seo_`, so yours can’t. Your component never sees them.
+Every page and collection with fields gets four more for this. Their names start with `seo_`, so yours can’t. Names that start with `nest_` are Wiblet’s too. Your component never sees them.
 
 ## Let other programs read it
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useReducer, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react'
 import type { Content, Fields } from 'wiblet'
-import { isMany, isSeo, itemFields, sameContent } from 'wiblet/content'
+import { isMany, isOwn, isSeo, itemFields, sameContent } from 'wiblet/content'
 import type { Me } from '../src/people.ts'
 import { call, type Answer, type ApiError } from './api.ts'
 import { Address, Form, OneField } from './Fields.tsx'
@@ -168,10 +168,10 @@ export function Editor({ id, go, me, plugins = [] }: { id: string; go: (path: st
           </section>
         </div>
         <form ref={form} aria-label={`Content of ${page.title}`} onSubmit={(event) => event.preventDefault()} {...inForm}>
-          <Form fields={Object.fromEntries(Object.entries(page.fields).filter(([name]) => !isSeo(name)))} content={content} editing={editing} />
+          <Form fields={Object.fromEntries(Object.entries(page.fields).filter(([name]) => isOwn(name)))} content={content} editing={editing} />
           <Search page={page} seo={seo} content={content} editing={editing} open={searching} setOpen={setSearching} />
           {page.state !== 'not_published' && plugins.map((one) => <PluginPart key={one} plugin={one} place="page" params={{ page: id, path: page.path }} quiet />)}
-          <Visibility page={page} draft={draft} remove={() => void call('delete_entry', { entry: id }).then(() => go(`/collections/${page.collection}`), draft.fail)} />
+          <Visibility page={page} draft={draft} remove={() => void call('delete_entry', { entry: id, ...(page.under && { everything_under: true }) }).then(() => go(`/collections/${page.collection}`), draft.fail)} />
         </form>
       </div>
     </div>
@@ -212,17 +212,20 @@ function CodePage({ page }: { page: Answer<'get_page'> }) {
 }
 
 function Visibility({ page, draft, remove }: { page: Answer<'get_page'>; draft: SharedDraft; remove: () => void }) {
-  const [asking, setAsking] = useState<'down' | 'move'>()
+  const [asking, setAsking] = useState<'down' | 'move' | 'delete'>()
   const live = page.state !== 'not_published'
   const done = () => setAsking(undefined)
   return (
     <section className="visibility">
       <h2>Who can see it</h2>
       <p>{live ? <>Everyone, at <a href={page.url} target="_blank" rel="noreferrer">{page.path}</a>.</> : <>Only people using this admin. Once it’s published, it’s at <span className="path">{page.path}</span>.</>}</p>
-      {asking === 'down' ? <TakeDown page={page} draft={draft} done={done} /> : asking === 'move' ? <Move page={page} draft={draft} done={done} /> : (
+      {asking === 'down' ? <TakeDown page={page} draft={draft} done={done} /> : asking === 'move' ? <Move page={page} draft={draft} done={done} /> : asking === 'delete' ? <>
+        <p>{page.under!.all === 1 ? 'The one under it is' : `The ${page.under!.all} under it are`} deleted too. To keep {page.under!.all === 1 ? 'it' : 'some'}, move {page.under!.all === 1 ? 'it' : 'them'} somewhere else first.</p>
+        <div className="actions"><button type="button" className="button stop" onClick={remove}>Delete {page.under!.all === 1 ? 'both' : `all ${page.under!.all + 1}`}</button><button type="button" className="button" onClick={done}>Cancel</button></div>
+      </> : (
         <div className="actions">
           {page.collection && <button type="button" className="button" onClick={() => setAsking('move')}>Change its address</button>}
-          {live ? <button type="button" className="button" onClick={() => setAsking('down')}>Take it down</button> : page.collection && <button type="button" className="button" onClick={remove}><Icon name="remove" /> Delete</button>}
+          {live ? <button type="button" className="button" onClick={() => setAsking('down')}>Take it down</button> : page.collection && <button type="button" className="button" onClick={page.under ? () => setAsking('delete') : remove}><Icon name="remove" /> Delete</button>}
         </div>
       )}
     </section>
@@ -258,7 +261,8 @@ function TakeDown({ page, draft, done }: { page: Answer<'get_page'>; draft: Shar
         {page.path !== '/' && places.map(({ path, title }) => <option key={path} value={path}>Go to {title}</option>)}
       </select>
     </div>
-    <div className="actions"><button type="button" className="button stop" onClick={() => void draft.takeDown(to || undefined).then(done)}>Take it down</button><button type="button" className="button" onClick={done}>Cancel</button></div>
+    {!!page.under?.live && <p>{page.under.live === 1 ? 'The one under it goes' : `The ${page.under.live} under it go`} down too. To keep {page.under.live === 1 ? 'it' : 'some'}, move {page.under.live === 1 ? 'it' : 'them'} somewhere else and publish that first.</p>}
+    <div className="actions"><button type="button" className="button stop" onClick={() => void draft.takeDown(to || undefined, !!page.under?.live).then(done)}>Take it down</button><button type="button" className="button" onClick={done}>Cancel</button></div>
   </>
 }
 
