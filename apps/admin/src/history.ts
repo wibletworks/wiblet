@@ -7,6 +7,14 @@ export interface Commit { commit: string; message: string; author: string; commi
 /** How many commits of the branch it knows. */
 export const KNOWN = 300
 
+/** GitHub's own words for a merge say nothing, and the title of the pull request comes after them. */
+export function sayMerge(message: string, more: string) {
+  const [, number] = /^Merge pull request #(\d+) from /.exec(message) ?? []
+  const title = more.trim().split('\n')[0]
+  return oneLine(number && title ? `${title} (#${number})` : message)
+}
+const oneLine = (words: string) => words.replaceAll(/\p{Cc}+/gu, ' ').slice(0, 300)
+
 type Command = (name: string, args: string[], cwd?: string, lasts?: number) => Promise<string>
 
 export function openHistory({ folder, command }: { folder: string; command: Command }) {
@@ -15,11 +23,15 @@ export function openHistory({ folder, command }: { folder: string; command: Comm
   const paths = (inside: string) => (inside ? [`:/${inside}`, ':/package.json', ':/package-lock.json'] : [])
   const has = (commit: string) => git('cat-file', '-e', `${commit}^{commit}`).then(() => true, () => false)
   async function log(inside: string, ...which: string[]): Promise<Commit[]> {
-    const said = await git('log', '--format=%H%x00%s%x00%an%x00%cI%x1e', ...which, '--', ...paths(inside))
-    return said.split('\x1e').map((one) => one.trim()).filter(Boolean).map((one) => { const [commit = '', message = '', author = '', committedAt = ''] = one.split('\0'); return { commit, message, author, committedAt } })
+    // Only the states that the branch itself was in. What happened on another branch arrives with its merge.
+    // Nothing in a commit can have the character between these, whoever wrote it.
+    const parts = (await git('log', '-z', '--first-parent', '--format=%H%x00%s%x00%an%x00%cI%x00%b', ...which, '--', ...paths(inside))).split('\0')
+    return Array.from({ length: Math.floor(parts.length / 5) }, (_, index) => parts.slice(index * 5, index * 5 + 5) as [string, string, string, string, string])
+      .map(([commit, message, author, committedAt, more]) => ({ commit, message: sayMerge(message, more), author: oneLine(author), committedAt }))
+      .filter(({ commit }) => /^[0-9a-f]{40,64}$/.test(commit))
   }
+  let asked: { what: string; answer: Promise<{ adds: Commit[]; drops: Commit[] } | undefined> } | undefined
   return {
-    has,
     /** Gets the branch as it is now. */
     async update(address: string, branch: string) {
       if (!existsSync(join(folder, 'HEAD'))) { rmSync(folder, { recursive: true, force: true }); await command('git', ['init', '-q', '--bare', folder]) }
@@ -27,14 +39,24 @@ export function openHistory({ folder, command }: { folder: string; command: Comm
       const get = (...more: string[]) => git('fetch', '-q', '--no-tags', '--depth', String(KNOWN), ...more, '--', address, `+refs/heads/${branch}:refs/heads/now`)
       // Not every server can leave the files out.
       await get('--filter=blob:none').catch(() => get())
+      asked = undefined
     },
     /** The newest commits that can change the website, newest first. */
     list: (inside: string) => log(inside, 'now'),
     /** What one commit has and another hasn't, and the other way round. Nothing if either is too long ago to know. */
-    async between(inside: string, from: string, to: string): Promise<{ adds: Commit[]; drops: Commit[] } | undefined> {
-      if (!await has(from) || !await has(to)) return
-      const [adds, drops] = await Promise.all([log(inside, `${from}..${to}`), log(inside, `${to}..${from}`)])
-      return { adds, drops }
+    between(inside: string, from: string, to: string): Promise<{ adds: Commit[]; drops: Commit[] } | undefined> {
+      // Every open screen asks every few seconds, and what lies between two commits doesn't change.
+      const what = [inside, from, to].join(' ')
+      if (asked?.what !== what) {
+        const answer = (async () => {
+          if (!await has(from) || !await has(to)) return
+          const [adds, drops] = await Promise.all([log(inside, `${from}..${to}`), log(inside, `${to}..${from}`)])
+          return { adds, drops }
+        })()
+        asked = { what, answer }
+        void answer.catch(() => { asked = undefined })
+      }
+      return asked.answer
     },
     forget: () => rmSync(folder, { recursive: true, force: true }),
   }

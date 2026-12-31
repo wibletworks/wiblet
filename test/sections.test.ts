@@ -6,7 +6,7 @@ import { createElement } from 'react'
 import { definePage, defineSection, defineSite, describeSite, field, Sections, type Fields } from 'wiblet'
 import { fit, publishProblems, richIn, shapeProblems, tidy } from 'wiblet/content'
 import * as Y from 'yjs'
-import { begin, contentOf, everythingIn, moveItem, read, write } from '../apps/admin/src/shared.ts'
+import { begin, contentOf, everythingIn, moveItem, read, recall, write } from '../apps/admin/src/shared.ts'
 import { openTogether } from '../apps/admin/src/together.ts'
 import { install } from './install.ts'
 
@@ -96,6 +96,38 @@ test('what the code has no place for stays in the draft until another version of
     Y.applyUpdate(doc, document!)
     assert.deepEqual(read(contentOf(doc), newer).content, back, start)
     assert.deepEqual(everythingIn(contentOf(doc), {}), back, 'it can be read without any fields')
+    together.stop()
+  }
+})
+
+test('a field that’s another kind for a while says what it said before once it’s back', () => {
+  const [text, link] = [field.text({ label: 'A' }), field.link({ label: 'A' })]
+  const rows = field.list({ label: 'A', item: 'row', fields: { a: text } })
+  const size = (options: Record<string, string>) => field.choice({ label: 'A', options })
+  for (const [name, newer, older, value, instead] of [
+    ['a link', link, text, { label: 'Go', href: '/go' }, ''], ['a text', text, rows, 'Words', []], ['a list', rows, text, [{ a: 'One' }], ''], ['a word as a number', text, field.number({ label: 'A' }), 'Four', ''],
+    ['a choice', size({ s: 'S', xl: 'XL' }), size({ s: 'S' }), 'xl', 's'], ['a field in a list', field.list({ label: 'A', item: 'row', fields: { a: link } }), rows, [{ a: { label: 'Go', href: '/go' } }], [{ a: '' }]],
+  ] as const) {
+    let [draft, document]: [any, Uint8Array | undefined] = [{ content: { one: value, title: 'T' }, revision: 1 }, undefined]
+    const store = { draft: () => draft, live: () => undefined, document: () => document, saveDraft: (_: string, one: any) => { draft = JSON.parse(JSON.stringify(one)) }, saveDocument: (_: string, state: Uint8Array) => { document = state } } as never
+    const together = openTogether(store, () => {})
+    const its = (one: Fields[string]): Fields => ({ one, title: text })
+    const now = (one: Fields[string]) => recall(its(one), draft.content, {})
+    const edit = (one: Fields[string], changes: object) => { together.change('page', its(one), () => now(one), draft.revision, { ...changes }, 'Jo') }
+    edit(newer, { title: 'U' })
+    edit(older, { title: 'V' })
+    edit(older, { title: 'W' })
+    assert.deepEqual(now(older), { one: instead, title: 'W' }, name)
+    assert.deepEqual(now(newer), { one: value, title: 'W' }, name)
+    edit(newer, { title: 'X' })
+    assert.deepEqual(now(newer), { one: value, title: 'X' }, name)
+    // What someone writes meanwhile is theirs in the other kind, and neither takes the other's place.
+    if (name === 'a link') {
+      edit(text, { one: 'Typed' })
+      assert.deepEqual([now(text).one, now(link).one], ['Typed', value])
+      edit(link, { title: 'Y' })
+      assert.deepEqual([now(text).one, now(link).one], ['Typed', value])
+    }
     together.stop()
   }
 })

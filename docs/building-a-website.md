@@ -40,12 +40,12 @@ Your website can be in three places, and each has an address and content of its 
 | | Where it runs | Its code | Its content |
 | --- | --- | --- | --- |
 | **Dev** | Your computer | What’s in your folder now, committed or not | A copy that’s yours to change |
-| **Draft** | [The Wiblet server](deploying.md) | What you pushed to `main` | What’s published, and every draft from the admin there |
+| **Draft** | [The Wiblet server](deploying.md) | The commit that someone brought into Wiblet | What’s published, and every draft from the admin there |
 | **Live** | The website’s server | The build that you put live | What’s published |
 
 So nothing that you try in dev reaches the other two by itself:
 
-- **Code** goes up only when you push it with git.
+- **Code** goes up only when you push it with git, and someone brings that commit into Wiblet there.
 - **Content** only comes down, [as a copy](#run-the-whole-site-with-its-real-content). What you draft and publish in your own admin stays with you.
 - **Pictures** go up only when you run [`npx wiblet media add`](#use-a-picture-by-name).
 - **Entries from a file** go up only when you [say where with `--to`](moving-a-website.md#bring-many-entries-at-once).
@@ -569,7 +569,7 @@ The terminal lists those pages when the website starts. Open each one in the adm
 
 ## Go live
 
-**To have pushes build themselves, with a draft website first, read [Deploying a website](deploying.md).** This is the way to do it by hand. The admin then has no copy of the code, so the website draws the drafts itself, and nothing tries them out before they’re published.
+**To have Wiblet build your commits, with a draft website first, read [Deploying a website](deploying.md).** This is the way to do it by hand. The admin then has no copy of the code, so the website draws the drafts itself, and nothing tries them out before they’re published.
 
 `npm run dev` runs the website from its source, for working on it. A live website runs from a build.
 

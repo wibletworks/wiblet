@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import type { CollectionDescription, Content, Fields, Local, PageDescription, PluginDescription, Release, SiteDescription, Tool } from 'wiblet'
+import type { CollectionDescription, Content, Field, Fields, Local, PageDescription, PluginDescription, Release, SiteDescription, Tool } from 'wiblet'
 import { everyField, isMany, isSafeHref, isSeo, isSlug, isStartPicture, itemFields, mediaAt, mediaIn, mediaSize, publishProblems, richIn, sameContent, shapeProblems, slugFrom, tidy, type ContentProblem } from 'wiblet/content'
 import type { SecretState } from 'wiblet/secrets'
 import { mediaCheck, type openMedia } from 'wiblet/media'
@@ -15,7 +15,8 @@ import type { Deployments } from './deploys.ts'
 import type { People } from './people.ts'
 import { reaches, type Level } from './access.ts'
 import { Problem } from './problem.ts'
-import { countWaiting, publishChanges, undoPublish, waiting } from './publishing.ts'
+import { compareCode, countWaiting, publishChanges, undoPublish, waiting } from './publishing.ts'
+import { recall } from './shared.ts'
 import type { SeoCheck, SeoItem } from './seo.ts'
 import type { MediaRow, Store } from './store.ts'
 import type { Together } from './together.ts'
@@ -54,7 +55,7 @@ export interface Context {
 }
 
 export type PageState = 'not_published' | 'changed' | 'live' | 'code'
-export interface PageSummary { id: string; collection?: string; title: string; path: string; url: string; state: PageState; source?: string; editedBy?: string; editedAt?: string; publishedBy?: string; publishedAt?: string; /** What waits to be published needs code that's on draft and not live yet: all of it, or some of the fields. */ needsCode?: 'all' | 'some' }
+export interface PageSummary { id: string; collection?: string; title: string; path: string; url: string; state: PageState; source?: string; editedBy?: string; editedAt?: string; publishedBy?: string; publishedAt?: string; /** What waits to be published needs code that's in Wiblet and not live yet: all of it, or some of the fields. */ needsCode?: 'all' | 'some' }
 export interface Choice { id: string; title: string; published: boolean }
 export interface PageDetails extends PageSummary {
   fields: Fields
@@ -130,7 +131,7 @@ async function startFromLibrary(context: Context, website: Website, title: strin
 
 const OLDER = 'The website is running a build from before its code last changed. Stop npm start in its folder and run it again to see the change here, or use npm run dev, which follows the code.'
 
-/** Asks the website what it has. If it's off, carries on with what it said last time. On a server, what people work with here is what the code on draft has. */
+/** Asks the website what it has. If it's off, carries on with what it said last time. On a server, what people work with here is what the code in Wiblet has. */
 export async function look(context: Context) {
   const { store, media, website, deploys } = context
   let status: WebsiteStatus = { url: website.url, on: true }
@@ -178,7 +179,7 @@ export async function look(context: Context) {
   return { status, site: store.website(), code: here?.code ?? {} }
 }
 
-/** What visitors still see and the code on draft doesn't have. It goes once that code is live, and what it says is kept. */
+/** What visitors still see and the code in Wiblet doesn't have. It goes once that code is live, and what it says is kept. */
 function leaving({ store }: Context, site: SiteDescription | undefined) {
   const live = store.liveSite()
   if (!live || !site || live === site) return []
@@ -190,16 +191,39 @@ function leaving({ store }: Context, site: SiteDescription | undefined) {
 
 /** The same page or collection as the live website's code has it. */
 const onLive = (store: Store, { id, collection }: Item): PageDescription | CollectionDescription | undefined => (collection ? store.liveSite()?.collections?.find((one) => one.id === collection.id) : store.liveSite()?.pages.find((one) => one.id === id))
-/** Where visitors find it now, which the code on draft may have changed. */
+/** Where visitors find it now, which the code in Wiblet may have changed. */
 function livePath(store: Store, item: Item) { const there = onLive(store, item)?.path; return there === undefined ? item.path : item.collection ? there + item.path.slice(item.collection.path.length) : there }
+/** What a list says that the code in Wiblet has no place for: whole sections, and fields inside its items. */
+function unseen(there: Field, here: Field | undefined, value: unknown) {
+  const [whole, inside]: [string[], string[]] = [[], []]
+  if (isMany(there) && isMany(here)) for (const item of value as Content[]) {
+    const [its, seen] = [itemFields(there, item) ?? {}, itemFields(here, item)]
+    if (!seen) whole.push(JSON.stringify(item))
+    else for (const name of Object.keys(its)) if (!Object.hasOwn(seen, name) && !sameContent(item[name], tidy({ [name]: its[name]! }, {})[name])) inside.push(JSON.stringify([name, item[name]]))
+  }
+  return { whole: whole.sort().join(), inside }
+}
+/** What a field of a draft says to the live website's code, or nothing if that can't show it the way it is, or if it would show something that nobody sees here. */
+function sayToLive(store: Store, item: Item, there: Fields, name: string, draft: Content): { value: unknown } | undefined {
+  const [field, here] = [there[name], item.fields[name]!]
+  if (!field) return
+  const only = { [name]: field }
+  const same = (value: unknown) => sameContent(tidy({ [name]: here }, { [name]: value })[name], draft[name])
+  const live = store.live(item.id)
+  const plain = tidy(only, draft)[name]
+  if (!live || !isMany(field)) return same(plain) ? { value: plain } : undefined
+  const value = tidy(only, { [name]: store.draft(item.id)?.content[name] ?? draft[name] })[name]
+  if (!same(value)) return
+  const [mine, theirs] = [unseen(field, here, value), unseen(field, here, tidy(only, live.content)[name])]
+  return mine.whole === theirs.whole && mine.inside.every((one) => theirs.inside.includes(one)) ? { value } : undefined
+}
 /** The fields whose changes the live website's code can't show yet, or everything if it doesn't have the page. */
 function waitsForCode(store: Store, item: Item, draft: Content, live: Content | undefined): PageSummary['needsCode'] {
   const there = onLive(store, item)
   if (!there) return 'all'
   if (there.fields === item.fields || sameContent(there.fields, item.fields)) return
   const changed = Object.keys(item.fields).filter((name) => !live || !sameContent(draft[name], live[name]))
-  const fits = tidy(there.fields, draft)
-  const waits = changed.filter((name) => !Object.hasOwn(there.fields, name) || !sameContent(fits[name], draft[name]))
+  const waits = changed.filter((name) => !sayToLive(store, item, there.fields, name, draft))
   return !waits.length ? undefined : live && waits.length === changed.length ? 'all' : 'some'
 }
 
@@ -208,7 +232,7 @@ export function describe({ store, website }: Pick<Context, 'store' | 'website'>,
   const live = store.live(item.id)
   const liveContent = live && tidy(item.fields, live.content, item.start)
   const start = liveContent ?? tidy(item.fields, item.start)
-  const draft = saved ? tidy(item.fields, saved.content, item.start) : start
+  const draft = saved ? recall(item.fields, saved.content, item.start) : start
   // A new entry has nothing to go back to but an empty template, which nobody would want.
   const before = item.collection && !live ? draft : start
   const state: PageState = !item.collection && !Object.keys(item.fields).length ? 'code' : !live ? 'not_published' : sameContent(draft, liveContent) ? 'live' : 'changed'
@@ -288,8 +312,14 @@ function library(context: Context, site: SiteDescription | undefined, rows: Medi
   const uses = items.map((item) => {
     const { summary, draft } = describe(context, item)
     const live = new Set(mediaIn(store.live(item.id)?.content))
-    return { id: item.id, title: summary.title, live, all: new Set([...live, ...mediaIn(draft)]) }
+    return { id: item.id, title: summary.title, live, all: new Set([...live, ...mediaIn(draft), ...mediaIn(store.draft(item.id)?.content)]) }
   })
+  // A page that the code in Wiblet doesn't have may still be live, and it may be back.
+  const known = new Set(uses.map(({ id }) => id))
+  for (const id of store.written()) if (!known.has(id) && !store.entry(id)?.deletedAt) {
+    const live = new Set(mediaIn(store.live(id)?.content))
+    uses.push({ id, title: store.liveSite()?.pages.find((one) => one.id === id)?.title ?? id, live, all: new Set([...live, ...mediaIn(store.draft(id)?.content)]) })
+  }
   return rows.map(({ id, name, size, addedBy, addedAt }) => ({ id, name, ...mediaSize(id), bytes: size, addedBy, addedAt, usedOn: uses.filter((one) => one.all.has(id)).map((one) => ({ id: one.id, title: one.title, live: one.live.has(id) })) }))
 }
 function mediaRow({ store }: Context, id: string) {
@@ -324,7 +354,7 @@ export async function everything(context: Context): Promise<SeoItem[]> {
   const items: Item[] = [...site.pages, ...(site.collections ?? []).flatMap((one) => context.store.entries(one.id).filter((entry) => !entry.deletedAt).map((entry) => entryItem(one, entry.id, entry.slug)))]
   return items.map((item) => {
     const { summary: { id, title, state: given, publishedAt, needsCode }, draft, liveContent } = describe(context, item)
-    // A page that's only in the code on draft has no visitors yet.
+    // A page that's only in the code in Wiblet has no visitors yet.
     const state = given === 'code' && needsCode ? 'not_published' : given
     const path = livePath(context.store, item)
     return { publishedAt, id, title, path, state, collection: item.collection?.id, draft, rich: richIn(item.fields, draft), onlySeo: !!liveContent && Object.keys(draft).every((name) => isSeo(name) || sameContent(draft[name], liveContent[name])) }
@@ -341,16 +371,19 @@ function inTurn<Result>({ store }: Context, page: string, run: () => Promise<Res
   return mine
 }
 
-/** What the live website's code takes of a draft, which is everything unless that code is older or newer than the one on draft. */
+/** What the live website's code takes of a draft, which is everything unless that code is older or newer than the one in Wiblet. */
 function forLive(context: Context, item: Item, content: Content) {
   const there = onLive(context.store, item)
   if (!there) throw new Problem('invalid', `The code that’s live doesn’t have ${item.collection ? `any ${item.collection.title}` : 'this page'} yet. Publish it together with that code, on the Publish page.`)
   if (sameContent(there.fields, item.fields)) return content
-  // The draft and what's live still have what only the live code shows.
-  const fits = tidy(there.fields, { ...context.store.live(item.id)?.content, ...context.store.draft(item.id)?.content, ...content }, there.start)
+  const live = context.store.live(item.id)?.content
+  const seen = live && tidy(item.fields, live, item.start)
+  // Only what someone changed and can see here goes. Everything else stays as visitors have it, however the draft would have it.
+  const changes = Object.keys(item.fields).flatMap((name) => { const said = seen && sameContent(content[name], seen[name]) ? undefined : sayToLive(context.store, item, there.fields, name, content); return said ? [[name, said.value]] : [] })
+  const fits = tidy(there.fields, { ...live, ...Object.fromEntries(changes) }, there.start)
   const [wrong] = toFix(context, there, fits)
   const name = wrong?.field.split('.')[0]
-  if (name && !Object.hasOwn(item.fields, name)) throw new Problem('invalid', `The code that’s live still needs “${there.fields[name]?.label}”, which the code on draft doesn’t have any more. Publish it together with that code, on the Publish page.`)
+  if (name && !Object.hasOwn(item.fields, name)) throw new Problem('invalid', `The code that’s live still needs “${there.fields[name]?.label}”, which the code in Wiblet doesn’t have any more. Publish it together with that code, on the Publish page.`)
   return fits
 }
 
@@ -372,7 +405,7 @@ async function release(context: Context, page: string, content: Content) {
 }
 /** Shows visitors what a page said before, whatever its draft says now. */
 export const backTo = (context: Context, page: string, content: Content) => inTurn(context, page, async () => { await release(context, page, content); wentLive(context, []) })
-/** Takes a page off the website. The code on draft may not have it any more. */
+/** Takes a page off the website. The code in Wiblet may not have it any more. */
 export const takeDown = (context: Context, page: string) => inTurn(context, page, async () => {
   const now = await open(context, page, true).catch((error: unknown) => { if (error instanceof Problem && error.code === 'not_found') return; throw error })
   // Taking it down must not lose what it said, so a draft that only ever matched the live version is written down first.
@@ -511,7 +544,7 @@ function planEntries(context: Context, site: SiteDescription, chosen: Collection
   return plans
 }
 const secretName = z.string().describe('Its name, from list_secrets')
-const onWebsite = z.enum(['draft', 'live']).default('draft').describe('Whose code: the draft website’s, which is the newest that builds, or the live one’s')
+const onWebsite = z.enum(['draft', 'live']).default('draft').describe('Whose code: the draft website’s, which has the commit that’s in Wiblet, or the live one’s')
 const place = z.enum(['test', 'live']).describe('Which website. test is the draft one')
 /** An agent never counts as one, whoever let it in. */
 const isOwner = ({ owner, level }: Context) => !!owner && !level
@@ -547,7 +580,7 @@ const revision = z.number().int().describe('The revision you last read. If the d
 export const operations = {
   list_pages: operation({
     title: 'List pages and collections',
-    description: 'Lists every page of the website, with where each one stands: not_published (visitors can’t see it), changed (the draft differs from what is live), live, or code (always public, and changed in the website’s repository, in the file that source names). On a server, the pages are the ones in the code on draft. needsCode says that what waits to be published on a page needs that code live first, all of it or some of the fields, and leaving lists what visitors still see that the code on draft doesn’t have. waiting is how many things are waiting to go live, which waiting_changes lists. Also lists the collections that entries can be added to and the website’s plugins, and says whether the website is on. If the website runs from its code on this computer, website.folder is where that code is. Check that it’s the copy you’re working in before you change any code.',
+    description: 'Lists every page of the website, with where each one stands: not_published (visitors can’t see it), changed (the draft differs from what is live), live, or code (always public, and changed in the website’s repository, in the file that source names). On a server, the pages are the ones in the commit that was brought in. needsCode says that what waits to be published on a page needs that code live first, all of it or some of the fields, and leaving lists what visitors still see that the code in Wiblet doesn’t have. waiting is how many things are waiting to go live, which waiting_changes lists, and newCommits is how many commits nobody has brought in yet. Also lists the collections that entries can be added to and the website’s plugins, and says whether the website is on. If the website runs from its code on this computer, website.folder is where that code is. Check that it’s the copy you’re working in before you change any code.',
     input: {},
     reads: true,
     run: async (context) => {
@@ -559,6 +592,7 @@ export const operations = {
         settings: site?.settings ?? [],
         leaving: leaving(context, site),
         waiting: site ? await countWaiting(context, site) : 0,
+        newCommits: context.deploys?.newCommits() ?? 0,
         plugins: site?.plugins?.map(({ name, title, screens, pages = [], settings, reads }) => ({ name, title, screens, pages, settings, ...(reads && { reads }) })) ?? [],
       }
     },
@@ -693,7 +727,7 @@ export const operations = {
   }),
   preview_page: operation({
     title: 'Preview the draft',
-    description: 'Draws one page with its own draft, and gives the HTML. On a server that’s with the code on draft, and elsewhere with the website’s own. Anything it shows from other entries is their published version. Each element that shows a field says which one in data-wiblet-field, and data-wiblet-words marks the ones that a person can type in on the page. Visitors never get either. seo has the title, description, address and picture that search engines and share previews would get, and advice has what’s worth improving there first. Change them with save_draft, in the fields that start with seo_. Left empty, they come from the page’s own words. Nothing is published.',
+    description: 'Draws one page with its own draft, and gives the HTML. On a server that’s with the code in Wiblet, and elsewhere with the website’s own. Anything it shows from other entries is their published version. Each element that shows a field says which one in data-wiblet-field, and data-wiblet-words marks the ones that a person can type in on the page. Visitors never get either. seo has the title, description, address and picture that search engines and share previews would get, and advice has what’s worth improving there first. Change them with save_draft, in the fields that start with seo_. Left empty, they come from the page’s own words. Nothing is published.',
     input: { page },
     reads: true,
     run: async (context, input) => {
@@ -730,14 +764,14 @@ export const operations = {
   }),
   waiting_changes: operation({
     title: 'Show what’s waiting to go live',
-    description: 'Gives everything that visitors don’t see yet, code and content together. changes lists each page and entry with what differs in a few words, what has to be fixed first, and needs, the entries that have to go live with it. code is there on a server when the code on draft isn’t live: its commits, the pages it adds, the ones it takesAway, and hides, the words on live pages that it has no place for. goesBack lists commits that visitors would lose, because the code on draft is older. needsCode on a change says that it can only go live with that code. last is the last time that someone published. Redirects, taking a page down and deleting an entry work at once, so they’re never in here.',
+    description: 'Gives everything that visitors don’t see yet, code and content together. changes lists each page and entry with what differs in a few words, what has to be fixed first, and needs, the entries that have to go live with it. code is there on a server when the code in Wiblet isn’t live: its commits, the pages it adds, the ones it takesAway, and hides, the words on live pages that it has no place for. goesBack lists commits that visitors would lose, because the code in Wiblet is older. needsCode on a change says that it can only go live with that code. last is the last time that someone published. Redirects, taking a page down and deleting an entry work at once, so they’re never in here.',
     input: {},
     reads: true,
     run: (context) => waiting(context),
   }),
   publish_changes: operation({
     title: 'Put several changes live at once',
-    description: 'Publishes the pages that you give, and the code on draft if you give its build, both from waiting_changes. The code goes first, and if it can’t go live, nothing does. The first time a website goes live, give the build and every page. Each page is tried out before it’s published. One that can’t go live stays as it was, without stopping the others, and left says why. If publishing is still there in the answer, it’s going on by itself, so look at waiting_changes again. undo_publish takes all of it back.',
+    description: 'Publishes the pages that you give, and the code in Wiblet if you give its build, both from waiting_changes. The code goes first, and if it can’t go live, nothing does. The first time a website goes live, give the build and every page. Each page is tried out before it’s published. One that can’t go live stays as it was, without stopping the others, and left says why. If publishing is still there in the answer, it’s going on by itself, so look at waiting_changes again. undo_publish takes all of it back.',
     input: { build: z.string().optional().describe('code.build from waiting_changes, to put that code live too'), pages: z.array(z.object({ page, revision })).max(1000).describe('The id and revision of each change, from waiting_changes') },
     goesLive: true,
     run: (context, input) => publishChanges(context, input),
@@ -1036,18 +1070,33 @@ export const operations = {
   }),
   deploys: operation({
     onServer: true,
-    title: 'Show deploys',
-    description: 'Shows how the website’s code gets from its git repository to visitors. Wiblet builds each new commit on the repository’s branch by itself, within about a minute, and runs it on the draft website, with a copy of what’s live and every draft as if it were published. Nothing goes live until put_live. builds lists them newest first: building, failed (log has the end of what it said) or ready. problems lists the pages that the new code can’t draw with what’s live. test.now and live.now say which build each website runs. live.faults lists the pages that failed for visitors since the website started. test.link lets a browser in to the draft website for five minutes.',
-    input: {},
+    title: 'Show the website’s commits and where each one is',
+    description: 'Shows how the website’s code gets from its git repository to visitors. commits lists the branch’s commits that can change the website, newest first: inWiblet is the one that the admin and the draft website have, live is the one that visitors have, and isNew marks the ones that nobody has brought in yet. A push changes nothing by itself, apart from being listed within about a minute. bring_in_commit brings one in, and then publish_changes puts it live. state is building, failed (log has the end of what it said) or ready. problems lists the pages that the code can’t draw with what’s live. builds lists the builds that are still here. live.faults lists the pages that failed for visitors since the live website started.',
+    input: { commits: z.number().int().min(1).max(300).optional().describe('How many commits to list. Left out, it’s 30') },
     reads: true,
-    run: (context) => deploysOf(context).state(!!context.owner),
+    run: (context, input) => deploysOf(context).state(!!context.owner, input.commits),
+  }),
+  bring_in_commit: operation({
+    onServer: true,
+    title: 'Bring a commit into Wiblet',
+    description: 'Has the admin and the draft website go to another commit of the branch together, newer or older. From then on, the pages and fields here are the ones in that code. If it was built before, that takes seconds, and otherwise it’s built first, so look at deploys to see how it went. If it doesn’t build, everything stays as it was. Nothing changes for visitors until publish_changes, and nothing that people wrote is lost: what the code has no place for is kept for when it does.',
+    input: { commit: z.string().describe('From commits in deploys, at least its first 7 letters, or "newest"'), check: z.boolean().optional().describe('Changes nothing, and says in would which pages and fields Wiblet would gain and lose. It can only tell for a commit that has been built') },
+    run: async (context, input) => {
+      const deploys = deploysOf(context)
+      const { site } = await look(context)
+      const found = deploys.findCommit(input.commit)
+      if (!found) throw new Problem('not_found', 'The branch has no commit like that. deploys lists the ones it has.')
+      const next = deploys.siteOf(found.commit)
+      if (!input.check) deploys.bringIn(found.commit, context.by)
+      return { ...await deploys.state(!!context.owner), ...(next && site && { would: compareCode(context.store, site, next, true) }) }
+    },
   }),
   connect_repository: operation({
     onlyOwners: true,
     title: 'Connect the website’s repository',
     description: 'Says which git repository has the website’s code. Wiblet runs that code on its server to build it, so connect only one you trust. For a private repository, add the key that deploys gives to it first, as a deploy key that can only read.',
     input: { address: z.string().describe('The address you clone it with, such as https://github.com/you/website'), branch: z.string().optional().describe('The branch to build. Left out, it’s the repository’s main one'), folder: z.string().optional().describe('Where the website is, if it isn’t at the top of the repository') },
-    run: async (context, input) => { const deploys = deploysOf(context); await deploys.connect(input); return deploys.state(true) },
+    run: async (context, input) => { const deploys = deploysOf(context); await deploys.connect(input, context.by); return deploys.state(true) },
   }),
   disconnect_repository: operation({
     onlyOwners: true,
@@ -1058,15 +1107,15 @@ export const operations = {
   }),
   build_now: operation({
     onServer: true,
-    title: 'Build the newest commit',
-    description: 'Looks at the repository now and builds its newest commit, even if that one failed or was built before. It goes to the draft website. Look at deploys to see how it went.',
+    title: 'Build the newest commit again',
+    description: 'Looks at the repository now, builds its newest commit and brings it into Wiblet, even if that one was built before, or changes nothing in the website’s folder. Look at deploys to see how it went.',
     input: {},
-    run: async (context) => { const deploys = deploysOf(context); deploys.rebuild(); return deploys.state(!!context.owner) },
+    run: async (context) => { const deploys = deploysOf(context); deploys.rebuild(context.by); return deploys.state(!!context.owner) },
   }),
   put_live: operation({
     onServer: true,
     title: 'Put a build live',
-    description: 'To put the code on draft live, use publish_changes, which takes its pages with it. This is for another build. Puts a build in front of visitors, exactly as it is on the draft website. It has to draw every published page first, or the live website stays as it was. An older build goes back to how the code was then. The content stays as it is either way.',
+    description: 'To put the code in Wiblet live, use publish_changes, which takes its pages with it. This is for another build. Puts a build in front of visitors, exactly as it is on the draft website. It has to draw every published page first, or the live website stays as it was. An older build goes back to how the code was then. The content stays as it is either way.',
     input: { build: z.string().describe('The id of a build, from deploys') },
     goesLive: true,
     run: async (context, input) => { const deploys = deploysOf(context); await deploys.putLive(input.build); context.seo.soon(); return deploys.state(!!context.owner) },

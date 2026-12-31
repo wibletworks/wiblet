@@ -26,8 +26,10 @@ export function Publish() {
   const { code, building, changes, publishing, last, website } = now
   const byId = new Map(changes.map((one) => [one.id, one]))
   const codeStuck = !!code?.problems?.length
+  /** Whoever goes back is in a hurry, and what's being written has nothing to do with it. */
+  const goesBack = !!code?.goesBack
   const wants = (id: string, otherwise: boolean) => chosen[id] ?? otherwise
-  const takesCode = !!code && !codeStuck && wants(CODE, true)
+  const takesCode = !!code && wants(CODE, !codeStuck)
   /** Why it can't go now, if it can't. */
   const stuck = (one: ChangeWaiting, on: string[] = []): string | undefined => {
     if (one.problems.length) return 'Fix this first'
@@ -35,7 +37,7 @@ export function Publish() {
     const other = one.needs.find(({ id }) => !on.includes(id) && (!byId.has(id) || !goes(byId.get(id)!, [...on, one.id])))
     return other && `Shows “${other.title}”, which isn’t going`
   }
-  const goes = (one: ChangeWaiting, on: string[] = []): boolean => wants(one.id, one.kind !== 'back') && !stuck(one, on)
+  const goes = (one: ChangeWaiting, on: string[] = []): boolean => wants(one.id, one.kind !== 'back' && !goesBack) && !stuck(one, on)
   const going = changes.filter((one) => goes(one))
   const toFix = changes.filter((one) => one.problems.length)
   const all = going.length + (takesCode ? 1 : 0)
@@ -60,20 +62,21 @@ export function Publish() {
       {!website.on && <Notice title={websiteTrouble(website)}><p>{website.message}</p></Notice>}
       {publishing && <p className="note" role="status">{publishing.by} is publishing: {publishing.pages.length + (publishing.code ? 1 : 0)} of {publishing.of} done.</p>}
       {last && <Last last={last} url={website.url} asking={asking} busy={!!busy} ask={setAsking} undo={() => act('undo', call('undo_publish', { publish: last.id }))} />}
-      {building && <p className="help after">A newer commit is being built, “{building.message || building.commit.slice(0, 7)}”. It shows up here once it’s on draft.</p>}
+      {building && <p className="help after">A commit is being brought in, “{building.message || building.commit.slice(0, 7)}”. This list changes once it’s there.</p>}
 
       {code && <>
         <h2>Code</h2>
         <ul className="changes">
           <li>
-            <input type="checkbox" id="tick-code" checked={takesCode} disabled={codeStuck || !!busy} onChange={({ target }) => choose({ ...chosen, [CODE]: target.checked })} />
+            <input type="checkbox" id="tick-code" checked={takesCode} disabled={!!busy} onChange={({ target }) => choose({ ...chosen, [CODE]: target.checked })} />
             <div>
-              <label htmlFor="tick-code"><strong>{code.message || 'The code on draft'}</strong></label>
+              <label htmlFor="tick-code"><strong>{code.message || 'The code in Wiblet'}</strong></label>
               <span className="when" title={exactly(code.committedAt)}>{[code.commit.slice(0, 7), code.author, ago(code.committedAt)].join(', ')}</span>
-              {codeStuck && <p className="trouble">{list(code.problems!.map(({ path }) => path))} {code.problems!.length === 1 ? 'fails' : 'fail'} with this code, so it can’t go live. {code.problems![0]!.message}</p>}
+              {codeStuck && <p className="trouble">{list(code.problems!.map(({ path }) => path))} {code.problems!.length === 1 ? 'fails' : 'fail'} on the draft website with this code. {code.problems![0]!.message} The live website tries every page itself first, and stays as it is if one fails there too.</p>}
               {code.goesBack && <p className="trouble">This is older than what’s live. Visitors lose {count(code.goesBack.length, 'commit')}: {list(code.goesBack.slice(0, 3).map(({ message }) => `“${message}”`))}{code.goesBack.length > 3 && ' and more'}.</p>}
               {code.takesAway.length > 0 && <p className="trouble">It doesn’t have {list(code.takesAway.map(({ title }) => `“${title}”`))}. Visitors get “not found” there. What {code.takesAway.length === 1 ? 'it says' : 'they say'} is kept, and comes back with the code.</p>}
               {code.hides.map(({ id, title, fields }) => <p key={id} className="trouble">“{title}” no longer shows {list(fields)}. The words are kept.</p>)}
+              {code.gains.length > 0 && <p>New fields: {code.gains.map(({ title, fields }) => `${list(fields)} on “${title}”`).join(', ')}.</p>}
               {code.adds.length > 0 && <p>Adds {list(code.adds.map(({ title }) => `“${title}”`))}.</p>}
               {code.commits.length > 1 && <details><summary>{count(code.commits.length, 'commit')}</summary><ul>{code.commits.map((one) => <li key={one.commit}>{one.message} <span className="when">{one.author}, {ago(one.committedAt)}</span></li>)}</ul></details>}
             </div>
@@ -83,6 +86,7 @@ export function Publish() {
 
       {changes.length > 0 && <>
         <h2>Pages</h2>
+        {goesBack && <p className="help">These aren’t ticked, because the code goes back.</p>}
         <ul className="changes">{changes.map((one) => {
           const why = stuck(one)
           const [colour, said] = KINDS[one.kind]
@@ -93,7 +97,7 @@ export function Publish() {
               <div>
                 <label htmlFor={`tick-${one.id}`}><strong>{one.title}</strong> <span className="path">{one.path}</span></label>
                 {one.editedAt && <span className="when" title={exactly(one.editedAt)}>{one.editedBy}, {ago(one.editedAt)}{since && ', changed while you were looking'}</span>}
-                {one.problems.length > 0 && <p className="trouble">{one.problems[0]!.message}{one.problems.length > 1 && ` And ${one.problems.length - 1} more.`} <a href={`/pages/${encodeURIComponent(one.id)}`}>Fix it</a></p>}
+                {one.problems.length > 0 && <p className="trouble">{one.problems[0]!.label}: {one.problems[0]!.message}{one.problems.length > 1 && ` And ${one.problems.length - 1} more.`} <a href={`/pages/${encodeURIComponent(one.id)}`}>Fix it</a></p>}
                 {!one.problems.length && why && <p className="help">{why}.</p>}
                 {one.needsCode === 'some' && !takesCode && <p className="help">Some of it needs the code, and waits.</p>}
                 {one.fields.length > 0 && <Differences fields={one.fields} />}

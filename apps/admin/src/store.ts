@@ -61,7 +61,7 @@ export async function openStore(keeping: Keeping) {
       save(`kept ${name}`, 'INSERT INTO kept VALUES ($1, $2) ON CONFLICT (name) DO UPDATE SET says = excluded.says', [name, says])
     },
     keptNames: (start: string) => [...kept.keys()].filter((name) => name.startsWith(start)),
-    /** What people work with here. On a server that's what the code on draft has, and everywhere else it's the website itself. */
+    /** What people work with here. On a server that's what the code in Wiblet has, and everywhere else it's the website itself. */
     website: () => kept.get('website') as SiteDescription | undefined,
     saveWebsite: (site: SiteDescription) => store.keep('website', site),
     /** What the live website's code has, which may be older. There's none while no code is live. */
@@ -73,6 +73,9 @@ export async function openStore(keeping: Keeping) {
       drafts.set(page, copy(draft))
       save(`draft ${page}`, 'INSERT INTO drafts VALUES ($1, $2, $3, $4, $5) ON CONFLICT (page) DO UPDATE SET content = excluded.content, revision = excluded.revision, edited_by = excluded.edited_by, edited_at = excluded.edited_at', [page, JSON.stringify(draft.content), draft.revision, draft.editedBy, draft.editedAt])
     },
+
+    /** Every page and entry that has a draft or is live. */
+    written: () => [...new Set([...drafts.keys(), ...live.keys()])],
 
     /** The draft as people and agents share it. The one above is what it says. */
     document: (page: string) => documents.get(page),

@@ -68,7 +68,7 @@ export function openDrawing({ website, live, packed, data: place, key, env, secr
     await pipeline(createReadStream(packed(id)), tar.stdin).catch(() => undefined)
     if (await ended || !existsSync(join(next, 'server.js'))) { rmSync(next, { recursive: true, force: true }); throw new Problem('invalid', 'Wiblet’s copy of the website’s code is broken. Open Deploy and build it again.') }
     renameSync(next, folder)
-    // It goes back and forth between the code on draft and the live one.
+    // It goes back and forth between the code in Wiblet and the live one.
     for (const name of readdirSync(code)) if (name !== id && name !== before) rmSync(join(code, name), { recursive: true, force: true })
     return folder
   }

@@ -2,7 +2,7 @@
 // Words are shared letter by letter. A list keeps each item by an id of its own with a number for its place, so moving one doesn't lose what someone is typing in it.
 import { diff } from 'lib0/diff/patience'
 import type { Content, Field, Fields, ListField, SectionsField } from 'wiblet'
-import { fit, isMany, isPicked, itemFields, sameContent, type MediaChoice } from 'wiblet/content'
+import { fit, fitsIn, isMany, isPicked, itemFields, sameContent, tidy, type MediaChoice } from 'wiblet/content'
 import * as Y from 'yjs'
 import { lettersBefore, markdownIn, rewriteRich, richAround } from './rich.ts'
 
@@ -104,6 +104,31 @@ function shared(value: unknown): unknown {
   if (typeof value === 'string') return new Y.Text(value)
   if (Array.isArray(value)) return new Y.Map(value.filter(isObject).map((one, index) => { const item = shared(one) as Shared; item.set(PLACE, index + 1); return [`saved-${index}`, item] }))
   return isObject(value) ? new Y.Map(Object.entries(value).map(([name, one]) => [name, name === 'section' || name === 'id' ? one : shared(one)])) : value
+}
+
+/** What fields said while the code had them as another kind, such as a link that's now only text. It's kept in the draft beside the fields, as JSON. */
+const WAS = '~was'
+type Was = Record<string, { value: unknown; /** What the field got in its place. */ instead: unknown }>
+const wasIn = (saved: Content): Was => { try { return JSON.parse(String(saved[WAS] ?? '{}')) as Was } catch { return {} } }
+const isBlank = (value: unknown): boolean => value === undefined || value === null || value === '' || value === false || (Array.isArray(value) ? !value.length : typeof value === 'object' && Object.values(value).every(isBlank))
+
+/** What a saved draft says in the fields that the code has now. A field that's back to the kind it was says again what it said then. */
+export function recall(fields: Fields, saved: Content, start: Content): Content {
+  const was = wasIn(saved)
+  const back = Object.entries(was).flatMap(([name, { value, instead }]) => { const field = Object.hasOwn(fields, name) ? fields[name] : undefined; return field && fitsIn(field, value) && (!fitsIn(field, saved[name]) || sameContent(fit(field, saved[name]), instead)) ? [[name, value]] : [] })
+  return tidy(fields, { ...saved, ...Object.fromEntries(back) }, start)
+}
+/** Notes in the draft what its fields can't say in the kinds that the code has now. */
+export function remember(map: Shared, fields: Fields, saved: Content, content: Content) {
+  const was = wasIn(saved)
+  for (const [name, field] of Object.entries(fields)) {
+    if (!Object.hasOwn(saved, name)) continue
+    if (!fitsIn(field, saved[name])) { if (isBlank(saved[name])) delete was[name]; else was[name] = { value: saved[name], instead: content[name] } }
+    else if (was[name] && fitsIn(field, was[name].value)) delete was[name]
+  }
+  const words = Object.keys(was).length ? JSON.stringify(was) : ''
+  const now = map.get(WAS)
+  if (words ? !(now instanceof Y.Text) || now.toString() !== words : now !== undefined) { if (words) map.set(WAS, new Y.Text(words)); else map.delete(WAS) }
 }
 
 function part<Kind extends Y.Text | Y.XmlFragment | Shared>(map: Shared, name: string, kind: new () => Kind): Kind {

@@ -66,7 +66,7 @@ Each page says where it stands:
 **Publish** in the menu lists everything that visitors don’t see yet, with a number beside it for how much there is. Each page says who changed it and when. Open one to see what each field said and says now.
 
 - **Everything is ticked** unless it still needs fixing, or someone took it down before. Untick what should wait, and press the button at the top.
-- **On a server, the code is in the list too,** with its commits, the pages it adds, and what visitors would no longer see. A page that needs that code can only go live with it.
+- **On a server, the code is in the list too,** if what’s in Wiblet isn’t live yet, with its commits, the pages it adds, and what visitors would no longer see. A page that needs that code can only go live with it.
 - **A page that shows another one,** such as a featured post, needs that one live too.
 - **If one can’t go live,** it stays as it was and the list says why. The others still go. If the code can’t, nothing does.
 - **If someone changes a page while you look,** it says so. If they do it just as you press the button, that page stays as it was.
