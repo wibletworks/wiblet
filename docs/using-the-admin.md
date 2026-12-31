@@ -2,6 +2,8 @@
 
 The admin is where you change what the website says. The design and layout stay in the website’s code, so you can’t break them from here.
 
+Its menu has the website’s name at the top, which opens the live website in a new tab. **Open the draft website**, at the bottom, opens the one with everything that’s in the admin, published or not.
+
 On a server, it has an address of its own. On your own computer, `npm run dev` in the website’s folder starts one at `http://localhost:4700`. That one says **On this computer** under its name, and what you do there stays there.
 
 The admin has a light look, Day, and a dark one, Ink. It follows your device until you pick one, at the bottom of **Settings**. Your pick is only for that browser.
@@ -80,8 +82,9 @@ Press one to open it in place, with what each field said and says now. From ther
 
 - **See before and after** puts the page that visitors have beside the one they’d get, with a line around what’s different. The arrows and **Next change** go through all of them, and the box at the bottom says whether this one goes live.
 - **Edit** opens the page.
-- **Discard these changes** puts the draft back to what’s live. **Undo** gives them back until you publish or leave the screen.
+- **Discard these changes** puts the draft back to what’s live. **Undo** gives them back until you publish or load the admin again.
 
+What goes in:
 
 - **Everything is ticked** unless it still needs fixing, or someone took it down before. Untick what should wait, and press the button beside the list.
 - **On a server, the code is in the list too,** if what’s in Wiblet isn’t live yet, with its commits, the pages it adds, and what visitors would no longer see. A page that needs that code can only go live with it.
@@ -91,6 +94,22 @@ Press one to open it in place, with what each field said and says now. From ther
 - **Undo all of it** puts back what visitors saw before, code and pages together. What people wrote stays in the drafts. Only the last time can be undone.
 
 Redirects, moving a post, taking something down and deleting it work at once, so they’re never in the list. Anyone who can publish a page can publish the code too.
+
+### Commits
+
+**Commits**, beside **Waiting**, is for websites that come from a repository. The latest commit leads. It says what bringing it in would do, and has one button for the next step:
+
+- **Bring it in,** if it’s new in git. If there are several new ones it says **Bring in all 3**, because each commit builds on the last. Wiblet builds it and tries out every page before anything changes. Visitors see nothing until you publish.
+- **Review and publish,** once it’s in Wiblet and not live yet.
+- **Try it again,** if it didn’t build. The end of what it said is there too, with a button that copies it for an agent. Wiblet and the live website keep the one from before.
+
+**Where things are**, beside it, shows which commit git, Wiblet and the live website each have.
+
+The earlier commits are in a table below. Press one to see the files it changed in the website’s folder, the pages whose own file is among them, and how its build went. **Go back to this** has Wiblet go to an older one. **Bring in only up to here** leaves the newer ones for later.
+
+### What went live before
+
+**Went live before** lists the last times something was published, with the pages, the code, who did it and when. The last one that was published from **Publish** can be undone there too. To have an older version of one page back, open it and look under **History**.
 
 ## Search and sharing
 

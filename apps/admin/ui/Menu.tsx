@@ -25,7 +25,9 @@ export function Menu({ site, session, at, signOut }: { site: Site | undefined; s
   const website = site?.website
   const waits = site?.collections.reduce((sum, one) => sum + one.waiting, 0) ?? 0
   const settings = path.startsWith('/settings')
-  const state = website && (website.notLive ? ['off', 'Nothing is live yet'] : website.on ? ['live', 'Live'] : website.refused ? ['failed', 'Needs updating'] : ['failed', 'Not answering'])
+  const state = website && (website.notLive ? ['off', 'Not live yet'] : website.on ? ['live', 'Live'] : website.refused ? ['failed', 'Needs updating'] : ['failed', 'Not answering'])
+  const opens = website && !website.notLive
+  const name = <><strong>{website?.name ?? 'Wiblet'}</strong><span>{session.onlyHere && (!website || website.on) ? <small>On this computer</small> : state && <small className="state" data-state={state[0]}>{state[1]}</small>}{opens && <small className="opens-it">Open website <Icon name="external" /></small>}</span></>
   return <>
     <div className="phone-bar">
       <button type="button" className="tool" aria-label="Menu" aria-expanded={shown} onClick={() => show(!shown)}><Icon name={shown ? 'close' : 'menu'} /></button>
@@ -33,9 +35,7 @@ export function Menu({ site, session, at, signOut }: { site: Site | undefined; s
     </div>
     <aside data-shown={shown || undefined}>
       <a className="lockup" href="/"><Lockup /></a>
-      <a className="brand" href="/">
-        <span><strong>{website?.name ?? 'Wiblet'}</strong>{session.onlyHere && (!website || website.on) ? <small>On this computer</small> : state && <small className="state" data-state={state[0]}>{state[1]}</small>}</span>
-      </a>
+      {opens ? <a className="brand" href={website.url} target="_blank" rel="noreferrer" title="It opens in a new tab">{name}</a> : <div className="brand">{name}</div>}
       {settings ? (
         <nav aria-label="Settings">
           <a className="back" href="/"><Icon name="back" /> Settings</a>
@@ -63,7 +63,7 @@ export function Menu({ site, session, at, signOut }: { site: Site | undefined; s
       )}
       <div className="end">
         {settings && <div className="look"><span id="look">Look</span><div className="seg" role="group" aria-labelledby="look">{LOOKS.map(([key, label]) => <button key={key} type="button" aria-pressed={look === key} onClick={() => { setLook(key); pick(key) }}>{label}</button>)}</div></div>}
-        {website && !website.notLive && <a href={website.url} target="_blank" rel="noreferrer"><Icon name="external" /> Open the website</a>}
+        {website?.draft && <a href="/open-draft" target="_blank" rel="noreferrer" title="Everything as it is in here, published or not. It opens in a new tab"><Icon name="external" /> Open the draft website</a>}
         {!settings && <a href="/settings"><Icon name="settings" /> Settings</a>}
         {session.signIn && <div className="me"><Initials name={session.me.name} /><span>{session.me.name}</span><button type="button" className="plain" onClick={signOut}>Sign out</button></div>}
       </div>

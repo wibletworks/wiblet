@@ -100,6 +100,12 @@ export async function openStore(keeping: Keeping) {
       return (await ask<VersionRow>`SELECT version, published_by, published_at FROM versions WHERE page = ${page} AND reached_website ORDER BY published_at DESC, number DESC LIMIT 100`).map((row) => { const { content: _, ...about } = release(row); return about })
     },
 
+    /** What went live last, of every page. `first` means that nobody could see the page before. */
+    async releases(most: number): Promise<{ page: string; version: string; by: string; at: string; first: boolean }[]> {
+      await keeping.saved()
+      return (await ask<VersionRow & { page: string; first: boolean }>`SELECT version, page, published_by, published_at, NOT EXISTS (SELECT FROM versions AS other WHERE other.page = versions.page AND other.reached_website AND other.number < versions.number) AS first FROM versions WHERE reached_website ORDER BY published_at DESC, number DESC LIMIT ${most}`).map((row) => { const { version, by, publishedAt } = release(row); return { page: row.page, version, by, at: publishedAt, first: row.first } })
+    },
+
     /** Whether visitors could ever see it. */
     everLive: (page: string) => ever.has(page),
     live: (page: string): Release | undefined => live.get(page),

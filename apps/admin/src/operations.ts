@@ -16,7 +16,7 @@ import { overview } from './overview.ts'
 import type { People } from './people.ts'
 import { reaches, type Level } from './access.ts'
 import { Problem } from './problem.ts'
-import { compareCode, countWaiting, pagesWaiting, publishChanges, undoPublish, waiting, wasTakenDown } from './publishing.ts'
+import { compareCode, countWaiting, pagesWaiting, publishChanges, undoPublish, waiting, wasTakenDown, wentLive as listPublishes } from './publishing.ts'
 import { recall } from './shared.ts'
 import type { SeoCheck, SeoItem } from './seo.ts'
 import type { MediaRow, Store } from './store.ts'
@@ -86,6 +86,8 @@ export interface WebsiteStatus {
   older?: string
   /** The folder that the website runs from, if it runs from its code on this computer. */
   folder?: string
+  /** Where the draft website is. Only on a server. */
+  draft?: string
 }
 export interface MediaItem { id: string; name: string; width: number; height: number; bytes: number; addedBy: string; addedAt: string; usedOn: { id: string; title: string; live: boolean }[] }
 export interface VersionSummary { version: string; publishedAt: string; by: string; live: boolean }
@@ -587,13 +589,13 @@ const revision = z.number().int().describe('The revision you last read. If the d
 export const operations = {
   list_pages: operation({
     title: 'List pages and collections',
-    description: 'Lists every page of the website, with where each one stands: not_published (visitors can’t see it, and takenDown says that they could once), changed (the draft differs from what is live, in the fields that changed lists), or live. inCode marks a page whose words are all in the website’s code, in the file that source names, and it’s changed there. On a server, the pages are the ones in the commit that was brought in. needsCode says that what waits to be published on a page needs that code live first, all of it or some of the fields, and leaving lists what visitors still see that the code in Wiblet doesn’t have. waiting is how many things are waiting to go live, which waiting_changes lists, and newCommits is how many commits nobody has brought in yet. Also lists the collections that entries can be added to and the website’s plugins, and says whether the website is on. If the website runs from its code on this computer, website.folder is where that code is. Check that it’s the copy you’re working in before you change any code.',
+    description: 'Lists every page of the website, with where each one stands: not_published (visitors can’t see it, and takenDown says that they could once), changed (the draft differs from what is live, in the fields that changed lists), or live. inCode marks a page whose words are all in the website’s code, in the file that source names, and it’s changed there. On a server, the pages are the ones in the commit that was brought in. needsCode says that what waits to be published on a page needs that code live first, all of it or some of the fields, and leaving lists what visitors still see that the code in Wiblet doesn’t have. waiting is how many things are waiting to go live, which waiting_changes lists, and newCommits is how many commits nobody has brought in yet. Also lists the collections that entries can be added to and the website’s plugins, and says whether the website is on. If the website runs from its code on this computer, website.folder is where that code is. Check that it’s the copy you’re working in before you change any code. On a server, website.draft is where the draft website is.',
     input: {},
     reads: true,
     run: async (context) => {
       const { status, site } = await look(context)
       return {
-        website: { ...status, name: site?.name },
+        website: { ...status, name: site?.name, ...(context.deploys?.draftAddress() && { draft: context.deploys.draftAddress() }) },
         pages: site?.pages.map((one) => describe(context, one).summary) ?? [],
         collections: site?.collections?.map((one) => ({ id: one.id, title: one.title, item: one.item, path: one.path, entries: entriesOf(context, one).length, waiting: pagesWaiting(context, { ...site, pages: [], collections: [one] }) })) ?? [],
         settings: site?.settings ?? [],
@@ -795,6 +797,13 @@ export const operations = {
     input: { build: z.string().optional().describe('code.build from waiting_changes, to put that code live too'), pages: z.array(z.object({ page, revision })).max(1000).describe('The id and revision of each change, from waiting_changes') },
     goesLive: true,
     run: (context, input) => publishChanges(context, input),
+  }),
+  list_publishes: operation({
+    title: 'Show what went live before',
+    description: 'Lists what went live, newest first: who published it, when, which pages, and the code’s commit if it went along. One with several pages went live together, with publish_changes. canUndo is on the one that undo_publish can take back.',
+    input: {},
+    reads: true,
+    run: (context) => listPublishes(context),
   }),
   undo_publish: operation({
     title: 'Undo the last publish',
@@ -1095,6 +1104,24 @@ export const operations = {
     input: { commits: z.number().int().min(1).max(300).optional().describe('How many commits to list. Left out, it’s 30') },
     reads: true,
     run: (context, input) => deploysOf(context).state(!!context.owner, input.commits),
+  }),
+  get_commit: operation({
+    onServer: true,
+    title: 'Show what one commit changes',
+    description: 'Gives the files that a commit changed in the website’s folder, with howMany there are and how many it changed outside, and pages, the ones whose own file is among them. Other pages may change too, through files that they share. would says which pages and fields Wiblet would gain and lose by bringing it in, compared with the code that’s in Wiblet now. It’s left out for a commit that hasn’t been built. fromHere has everything between the commit in Wiblet and this one: ahead is how many commits come with it, behind is how many it takes back, and pages are the ones whose own file is different. files is left out for one that’s too old to know.',
+    input: { commit: z.string().describe('From commits in deploys, at least its first 7 letters, or "newest"') },
+    reads: true,
+    run: async (context, input) => {
+      const deploys = deploysOf(context)
+      const found = deploys.findCommit(input.commit)
+      if (!found) throw new Problem('not_found', 'The branch has no commit like that. deploys lists the ones it has.')
+      const [{ site }, { files, folder }, apart] = await Promise.all([look(context), deploys.filesOf(found.commit), deploys.fromHere(found.commit)])
+      const its = deploys.siteOf(found.commit)
+      const { commit, message, author, committedAt } = found
+      const inside = files?.filter(({ path }) => !folder || path.startsWith(`${folder}/`))
+      const pagesIn = (paths: string[] = []) => { const touched = new Set(paths); return ((its ?? site)?.pages ?? []).filter(({ source }) => source && (touched.has(source) || touched.has(`${folder}/${source}`))).map(({ id, title, path }) => ({ id, title, path })) }
+      return { commit, message, author, committedAt, ...(files && inside && { files: inside.slice(0, 200), howMany: inside.length, outside: files.length - inside.length }), pages: pagesIn(files?.map(({ path }) => path)), ...(apart && { fromHere: { ahead: apart.ahead, behind: apart.behind, pages: pagesIn(apart.files) } }), ...(its && site && { would: compareCode(context.store, site, its, true) }) }
+    },
   }),
   bring_in_commit: operation({
     onServer: true,
