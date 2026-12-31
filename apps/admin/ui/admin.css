@@ -214,10 +214,10 @@ nav .how-many { min-width: 20px; margin-left: auto; padding: 0 6px; border-radiu
 .secrets .asking { display: grid; gap: 6px; max-width: 560px; }
 .secrets .asking .actions { margin-top: 6px; }
 .field textarea.hidden-words { min-height: 40px; max-height: 120px; -webkit-text-security: disc; }
-.uris { margin: 10px 0 14px; }
-.uris summary { width: max-content; cursor: pointer; }
-.uris dl { display: block; margin: 8px 0 0; }
-.uris dl > div { display: grid; grid-template-columns: 110px minmax(0, 1fr) auto; align-items: center; gap: 4px 14px; padding: 8px 0; border-top: 1px solid var(--line); }
+.uris { margin: 14px 0 18px; padding: 14px 16px 4px; border: 1px solid var(--line); border-radius: 10px; }
+.uris h3 { margin: 0 0 6px; font-size: 14px; font-weight: 600; }
+.uris dl { display: block; margin: 0; }
+.uris dl > div { min-height: 50px; display: grid; grid-template-columns: 110px minmax(0, 1fr) auto; align-items: center; gap: 4px 14px; padding: 8px 0; border-top: 1px solid var(--line); }
 .uris dd { display: grid; overflow-wrap: anywhere; }
 .howto { display: grid; justify-items: start; gap: 12px; }
 .howto .new { width: 100%; }
@@ -500,6 +500,7 @@ td .plain { text-align: left; }
   .editor[data-view=edit] .side, .editor:not([data-view=edit]) .work > form { display: none; }
 }
 @media (max-width: 760px) {
+  .uris dl > div { grid-template-columns: minmax(0, 1fr); justify-items: start; }
   .app { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
   .phone-bar { display: flex; align-items: center; gap: 9px; min-height: 52px; padding: 4px 12px 4px 6px; }
   .phone-bar img { padding: 2px; border-radius: 7px; background: #fff1d6; }

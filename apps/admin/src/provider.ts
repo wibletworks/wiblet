@@ -66,7 +66,7 @@ export function openProvider(saved: () => Promise<Provider | undefined>) {
         const more = token.email === undefined && config.serverMetadata().userinfo_endpoint ? await oidc.fetchUserInfo(config, tokens.access_token, sub) : {}
         const about = { ...more, ...token } as Record<string, unknown>
         const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : undefined)
-        return { invite: trip.invite, me: trip.me, to: trip.to, claims: { issuer: iss, subject: sub, name: text(about.name) ?? text(about.preferred_username), email: text(about.email), verified: about.email_verified === true } }
+        return { invite: trip.invite, me: trip.me, to: trip.to, claims: { issuer: iss, subject: sub, name: text(about.name) ?? text(about.preferred_username), email: text(about.email) } }
       } catch (error) {
         if (error instanceof oidc.AuthorizationResponseError && error.error === 'access_denied') throw new Problem('signed_out', `${provider.name} didn’t let you in.`)
         console.error(error)

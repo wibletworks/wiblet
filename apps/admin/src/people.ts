@@ -13,11 +13,13 @@ export interface Provider {
   issuer: string
   clientId: string
   clientSecret: string
-  /** Anyone with a verified email address at one of these can make an account by themselves. */
+  /** Everyone that the provider lets in can make an account by themselves. Without it, which is only so for one that was set up before Wiblet worked like this, they need an invite. */
+  everyone?: true
+  /** Always empty now. An older Wiblet needs it to be there, if someone goes back to one. */
   domains: string[]
 }
 /** What the provider says about someone. */
-export interface Claims { issuer: string; subject: string; name: string | undefined; email: string | undefined; verified: boolean }
+export interface Claims { issuer: string; subject: string; name: string | undefined; email: string | undefined }
 export interface InviteRow { id: string; name: string; madeBy: string; expiresAt: string }
 
 const DAY = 24 * 60 * 60_000
@@ -92,6 +94,11 @@ export function openPeople(ask: Database, left: (id: string) => void = () => {})
   const saveSettings = async (provider: Provider | undefined, passwords: boolean) => { await ask`INSERT INTO sign_in (provider, passwords) VALUES (${provider ? JSON.stringify(provider) : null}, ${passwords}) ON CONFLICT (one) DO UPDATE SET provider = excluded.provider, passwords = excluded.passwords` }
   const needPasswords = async () => { const { provider, passwords } = await settings(); if (!passwords) throw new Problem('invalid', `People sign in with ${provider?.name} here, not with a password.`) }
   const connect = async (ask: Database, { issuer, subject }: Claims, person: string) => { await ask`INSERT INTO accounts VALUES (${issuer}, ${subject}, ${person})` }
+  /** Who was removed, so that they don't come back by themselves. An invite lets them in again. */
+  type KeptOut = { email: string; accounts: { issuer: string; subject: string }[] }[]
+  const keptOut = async (ask: Database) => (await ask<{ says: KeptOut }>`SELECT says FROM kept WHERE name = 'kept_out'`)[0]?.says ?? []
+  const letBack = async (ask: Database, email: string) => { const out = await keptOut(ask); if (out.some((one) => one.email === tidyEmail(email))) await keepOut(ask, out.filter((one) => one.email !== tidyEmail(email))) }
+  const keepOut = async (ask: Database, who: KeptOut) => { await ask`INSERT INTO kept VALUES ('kept_out', ${JSON.stringify(who)}) ON CONFLICT (name) DO UPDATE SET says = excluded.says` }
   const isConnected = async (person: string) => !!(await ask`SELECT FROM accounts JOIN sign_in ON issuer = provider ->> 'issuer' WHERE person = ${person}`).length
   const onlyOwner = async (ask: Database, id: string) => !(await ask`SELECT FROM people WHERE owner AND id <> ${id} LIMIT 1`).length
   async function insert(ask: Database, { name, email }: Pick<Details, 'name' | 'email'>, password: string | null) {
@@ -116,6 +123,27 @@ export function openPeople(ask: Database, left: (id: string) => void = () => {})
     return found
   }
 
+  /** Does something as whoever has this address, if the password is theirs. */
+  async function prove<Result>(email: string, password: string, then: (ask: Database, id: string) => Promise<Result>) {
+    const who = tidyEmail(email)
+    const before = wrong.get(who)
+    if (before && before.until < Date.now()) wrong.delete(who)
+    else if (before && before.times >= TRIES) throw new Problem('too_many', 'That’s too many tries. Wait 15 minutes, then try again.')
+    // Counted first, so that many at once don't get more tries.
+    if (wrong.size > 10_000) for (const [one, { until }] of wrong) if (until < Date.now()) wrong.delete(one)
+    wrong.set(who, { times: (wrong.get(who)?.times ?? 0) + 1, until: Date.now() + TRIES_OVER })
+    const [found] = await ask<Pick<Row, 'id' | 'password'>>`SELECT id, password FROM people WHERE email = ${who}`
+    // It takes as long for an address that nobody has, so it doesn't say which ones exist.
+    const right = await matches(password.slice(0, 200), found?.password ?? await nobody)
+    if (!found?.password || !right) throw new Problem('signed_out', 'The email address or the password is wrong.')
+    return ask.transaction(async (ask) => {
+      // They may have a new one since it was looked at, and then this was the old one.
+      if (!(await ask`SELECT FROM people WHERE id = ${found.id} AND password = ${found.password} FOR SHARE`).length) throw new Problem('signed_out', 'The email address or the password is wrong.')
+      wrong.delete(who)
+      return then(ask, found.id)
+    })
+  }
+
   return {
     /** Whether people have to sign in. */
     signIn: () => some(ask),
@@ -136,59 +164,51 @@ export function openPeople(ask: Database, left: (id: string) => void = () => {})
     },
     async enter(email: string, password: string) {
       await needPasswords()
-      const who = tidyEmail(email)
-      const before = wrong.get(who)
-      if (before && before.until < Date.now()) wrong.delete(who)
-      else if (before && before.times >= TRIES) throw new Problem('too_many', 'That’s too many tries. Wait 15 minutes, then try again.')
-      // Counted first, so that many at once don't get more tries.
-      if (wrong.size > 10_000) wrong.clear()
-      wrong.set(who, { times: (wrong.get(who)?.times ?? 0) + 1, until: Date.now() + TRIES_OVER })
-      const [found] = await ask<Pick<Row, 'id' | 'password'>>`SELECT id, password FROM people WHERE email = ${who}`
-      // It takes as long for an address that nobody has, so it doesn't say which ones exist.
-      const right = await matches(password.slice(0, 200), found?.password ?? await nobody)
-      if (!found?.password || !right) throw new Problem('signed_out', 'The email address or the password is wrong.')
-      return ask.transaction(async (ask) => {
-        // They may have a new one since it was looked at, and then this was the old one.
-        if (!(await ask`SELECT FROM people WHERE id = ${found.id} AND password = ${found.password} FOR SHARE`).length) throw new Problem('signed_out', 'The email address or the password is wrong.')
-        wrong.delete(who)
-        return startSession(ask, found.id)
-      })
+      return prove(email, password, (ask, id) => startSession(ask, id))
     },
-    /** Lets in someone that the provider knows, if they were invited, already have an account here, or match the owner's rule. */
-    enterWith: (claims: Claims, { invite, me }: { invite?: string | undefined; me?: string | undefined }) => alone(async (ask) => {
+    /** Lets in someone that the provider knows. It says who to be in place of a session, if they first have to show that an account here is theirs. */
+    enterWith: (claims: Claims, { invite, me }: { invite?: string | undefined; me?: string | undefined }): Promise<{ session: string } | { same: string }> => alone(async (ask) => {
       const { provider } = await settingsIn(ask)
-      if (!provider) throw new Problem('invalid', 'This Wiblet has no other account to sign in with.')
+      if (!provider || !(await some(ask))) throw new Problem('invalid', 'This Wiblet has no other account to sign in with.')
       const [known] = await ask<{ person: string }>`SELECT person FROM accounts WHERE issuer = ${claims.issuer} AND subject = ${claims.subject}`
       if (known && me && known.person !== me) throw new Problem('invalid', `That ${provider.name} account already belongs to someone else here.`)
-      if (known) return startSession(ask, known.person)
-      if (me) { await person(ask, me); await connect(ask, claims, me); return startSession(ask, me) }
-      const { email, verified } = claims
-      const name = claims.name && !isTaken(claims.name) ? claims.name.slice(0, 60) : undefined
-      if (invite) {
-        const link = await findLink(ask, invite)
-        if (link.person) throw new Problem('invalid', 'That link is for choosing a new password.')
-        if (!email) throw new Problem('invalid', `${provider.name} didn’t give Wiblet your email address, so it can’t make you an account.`)
-        const id = await insert(ask, { name: name ?? link.name, email }, null)
-        await connect(ask, claims, id)
-        await ask`DELETE FROM links WHERE id = ${link.id}`
-        return startSession(ask, id)
-      }
-      if (email && verified) {
-        const [same] = await ask<{ id: string }>`SELECT id FROM people WHERE email = ${tidyEmail(email)}`
-        if (same) { await connect(ask, claims, same.id); return startSession(ask, same.id) }
-        if (provider.domains.includes(tidyEmail(email).split('@').at(-1)!)) { const id = await insert(ask, { name: name ?? email.split('@')[0]!, email }, null); await connect(ask, claims, id); return startSession(ask, id) }
-      }
-      throw new Problem('signed_out', verified || !email ? `You don’t have an account here yet. Ask an owner for an invite, and sign in with ${provider.name} from there.`
-        : `${provider.name} says your email address isn’t verified, so Wiblet can’t tell who you are by it. If you have a password here, sign in with it and connect ${provider.name} on the People screen. If you don’t, ask an owner for an invite.`)
+      if (known) return { session: await startSession(ask, known.person) }
+      if (me) { await person(ask, me); await connect(ask, claims, me); return { session: await startSession(ask, me) } }
+      const link = invite ? await findLink(ask, invite) : undefined
+      if (link?.person) throw new Problem('invalid', 'That link is for choosing a new password.')
+      const { email } = claims
+      if (!email || !/^[^\s@]+@[^\s@]+$/.test(tidyEmail(email))) throw new Problem('invalid', `${provider.name} didn’t give Wiblet your email address, so it can’t make you an account. An owner can let it, with the scope “email”.`)
+      // The provider may let people choose their own address, so having the same one doesn't make it theirs.
+      const [same] = await ask<{ password: string | null }>`SELECT password FROM people WHERE email = ${tidyEmail(email)}`
+      if (same?.password) return { same: tidyEmail(email) }
+      const out = await keptOut(ask)
+      const isOut = (one: KeptOut[number]) => one.email === tidyEmail(email) || one.accounts.some(({ issuer, subject }) => issuer === claims.issuer && subject === claims.subject)
+      if (!link && out.some(isOut)) throw new Problem('signed_out', 'An owner took you off this Wiblet. Ask them for an invite to come back.')
+      if (same) throw new Problem('signed_out', `Someone here already uses ${email}, with another account. Ask an owner to look at who that is.`)
+      if (!link && !provider.everyone) throw new Problem('signed_out', `You don’t have an account here yet. Ask an owner for an invite, and sign in with ${provider.name} from there.`)
+      const name = [claims.name, link?.name, email.split('@')[0], email].map((one) => one?.trim().slice(0, 60).trim()).find((one) => one && !isTaken(one))!
+      const id = await insert(ask, { name, email }, null)
+      await connect(ask, claims, id)
+      if (link) await ask`DELETE FROM links WHERE id = ${link.id}`
+      if (out.some(isOut)) await keepOut(ask, out.filter((one) => !isOut(one)))
+      return { session: await startSession(ask, id) }
+    }),
+    /** Connects what the provider said about someone to the account with that address, once they've shown that it's theirs. This works with passwords turned off too. */
+    joinUp: (claims: Claims, email: string, password: string) => prove(email, password, async (ask, id) => {
+      await ask`INSERT INTO accounts VALUES (${claims.issuer}, ${claims.subject}, ${id}) ON CONFLICT DO NOTHING`
+      if ((await ask<{ person: string }>`SELECT person FROM accounts WHERE issuer = ${claims.issuer} AND subject = ${claims.subject}`)[0]?.person !== id) throw new Problem('invalid', 'That account already belongs to someone else here.')
+      return startSession(ask, id)
     }),
     settings,
     /** A new one has to have been tried first. */
     async setProvider(provider: Provider | undefined, by?: string) {
-      if (!provider && by && !(await ask`SELECT FROM people WHERE id = ${by} AND password IS NOT NULL`).length) throw new Problem('invalid', 'You don’t have a password here yet, so you couldn’t sign in without it. Make yourself a new password first.')
-      // Nobody has connected an account at a different provider yet, so passwords have to work again.
       const { provider: before, passwords } = await settings()
+      if (provider?.issuer !== before?.issuer && before && by && !(await ask`SELECT FROM people WHERE id = ${by} AND password IS NOT NULL`).length) throw new Problem('invalid', 'You don’t have a password here yet, so you couldn’t sign in without it. Make yourself a new password first.')
+      // Nobody has connected an account at a different provider yet, so passwords have to work again.
       await saveSettings(provider, provider && provider.issuer === before?.issuer ? passwords : true)
     },
+    /** For one that was set up when people still needed an invite. */
+    async letEveryoneIn() { const { provider, passwords } = await settings(); if (provider) await saveSettings({ ...provider, everyone: true, domains: [] }, passwords) },
     async setPasswords(on: boolean, by: string) {
       const { provider } = await settings()
       if (!on && !(await isConnected(by))) throw new Problem('invalid', provider ? `Sign in with ${provider.name} yourself first, so you know that it works.` : 'Set up another way to sign in first.')
@@ -228,7 +248,7 @@ export function openPeople(ask: Database, left: (id: string) => void = () => {})
         // It works once, even for two people at the same moment.
         const { id } = await findLink(ask, token)
         await ask`DELETE FROM links WHERE id = ${id}`
-        if (!person) return startSession(ask, await insert(ask, details, password))
+        if (!person) { const id = await insert(ask, details, password); await letBack(ask, details.email); return startSession(ask, id) }
         const [{ email } = { email: '' }] = await ask<{ email: string }>`UPDATE people SET password = ${password} WHERE id = ${person} RETURNING email`
         // Whoever knew the old one is out everywhere.
         await ask`DELETE FROM sessions WHERE person = ${person}`
@@ -242,6 +262,10 @@ export function openPeople(ask: Database, left: (id: string) => void = () => {})
       const gone = await alone(async (ask) => {
         const found = await person(ask, id)
         if (found.owner && await onlyOwner(ask, id)) throw new Problem('invalid', `${found.name} is the only owner. Make someone else an owner first.`)
+        const [{ email } = { email: '' }] = await ask<{ email: string }>`SELECT email FROM people WHERE id = ${id} FOR UPDATE`
+        const accounts = await ask<{ issuer: string; subject: string }>`SELECT issuer, subject FROM accounts WHERE person = ${id}`
+        const out = await keptOut(ask)
+        await keepOut(ask, [...out.filter((one) => one.email !== email), { email, accounts: [...out.find((one) => one.email === email)?.accounts ?? [], ...accounts.map(({ issuer, subject }) => ({ issuer, subject }))] }])
         await ask`DELETE FROM people WHERE id = ${id}`
         return found
       })

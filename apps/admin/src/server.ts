@@ -19,7 +19,7 @@ import { openLocal } from './local.ts'
 import { answerMcp } from './mcp.ts'
 import { everything, look, openDrafted, openDrafts, run, type Context } from './operations.ts'
 import { openOAuth } from './oauth.ts'
-import { openPeople, type Details, type Me, type Provider } from './people.ts'
+import { openPeople, type Claims, type Details, type Me, type Provider } from './people.ts'
 import { Problem, type ProblemCode } from './problem.ts'
 import { openProvider } from './provider.ts'
 import { openStore } from './store.ts'
@@ -87,6 +87,9 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
   const provider = openProvider(async () => (await people.settings()).provider)
   /** What to say to someone whose sign-in elsewhere didn't work, once they're back. */
   const problems = new Map<string, string>()
+  /** Who is back from the provider, and still has to show that the account here with their address is theirs. */
+  const claimed = new Map<string, { claims: Claims; email: string; until: number }>()
+  const claimOf = (request: IncomingMessage) => { const found = claimed.get(read(request, trip) ?? ''); return found && found.until > Date.now() ? found : undefined }
 
   // Only pages from this admin, opened where it belongs, may use it, signed in or not.
   const isHere = ({ headers: { host = '' } }: IncomingMessage) => (address ? host === new URL(address).host : /^(localhost|127\.0\.0\.1):\d+$/.test(host))
@@ -98,7 +101,8 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
   const session = (request: IncomingMessage) => read(request, cookie)
   /** Without a value, it's forgotten. */
   const remember = (response: ServerResponse, name: string, value = '', seconds = 0) => response.appendHeader('set-cookie', `${name}=${value}; Path=/; HttpOnly; SameSite=Lax;${address?.startsWith('https:') ? ' Secure;' : ''} Max-Age=${value ? seconds : 0}`)
-  const trip = `${cookie}_trip`
+  // Nothing at a neighbouring address, such as the website's, can put one of these in someone's browser.
+  const trip = `${address?.startsWith('https:') ? '__Host-' : ''}${cookie}_trip`
   const oauth = openOAuth(ask, access, cookie, keys.site, addressOf)
   const who = async (request: IncomingMessage): Promise<Me | undefined> => (address || await people.signIn() ? people.who(session(request)) : { id: '', name: owner ?? 'You', owner: true })
   const words = <Name extends string>(given: unknown, ...names: Name[]) => Object.fromEntries(names.map((name) => { const value = (given as Record<string, unknown> | null)?.[name]; return [name, typeof value === 'string' ? value : ''] })) as Record<Name, string>
@@ -117,7 +121,7 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
     const now = async (given?: Me) => {
       const me = given ?? await who(request)
       const [{ provider, passwords }, signIn] = [await people.settings(), await people.signIn()]
-      return { signIn: !!address || signIn, passwords, ...(context.onlyHere && { onlyHere: true as const }), ...(address && { onServer: true as const, ...(!signIn && { nobodyYet: true as const }) }), ...(provider && { provider: provider.name }), ...(me && { me: { ...me, connected: await people.isConnected(me.id) } }) }
+      return { signIn: !!address || signIn, passwords, ...(context.onlyHere && { onlyHere: true as const }), ...(address && { onServer: true as const, ...(!signIn && { nobodyYet: true as const }) }), ...(provider && { provider: provider.name }), ...(!me && provider && claimOf(request) && { same: claimOf(request)!.email }), ...(me && { me: { ...me, connected: await people.isConnected(me.id) } }) }
     }
     if (action === 'me') {
       const id = read(request, trip)
@@ -135,6 +139,18 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
       const { id, url } = await provider.leave(`${addressOf(request)}/signed-in`, { invite: token || undefined, me: connecting, to })
       remember(response, trip, id, 10 * 60)
       return send(response, 200, { url })
+    }
+    // They're back from the provider, and this shows that the account here with the same address is theirs.
+    if (action === 'join_up') {
+      const claim = claimOf(request)
+      if (!claim) throw new Problem('signed_out', 'That took too long. Start again.')
+      const next = details.password ? await people.joinUp(claim.claims, claim.email, details.password) : undefined
+      claimed.delete(read(request, trip)!)
+      remember(response, trip)
+      if (!next) return send(response, 200, { ...await now(), same: undefined })
+      const me = await people.who(next)
+      await enter(request, response, next)
+      return send(response, 200, await now(me))
     }
     if (action === 'sign_out') {
       const before = await who(request)
@@ -160,8 +176,16 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
       const { claims, to, ...why } = await provider.arrive(id, new URL(request.url!, 'http://admin').search)
       location = to ?? '/'
       if (why.me && (await who(request))?.id !== why.me) throw new Problem('signed_out', 'You were signed out in the meantime. Sign in, then connect it again.')
-      await enter(request, response, await people.enterWith(claims, why))
-      remember(response, trip)
+      const found = await people.enterWith(claims, why)
+      if ('same' in found) {
+        for (const [one, { until }] of claimed) if (until < Date.now()) claimed.delete(one)
+        if (claimed.size > 1000) claimed.clear()
+        claimed.set(id!, { claims, email: found.same, until: Date.now() + 10 * 60_000 })
+        remember(response, trip, id, 10 * 60)
+      } else {
+        await enter(request, response, found.session)
+        remember(response, trip)
+      }
     } catch (error) {
       if (!(error instanceof Problem)) throw error
       if (problems.size > 1000) problems.clear()
@@ -174,22 +198,21 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
   async function settings(request: IncomingMessage, response: ServerResponse, me: Me) {
     if (!me.owner || !(await people.signIn())) throw new Problem('not_allowed', 'Only an owner can change how people sign in.')
     if (request.method === 'POST') {
-      const given = (await readJson(request, 10_000) ?? {}) as { passwords?: unknown; domains?: unknown; remove?: unknown }
+      const given = (await readJson(request, 10_000) ?? {}) as { passwords?: unknown; everyone?: unknown; remove?: unknown }
       if (typeof given.passwords === 'boolean') await people.setPasswords(given.passwords, me.id)
       else if (given.remove) await people.setProvider(undefined, me.id)
+      else if (given.everyone === true) await people.letEveryoneIn()
       else {
         const { name, issuer, clientId, clientSecret } = words(given, 'name', 'issuer', 'clientId', 'clientSecret')
         const before = (await people.settings()).provider
-        const next: Provider = { name: name.trim(), issuer: issuer.trim(), clientId: clientId.trim(), clientSecret: clientSecret.trim() || before?.clientSecret || '', domains: words(given, 'domains').domains.toLowerCase().split(/[\s,]+/).map((one) => one.replace(/^@/, '')).filter(Boolean) }
+        const next: Provider = { name: name.trim(), issuer: issuer.trim(), clientId: clientId.trim(), clientSecret: clientSecret.trim() || before?.clientSecret || '', everyone: true, domains: [] }
         if (!next.name || !next.issuer || !next.clientId || !next.clientSecret) throw new Problem('invalid', 'Fill in the name, the address, the client ID and the client secret.')
-        const wrong = next.domains.find((one) => !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(one))
-        if (wrong) throw new Problem('invalid', `“${wrong}” isn’t the end of an email address, such as example.com.`)
-        await people.setProvider(await provider.check(next))
+        await people.setProvider(await provider.check(next), me.id)
       }
       changed()
     }
     const { provider: now, passwords } = await people.settings()
-    return send(response, 200, { passwords, back: `${addressOf(request)}/signed-in`, ...(now && { provider: { name: now.name, issuer: now.issuer, clientId: now.clientId, domains: now.domains.join(', ') } }) })
+    return send(response, 200, { passwords, back: `${addressOf(request)}/signed-in`, ...(now && { provider: { name: now.name, issuer: now.issuer, clientId: now.clientId, everyone: !!now.everyone } }) })
   }
 
   /** What's connected over MCP. An agent can't make itself another way in, so this isn't a tool. */
@@ -259,7 +282,7 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
       if (!isOurs(request)) return send(response, 403, { message: 'This came from another website.' })
       const json = request.method === 'POST' && request.headers['content-type'] === 'application/json'
       const action = path.slice(5)
-      if ((action === 'me' && request.method === 'GET') || (json && ['sign_in', 'sign_out', 'start', 'link', 'join', 'elsewhere'].includes(action))) return door(request, response, action)
+      if ((action === 'me' && request.method === 'GET') || (json && ['sign_in', 'sign_out', 'start', 'link', 'join', 'elsewhere', 'join_up'].includes(action))) return door(request, response, action)
       const me = await who(request)
       if (!me) throw new Problem('signed_out', 'Sign in to carry on.')
       if (action === 'sign_in_settings' && (json || request.method === 'GET')) return settings(request, response, me)
