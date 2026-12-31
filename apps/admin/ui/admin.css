@@ -162,10 +162,11 @@ a.button { color: inherit; text-decoration: none; }
 .seeing > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 4px 20px 12px; }
 .seeing h1 { font-size: 19px; font-weight: 620; line-height: 32px; letter-spacing: -0.015em; }
 .seeing > .notice { margin: 0 20px 12px; }
+.seeing > .empty { padding-inline: 20px; }
 .seg { display: flex; gap: 2px; margin-left: auto; padding: 2px; border-radius: 8px; background: color-mix(in srgb, var(--ink) 7%, transparent); }
 .seg button { min-height: 28px; padding: 0 11px; border: 0; border-radius: 6px; background: none; color: var(--soft); font: inherit; font-size: 13px; cursor: pointer; }
 .seg button[aria-pressed=true] { background: var(--raise); color: var(--ink); box-shadow: 0 1px 2px #0003; }
-.both { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 14px; min-height: 0; padding: 14px 20px; background: var(--desk); }
+.both { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 14px; min-height: 360px; padding: 14px 20px; background: var(--desk); }
 .both figure { display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 320px; margin: 0; }
 .both figcaption { color: var(--soft); font-size: 13px; }
 .both figure > div { position: relative; flex: 1; min-height: 0; border-radius: 8px; background: #fff; color: #222; overflow: hidden; box-shadow: 0 1px 3px #0003; }
@@ -673,14 +674,14 @@ tr:is(:hover, :focus-within, [data-ticked]) .to-edit .button { opacity: 1; }
   .sum { position: static; }
   .changes .opens { flex-wrap: wrap; gap: 2px 12px; }
   .changes .opens .by-who { order: 1; flex-basis: 100%; justify-items: start; }
-  .both { grid-auto-flow: row; grid-auto-rows: 72vh; overflow: auto; }
+  .both { flex: none; grid-auto-flow: row; grid-auto-rows: 72vh; }
+  .dock { position: sticky; bottom: 0; background: var(--sheet); }
+  .changes > li > input { width: 24px; height: 24px; }
   .seg { flex-basis: 100%; margin: 4px 0 0; }
   .seg button { flex: 1; min-height: 40px; }
   .builds { grid-template-columns: minmax(0, 1fr) auto; }
   .builds li > .actions { grid-column: 1 / -1; justify-content: start; }
   .builds .actions:empty { display: none; }
-  .changes { grid-template-columns: auto minmax(0, 1fr) auto; }
-  .changes > li > .button { grid-column: 2; justify-self: start; margin-top: 8px; }
   aside :is(nav a, nav button, .end > a) { min-height: 44px; }
   .dashboard section { grid-column: 1 / -1; }
   .dashboard section[data-show=number] { grid-column: span 6; }

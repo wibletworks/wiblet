@@ -746,8 +746,11 @@ export const operations = {
     reads: true,
     run: async (context, input) => {
       const now = await open(context, input.page, true)
-      if (input.live && !now.liveContent) throw new Problem('invalid', 'Visitors can’t see this page yet, so there’s nothing live to draw.')
-      const content = input.live ? now.liveContent! : now.draft
+      const live = input.live && context.store.live(input.page)
+      const there = onLive(context.store, now.page)
+      if (input.live && !(live && there)) throw new Problem('invalid', 'Visitors can’t see this page yet, so there’s nothing live to draw.')
+      // It has to fit the code that draws it, and the live website's may have other fields.
+      const content = live && there ? tidy(there.fields, live.content, there.start) : now.draft
       // What visitors see is drawn with the code that they have.
       const { html } = await context.deploys?.drawing.preview(input.page, content, input.live ? undefined : context.deploys.onDraft()) ?? await context.website.preview(input.page, content)
       const seo = readHead(html)

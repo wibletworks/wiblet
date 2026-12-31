@@ -5,12 +5,14 @@ import type { ChangeWaiting, Publishing } from '../src/publishing.ts'
 import { call, type Answer, type ApiError } from './api.ts'
 import { Commits, words } from './Commits.tsx'
 import { editPath } from './PagesTable.tsx'
-import { FIELD } from './page-typing.ts'
+import { FIELD, pathsOf } from './page-typing.ts'
 import { ready } from './Preview.tsx'
 import { ago, count, exactly, Icon, Notice, OutOfDate, useLook, websiteTrouble } from './parts.tsx'
 
 type Waiting = Answer<'waiting_changes'>
 const CODE = 'code'
+/** What someone ticked or unticked, and what they'd ticked in a list before they came here. It's here so that it's the same after they've been in the editor. */
+let ticks: { chosen: Record<string, boolean>; only: string[] | undefined } = { chosen: {}, only: undefined }
 const list = (all: string[]) => (all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`)
 
 export function Publish({ path, onServer, waits, go }: { path: string; onServer: boolean; /** How many changes. */ waits: number | undefined; go: (path: string) => void }) {
@@ -29,24 +31,24 @@ export function Publish({ path, onServer, waits, go }: { path: string; onServer:
       {!seeing && <div className="top"><h1>Publish</h1>{now?.test?.now && <a className="button" href={now.test.link} target="_blank" rel="noreferrer">Open the draft website <Icon name="external" /></a>}</div>}
       {!seeing && onServer && <nav className="tabs" aria-label="Publish"><a href="/publish" aria-current={tab === 'waiting' ? 'page' : undefined}>Waiting{!!waits && <> <span className="many">{waits}</span></>}</a><a href="/publish/commits" aria-current={tab === 'commits' ? 'page' : undefined}>Commits{!!now?.newCommits && <> <span className="many">{now.newCommits} new</span></>}</a></nav>}
       {tab === 'commits' && now && <OutOfDate off={off} />}
-      {tab === 'waiting' ? <WaitingChanges deploys={now} seeing={seeing && decodeURIComponent(seeing)} go={go} /> : now ? <Commits now={now} act={act} busy={busy} failure={failure} more={() => setMost(most + 60)} /> : off ? <Notice tone="stop" title="This didn’t load"><p>{off.message}</p></Notice> : <div className="waiting" />}
+      {tab === 'waiting' ? <WaitingChanges deploys={now} onServer={onServer} seeing={seeing && decodeURIComponent(seeing)} go={go} /> : now ? <Commits now={now} act={act} busy={busy} failure={failure} more={() => setMost(most + 60)} /> : off ? <Notice tone="stop" title="This didn’t load"><p>{off.message}</p></Notice> : <div className="waiting" />}
     </div>
   )
 }
 
-function WaitingChanges({ deploys, seeing, go }: { deploys: Deploys | undefined; seeing: string | undefined; go: (path: string) => void }) {
+function WaitingChanges({ deploys, onServer, seeing, go }: { deploys: Deploys | undefined; onServer: boolean; seeing: string | undefined; go: (path: string) => void }) {
   const [now, setNow] = useState<Waiting>()
   const [failure, setFailure] = useState<ApiError>()
   const [busy, setBusy] = useState<'publish' | 'undo' | 'toss'>()
   const [asking, setAsking] = useState(false)
-  /** What someone ticked or unticked themselves. */
-  const [chosen, choose] = useState<Record<string, boolean>>({})
-  /** What someone ticked in a list before they came here. The rest starts without a tick. */
-  const [only, setOnly] = useState(() => new URLSearchParams(location.search).get('only')?.split(',').map(decodeURIComponent))
-  const everything = () => { history.replaceState(null, '', '/publish'); setOnly(undefined); choose({}) }
+  const [chosen, choose] = useState(ticks.chosen)
+  /** Without it, everything starts with a tick. */
+  const [only, setOnly] = useState(() => new URLSearchParams(location.search).get('only')?.split(',').map(decodeURIComponent) ?? ticks.only)
+  ticks = { chosen, only }
+  const everything = () => { if (location.pathname === '/publish') history.replaceState(null, '', '/publish'); setOnly(undefined); choose({}) }
   const [open, setOpen] = useState<Set<string>>(new Set())
   /** What someone just put back to what's live, so that they can have it again. */
-  const [tossed, setTossed] = useState<{ id: string; title: string; revision: number; content: Record<string, unknown> }>()
+  const [tossed, setTossed] = useState<{ id: string; title: string; revision: number; content: Record<string, unknown> }[]>([])
   /** Each draft as it was when it was first on this screen. */
   const first = useRef(new Map<string, number>())
   const take = (answer: Waiting) => { for (const { id, revision } of answer.changes) if (!first.current.has(id)) first.current.set(id, revision); setNow(answer) }
@@ -71,10 +73,10 @@ function WaitingChanges({ deploys, seeing, go }: { deploys: Deploys | undefined;
   const going = changes.filter((one) => goes(one))
   const toFix = changes.filter((one) => one.problems.length)
   const all = going.length + (takesCode ? 1 : 0)
-  const act = (what: 'publish' | 'undo' | 'toss', work: Promise<Waiting>) => { setBusy(what); setFailure(undefined); work.then((answer) => { if (what !== 'toss') { first.current.clear(); everything(); setTossed(undefined) } take(answer) }, setFailure).finally(() => { setBusy(undefined); setAsking(false) }) }
+  const act = (what: 'publish' | 'undo' | 'toss', work: Promise<Waiting>) => { setBusy(what); setFailure(undefined); work.then((answer) => { if (what !== 'toss') { first.current.clear(); everything(); setTossed([]) } take(answer) }, setFailure).finally(() => { setBusy(undefined); setAsking(false) }) }
   const publish = () => act('publish', call('publish_changes', { ...(takesCode && { build: code!.build }), pages: going.map(({ id, revision }) => ({ page: id, revision })) }))
-  const toss = (one: ChangeWaiting) => act('toss', call('discard_draft', { page: one.id, revision: one.revision }).then(({ discarded, revision }) => { setTossed({ id: one.id, title: one.title, revision, content: discarded }); return call('waiting_changes', {}) }))
-  const untoss = ({ id, revision, content }: NonNullable<typeof tossed>) => act('toss', call('save_draft', { page: id, revision, changes: content }).then(() => { setTossed(undefined); return call('waiting_changes', {}) }))
+  const toss = (one: ChangeWaiting) => act('toss', call('discard_draft', { page: one.id, revision: one.revision }).then(({ discarded, revision }) => { first.current.delete(one.id); setTossed((was) => [...was.filter(({ id }) => id !== one.id), { id: one.id, title: one.title, revision, content: discarded }]); return call('waiting_changes', {}) }))
+  const untoss = ({ id, revision, content }: (typeof tossed)[number]) => act('toss', call('save_draft', { page: id, revision, changes: content }).then(() => { first.current.delete(id); setTossed((was) => was.filter((one) => one.id !== id)); return call('waiting_changes', {}) }))
   const firstTime = !!code?.first
   const nothing = !code && !changes.length
 
@@ -88,7 +90,7 @@ function WaitingChanges({ deploys, seeing, go }: { deploys: Deploys | undefined;
     const at = changes.findIndex((one) => one.id === seeing)
     const one = changes[at]
     if (!one) return <div className="empty"><strong>That isn’t waiting any more</strong><p>Someone published it or put it back.</p><a className="button main" href="/publish">Back to Publish</a></div>
-    return <Compare one={one} at={at} all={changes} on={goes(one)} why={stuck(one)} busy={!!busy} website={website} tick={(on) => tick(one.id, on)} go={go} many={all} of={changes.length + (code ? 1 : 0)} />
+    return <Compare one={one} at={at} all={changes} on={goes(one)} why={stuck(one)} busy={!!busy} website={website} tick={(on) => tick(one.id, on)} go={go} many={all} of={changes.length + (code ? 1 : 0)} live={last?.id ?? ''} after={code && !takesCode ? 'With the code in Wiblet, which isn’t ticked' : 'After you publish'} />
   }
 
   const trouble = failure && <Notice tone="stop" title="That didn’t work"><p className="said-by">{failure.message}</p></Notice>
@@ -98,7 +100,7 @@ function WaitingChanges({ deploys, seeing, go }: { deploys: Deploys | undefined;
     {!website.on && <Notice title={websiteTrouble(website)}><p>{website.message}</p></Notice>}
     {publishing && <p className="note" role="status">{publishing.by} is publishing: {publishing.pages.length + (publishing.code ? 1 : 0)} of {publishing.of} done.</p>}
     {only && <p className="note">Only what you ticked in the list is ticked here{takesCode && chosen[CODE] === undefined && ', and the code that it needs'}. <button type="button" className="plain" onClick={everything}>Tick everything</button></p>}
-    {tossed && <p className="note" role="status">“{tossed.title}” says what visitors see again. <button type="button" className="plain" disabled={!!busy} onClick={() => untoss(tossed)}>Undo</button></p>}
+    {tossed.map((one) => <p key={one.id} className="note" role="status">“{one.title}” says what visitors see again. <button type="button" className="plain" autoFocus onClick={() => { if (!busy) untoss(one) }}>Undo</button></p>)}
     {last && <Last last={last} url={website.url} asking={asking} busy={!!busy} ask={setAsking} undo={() => act('undo', call('undo_publish', { publish: last.id }))} />}
     {nothing ? <>
       <div className="empty">
@@ -119,7 +121,7 @@ function WaitingChanges({ deploys, seeing, go }: { deploys: Deploys | undefined;
             <Row key={one.id} id={one.id} on={goes(one)} fixed={!!why || !!busy} tick={(on) => tick(one.id, on)} open={open.has(one.id)} flip={() => flip(one.id)} title={one.title}
               said={problem ? <span className="trouble">{problem.label}: {problem.message}{one.problems.length > 1 && ` And ${one.problems.length - 1} more.`}</span> : why ? `${why}.` : <>{what(one)}{one.needsCode === 'some' && !takesCode && '. Some of it needs the code, and waits'}</>}
               who={one.editedAt && <><span title={exactly(one.editedAt)}>{one.editedBy}, {ago(one.editedAt)}</span>{first.current.get(one.id) !== one.revision && <span>Changed while you were looking</span>}</>}>
-              {one.fields.length > 0 ? <Fields fields={one.fields} /> : <p>Visitors can’t see this page yet, so all of it is new.</p>}
+              {one.fields.length > 0 ? <Fields fields={one.fields} /> : <p>{one.kind === 'back' ? 'Someone took it down before. Publishing it puts it back.' : 'Visitors can’t see this page yet, so all of it is new.'}</p>}
               <div className="actions">
                 <a className="button" href={`/publish/changes/${encodeURIComponent(one.id)}`}>{one.kind === 'changed' ? 'See before and after' : 'See the page'}</a>
                 <a className="button" href={editPath(one.id)} aria-label={problem ? `Fix ${one.title}` : `Edit ${one.title}`}>{problem ? 'Fix it' : 'Edit'}</a>
@@ -129,7 +131,7 @@ function WaitingChanges({ deploys, seeing, go }: { deploys: Deploys | undefined;
           )
         })}</ul>
       </>}
-      <h2 className={changes.length ? undefined : 'first'}>Code <small>{code ? 'In Wiblet, and not live yet' : ''}</small></h2>
+      {(code || onServer && website.on) && <h2 className={changes.length ? undefined : 'first'}>Code <small>{code ? 'In Wiblet, and not live yet' : ''}</small></h2>}
       {code ? <ul className="changes">
         <Row id={CODE} on={takesCode} fixed={!!busy} tick={(on) => tick(CODE, on)} open={open.has(CODE)} flip={() => flip(CODE)} title={code.message || 'The code in Wiblet'}
           said={<span className="when" title={exactly(code.committedAt)}>{[code.commit.slice(0, 7), code.commits.length > 1 && `with ${count(code.commits.length - 1, 'other commit')}`].filter(Boolean).join(', ')}</span>}
@@ -145,7 +147,7 @@ function WaitingChanges({ deploys, seeing, go }: { deploys: Deploys | undefined;
           {!code.adds.length && !code.gains.length && <p>The pages and their fields stay the same. It may still change how they look.</p>}
           {code.commits.length > 0 && <ul className="inside">{code.commits.map((one) => <li key={one.commit}>{one.message} <span className="when">{one.author}, {ago(one.committedAt)}</span></li>)}</ul>}
         </Row>
-      </ul> : <p className="help">Visitors have the same code as this.</p>}
+      </ul> : onServer && website.on && <p className="help">Visitors have the same code as this.</p>}
       <InGit deploys={deploys} building={building} />
      </div>
      <section className="sum" aria-label="What goes live">
@@ -186,7 +188,7 @@ function InGit({ deploys, building }: { deploys: Deploys | undefined; building: 
 }
 
 /** One change by itself: the page that visitors have, beside the one they'd get. */
-function Compare({ one, at, all, on, why, busy, website, tick, go, many, of }: { one: ChangeWaiting; at: number; all: ChangeWaiting[]; on: boolean; why: string | undefined; busy: boolean; website: Waiting['website']; tick: (on: boolean) => void; go: (path: string) => void; many: number; of: number }) {
+function Compare({ one, at, all, on, why, busy, website, tick, go, many, of, live, after }: { one: ChangeWaiting; at: number; all: ChangeWaiting[]; on: boolean; why: string | undefined; busy: boolean; website: Waiting['website']; tick: (on: boolean) => void; go: (path: string) => void; many: number; of: number; /** Which publish visitors have. */ live: string; after: string }) {
   const [view, setView] = useState<'both' | 'before' | 'after'>('both')
   const to = (other: ChangeWaiting | undefined) => { if (other) go(`/publish/changes/${encodeURIComponent(other.id)}`) }
   const beside = (other: ChangeWaiting | undefined, name: string, icon: 'up' | 'down') => <button type="button" className="button calm small" aria-label={name} title={name} aria-disabled={!other} onClick={() => to(other)}><Icon name={icon} /></button>
@@ -203,8 +205,8 @@ function Compare({ one, at, all, on, why, busy, website, tick, go, many, of }: {
     {problem && <Notice title="It can’t go live yet"><p>{problem.label}: {problem.message} The others can go without it.</p></Notice>}
     {!website.on && <Notice title={websiteTrouble(website)}><p>{website.message}</p></Notice>}
     <div className="both" data-view={view}>
-      {view !== 'after' && (one.kind === 'changed' ? <Drawn key={`${one.id} live`} label="Live now" id={one.id} live stamp="" fields={fields} website={website} /> : <figure><figcaption>Live now</figcaption><div className="not-there">Visitors can’t see this page yet.</div></figure>)}
-      {view !== 'before' && <Drawn key={one.id} label="After you publish" id={one.id} stamp={String(one.revision)} fields={fields} website={website} />}
+      {view !== 'after' && (one.kind === 'changed' ? <Drawn key={`${one.id} live`} label="Live now" id={one.id} live stamp={live} fields={fields} website={website} /> : <figure><figcaption>Live now</figcaption><div className="not-there">{one.kind === 'back' ? 'Someone took this page down, so visitors can’t see it.' : 'Visitors can’t see this page yet.'}</div></figure>)}
+      {view !== 'before' && <Drawn key={one.id} label={after} id={one.id} stamp={String(one.revision)} fields={fields} website={website} />}
     </div>
     <div className="dock">
       <label><input type="checkbox" checked={on} disabled={!!why || busy} onChange={({ target }) => tick(target.checked)} /> {why ?? 'Goes live with the rest'}</label>
@@ -223,7 +225,17 @@ function Drawn({ label, id, live, stamp, fields, website }: { label: string; id:
   const [size, setSize] = useState({ width: WIDE / 2, height: 600 })
   const box = useRef<HTMLDivElement>(null)
   const frame = useRef<HTMLIFrameElement>(null)
-  useEffect(() => { let here = true; call('preview_page', { page: id, ...(live && { live }) }).then((answer) => { if (here) { setHtml(answer.html); setFailure(undefined) } }, (error: ApiError) => { if (here) setFailure(error) }); return () => { here = false } }, [id, live, stamp, website.on, website.codeVersion])
+  const [tries, setTries] = useState(0)
+  useEffect(() => {
+    let here = true
+    let again: ReturnType<typeof setTimeout> | undefined
+    call('preview_page', { page: id, ...(live && { live }) }).then((answer) => { if (here) { setHtml(answer.html); setFailure(undefined) } }, (error: ApiError) => {
+      if (!here) return
+      setFailure(error)
+      if (['website_off', 'admin_off', 'fault'].includes(error.code)) again = setTimeout(() => setTries((count) => count + 1), 3000)
+    })
+    return () => { here = false; clearTimeout(again) }
+  }, [id, live, stamp, website.on, website.codeVersion, tries])
   useEffect(() => {
     if (typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(([entry]) => { if (entry?.contentRect.width) setSize({ width: entry.contentRect.width, height: entry.contentRect.height }) })
@@ -235,8 +247,11 @@ function Drawn({ label, id, live, stamp, fields, website }: { label: string; id:
   const scale = size.width / wide
   const loaded = () => {
     const page = frame.current?.contentDocument
-    const changed = [...page?.querySelectorAll<HTMLElement>(`[${FIELD}]`) ?? []].filter((one) => fields.some((field) => { const at = one.getAttribute(FIELD)!; return at === field || at.startsWith(`${field}.`) }))
+    const changed = [...page?.querySelectorAll<HTMLElement>(`[${FIELD}]`) ?? []].filter((one) => pathsOf(one).some((at) => fields.some((field) => at === field || at.startsWith(`${field}.`))))
     for (const one of changed) { one.style.outline = '2px solid #c98a1b'; one.style.outlineOffset = '4px' }
+    // It's for looking at. Links go nowhere, and the keyboard doesn't stop at each one.
+    for (const one of page?.querySelectorAll<HTMLElement>('a, button, input, select, textarea') ?? []) one.tabIndex = -1
+    page?.addEventListener('click', (event) => event.preventDefault())
     // Only the page inside moves, not this screen.
     if (changed[0] && page) page.documentElement.scrollTop = changed[0].getBoundingClientRect().top + page.documentElement.scrollTop - 120
   }
