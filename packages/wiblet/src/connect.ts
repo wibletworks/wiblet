@@ -7,6 +7,7 @@ import { hostname } from 'node:os'
 import { basename, join } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
 import { mediaFiles, mediaIn } from './content.ts'
+import { addressFrom, ConnectProblem, isHere } from './given.ts'
 import { listen } from './http.ts'
 import { mediaInCode } from './library.ts'
 import { mediaCheck, openMedia } from './media.ts'
@@ -22,19 +23,9 @@ export type Level = 'read' | 'edit' | 'publish'
 const LEVELS: Level[] = ['read', 'edit', 'publish']
 export interface LiveContent { name: string; published: Published }
 
-/** Something to say to the person, without a stack. */
-export class ConnectProblem extends Error {}
-const isHere = (url: URL) => ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
 const readFile = <T>(file: string): T | undefined => { try { return JSON.parse(readFileSync(file, 'utf8')) as T } catch { return undefined } }
 /** Swaps the whole file at once. Only this person can read it. */
 const writeFile = (file: string, value: unknown) => { writeFileSync(`${file}.next`, JSON.stringify(value, null, 2), { mode: 0o600 }); renameSync(`${file}.next`, file) }
-
-export function addressFrom(given: string) {
-  const url = URL.parse(/^[a-z]+:\/\//i.test(given) ? given : `https://${given}`)
-  if (!url || !/^https?:$/.test(url.protocol)) throw new ConnectProblem(`“${given}” isn’t a web address. Give the one that you open Wiblet’s admin at, such as https://admin.example.com.`)
-  if (url.protocol === 'http:' && !isHere(url)) throw new ConnectProblem('That address has to start with https://, because your access to it would travel in the open.')
-  return url.origin
-}
 
 /** Which Wiblet a website belongs to. It's in package.json, so everyone who clones the website has it. */
 export const addressOf = (root: string) => { const given = readFile<{ wiblet?: { address?: unknown } }>(join(root, 'package.json'))?.wiblet?.address; return typeof given === 'string' ? addressFrom(given) : undefined }

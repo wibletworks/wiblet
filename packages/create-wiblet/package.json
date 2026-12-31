@@ -1,0 +1,14 @@
+{
+  "name": "create-wiblet",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Starts a website on Wiblet",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "bin": {
+    "create-wiblet": "./src/index.ts"
+  }
+}

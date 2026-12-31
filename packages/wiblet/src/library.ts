@@ -1,7 +1,8 @@
 // The media library from a terminal. Pictures go in Wiblet, and the website's code uses them by name from src/media.ts, which this writes.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, extname, join, relative } from 'node:path'
-import { bringPicture, ConnectProblem, openConnection, operate, type Where } from './connect.ts'
+import { bringPicture, openConnection, operate, type Where } from './connect.ts'
+import { ConnectProblem } from './given.ts'
 import { isMediaId, slugFrom, type MediaChoice } from './content.ts'
 
 export interface LibraryPicture { id: string; name: string; width: number; height: number; usedOn: { title: string }[] }

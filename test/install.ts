@@ -1,7 +1,7 @@
 // A whole Wiblet for one test: the website in test/example, an admin with an empty database, and folders that go away afterwards.
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -93,6 +93,7 @@ export function plainWebsite(folder: string) {
 export function addPackages(folder: string, admin = false) {
   const packages = join(folder, 'node_modules')
   for (const [file, name] of [['wiblet.tgz', 'wiblet'], ...(admin ? [['wiblet-admin.tgz', '@wiblet/admin']] : [])] as [string, string][]) {
+    if (!existsSync(join(folder, file))) continue
     mkdirSync(join(packages, name), { recursive: true })
     execFileSync('tar', ['xzf', join(folder, file), '-C', join(packages, name), '--strip-components', '1'])
   }

@@ -37,6 +37,24 @@ It starts with a page, a blog, a form and a plugin that work, to build yours fro
 npm run starter -- ../wiblet-starter
 ```
 
+### On npm
+
+Wiblet isn’t on npm yet. These three packages have to be, before `npm create wiblet` works for someone else:
+
+| Package | What’s in it | Licence |
+| --- | --- | --- |
+| `@wibletworks/wiblet` | The framework, the template and the guides | MIT |
+| `@wibletworks/admin` | The admin for a developer’s own computer, with its source | AGPL-3.0-only |
+| `create-wiblet` | The questions, and the same template | MIT |
+
+This makes them as files in `release`, all with the version you give, and says how to publish them. It publishes nothing itself:
+
+```sh
+npm run release -- 0.1.0
+```
+
+A website’s `package.json` then has `"wiblet": "npm:@wibletworks/wiblet@^0.1.0"`, so its code still says `import { definePage } from 'wiblet'`, and `npx wiblet` still works. Nothing in a website or a guide changes with the longer name.
+
 ## Guides
 
 - [Using the admin](docs/using-the-admin.md)
@@ -64,6 +82,7 @@ The website in `sites/docs` shows the same guides, with a search. It’s deploye
 | Folder | What it holds |
 | --- | --- |
 | `packages/wiblet` | The framework: what a website imports, the `wiblet` command, and the template for a new website |
+| `packages/create-wiblet` | What `npm create wiblet` runs |
 | `apps/admin` | The admin: its operations, web server, MCP server and screens. A website’s folder gets a copy to run locally |
 | `sites/docs` | Wiblet’s own docs website, the first one built on Wiblet |
 | `docs` | The guides |
@@ -75,7 +94,7 @@ The website in `sites/docs` shows the same guides, with a search. It’s deploye
 
 Copyright © 2026 Jayden Nawotka. Wiblet has two parts, and **a website that you make with it is yours**.
 
-- **The framework** is under the [MIT licence](packages/wiblet/LICENSE). That’s what ends up inside a website: `packages/wiblet`, the website in `sites/docs` that you can copy from, and the guides in `docs`.
+- **The framework** is under the [MIT licence](packages/wiblet/LICENSE). That’s what ends up inside a website: `packages/wiblet`, `packages/create-wiblet`, the website in `sites/docs` that you can copy from, and the guides in `docs`.
 - **The platform** is everything else, the admin included. It’s under the [GNU Affero General Public License, version 3 only](LICENSE). If you change it and let people use it over a network, you have to offer them your changes.
 
 The Wiblet name, marks and drawings (`mark.svg` and `apps/admin/ui/public/brand`) aren’t covered by either. The admin’s fonts are under the [SIL Open Font License](apps/admin/ui/public/fonts-licence.txt).
