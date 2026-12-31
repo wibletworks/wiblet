@@ -24,6 +24,8 @@ export default defineSite({
 
 Wiblet’s own plugins, [Forms](#forms), [Email](#email), [PostHog](#posthog) and [Google Search Console](#google-search-console), come with it, so there’s nothing else to install. If a plugin has a screen, it’s in the admin’s menu. **Settings**, **Plugins** lists what the website has, whether anything is missing, and the ones of Wiblet’s own that it could have. Its tools are there for [agents](connecting-an-agent.md) and in [the API](using-the-api.md) too, with the plugin’s name in front, such as `forms_list_answers`.
 
+On a server, a plugin is in the admin as soon as Wiblet has brought its code in. You can set its keys and settings then, before that code is live. They go straight to the live website’s own server, encrypted, and wait there. The plugin starts when you publish the code, and its screen says so until then. What it keeps itself, such as the address that emails come from, can be changed from then on too.
+
 If a plugin needs another one that isn’t there, the build stops and says what to add.
 
 One that somebody else made comes as a package. [Install it from a file in the website’s folder](writing-a-plugin.md#share-it-as-a-package), or from npm at an exact version, and add it to `plugins` in the same way. Its own guide says which settings it needs.

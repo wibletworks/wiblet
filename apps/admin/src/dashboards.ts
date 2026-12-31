@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { periodOf, type DataDescription, type Gives } from 'wiblet'
 import { slugFrom } from 'wiblet/content'
 import { z } from 'zod'
-import { everything, knownSite, toolInput, type Context } from './operations.ts'
+import { everything, knownSite, runs, toolInput, type Context } from './operations.ts'
 import { Problem } from './problem.ts'
 
 const SHOWS = { number: ['number'], days: ['chart'], rows: ['table', 'bars'] } as const
@@ -72,7 +72,7 @@ export async function listData(context: Context): Promise<DataRow[]> {
   const row = (data: string, from: string, { title, description, input, gives, goesBack, onlyTable }: DataDescription & { onlyTable?: true }): DataRow => ({ data, from, title, description, gives, show: onlyTable ? ['table'] : SHOWS[gives], ...(input && { input }), ...(goesBack && { goesBack }) })
   return [
     ...Object.entries(OWN).map(([name, one]) => row(`wiblet/${name}`, 'Wiblet', one)),
-    ...(site.plugins ?? []).flatMap((plugin) => Object.entries(plugin.data ?? {}).map(([name, one]) => row(`${plugin.name}/${name}`, plugin.title, one))),
+    ...runs(site.plugins).flatMap((plugin) => Object.entries(plugin.data ?? {}).map(([name, one]) => row(`${plugin.name}/${name}`, plugin.title, one))),
   ]
 }
 

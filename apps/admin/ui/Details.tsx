@@ -38,7 +38,7 @@ export function Details({ id, search, go, site }: { id: string; /** It can say w
   const waits = page.state !== 'live'
   const live = page.state !== 'not_published'
   const problems = page.search?.problems.filter((one) => !one.ignored) ?? []
-  const plugins = live ? site?.plugins.filter((one) => one.screens.includes('page')) ?? [] : []
+  const plugins = live ? site?.plugins.filter((one) => !one.notLive && one.screens.includes('page')) ?? [] : []
   const tabs: [string, string, number?][] = [['overview', 'Overview'], ...(page.search ? [['search', 'Search', problems.length] as [string, string, number]] : []), ...(page.links ? [['links', 'Links', page.links.from.length + page.links.to.length] as [string, string, number]] : []), ...(page.inCode && !page.publishedAt ? [] : [['history', 'History'] as [string, string]])]
   const shown = tabs.some(([name]) => name === tab) ? tab : 'overview'
   const beside = (to: string | undefined, name: string, icon: 'up' | 'down') => <button type="button" className="button calm small" aria-label={name} title={name} aria-disabled={!to} onClick={() => { if (to) go(pagePath(to)) }}><Icon name={icon} /></button>

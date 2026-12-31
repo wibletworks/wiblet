@@ -111,7 +111,7 @@ function Admin({ session, changed, signOut }: { session: Session & { me: NonNull
   const [, set, inSet] = /^\/settings\/([\w-]+)(?:\/(.+))?$/.exec(path) ?? []
   const setting = path === '/settings' ? settingsOf(session, site)[0]![1][0]![0] : set
   const inside = inSet && decodeURIComponent(inSet)
-  const editor = (id: string) => <Editor key={id} id={id} field={new URLSearchParams(search).get('field')} find={() => setFinding(true)} go={go} me={session.me} plugins={site?.plugins.filter((one) => one.screens.includes('page')).map((one) => one.name)} />
+  const editor = (id: string) => <Editor key={id} id={id} field={new URLSearchParams(search).get('field')} find={() => setFinding(true)} go={go} me={session.me} plugins={site?.plugins.filter((one) => !one.notLive && one.screens.includes('page')).map((one) => one.name)} />
   return (
     <WebsiteAt.Provider value={site?.website.notLive ? undefined : site?.website.url}><PluginsHere.Provider value={site?.plugins ?? NO_PLUGINS}><div className="app" onClick={follow}>
       <Menu site={site} session={session} signOut={signOut} find={() => setFinding(true)} at={{ path: setting ? `/settings/${setting}` : path, collection: collectionId, page: editing, plugin, pluginPage }} />
