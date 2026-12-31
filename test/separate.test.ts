@@ -16,17 +16,17 @@ test('a website runs from its own files, with no admin in them', async (t) => {
   await it.call('publish_page', { page: 'home', revision: 0 })
   const folder = mkdtempSync(join(tmpdir(), 'wiblet-alone-'))
   t.after(() => rmSync(folder, { recursive: true, force: true }))
-  for (const part of ['packages', 'sites', 'docs']) cpSync(join(root, part), join(folder, part), { recursive: true, filter: (from) => !from.includes('.wiblet') })
+  for (const part of ['packages', 'test/example', 'docs']) cpSync(join(root, part), join(folder, part), { recursive: true, filter: (from) => !from.includes('.wiblet') })
   mkdirSync(join(folder, 'node_modules'))
   for (const name of readdirSync(join(root, 'node_modules'))) {
     if (name === '@wiblet' || name === '.bin' || name.startsWith('.vite')) continue
     symlinkSync(name === 'wiblet' ? join(folder, 'packages/wiblet') : join(root, 'node_modules', name), join(folder, 'node_modules', name))
   }
-  mkdirSync(join(folder, 'sites/docs/.wiblet'), { recursive: true })
-  cpSync(join(it.folder, 'published.json'), join(folder, 'sites/docs/.wiblet/published.json'))
+  mkdirSync(join(folder, 'test/example/.wiblet'), { recursive: true })
+  cpSync(join(it.folder, 'published.json'), join(folder, 'test/example/.wiblet/published.json'))
   writeFileSync(join(folder, 'package.json'), '{ "type": "module" }')
 
-  const { url } = await startAlone(t, [join(folder, 'packages/wiblet/src/cli.ts'), 'dev'], { WIBLET_SITE_PORT: '0' }, join(folder, 'sites/docs'))
+  const { url } = await startAlone(t, [join(folder, 'packages/wiblet/src/cli.ts'), 'dev'], { WIBLET_SITE_PORT: '0' }, join(folder, 'test/example'))
   await it.admin.stop()
   const response = await fetch(url)
   assert.equal(response.status, 200)
@@ -80,7 +80,7 @@ test('a website reads what the first Wiblet published, and won’t touch a file 
   const folder = mkdtempSync(join(tmpdir(), 'wiblet-file-'))
   t.after(() => rmSync(folder, { recursive: true, force: true }))
   const file = join(folder, 'published.json')
-  const open = () => startSite({ root: join(root, 'sites/docs'), port: 0, key: keys.site, data: folder, watch: false })
+  const open = () => startSite({ root: join(root, 'test/example'), port: 0, key: keys.site, data: folder, watch: false })
   const content = { heading: 'From before', intro: 'x', start: { label: 'a', href: '/' }, guides: [], note: '' }
   writeFileSync(file, JSON.stringify({ home: { version: 'v', publishedAt: '2026-12-29T03:00:00.000Z', by: 'You', content } }))
   const site = await open()

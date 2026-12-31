@@ -25,7 +25,7 @@ The agent opens Wiblet in your browser. If people [sign in](signing-in.md) here,
 - **What to call it.** Its changes show as that name. Once people sign in, they show whose it is too, such as “Codex for Sam Lee”.
 - **What it can do.** It can edit and publish, edit but not publish, or only look. It doesn’t get the tools for the rest.
 
-**Start a new session with the agent now.** One that was already open may not have Wiblet’s tools.
+> **Start a new session with the agent now.** One that was already open may not have Wiblet’s tools.
 
 Then ask it for something, such as “Change the heading on the home page to Hello, and publish it”.
 
@@ -132,7 +132,7 @@ The website’s [plugins](plugins.md) add their own, with the plugin’s name in
 
 `deploys`, `get_commit`, `bring_in_commit`, `build_now`, `put_live`, `list_source` and `read_source` are only there on a server. On your own computer, an agent has the website’s folder. Some things stay with an owner, in the admin, so an agent has no tool for them: who can sign in, the website’s repository, and telling search engines about changes. Ask the owner to do it on the **People**, **Deploy** or **SEO** screen.
 
-**An agent never handles a secret.** If one is missing, ask an owner to set it under **Settings**, **Secrets**, and don’t ask for the value. Code that needs a new one [lists it in the site’s settings](building-a-website.md#ask-for-a-key-or-a-setting).
+> **An agent never handles a secret.** If one is missing, ask an owner to set it under **Settings**, **Secrets**, and don’t ask for the value. Code that needs a new one [lists it in the site’s settings](building-a-website.md#ask-for-a-key-or-a-setting).
 
 - **A page with `inCode`** has nothing to edit here. If it has a `source`, that’s the file to change in the website’s repository. `preview_page` still works on it.
 - **Entries work like pages.** Give an entry’s id, such as `posts/first-post`, to any tool that takes a `page`. To add one, call `create_entry`, then `save_draft` and `publish_page` with what it gives back. For many, use `save_entries` and `publish_pages`, or [a JSON file](moving-a-website.md#bring-many-entries-at-once).

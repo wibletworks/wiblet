@@ -34,7 +34,7 @@ They hold people’s names, email addresses and messages, so keep them as safe a
 
 ## Put one back
 
-**This replaces everything that’s there now,** on this server or a new one. On a new one, first put Wiblet’s folder, `.env` with the same `WIBLET_SITE_KEY`, and the two files in `backups` there.
+> **This replaces everything that’s there now,** on this server or a new one. On a new one, first put Wiblet’s folder, `.env` with the same `WIBLET_SITE_KEY`, and the two files in `backups` there.
 
 For the website:
 

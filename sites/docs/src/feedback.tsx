@@ -10,8 +10,8 @@ export const feedback = defineForm({
 })
 
 export const Feedback = () => (
-  <section className="feedback" aria-labelledby="feedback">
-    <h2 id="feedback">Did this guide leave something out?</h2>
+  <details className="feedback">
+    <summary>Did this guide leave something out?</summary>
     <Form form={feedback} />
-  </section>
+  </details>
 )

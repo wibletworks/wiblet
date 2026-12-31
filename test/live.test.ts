@@ -25,7 +25,7 @@ test('a live website runs on its own, and only publishing or deploying changes i
   mkdirSync(data)
   const deploy = async () => {
     rmSync(join(place, 'site'), { recursive: true, force: true })
-    renameSync(await buildSite({ root: join(root, 'sites/docs'), out: join(place, 'made') }), join(place, 'site'))
+    renameSync(await buildSite({ root: join(root, 'test/example'), out: join(place, 'made') }), join(place, 'site'))
   }
   // Node stops it from opening any file but its own, so it can't be leaning on the repository, node_modules or the admin.
   const database = await openDatabaseFor(t)

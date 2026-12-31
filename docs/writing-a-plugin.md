@@ -206,7 +206,7 @@ tables: [
 ],
 ```
 
-**Never edit one that has run on the live website.** Add another at the end. Wiblet notices an edit, doesn’t let that build go live, and says which one to put back. The draft website’s own database makes that plugin’s tables again, empty. On your own computer, delete `.wiblet/database` while you’re still making up your mind.
+> **Never edit one that has run on the live website.** Add another at the end. Wiblet notices an edit, doesn’t let that build go live, and says which one to put back. The draft website’s own database makes that plugin’s tables again, empty. On your own computer, delete `.wiblet/database` while you’re still making up your mind.
 
 **Only add things.** A new build and the one before it use the same tables for a moment, and people can go back to an older build. That build still works, because it doesn’t mind a table or a column that it doesn’t know. So Wiblet refuses SQL that might get in its way: removing or renaming something, a new rule on what’s there, such as `UNIQUE`, or a column that has to be filled in and has no `DEFAULT`. A table that’s new in the same change can have anything.
 
@@ -226,7 +226,7 @@ The name in front is the plugin’s, with `_` for each dash. You can read the ta
 
 With `reads: ['content']`, `context.content()` gives every page and entry that visitors can see: its `id`, `path`, `title`, `content` and `publishedAt`. On the draft website, that’s every draft too. It comes from the website itself, not from the database, so SQL can’t reach it.
 
-**This keeps mistakes in, not attackers out.** Plugins run in one process with the website, so add only ones that you’d trust with all of it.
+> **This keeps mistakes in, not attackers out.** Plugins run in one process with the website, so add only ones that you’d trust with all of it.
 
 ### Where the database is
 

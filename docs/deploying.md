@@ -56,7 +56,7 @@ An owner opens **Settings**, **Repository** in the admin and gives the repositor
 
 Commit `package-lock.json`, because Wiblet installs exactly what’s in it.
 
-**Building runs the repository’s code on your server.** Connect only one whose authors you trust. The build doesn’t get any of Wiblet’s settings, and packages can’t run install scripts. The draft website can only open its own files.
+> **Building runs the repository’s code on your server.** Connect only one whose authors you trust. The build doesn’t get any of Wiblet’s settings, and packages can’t run install scripts. The draft website can only open its own files.
 
 ## Push, bring it in, publish it
 

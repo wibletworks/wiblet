@@ -52,7 +52,7 @@ The redirect URI has to match to the letter: `https://` and not `http://`, with 
 
 ### Who can come in
 
-**Everyone that the provider lets in can join,** and then edit and publish like anyone else here. So choose at the provider who may use Wiblet. In Authentik that’s under the application’s **Policy / Group / User Bindings**. With a provider where anybody can have an account, such as Google, limit it there first, or it lets in anybody.
+> **Everyone that the provider lets in can join,** and then edit and publish like anyone else here. So choose at the provider who may use Wiblet. In Authentik that’s under the application’s **Policy / Group / User Bindings**. With a provider where anybody can have an account, such as Google, limit it there first, or it lets in anybody.
 
 - **Nobody becomes an owner that way.** An owner makes someone else one, on their page under **People**.
 - **If your address already has an account here,** Wiblet asks for that account’s password once, and connects the two. Someone could give themselves your address at the provider, so the address alone isn’t enough. It doesn’t matter whether the provider says that it’s verified.

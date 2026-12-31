@@ -123,7 +123,7 @@ test('a website brings an admin of its own, which works only with the website be
   writeFileSync(join(folder, 'package.json'), readFileSync(join(folder, 'package.json'), 'utf8').replace('"version"', '"wiblet": { "address": "https://admin.example.com" }, "version"'))
   const imported = spawnSync(process.execPath, [own, 'import', 'gear.json'], { cwd: folder, env: { PATH: process.env.PATH, ...env, BROWSER: 'none' }, encoding: 'utf8', timeout: 20000 })
   assert.match(imported.stderr, /no collection.*gear/i)
-  const { stderr } = spawnSync(process.execPath, [join(root, 'packages/wiblet/src/cli.ts'), 'import', join(folder, 'gear.json')], { cwd: join(root, 'sites/docs'), env: { PATH: process.env.PATH, WIBLET_ADMIN_PORT: admin, BROWSER: 'none' }, encoding: 'utf8', timeout: 20000 })
+  const { stderr } = spawnSync(process.execPath, [join(root, 'packages/wiblet/src/cli.ts'), 'import', join(folder, 'gear.json')], { cwd: join(root, 'test/example'), env: { PATH: process.env.PATH, WIBLET_ADMIN_PORT: admin, BROWSER: 'none' }, encoding: 'utf8', timeout: 20000 })
   assert.match(stderr, /belongs to another website, in .*mine/)
   // What plugins keep goes in the database here, and not in one that the terminal names.
   assert.deepEqual((await call('use_plugin', { plugin: 'forms', tool: 'list_answers', input: { form: 'contact' } })).answers, [])

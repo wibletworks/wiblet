@@ -6,11 +6,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { slugFrom } from 'wiblet/content'
+import { richOf } from 'wiblet/rich'
 import { operations } from '../apps/admin/src/operations.ts'
 import { JSDOM } from 'jsdom'
-import { addPackages, install, startAlone } from './install.ts'
+import { entries, toFiles } from '../sites/docs/guides.ts'
+import { addPackages, guides, install, startAlone } from './install.ts'
 
 const root = join(import.meta.dirname, '..')
+/** A guide as Wiblet writes it: only where the marks go is different. */
+const richTidy = (guide: string) => { const cut = guide.indexOf('\n\n') + 2; return guide.slice(0, cut) + richOf(guide.slice(cut)).tidy }
 const read = (name: string) => readFileSync(join(root, 'docs', name), 'utf8')
 
 test('the plugin in the guide works when someone copies it into a new website', async (t) => {
@@ -55,8 +59,23 @@ test('every link from one guide to another goes somewhere', () => {
   }
 })
 
+test('the guides go into Wiblet with every word, and come back as they were', async (t) => {
+  const it = await install(t, join(root, 'sites/docs'))
+  const given = entries()
+  const saved = (await it.call('save_entries', { collection: 'guides', entries: given })).body
+  assert.equal(saved.entries?.length, given.length, JSON.stringify(saved))
+  for (const file of readdirSync(join(root, 'docs'))) if (file.endsWith('.md')) assert.ok(given.some((one) => `${one.slug}.md` === file), `${file} is in none of the sections in sites/docs/guides.ts`)
+  const { pages } = (await it.call('publish_pages', { pages: saved.entries.map(({ id, revision }: any) => ({ page: id, revision })) })).body
+  assert.deepEqual(pages.filter((one: any) => !one.published), [])
+  const answer = await (await fetch(`${it.site.url}/api/guides?limit=100`)).json() as any
+  assert.deepEqual(answer.entries.map((one: any) => one.slug), given.map((one) => one.slug), 'in the order to read them')
+  for (const { slug, content } of answer.entries) if (content.body) assert.equal(`# ${content.title}\n\n${toFiles(content.body)}`, richTidy(read(`${slug}.md`)), slug)
+  // Again, and nothing changes.
+  assert.ok((await it.call('save_entries', { collection: 'guides', entries: given })).body.entries.every((one: any) => one.does === 'same'))
+})
+
 test('the docs website has every guide, every link in it goes somewhere, and it can be searched', async (t) => {
-  const it = await install(t)
+  const it = await install(t, join(root, 'sites/docs'), guides())
   const pages = new Map<string, Document>()
   const open = async (path: string) => { const { status, html } = await it.visit(path); assert.equal(status, 200, path); return new JSDOM(html).window.document }
   const queue = ['/guides/deploying']

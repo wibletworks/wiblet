@@ -7,10 +7,13 @@
   "scripts": {
     "dev": "wiblet dev",
     "build": "wiblet build",
-    "start": "wiblet start"
+    "start": "wiblet start",
+    "guides": "node guides.ts"
   },
   "dependencies": {
-    "marked": "^18.0.0",
+    "@fontsource/dm-mono": "^6.0.1",
+    "@fontsource/fraunces": "^6.0.3",
+    "@fontsource/public-sans": "^6.0.2",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "wiblet": "*"

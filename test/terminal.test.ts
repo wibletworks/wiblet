@@ -18,7 +18,7 @@ const run = (file: string, env: Record<string, string> = {}, args: string[] = []
 test('a port that another Wiblet has is named, with how to stop it', async (t) => {
   const it = await install(t)
   const port = (url: string) => new URL(url).port
-  const website = run(join(root, 'packages/wiblet/src/cli.ts'), { WIBLET_SITE_PORT: port(it.site.url) }, ['dev'], join(root, 'sites/docs'))
+  const website = run(join(root, 'packages/wiblet/src/cli.ts'), { WIBLET_SITE_PORT: port(it.site.url) }, ['dev'], join(root, 'test/example'))
   assert.equal(await website.stopped, 1)
   assert.match(website.said, new RegExp(`another Wiblet website is already using port ${port(it.site.url)}`))
   assert.match(website.said, /To stop it: {2}(kill \d+|press Ctrl\+C)/)

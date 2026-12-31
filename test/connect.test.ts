@@ -51,7 +51,7 @@ test('the whole website runs from a copy of what’s live, with nobody else arou
   const data = join(folder, '.wiblet')
   const copy = (more: object = {}) => copyContent({ root: folder, data, address: it.admin.url, say: () => assert.fail('it signed in already'), ...more })
   // The developer's own website is running already, and it's a new one as far as visitors to it know.
-  const mine = await startSite({ root: join(root, 'sites/docs'), port: 0, key: keys.site, data })
+  const mine = await startSite({ root: join(root, 'test/example'), port: 0, key: keys.site, data })
   t.after(() => mine.stop())
   const visit = async (path = '/') => (await fetch(mine.url + path)).text()
   assert.doesNotMatch(await visit(), /The real words/)
