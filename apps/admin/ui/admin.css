@@ -605,6 +605,16 @@ td .plain { text-align: left; }
 .bars .when { margin-left: 8px; }
 .bars .bar { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--ink) 7%, transparent); }
 .bars .bar span { display: block; height: 100%; border-radius: 3px; background: var(--action); }
+.filters { display: flex; flex-wrap: wrap; gap: 12px 24px; margin-bottom: 26px; }
+.filters .field { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0; }
+.filters .label { color: var(--soft); font-weight: 400; }
+.filters .choice { flex-wrap: wrap; margin: 0; }
+.filters .choice button { flex: none; white-space: nowrap; }
+.filters select { width: auto; max-width: 260px; margin: 0; }
+.filters[aria-busy] + .dashboard { opacity: 0.6; }
+.filter-set { display: grid; gap: 16px; padding-bottom: 20px; border: 0; border-bottom: 1px solid var(--line); }
+.filter-set legend { margin-bottom: 12px; font-weight: 600; }
+.filter-set > button { justify-self: start; }
 .dashboard { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 34px 44px; max-width: 1240px; }
 .dashboard section { position: relative; align-self: start; min-width: 0; }
 .dashboard section[data-wide], .dashboard .figures { grid-column: 1 / -1; }

@@ -8,7 +8,7 @@ import { offeredTo } from './api.ts'
 import { run, type Context } from './operations.ts'
 import { Problem } from './problem.ts'
 
-const INSTRUCTIONS = `Wiblet edits the content of a website and publishes it. To change a page: list_pages, get_page, save_draft, then publish_page. save_draft and publish_page need the revision you last read. For many entries at once, save_entries, then publish_pages. The design and layout live in the website's own React code, not here. Call show_work before you change that code, so people can see where you're working. To show someone numbers, build a dashboard: list_data, then save_dashboard. read_guide has the full guides.`
+const INSTRUCTIONS = `Wiblet edits the content of a website and publishes it. To change a page: list_pages, get_page, save_draft, then publish_page. save_draft and publish_page need the revision you last read. For many entries at once, save_entries, then publish_pages. The design and layout live in the website's own React code, not here. Call show_work before you change that code, so people can see where you're working. To show someone numbers, build a dashboard: list_data, then save_dashboard. change_dashboard changes some of one. read_guide has the full guides.`
 
 /** Said by an admin that someone runs beside the website's code, so that an agent with both never takes one for the other. */
 const HERE = ' This Wiblet runs on the person’s own computer, to try things on. Drafts, publishing and media here all stay on this computer. The real website has a Wiblet of its own, on its server.'

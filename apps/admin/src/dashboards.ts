@@ -1,6 +1,6 @@
 // Dashboards: a few numbers, charts and lists on a page of the admin. An agent or a person picks what's on one, and nobody writes code for it. A dashboard only says where each thing comes from, so what it shows is always from now.
 import { randomBytes } from 'node:crypto'
-import type { DataDescription, Gives } from 'wiblet'
+import { periodOf, type DataDescription, type Gives } from 'wiblet'
 import { slugFrom } from 'wiblet/content'
 import { z } from 'zod'
 import { everything, knownSite, toolInput, type Context } from './operations.ts'
@@ -8,25 +8,46 @@ import { Problem } from './problem.ts'
 
 const SHOWS = { number: ['number'], days: ['chart'], rows: ['table', 'bars'] } as const
 type Show = typeof SHOWS[keyof typeof SHOWS][number] | 'text'
-export interface DashboardBlock { show: Show; title?: string; text?: string; data?: string; input?: Record<string, string | number | boolean>; wide?: boolean }
-export interface ShownBlock extends DashboardBlock { /** What it says now. */ gives?: Gives[keyof Gives]; /** Why it can't say anything. */ trouble?: string }
-interface Version { title: string; blocks: DashboardBlock[]; by: string; at: string }
+type Value = string | number | boolean
+export interface DashboardBlock { id?: string; show: Show; title?: string; text?: string; data?: string; input?: Record<string, Value | { filter: string }>; wide?: boolean }
+/** What people can pick at the top. value null is all of them. */
+export interface DashboardFilter { name: string; title: string; options: { value: Value | null; title: string }[]; /** The value it opens on. */ start: Value | null }
+export interface ShownBlock extends DashboardBlock { id: string; /** What it says now. */ gives?: Gives[keyof Gives]; /** Why it can't say anything. */ trouble?: string }
+interface Version { title: string; blocks: DashboardBlock[]; filters?: DashboardFilter[]; by: string; at: string }
 interface Dashboard extends Version { revision: number; /** Only this person sees it. */ onlyFor?: string; /** Whoever made it, if people sign in. */ maker?: string; deletedAt?: string; /** What it was before, newest first. */ past: Version[] }
 export interface DashboardSummary { id: string; title: string; private: boolean; by: string; at: string }
-export interface DashboardDetails extends DashboardSummary { revision: number; blocks: ShownBlock[]; /** Whether whoever asks may make it private, or show it to everyone. */ canHide: boolean; past: { number: number; title: string; by: string; at: string; blocks: number }[] }
+export interface DashboardDetails extends DashboardSummary { revision: number; filters: DashboardFilter[]; blocks: ShownBlock[]; /** Whether whoever asks may make it private, or show it to everyone. */ canHide: boolean; past: { number: number; title: string; by: string; at: string; blocks: number }[] }
 export interface DataRow extends DataDescription { /** What goes in a block's data. */ data: string; /** Who it's from, by title. */ from: string; /** How a block can show it. */ show: readonly Show[] }
 
 const MOST = 24
 const PAST = 30
+const MOST_FILTERS = 4
+const aValue = z.union([z.string(), z.number(), z.boolean()])
+const partId = z.string().regex(/^[a-z0-9-]{1,40}$/, 'Use only small letters, digits and hyphens, 40 at most')
 const block = z.object({
+  id: partId.optional().describe('A short name to change it by later, such as visitors. Left out, it gets one'),
   show: z.enum(['number', 'chart', 'table', 'bars', 'text']).describe('How it looks. list_data says which ones each piece of data can have, and text is only words'),
-  title: z.string().max(100).optional().describe('What’s above it. Left out, it’s the data’s own title'),
+  title: z.string().max(100).optional().describe('What’s above it. Left out, it’s the data’s own title. Leave the period out of it if a filter sets that'),
   text: z.string().max(2000).optional().describe('The words, for text'),
   data: z.string().optional().describe('Where it comes from, such as posthog/visitors. It’s data in list_data'),
-  input: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional().describe('What that data takes, such as {"days": 7}'),
+  input: z.record(z.string(), z.union([aValue, z.object({ filter: z.string() }).strict()])).optional().describe('What that data takes, such as {"days": 7}. {"form": {"filter": "form"}} takes what’s picked in the filter called form. Data that takes days follows a filter called days by itself, unless days is here'),
   wide: z.boolean().optional().describe('Takes the whole width. Numbers sit side by side, and the rest are half as wide, two to a row'),
 }).strict()
 export const blocksInput = z.array(block).max(MOST).describe('Everything on it, in order. It replaces what’s there, so send all of it')
+export const filtersInput = z.array(z.object({
+  name: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/, 'Use only small letters, digits and _').describe('days for the period, or a name of your own, such as form'),
+  title: z.string().min(1).max(40).describe('What people read beside it, such as Period or Form'),
+  options: z.array(z.object({ value: aValue.nullable().describe('What the data gets. null leaves it out, for all of them'), title: z.string().min(1).max(60) }).strict()).min(2).max(20),
+  start: aValue.nullable().describe('The value it opens on'),
+}).strict()).max(MOST_FILTERS).describe('What people can pick at the top, such as the last 7, 30 or 90 days, or one form. It replaces the filters there are. Each has to change something, so give the parts what follows it in the same call')
+const before = partId.optional().describe('The id of the part that it goes in front of. Left out, it goes last')
+export const changesInput = z.array(z.union([
+  z.object({ add: block, before }).strict(),
+  z.object({ change: partId.describe('The id of the part'), to: block.extend({ show: block.shape.show.optional(), title: block.shape.title.nullable(), input: block.shape.input.nullable(), wide: block.shape.wide.nullable() }).describe('Only what’s different. null takes something away') }).strict(),
+  z.object({ move: partId.describe('The id of the part'), before }).strict(),
+  z.object({ remove: partId.describe('The id of the part') }).strict(),
+  z.object({ filters: filtersInput }).strict(),
+])).min(1).max(2 * MOST).describe('What to do, in order. All of it happens, or none of it')
 
 /** What Wiblet knows itself, for a website with no plugins too. */
 const OWN: Record<string, DataDescription & { /** It has no numbers to draw. */ onlyTable?: true; run: (context: Context) => Promise<Gives[keyof Gives]> }> = {
@@ -52,17 +73,80 @@ export async function listData(context: Context): Promise<DataRow[]> {
 }
 
 /** Finds what's wrong with what someone wants from some data, before anything asks for it. */
-function checkData(all: DataRow[], wanted: string | undefined, input: DashboardBlock['input'] = {}) {
+function checkData(all: DataRow[], wanted: string | undefined, input: Record<string, Value> = {}) {
   const found = all.find(({ data }) => data === wanted)
   if (!found) throw new Problem('invalid', `There’s no data called "${wanted ?? ''}". list_data lists the ones there are.`)
   const parsed = z.object(toolInput(found)).strict().safeParse(input)
   if (!parsed.success) throw new Problem('invalid', `${found.data}: ${parsed.error.issues.map((issue) => `${issue.path.join('.') || 'input'}: ${issue.message}`).join('. ')}`)
   return found
 }
-export async function getData(context: Context, wanted: string, input: DashboardBlock['input'] = {}, all?: DataRow[]): Promise<Gives[keyof Gives]> {
+export async function getData(context: Context, wanted: string, input: Record<string, Value> = {}, all?: DataRow[]): Promise<Gives[keyof Gives]> {
   const { data } = checkData(all ?? await listData(context), wanted, input)
   const [from = '', name = ''] = data.split('/')
   return from === 'wiblet' ? OWN[name]!.run(context) : context.website.pluginData(from, name, input)
+}
+
+/** Each part with a name to change it by. One that was made without gets the same name each time, until someone saves it. */
+function named(blocks: DashboardBlock[]) {
+  const taken = new Set(blocks.map(({ id }) => id))
+  return blocks.map((one): DashboardBlock & { id: string } => {
+    const base = slugFrom(one.data?.split('/')[1] ?? 'text').slice(0, 36) || 'part'
+    let id = one.id ?? base
+    for (let next = 2; !one.id && taken.has(id); next++) id = `${base}-${next}`
+    taken.add(id)
+    return { ...one, id }
+  })
+}
+type Picked = Record<string, Value | null>
+const startsAt = (filters: DashboardFilter[]): Picked => Object.fromEntries(filters.map(({ name, start }) => [name, start]))
+/** The names of the filters that a part goes by. */
+const follows = ({ input = {} }: DashboardBlock, { input: takes }: DataDescription) => [...Object.values<Value | { filter: string }>(input).flatMap((value) => (typeof value === 'object' ? value.filter : [])), ...(takes?.days && input.days === undefined ? ['days'] : [])]
+/** What a part asks its data for, with what's picked at the top. */
+function inputOf({ input = {} }: DashboardBlock, { input: takes }: DataDescription, picked: Picked) {
+  const all = Object.entries<Value | null | undefined | { filter: string }>({ ...(takes?.days && { days: picked.days }), ...input }).map(([name, value]) => [name, value && typeof value === 'object' ? picked[value.filter] : value] as const)
+  return Object.fromEntries(all.flatMap(([name, value]) => (value === null || value === undefined ? [] : [[name, value] as const])))
+}
+/** Finds what's wrong with a dashboard before it's saved, for everything that someone could pick on it. */
+function check(all: DataRow[], blocks: DashboardBlock[], filters: DashboardFilter[]) {
+  const wrong = (says: string) => new Problem('invalid', says)
+  for (const [index, { name, title, options, start }] of filters.entries()) {
+    if (filters.findIndex((one) => one.name === name) !== index) throw wrong(`There are two filters called ${name}.`)
+    if (options.some(({ value }, at) => options.findIndex((one) => String(one.value) === String(value)) !== at)) throw wrong(`${title} has the same option twice.`)
+    if (!options.some(({ value }) => value === start)) throw wrong(`${title} opens on ${JSON.stringify(start)}, and that isn’t one of its options.`)
+  }
+  const used = new Set<string>()
+  for (const [index, block] of blocks.entries()) {
+    const at = `Number ${index + 1} on the dashboard`
+    if (block.id && blocks.findIndex(({ id }) => id === block.id) !== index) throw wrong(`There are two parts with the id ${block.id}.`)
+    if (block.show === 'text') { if (!block.text?.trim() || block.data) throw wrong(`${at} is text, so it needs text and no data.`); continue }
+    if (block.text) throw wrong(`${at} has text, which is only for show: "text". Use title for what’s above it.`)
+    const row = all.find(({ data }) => data === block.data)
+    const by = row ? follows(block, row) : []
+    const gone = by.find((name) => name !== 'days' && !filters.some((one) => one.name === name))
+    if (gone) throw wrong(`${at} goes by a filter called ${gone}, and there isn’t one.`)
+    for (const name of by) used.add(name)
+    for (const { name, value, title } of [undefined, ...filters.filter(({ name }) => by.includes(name)).flatMap(({ name, title, options }) => options.map((one) => ({ name, value: one.value, title: `${title}: ${one.title}` })))].map((one) => one ?? { name: undefined, value: null, title: '' })) {
+      const input = row ? inputOf(block, row, { ...startsAt(filters), ...(name && { [name]: value }) }) : {}
+      const { show, gives, input: takes, goesBack } = checkData(all, block.data, input)
+      if (!show.includes(block.show)) throw wrong(`${at} is a ${block.show}, and ${block.data} gives ${{ number: 'one number', days: 'a number for each day', rows: 'a list' }[gives]}. It can be: ${show.join(', ')}.`)
+      if (takes?.days && takes.before) try { periodOf(input, goesBack === undefined ? {} : { goesBack }) } catch (error) { throw wrong(`${at}${title && `, with ${title}`}: ${(error as Error).message}`) }
+    }
+  }
+  return used
+}
+function idleFilter({ name, title }: DashboardFilter) {
+  return new Problem('invalid', name === 'days' ? `Nothing goes by the filter ${title}, because no part takes days, or each one has its own.` : `Nothing goes by the filter ${title}. Give a part {"filter": "${name}"} in its input, for what should follow it.`)
+}
+/** What someone picked. A web address only has words, so 7 can be "7", and all of them can be "". */
+function pickedOn(filters: DashboardFilter[], picks: Picked = {}): Picked {
+  const chosen = Object.entries(picks).map(([name, value]) => {
+    const filter = filters.find((one) => one.name === name)
+    if (!filter) throw new Problem('invalid', `This dashboard has no filter called "${name}". ${filters.length ? `It has: ${filters.map((one) => one.name).join(', ')}.` : 'It has none.'}`)
+    const option = filter.options.find((one) => String(one.value ?? '') === String(value ?? ''))
+    if (!option) throw new Problem('invalid', `${filter.title} can’t be ${JSON.stringify(value)}. It can be: ${filter.options.map((one) => JSON.stringify(one.value)).join(', ')}.`)
+    return [name, option.value] as const
+  })
+  return { ...startsAt(filters), ...Object.fromEntries(chosen) }
 }
 
 const key = (id: string) => `dashboard ${id}`
@@ -82,45 +166,50 @@ export function listDashboards(context: Context) {
   return { dashboards: which(false), deleted: which(true) }
 }
 
-export async function showDashboard(context: Context, id: string): Promise<DashboardDetails> {
+export async function showDashboard(context: Context, id: string, picks?: Picked): Promise<DashboardDetails> {
   const one = find(context, id)
+  const { filters = [] } = one
+  const picked = pickedOn(filters, picks)
   const asked = new Map<string, Promise<Gives[keyof Gives]>>()
   // With the website off, each part says so and the page still opens.
   const all = await listData(context).catch((error: unknown) => { if (error instanceof Problem) return error; throw error })
-  const blocks = await Promise.all(one.blocks.map(async (block): Promise<ShownBlock> => {
+  const blocks = await Promise.all(named(one.blocks).map(async (block): Promise<ShownBlock> => {
     if (block.show === 'text') return block
     // The same data twice, such as a list and its bars, is one question.
-    const name = JSON.stringify([block.data, block.input])
-    const title = block.title ?? (Array.isArray(all) ? all.find(({ data }) => data === block.data)?.title : undefined)
+    const row = Array.isArray(all) ? all.find(({ data }) => data === block.data) : undefined
+    const title = block.title ?? row?.title
     try {
       if (!Array.isArray(all)) throw all
-      if (!asked.has(name)) asked.set(name, getData(context, block.data!, block.input, all))
+      const input = row ? inputOf(block, row, picked) : {}
+      const name = JSON.stringify([block.data, input])
+      if (!asked.has(name)) asked.set(name, getData(context, block.data!, input, all))
       return { ...block, ...(title && { title }), gives: await asked.get(name)! }
     } catch (error) { if (!(error instanceof Problem)) throw error; return { ...block, ...(title && { title }), trouble: error.message } }
   }))
-  return { ...summary(id, one), revision: one.revision, blocks, canHide: !!who(context) && one.maker === who(context), past: one.past.map(({ title, by, at, blocks }, number) => ({ number, title, by, at, blocks: blocks.length })) }
+  return { ...summary(id, one), revision: one.revision, filters, blocks, canHide: !!who(context) && one.maker === who(context), past: one.past.map(({ title, by, at, blocks }, number) => ({ number, title, by, at, blocks: blocks.length })) }
 }
 
 function sameRevision(one: Dashboard, revision: number | undefined) {
   if (revision !== one.revision) throw new Problem('changed_since', `Someone changed this dashboard since you last read it (revision ${revision ?? 'left out'} is now ${one.revision}). Look at what’s there now, then try again.`)
 }
 
-export interface DashboardChange { dashboard?: string | undefined; revision?: number | undefined; title?: string | undefined; blocks?: DashboardBlock[] | undefined; private?: boolean | undefined }
-export async function saveDashboard(context: Context, { dashboard: given, revision, title, blocks, private: hide }: DashboardChange) {
-  if (blocks) {
-    const all = await listData(context)
-    for (const [index, block] of blocks.entries()) {
-      const at = `Number ${index + 1} on the dashboard`
-      if (block.show === 'text') { if (!block.text?.trim() || block.data) throw new Problem('invalid', `${at} is text, so it needs text and no data.`); continue }
-      if (block.text) throw new Problem('invalid', `${at} has text, which is only for show: "text". Use title for what’s above it.`)
-      const { show, gives } = checkData(all, block.data, block.input)
-      if (!show.includes(block.show)) throw new Problem('invalid', `${at} is a ${block.show}, and ${block.data} gives ${{ number: 'one number', days: 'a number for each day', rows: 'a list' }[gives]}. It can be: ${show.join(', ')}.`)
-    }
-  }
+const asItWas = ({ title, blocks, filters = [], by, at }: Dashboard): Version => ({ title, blocks, filters, by, at })
+
+export interface DashboardChange { dashboard?: string | undefined; revision?: number | undefined; title?: string | undefined; blocks?: DashboardBlock[] | undefined; filters?: DashboardFilter[] | undefined; private?: boolean | undefined }
+export async function saveDashboard(context: Context, { dashboard: given, revision, title, blocks, filters, private: hide }: DashboardChange) {
+  const all = blocks || filters ? await listData(context) : []
   const me = who(context)
   // From here on nothing waits, so nobody else's change gets in between.
   const old = given === undefined ? undefined : find(context, given)
   if (old) sameRevision(old, revision)
+  const next = { blocks: named(blocks ?? old?.blocks ?? []), filters: filters ?? old?.filters ?? [] }
+  if (blocks || filters) {
+    const used = check(all, next.blocks, next.filters)
+    const idle = next.filters.find(({ name }) => !used.has(name))
+    if (idle && filters) throw idleFilter(idle)
+    // The last part that went by one is gone, so there's nothing to pick any more.
+    next.filters = next.filters.filter(({ name }) => used.has(name))
+  }
   const called = (title ?? old?.title ?? '').trim()
   if (!called) throw new Problem('invalid', 'Give the dashboard a title.')
   if (hide !== undefined && hide !== !!old?.onlyFor) {
@@ -131,14 +220,32 @@ export async function saveDashboard(context: Context, { dashboard: given, revisi
   const id = given ?? `${slugFrom(called) || 'dashboard'}-${randomBytes(3).toString('hex')}`
   const { onlyFor, past = [], ...before } = old ?? {} as Partial<Dashboard>
   const isPrivate = hide ?? !!onlyFor
-  const next: Dashboard = {
+  context.store.keep(key(id), {
     ...(before.maker || me ? { maker: before.maker ?? me! } : {}), ...(isPrivate && { onlyFor: onlyFor ?? me! }),
-    title: called, blocks: blocks ?? old?.blocks ?? [], by: context.by, at: new Date().toISOString(), revision: (old?.revision ?? 0) + 1,
+    title: called, ...next, by: context.by, at: new Date().toISOString(), revision: (old?.revision ?? 0) + 1,
     // What was private stays so when the rest is shown to everyone.
-    past: onlyFor && !isPrivate ? [] : old && (title !== undefined || blocks) ? [{ title: old.title, blocks: old.blocks, by: old.by, at: old.at }, ...past].slice(0, PAST) : past,
-  }
-  context.store.keep(key(id), next)
+    past: onlyFor && !isPrivate ? [] : old && (title !== undefined || blocks || filters) ? [asItWas(old), ...past].slice(0, PAST) : past,
+  } satisfies Dashboard)
   return showDashboard(context, id)
+}
+/** Only some of its parts. Everything else stays as it is. */
+export async function changeDashboard(context: Context, id: string, revision: number, changes: z.infer<typeof changesInput>) {
+  const old = find(context, id)
+  sameRevision(old, revision)
+  let blocks = named(old.blocks)
+  let filters: DashboardFilter[] | undefined
+  const at = (part: string) => { const index = blocks.findIndex((one) => one.id === part); if (index < 0) throw new Problem('invalid', `There’s no part with the id ${part}. ${blocks.length ? `There’s: ${blocks.map((one) => one.id).join(', ')}.` : 'It has none.'}`); return index }
+  const put = (part: DashboardBlock, before: string | undefined) => { const place = before === undefined ? blocks.length : at(before); blocks = named(blocks.toSpliced(place, 0, part as typeof blocks[number])) }
+  for (const one of changes) {
+    if ('add' in one) put(one.add, one.before)
+    else if ('move' in one) { const part = blocks[at(one.move)]!; if (one.before !== one.move) { blocks = blocks.filter((each) => each !== part); put(part, one.before) } }
+    else if ('remove' in one) blocks = blocks.toSpliced(at(one.remove), 1)
+    else if ('change' in one) blocks = blocks.with(at(one.change), Object.fromEntries(Object.entries({ ...blocks[at(one.change)], ...one.to }).filter(([, value]) => value !== null && value !== undefined)) as unknown as typeof blocks[number])
+    else filters = one.filters
+  }
+  if (blocks.length > MOST) throw new Problem('invalid', `A dashboard has ${MOST} parts at most, and this would be ${blocks.length}.`)
+  // Someone else may have changed it by the time this is checked, and then it says so.
+  return saveDashboard(context, { dashboard: id, revision, blocks, filters })
 }
 export function deleteDashboard(context: Context, id: string) {
   const one = find(context, id)
@@ -155,6 +262,6 @@ export async function restoreDashboard(context: Context, id: string, number?: nu
   sameRevision(one, revision)
   const was = one.past[number]
   if (!was) throw new Problem('not_found', 'That one isn’t there any more. past in get_dashboard lists the ones there are.')
-  context.store.keep(key(id), { ...one, title: was.title, blocks: was.blocks, by: context.by, at: new Date().toISOString(), revision: one.revision + 1, past: [{ title: one.title, blocks: one.blocks, by: one.by, at: one.at }, ...one.past].slice(0, PAST) })
+  context.store.keep(key(id), { ...one, title: was.title, blocks: was.blocks, filters: was.filters ?? [], by: context.by, at: new Date().toISOString(), revision: one.revision + 1, past: [asItWas(one), ...one.past].slice(0, PAST) })
   return showDashboard(context, id)
 }

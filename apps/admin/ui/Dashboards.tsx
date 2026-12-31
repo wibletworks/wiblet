@@ -1,5 +1,5 @@
 // Dashboards: numbers, charts and lists about the website, on pages that agents and people put together. Everything on one is looked up when someone opens it.
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { Block } from 'wiblet'
 import { call, type Answer, type ApiError } from './api.ts'
 import { Piece } from './Plugin.tsx'
@@ -7,7 +7,8 @@ import { ago, Art, Copy, exactly, Icon, Notice, OutOfDate, useLook, useRepeating
 
 type Dashboard = Answer<'get_dashboard'>
 type Shown = Dashboard['blocks'][number]
-type Saved = Omit<Shown, 'gives' | 'trouble'>
+type Saved = Omit<Shown, 'gives' | 'trouble' | 'id'> & { id?: string }
+type Filter = Dashboard['filters'][number]
 type DataRow = Answer<'list_data'>['data'][number]
 type Summary = Answer<'list_dashboards'>['dashboards'][number]
 /** The website's plugins, for where a part leads. */
@@ -42,7 +43,7 @@ function Board({ blocks, still, lead, said, pick, picked }: { blocks: Shown[]; /
   const [flat, setFlat] = useState<ReadonlySet<string>>(new Set())
   const drawn = blocks.map((block, index) => {
     const { show, title, gives, trouble, data, wide } = block
-    const name = `${data} ${JSON.stringify(block.input)} ${show}`
+    const name = `${block.id} ${show}`
     const to = still || pick ? undefined : lead?.(data)
     const heading = title && <h2>{to ? <a href={to}>{title}</a> : title}</h2>
     const isDrawn = !still && !pick && !trouble && (show === 'chart' || show === 'bars')
@@ -106,7 +107,7 @@ function Starts({ start, busy }: { start: (title: string, blocks: Saved[]) => vo
   const visits = !all || all.some(({ data }) => data.startsWith('posthog/'))
   return <ul className="tiles">{STARTS.slice(visits ? 0 : 1).map(({ title, about, parts }) => {
     const there = parts.filter((part) => all?.some(({ data, show }) => data === part.data && show.includes(part.show)))
-    return <li key={title}><button type="button" disabled={busy || !all} onClick={() => start(title, there)}><Small blocks={all && there.map((part) => ({ ...part, title: all.find(({ data }) => data === part.data)!.title, ...says[part.data!] }))} /><strong>{title}</strong></button><span className="when">{about}</span></li>
+    return <li key={title}><button type="button" disabled={busy || !all} onClick={() => start(title, there)}><Small blocks={all && there.map((part, index) => ({ ...part, id: String(index), title: all.find(({ data }) => data === part.data)!.title, ...says[part.data!] }))} /><strong>{title}</strong></button><span className="when">{about}</span></li>
   })}{!visits && <li><a href="/settings/plugins/add/posthog"><span className="small-board" data-takes><span className="none"><Icon name="plugin" /> See who visits, what they open and where they come from</span></span><strong>{STARTS[0]!.title}</strong></a><span className="when">It takes the PostHog plugin. See how to add it.</span></li>}</ul>
 }
 
@@ -143,7 +144,7 @@ export function Dashboards({ go }: { go: (path: string) => void }) {
   )
 }
 
-export function DashboardScreen({ id, go, plugins, onServer, search }: { id: string; go: (path: string) => void; plugins: Known; onServer: boolean; search: string }) {
+export function DashboardScreen({ id, go, plugins, onServer, search }: { id: string; go: (path: string, instead?: boolean) => void; plugins: Known; onServer: boolean; search: string }) {
   const [now, setNow] = useState<Dashboard>()
   const [others, setOthers] = useState<Summary[]>([])
   const [failure, setFailure] = useState<ApiError>()
@@ -154,6 +155,26 @@ export function DashboardScreen({ id, go, plugins, onServer, search }: { id: str
   const take = (answer: Dashboard) => { setNow((before) => (before && before.revision > answer.revision ? before : answer)); setFailure(undefined); missed.current = 0 }
   const missed = useRef(0)
   const asked = useRef({ at: 0, waiting: false })
+  // What someone picked is in the address, so it's still so after a reload, and they can send it to someone.
+  const query = new URLSearchParams(search)
+  query.delete('change')
+  const picks = query.toString()
+  const wants = useRef(picks)
+  wants.current = picks
+  const get = async (): Promise<Dashboard> => {
+    const asks = wants.current
+    try {
+      const answer = await call('get_dashboard', { dashboard: id, ...(asks && { pick: Object.fromEntries(new URLSearchParams(asks)) }) })
+      return asks === wants.current ? answer : get()
+    } catch (error) {
+      if (!asks || (error as ApiError).code !== 'invalid') throw error
+      // It's a link from before the filters changed.
+      go(`/dashboards/${id}`, true)
+      return call('get_dashboard', { dashboard: id })
+    }
+  }
+  const [picking, setPicking] = useState(false)
+  const pickIn = ({ name, start }: Filter, value: Filter['start']) => { if (value === start) query.delete(name); else query.set(name, String(value ?? '')); const next = query.toString(); wants.current = next; setPicking(true); go(`/dashboards/${id}${next && `?${next}`}`, true); void get().then(take, setFailure).finally(() => setPicking(false)) }
   /** Everything again once a minute. In between, only if the dashboard itself changed, because that asks nobody else for anything. */
   const look = async () => {
     if (asked.current.waiting) return
@@ -163,15 +184,15 @@ export function DashboardScreen({ id, go, plugins, onServer, search }: { id: str
       setOthers(dashboards)
       if (Date.now() - asked.current.at < 55_000 && dashboards.find((one) => one.id === id)?.at === latest.current?.at) return
       asked.current.at = Date.now()
-      take(await call('get_dashboard', { dashboard: id }))
+      take(await get())
     } catch (error) { if (++missed.current > 1 || !latest.current) setFailure(error as ApiError) } finally { asked.current.waiting = false }
   }
   const latest = useRef(now)
   latest.current = now
   useRepeating(() => { if (!busy) void look() }, 60)
-  const act = async (work: Promise<Dashboard>) => { setBusy(true); try { take(await work); return true } catch (error) { setFailure(error as ApiError); return false } finally { setBusy(false); void look() } }
+  const act = async (work: Promise<Dashboard>) => { setBusy(true); try { const answer = await work; take(wants.current ? await get() : answer); return true } catch (error) { setFailure(error as ApiError); return false } finally { setBusy(false); void look() } }
   if (!now) return <div className="screen" aria-busy={!failure}>{failure ? <Notice tone="stop" title="This dashboard didn’t open"><p>{failure.message}</p><a className="button" href="/dashboards">See all dashboards</a></Notice> : <><div className="waiting" /><div className="waiting" /></>}</div>
-  const { revision, title, blocks } = now
+  const { revision, title, blocks, filters } = now
   const save = (change: object) => act(call('save_dashboard', { dashboard: id, revision, ...change }))
   /** Only what it's made of. What it says now is never saved. */
   const plain = blocks.map(({ gives: _, trouble: __, ...block }): Saved => block)
@@ -195,6 +216,7 @@ export function DashboardScreen({ id, go, plugins, onServer, search }: { id: str
         <div className="inside-tab">
           {failure && <Notice tone="stop" title="That didn’t work"><p>{failure.message}</p></Notice>}
           {said && <Notice title="Some numbers are missing"><p>{said} Wiblet asks again in a minute, and the rest is up to date.</p></Notice>}
+          {filters.length > 0 && <div className="filters" aria-busy={picking || undefined}>{filters.map((one) => <Pick key={one.name} filter={one} value={one.options.find(({ value }) => query.has(one.name) && String(value ?? '') === query.get(one.name))?.value ?? (query.has(one.name) ? null : one.start)} choose={(value) => pickIn(one, value)} />)}</div>}
           {blocks.length ? <Board blocks={blocks} said={said} lead={(data) => leadOf(data, plugins, onServer)} {...(changing && { pick: (index: number) => pick(index === picked ? undefined : index), picked })} />
             : <div className="to-start"><div><h2>What do you want to keep an eye on?</h2><p className="help">Pick one to start with, or press Change to add parts one by one. An agent can fill it too.</p></div><Starts busy={busy} start={(name, parts) => void save({ blocks: parts, ...(title === 'New dashboard' && { title: name }) }).then((saved) => { if (saved) setChanging(false) })} /></div>}
         </div>
@@ -214,13 +236,63 @@ function Box({ id, label, help, value, long, type = 'text', required, save }: { 
   const same = { id, value: typed ?? value, 'aria-describedby': help && `${id}-help`, onBlur: done, onChange: (event: { target: { value: string } }) => setTyped(event.target.value) }
   return <div className="field"><label htmlFor={id}>{label}</label>{help && <p className="help" id={`${id}-help`}>{help}</p>}{long ? <textarea {...same} rows={5} maxLength={2000} /> : <input {...same} type={type} maxLength={100} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); done() } }} />}</div>
 }
+/** What people pick at the top of a dashboard. A long list opens when someone presses it. */
+function Pick({ filter: { title, options }, value, choose }: { filter: Filter; value: Filter['start']; choose: (value: Filter['start']) => void }) {
+  if (options.length <= 5) return <Choice label={title} value={value} busy={false} options={options.map((one) => [one.value, one.title])} choose={choose} />
+  return <label className="field"><span className="label">{title}</span><select value={options.findIndex((one) => one.value === value)} onChange={(event) => choose(options[Number(event.target.value)]!.value)}>{options.map((one, index) => <option key={index} value={index}>{one.title}</option>)}</select></label>
+}
 const words = (name: string) => name.replace(/^./, (first) => first.toUpperCase()).replaceAll('_', ' ')
 type Input = NonNullable<Saved['input']>
+/** What a part's input says, or the filter that it goes by. */
+const goesBy = (one: Saved, name: string, filters: Filter[]) => { const value = one.input?.[name]; return typeof value === 'object' ? value.filter : name === 'days' && value === undefined && filters.some((each) => each.name === 'days') ? 'days' : undefined }
+type Takes = NonNullable<DataRow['input']>[string]
 const asGiven = (type: string, value: string) => (type === 'number' ? Number(value) : type === 'toggle' ? value === 'yes' : value)
+
+/** One of the few things that some data can be asked for. */
+const Of = ({ id, label, takes, value, busy, choose }: { id: string; label: string; takes: Takes; value: string; busy?: boolean; choose: (value: string) => void }) => <div className="field"><label htmlFor={id}>{label}</label><select id={id} value={value} disabled={busy} required={!takes.optional} onChange={(event) => choose(event.target.value)}>{(takes.optional || !value) && <option value="">{takes.optional ? 'All of them' : 'Choose one'}</option>}{takes.options!.map((one) => <option key={one.value} value={one.value}>{one.title}</option>)}</select></div>
+const days = (value: number) => (value === 1 ? '1 day' : `${value} days`)
+/** The filters of a dashboard that someone is changing, and the ones that its parts could go by. */
+function Filters({ now, plain, all, busy, save }: { now: Dashboard; plain: Saved[]; all: DataRow[]; busy: boolean; save: (change: object) => Promise<boolean> }) {
+  const { filters } = now
+  const taking = (name: string) => plain.flatMap((one, index) => { const takes = all.find(({ data }) => data === one.data)?.input?.[name]; return takes ? [{ one, index, takes }] : [] })
+  // Leaving out the newest days is for looking at an earlier period, and nobody picks that by itself.
+  const could = [...new Set(plain.flatMap((one) => Object.entries(all.find(({ data }) => data === one.data)?.input ?? {}).flatMap(([name, { type }]) => (type === 'toggle' || name === 'before' ? [] : [name]))))].filter((name) => !filters.some((one) => one.name === name))
+  const put = (next: Filter) => void save({ filters: filters.map((one) => (one.name === next.name ? next : one)) })
+  const pickable = (one: Filter, options: Filter['options']) => put({ ...one, options, start: options.some(({ value }) => value === one.start) ? one.start : options[0]!.value })
+  /** Everything it could be, if its data says so. */
+  const known = ({ name, options }: Filter) => { const all = taking(name)[0]?.takes.options; return all && options.every(({ value }) => value === null || all.some((one) => one.value === value)) ? all : undefined }
+  const [asking, ask] = useState<string>()
+  const [typed, setTyped] = useState('')
+  /** Each choice that someone typed. One that was there keeps its title. */
+  const read = (name: string, text: string, was: Filter['options'] = []): Filter['options'] => [...new Set(text.split(',').map((each) => each.trim()).filter(Boolean))].map((each) => { const value = taking(name)[0]?.takes.type === 'number' && !Number.isNaN(Number(each)) ? Number(each) : each; return was.find((one) => one.value === value) ?? { value, title: name === 'days' ? days(Number(each)) : each.slice(0, 60) } })
+  const make = (name: string, options: Filter['options']) => {
+    const parts = taking(name)
+    // A part that's about one thing on purpose stays so, unless they all are.
+    const open = parts.filter(({ one }) => one.input?.[name] === undefined)
+    const follow = new Set((open.length ? open : parts).map(({ index }) => index))
+    const every = name !== 'days' && [...follow].every((index) => parts.find((one) => one.index === index)!.takes.optional)
+    const given = [...(every ? [{ value: null, title: 'All' }] : []), ...options]
+    const start = name === 'days' ? given.find(({ value }) => value === 30) ?? given[0]! : given[0]!
+    return save({ filters: [...filters, { name, title: name === 'days' ? 'Period' : words(name), options: given, start: start.value }], blocks: plain.map((one, index) => { if (!follow.has(index)) return one; const { [name]: _, ...rest } = one.input ?? {} as Input; return { ...one, input: name === 'days' ? rest : { ...rest, [name]: { filter: name } } } }) })
+  }
+  const add = (name: string) => { const { options } = taking(name)[0]!.takes; if (name === 'days') void make(name, [7, 30, 90].map((value) => ({ value, title: days(value) }))); else if (options) void make(name, options); else { setTyped(''); ask(name) } }
+  return <>
+    {!filters.length && <p className="help">A filter lets whoever looks pick something at the top, such as another period. The parts go by what they pick, and it changes nothing for anyone else.</p>}
+    {filters.map((one) => <fieldset key={one.name} className="filter-set">
+      <legend>{one.title}</legend>
+      <Box id={`filter-${one.name}-title`} label="Title" required value={one.title} save={(title) => put({ ...one, title: title.slice(0, 40) })} />
+      {known(one) ? <div className="field" role="group" aria-label="What people can pick"><span className="label">What people can pick</span>{known(one)!.map((each) => { const on = one.options.some(({ value }) => value === each.value); return <label key={each.value} className="tick"><input type="checkbox" checked={on} disabled={busy || on && one.options.length <= 2} onChange={() => pickable(one, on ? one.options.filter(({ value }) => value !== each.value) : [...one.options, each])} /> {each.title}</label> })}</div> : <Box id={`filter-${one.name}-options`} label="What people can pick" help={one.name === 'days' ? 'Numbers of days, with commas between them' : 'With commas between them'} required value={one.options.flatMap(({ value }) => value ?? []).join(', ')} save={(text) => pickable(one, [...one.options.filter(({ value }) => value === null), ...read(one.name, text, one.options)])} />}
+      <div className="field"><label htmlFor={`filter-${one.name}-start`}>Opens on</label><select id={`filter-${one.name}-start`} disabled={busy} value={one.options.findIndex(({ value }) => value === one.start)} onChange={(event) => put({ ...one, start: one.options[Number(event.target.value)]!.value })}>{one.options.map(({ title }, index) => <option key={index} value={index}>{title}</option>)}</select></div>
+      <button type="button" className="button calm" disabled={busy} onClick={() => void save({ filters: filters.filter((each) => each !== one), blocks: plain.map((each) => { const kept = Object.entries(each.input ?? {}).flatMap(([name, value]) => (typeof value !== 'object' || value.filter !== one.name ? [[name, value] as const] : one.start === null ? [] : [[name, one.start] as const])); return each.input ? { ...each, input: Object.fromEntries(kept) } : each }) })}>Remove {one.title}</button>
+    </fieldset>)}
+    {asking ? <form onSubmit={(event) => { event.preventDefault(); void make(asking, read(asking, typed)).then((saved) => { if (saved) ask(undefined) }) }}><div className="field"><label htmlFor="filter-new">{words(asking)}: what people can pick</label><p className="help" id="filter-new-help">With commas between them. {taking(asking)[0]?.takes.description}</p><input id="filter-new" aria-describedby="filter-new-help" value={typed} required autoFocus onChange={(event) => setTyped(event.target.value)} /></div><div className="actions"><button type="submit" className="button main" disabled={busy || !typed.trim()}>Add it</button><button type="button" className="button" onClick={() => ask(undefined)}>Cancel</button></div></form>
+      : filters.length < 4 && (could.length > 0 ? <div className="to-add"><p className="when">Let people pick</p>{could.map((name) => <button key={name} type="button" disabled={busy} onClick={() => add(name)}>{name === 'days' ? 'Period' : words(name)}<span className="when">{taking(name).length === 1 ? 'For 1 part' : `For ${taking(name).length} parts`}</span><Icon name="add" /></button>)}</div> : !filters.length && <p className="help">Nothing on this dashboard can go by one yet. Add a part first, such as answers to a form.</p>)}
+  </>
+}
 
 /** Beside a dashboard that someone is changing: what to add, its settings, what it was before, and the part they picked. */
 function Side({ now, plain, picked, pick, busy, save, add, back, remove }: { now: Dashboard; plain: Saved[]; picked: number | undefined; pick: (index: number | undefined) => void; busy: boolean; save: (change: object) => Promise<boolean>; add: (block: Saved) => Promise<boolean>; back: (number: number) => void; remove: () => void }) {
-  const [tab, setTab] = useState<'add' | 'settings' | 'before'>('add')
+  const [tab, setTab] = useState<'add' | 'filters' | 'settings' | 'before'>('add')
   const [all, setAll] = useState<DataRow[]>()
   const [failure, setFailure] = useState<ApiError>()
   /** What takes something before it can say anything. */
@@ -238,7 +310,18 @@ function Side({ now, plain, picked, pick, busy, save, add, back, remove }: { now
           {one.show === 'text' && <Box id="part-text" label="Words" long required value={one.text ?? ''} save={(text) => change({ text })} />}
           <Box id="part-title" label="Title" value={one.title ?? from?.title ?? ''} save={(title) => { const { title: _, ...rest } = one; void save({ blocks: plain.map((each, index) => (index === picked ? { ...rest, ...(title && { title }) } : each)) }) }} />
           {from && from.show.length > 1 && <Choice label="How it looks" value={one.show} busy={busy} options={from.show.map((each) => [each, CALLED[each]] as [Shown['show'], string])} choose={(show) => change({ show })} />}
-          {Object.entries(from?.input ?? {}).map(([name, { type, description, optional }]) => <Box key={name} id={`part-${name}`} label={words(name)} help={description} type={type === 'number' ? 'number' : 'text'} required={!optional} value={String(one.input?.[name] ?? '')} save={(value) => { const { [name]: _, ...rest } = one.input ?? {} as Input; change({ input: value ? { ...rest, [name]: asGiven(type, value) } : rest }) }} />)}
+          {Object.entries(from?.input ?? {}).map(([name, takes]) => {
+            const { [name]: value, ...rest } = one.input ?? {} as Input
+            const set = (next: Input[string] | null) => change({ input: next === null || next === '' ? rest : { ...rest, [name]: next } })
+            const by = goesBy(one, name, now.filters)
+            // A period is a number, and only days can be one.
+            const could = now.filters.filter((each) => (each.name === 'days') === (name === 'days') && each.options.every((option) => option.value === null ? takes.optional : typeof option.value === (takes.type === 'number' ? 'number' : takes.type === 'toggle' ? 'boolean' : 'string')))
+            return <Fragment key={name}>
+              {(could.length > 0 || by) && <div className="field"><label htmlFor={`part-${name}-by`}>{words(name)}</label><select id={`part-${name}-by`} value={by ?? ''} disabled={busy} onChange={(event) => { const next = event.target.value; set(next === 'days' ? null : next ? { filter: next } : now.filters.find((each) => each.name === by)?.start ?? null) }}><option value="">Only for this part</option>{could.map((each) => <option key={each.name} value={each.name}>What’s picked in {each.title}</option>)}</select></div>}
+              {!by && (takes.options ? <Of id={`part-${name}`} label={words(name)} takes={takes} value={String(value ?? '')} busy={busy} choose={set} />
+                : <Box id={`part-${name}`} label={words(name)} help={takes.description} type={takes.type === 'number' ? 'number' : 'text'} required={!takes.optional} value={String(value ?? '')} save={(typed) => set(typed && asGiven(takes.type, typed))} />)}
+            </Fragment>
+          })}
           {!['number', 'text'].includes(one.show) && <Choice label="Width" value={!!one.wide} busy={busy} options={[[false, 'Half'], [true, 'Full']]} choose={(wide) => change({ wide })} />}
           <div className="actions">
             <button type="button" className="button" disabled={busy || !picked} onClick={() => move(-1)}><Icon name="up" /> Earlier</button>
@@ -252,13 +335,14 @@ function Side({ now, plain, picked, pick, busy, save, add, back, remove }: { now
   }
   return (
     <aside className="beside-it" aria-label="Change this dashboard">
-      <div className="views" role="group" aria-label="Panel">{([['add', 'Add'], ['settings', 'Settings'], ['before', 'Before']] as const).map(([key, label]) => <button key={key} type="button" aria-pressed={tab === key} onClick={() => { setTab(key); ask(undefined) }}>{label}</button>)}</div>
+      <div className="views" role="group" aria-label="Panel">{([['add', 'Add'], ['filters', 'Filters'], ['settings', 'Settings'], ['before', 'Before']] as const).map(([key, label]) => <button key={key} type="button" aria-pressed={tab === key} onClick={() => { setTab(key); ask(undefined) }}>{label}</button>)}</div>
       <div className="in">
         {tab === 'add' && (asking ? <Asking what={asking} busy={busy} stop={() => ask(undefined)} add={(block) => void add(block).then((saved) => { if (saved) ask(undefined) })} />
           : <>{failure && <Notice tone="stop" title="The website isn’t answering"><p>{failure.message}</p></Notice>}
             {!all && !failure && <div className="waiting" />}
             {[...Map.groupBy(all ?? [], (each) => each.from)].map(([from, rows]) => <div key={from} className="to-add"><p className="when">{from}</p>{rows.map((row) => <button key={row.data} type="button" title={row.description} disabled={busy} onClick={() => { if (Object.values(row.input ?? {}).some(({ optional }) => !optional)) ask(row); else void add({ show: row.show[0]!, data: row.data }) }}>{row.title}<span className="when">{CALLED[row.show[0]!]}</span><Icon name="add" /></button>)}</div>)}
             <div className="to-add"><p className="when">Your own words</p><button type="button" disabled={busy} onClick={() => ask('words')}>Text<span className="when">A note for whoever looks</span><Icon name="add" /></button></div></>)}
+        {tab === 'filters' && (all ? <Filters now={now} plain={plain} all={all} busy={busy} save={save} /> : <div className="waiting" />)}
         {tab === 'settings' && <>
           <Box id="dashboard-title" label="Title" required value={now.title} save={(title) => void save({ title })} />
           {now.canHide && <label className="tick"><input type="checkbox" checked={now.private} disabled={busy} onChange={() => void save({ private: !now.private })} /> Only I see it, and my agents</label>}
@@ -280,7 +364,7 @@ function Asking({ what, busy, add, stop }: { what: DataRow | 'words'; busy: bool
     <form onSubmit={send}>
       <h2>{what === 'words' ? 'Your own words' : what.title}</h2>
       {what === 'words' ? <div className="field"><label htmlFor="add-text">Words</label><textarea {...box('text')} rows={5} maxLength={2000} required autoFocus /></div>
-        : takes.map(([name, one]) => <div key={name} className="field"><label htmlFor={`add-${name}`}>{words(name)}{one.optional && ' (optional)'}</label><p className="help" id={`add-${name}-help`}>{one.description}</p>{one.type === 'toggle' ? <select {...box(name)} aria-describedby={`add-${name}-help`}><option value="">No answer</option><option value="yes">Yes</option><option value="no">No</option></select> : <input {...box(name)} aria-describedby={`add-${name}-help`} type={one.type === 'number' ? 'number' : 'text'} required={!one.optional} />}</div>)}
+        : takes.map(([name, one]) => <div key={name} className="field"><label htmlFor={`add-${name}`}>{words(name)}{one.optional && ' (optional)'}</label><p className="help" id={`add-${name}-help`}>{one.description}</p>{one.options ? <select {...box(name)} aria-describedby={`add-${name}-help`} required={!one.optional}><option value="">{one.optional ? 'All of them' : 'Choose one'}</option>{one.options.map((each) => <option key={each.value} value={each.value}>{each.title}</option>)}</select> : one.type === 'toggle' ? <select {...box(name)} aria-describedby={`add-${name}-help`}><option value="">No answer</option><option value="yes">Yes</option><option value="no">No</option></select> : <input {...box(name)} aria-describedby={`add-${name}-help`} type={one.type === 'number' ? 'number' : 'text'} required={!one.optional} />}</div>)}
       <div className="actions"><button type="submit" className="button main" disabled={busy || what === 'words' && !given.text?.trim()}>Add it</button><button type="button" className="button" onClick={stop}>Cancel</button></div>
     </form>
   )

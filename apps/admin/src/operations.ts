@@ -13,7 +13,7 @@ import { ADDRESS, asksAbout, asSaved, changedIn, GIVEN, isOnlyCode, isPart, isSe
 import { z } from 'zod'
 import { makeCopies, preparePicture, readPicture, sendMedia } from './media.ts'
 import { listChanges } from './activity.ts'
-import { blocksInput, deleteDashboard, getData, listDashboards, listData, restoreDashboard, saveDashboard, showDashboard } from './dashboards.ts'
+import { blocksInput, changeDashboard, changesInput, deleteDashboard, filtersInput, getData, listDashboards, listData, restoreDashboard, saveDashboard, showDashboard } from './dashboards.ts'
 import type { Deployments } from './deploys.ts'
 import { KNOWN } from './known-plugins.ts'
 import { overview } from './overview.ts'
@@ -1724,10 +1724,10 @@ export const operations = {
   }),
   get_dashboard: operation({
     title: 'Read a dashboard',
-    description: 'Gives a dashboard with what each part of it says now. gives has that, or trouble says why there’s nothing. past lists what it was before.',
-    input: { dashboard },
+    description: 'Gives a dashboard with what each part of it says now. gives has that, or trouble says why there’s nothing. past lists what it was before. If it has filters, pick shows it as someone sees it who picks something in them.',
+    input: { dashboard, pick: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])).optional().describe('The value picked in each filter, such as {"days": 7}. A filter that’s left out is on what it opens on') },
     reads: true,
-    run: (context, input) => showDashboard(context, input.dashboard),
+    run: (context, input) => showDashboard(context, input.dashboard, input.pick),
   }),
   list_data: operation({
     title: 'List what a dashboard can show',
@@ -1745,13 +1745,19 @@ export const operations = {
   }),
   save_dashboard: operation({
     title: 'Make or change a dashboard',
-    description: 'Makes a dashboard, or changes one if you give its id and revision. People who have it open see each change at once, so build a big one in a few steps. A block names where its data comes from, and never has the numbers itself. Put a few numbers first, then the charts, then the lists. It gives back what the dashboard shows now, so look for trouble in it. The admin has it at /dashboards/ and its id.',
+    description: 'Makes a dashboard, or changes one if you give its id and revision. People who have it open see each change at once, so build a big one in a few steps. A block names where its data comes from, and never has the numbers itself. Put a few numbers first, then the charts, then the lists. Give it filters when people may want to look at another period, form or page: the parts follow what’s picked. To change a few parts of one that’s there, use change_dashboard. It gives back what the dashboard shows now, so look for trouble in it. The admin has it at /dashboards/ and its id.',
     input: {
       dashboard: dashboard.optional(), revision: z.number().int().optional().describe('The revision you last read, to change one'),
-      title: z.string().max(100).optional().describe('What it’s called. A new one needs it'), blocks: blocksInput.optional(),
+      title: z.string().max(100).optional().describe('What it’s called. A new one needs it'), filters: filtersInput.optional(), blocks: blocksInput.optional(),
       private: z.boolean().optional().describe('Only the person you work for sees it, and their agents. Left out, a new one is for everyone who can open the admin'),
     },
     run: (context, input) => saveDashboard(context, input),
+  }),
+  change_dashboard: operation({
+    title: 'Change parts of a dashboard',
+    description: 'Changes only the parts that you name by their ids, which get_dashboard gives. Everything else stays as it is. It gives back what the dashboard shows now, so look for trouble in it.',
+    input: { dashboard, revision: z.number().int().describe('The revision you last read'), changes: changesInput },
+    run: (context, input) => changeDashboard(context, input.dashboard, input.revision, input.changes),
   }),
   delete_dashboard: operation({
     title: 'Delete a dashboard',

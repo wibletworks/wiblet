@@ -1738,6 +1738,28 @@ test('an owner changes who hears about a form, and one form’s addresses never 
   await shows('bookings@gigs.example')
 })
 
+test('someone gives a dashboard a filter, and picks something in it', async (t) => {
+  const it = await install(t, join(import.meta.dirname, 'gigs'))
+  await fetch(`${it.site.url}/_plugins/forms/send`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ _form: 'hire', _page: '/', _at: '1', _more: '', name: 'Ana' }) })
+  const { id } = (await it.call('save_dashboard', { title: 'Forms', blocks: [{ show: 'number', data: 'forms/answers' }, { show: 'number', data: 'forms/answers', input: { form: 'play' }, title: 'To play' }] })).body
+  const { document, press, box, until } = await openScreens(t, it.admin.url, `/dashboards/${id}?change`)
+  const numbers = () => [...document.querySelectorAll('.figures .says')].map((one) => one.textContent)
+  await until('the numbers', () => numbers().join() === '1last 30 days,0last 30 days')
+  await press('Filters')
+  await press('FormFor 2 parts')
+  await until('the picker', () => [...document.querySelectorAll('.filters button')].map((one) => one.textContent).join() === 'All,Hire the room,Play here')
+  await press('PeriodFor 2 parts')
+  await press('Play here')
+  await until('only what follows', () => numbers().join() === '0last 30 days,0last 30 days')
+  await press('7 days')
+  await until('both, for a week', () => numbers().join() === '0last 7 days,0last 7 days')
+  assert.equal(document.location.search, '?form=play&days=7', 'so that it can be sent to someone')
+  // A part can stop following.
+  await press('Change Answers to a form')
+  const by = await box('Form') as unknown as HTMLSelectElement
+  assert.equal(by.selectedOptions[0]!.textContent, 'What’s picked in Form')
+})
+
 test('someone puts a dashboard together, and sees an agent change it', async (t) => {
   const it = await install(t, join(import.meta.dirname, 'gigs'))
   const { document, press, follow, sees, type, box, choose, until } = await openScreens(t, it.admin.url, '/dashboards')
