@@ -9,9 +9,9 @@ export const feedback = defineForm({
   thanks: 'Thank you. Whoever looks after these guides will read it.',
 })
 
-export const Feedback = () => (
+export const Feedback = ({ ask }: { ask: string }) => (
   <details className="feedback">
-    <summary>Did this guide leave something out?</summary>
+    <summary>{ask}</summary>
     <Form form={feedback} />
   </details>
 )

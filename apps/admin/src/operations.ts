@@ -978,7 +978,7 @@ export const operations = {
       return {
         website: { ...status, name: site?.name, ...(context.deploys?.draftAddress() && { draft: context.deploys.draftAddress() }) },
         pages: site?.pages.map((one) => describe(context, one).summary) ?? [],
-        collections: site?.collections?.map((one) => ({ id: one.id, title: one.title, item: one.item, path: one.path, entries: entriesOf(context, one).length, waiting: pagesWaiting(context, { ...site, pages: [], collections: [one] }) })) ?? [],
+        collections: site?.collections?.map((one) => ({ id: one.id, title: one.title, item: one.item, path: one.path, entries: entriesOf(context, one).length, waiting: pagesWaiting(context, { ...site, pages: [], collections: [one], parts: (site.parts ?? []).filter(({ id }) => id === partId(one.id)) }) })) ?? [],
         parts: partsOf(site).map((one) => describe(context, one).summary),
         settings: site?.settings ?? [],
         leaving: leaving(context, site),

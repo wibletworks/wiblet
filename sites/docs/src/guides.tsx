@@ -26,6 +26,8 @@ export const guides = defineCollection({
   nested: 'flat',
   fields,
   titledBy: 'title',
+  options: { ask: field.text({ label: 'Question at the end', help: 'It opens the feedback form. Leave it empty to have no form.', optional: true }) },
+  start: { ask: 'Did this guide leave something out?' },
   seo: ({ summary }) => ({ description: summary }),
   component: GuidePage,
 })
@@ -55,7 +57,7 @@ const PARTS: Partial<RichParts> = {
   table: ({ children }) => <div className="table" tabIndex={0}><table>{children}</table></div>,
 }
 
-function GuidePage({ content, entry }: { content: Words; entry: EntryInfo }) {
+function GuidePage({ content, options, entry }: { content: Words; options: { ask: string }; entry: EntryInfo }) {
   const all = useEntries(guides)
   const tree = useTree(guides)
   const over = useParents(guides, entry)
@@ -84,7 +86,7 @@ function GuidePage({ content, entry }: { content: Words; entry: EntryInfo }) {
               {after && <a href={after.path} rel="next"><span>Next</span> {after.content.title}</a>}
             </nav>
           )}
-          {!under.length && <Feedback />}
+          {!under.length && options.ask && <Feedback ask={options.ask} />}
         </div>
         {headings.length > 1 && <nav className="contents" aria-labelledby="contents"><h2 id="contents">On this page</h2><Contents headings={headings} /></nav>}
       </div>

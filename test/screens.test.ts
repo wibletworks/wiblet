@@ -12,7 +12,7 @@ import * as Y from 'yjs'
 import { startHost } from 'wiblet/host'
 import { connectWebsite } from '../apps/admin/src/website.ts'
 import { startSite } from '../packages/wiblet/src/site.ts'
-import { addPackages, freePort, install, keys, plainWebsite, startAlone } from './install.ts'
+import { guides, addPackages, freePort, install, keys, plainWebsite, startAlone } from './install.ts'
 import { packShop, repository } from './repository.ts'
 import { openTab } from './tab.ts'
 
@@ -1587,6 +1587,89 @@ test('someone fills in a day, a number and a choice, beside an agent', async (t)
   await saved('no price', (one) => one.price === '')
   await screen.press('Publish')
   await screen.sees('Fill in a number.')
+})
+
+test('a writer and someone who looks after search run Wiblet’s own website, and never open its code', async (t) => {
+  const it = await install(t, join(root, 'sites/docs'), guides())
+  // They start where the admin opens, and only ever press what they see.
+  const { document, press, follow, sees, until, type, box } = await openScreens(t, it.admin.url)
+  const window = document.defaultView!
+  /** The box for a part of a list, which has the same label as the others. */
+  const write = async (field: string, value: string, which = 0) => {
+    const one = await until(`the box for ${field}`, () => document.querySelectorAll<HTMLInputElement>(`[data-field="${field}"] input`)[which])
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!.call(one, value)
+    one.dispatchEvent(new window.Event('input', { bubbles: true }))
+  }
+  const saved = async (page: string, has: (draft: any) => unknown) => until(`${page} saved`, async () => !!has((await it.call('get_page', { page })).body.draft))
+  const menu = (html: string) => [...html.matchAll(/<a href="([^"]*)"[^>]*>([^<]*)<\/a>/g)].map(([, to, words]) => [words, to])
+
+  // The writer: the menu and the footer.
+  await follow('Settings')
+  await sees('Settings for the website')
+  await write('menu.1.link', 'News')
+  await press('Add link')
+  await write('menu.2.link', 'Wiblet Works')
+  await write('menu.2.link', 'https://wiblet.example', 1)
+  await type('Words at the foot of each page', 'Written by people.')
+  await saved('_site', ({ menu, footer }) => menu[1].link.label === 'News' && menu[2]?.link.href === 'https://wiblet.example' && footer === 'Written by people.')
+  // The heading of the blog, which has no words of its own to write.
+  await follow('Settings')
+  await follow('Pages')
+  await follow('Blog')
+  await follow('Edit page')
+  await type('Heading', 'What’s new')
+  await saved('blog', ({ heading }) => heading === 'What’s new')
+  // The form under each guide, and the question that opens it.
+  document.querySelector<HTMLAnchorElement>('[aria-label="Back to Blog"]')!.click()
+  await follow('Forms')
+  await follow('The form')
+  await follow('Change the words')
+  await type('Question “What’s missing, or wrong?”', 'What should we fix?')
+  await saved('_forms.feedback', ({ ask_words }) => ask_words === 'What should we fix?')
+  await press('Collections')
+  await follow('Guides')
+  await until('its settings', () => document.querySelector<HTMLAnchorElement>('.list-screen header a.button')?.textContent === 'Settings' && document.querySelector<HTMLAnchorElement>('.list-screen header a.button')).then((one) => one!.click())
+  await type('Question at the end', 'Anything wrong here?')
+  await saved('_guides', ({ ask }) => ask === 'Anything wrong here?')
+  assert.match((await it.visit('/guides/backups')).html, /Did this guide leave something out\?/, 'visitors see none of it yet')
+
+  // Whoever looks after search: titles, what one page says there, its address, and a page that search engines should leave out.
+  await follow('Settings')
+  await until('the website’s settings', () => box('Website’s name'))
+  await press('Search')
+  await type('Title of each page', '{page}, from {site}')
+  await saved('_site', ({ site_titles }) => site_titles === '{page}, from {site}')
+  await follow('Settings')
+  await follow('Pages')
+  await follow('Blog')
+  await follow('Edit page')
+  await press('Search')
+  await type('Description', 'Short notes on what changed.')
+  await press('Settings')
+  await type('Address', '/news')
+  await saved('blog', ({ page_address, seo_description }) => page_address === '/news' && seo_description === 'Short notes on what changed.')
+  document.querySelector<HTMLAnchorElement>('[aria-label="Back to Blog"]')!.click()
+
+  // One publish for all of it.
+  await follow('Publish5')
+  await sees('Settings for Guides')
+  await press('Publish 5 changes')
+  await sees('It’s live')
+  const news = (await it.visit('/news')).html
+  assert.match(news, /<title>Blog, from Wiblet docs<\/title>.*<meta name="description" content="Short notes on what changed\.".*<h1>What’s new<\/h1>.*Written by people\./s)
+  assert.deepEqual(menu(/<nav aria-label="Docs">.*?<\/nav>/s.exec(news)![0]), [['Guides', '/guides/building-a-website'], ['News', '/blog'], ['Wiblet Works', 'https://wiblet.example']])
+  assert.equal((await fetch(`${it.site.url}/blog`, { redirect: 'manual' })).headers.get('location'), '/news')
+  assert.match((await it.visit('/guides/backups')).html, /<title>[^<]*, from Wiblet docs<\/title>.*Anything wrong here\?.*What should we fix\?/s)
+
+  // An address from an older website, which leads somewhere at once.
+  await follow('SEO')
+  await follow('Redirects')
+  await sees('Redirects work at once')
+  await press('New redirect')
+  await type('Old address', '/manual')
+  await type('Leads to', '/guides/building-a-website')
+  await press('Add it')
+  await until('it leads there', async () => (await fetch(`${it.site.url}/manual`, { redirect: 'manual' })).headers.get('location') === '/guides/building-a-website')
 })
 
 test('someone changes what a form says, from the form’s own page', async (t) => {

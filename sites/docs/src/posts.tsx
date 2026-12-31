@@ -40,12 +40,17 @@ export const blog = definePage({
   path: '/blog',
   source: 'sites/docs/src/posts.tsx',
   seo: { description: 'What’s new in Wiblet, and how its own website is made with it.' },
-  component: function Blog() {
+  options: {
+    heading: field.text({ label: 'Heading' }),
+    empty: field.text({ label: 'With no posts' }),
+  },
+  start: { heading: 'Blog', empty: 'There are no posts yet.' },
+  component: function Blog({ options }) {
     const all = useEntries(posts)
     return (
       <div className="blog">
-        <h1>Blog</h1>
-        {all.length ? <ul className="rows">{all.map((post) => <PostRow key={post.id} post={post} />)}</ul> : <p>There are no posts yet.</p>}
+        <h1>{options.heading}</h1>
+        {all.length ? <ul className="rows">{all.map((post) => <PostRow key={post.id} post={post} />)}</ul> : <p>{options.empty}</p>}
       </div>
     )
   },
