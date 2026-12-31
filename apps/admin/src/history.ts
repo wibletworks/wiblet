@@ -7,6 +7,13 @@ export interface Commit { commit: string; message: string; author: string; commi
 /** How many commits of the branch it knows. */
 export const KNOWN = 300
 
+/** GitHub's own words for a merge say nothing, and the title of the pull request comes after them. */
+export function sayMerge(message: string, more: string) {
+  const [, number] = /^Merge pull request #(\d+) from /.exec(message) ?? []
+  const title = more.trim().split('\n')[0]
+  return number && title ? `${title} (#${number})` : message
+}
+
 type Command = (name: string, args: string[], cwd?: string, lasts?: number) => Promise<string>
 
 export function openHistory({ folder, command }: { folder: string; command: Command }) {
@@ -15,8 +22,9 @@ export function openHistory({ folder, command }: { folder: string; command: Comm
   const paths = (inside: string) => (inside ? [`:/${inside}`, ':/package.json', ':/package-lock.json'] : [])
   const has = (commit: string) => git('cat-file', '-e', `${commit}^{commit}`).then(() => true, () => false)
   async function log(inside: string, ...which: string[]): Promise<Commit[]> {
-    const said = await git('log', '--format=%H%x00%s%x00%an%x00%cI%x1e', ...which, '--', ...paths(inside))
-    return said.split('\x1e').map((one) => one.trim()).filter(Boolean).map((one) => { const [commit = '', message = '', author = '', committedAt = ''] = one.split('\0'); return { commit, message, author, committedAt } })
+    // Only the states that the branch itself was in. What happened on another branch arrives with its merge.
+    const said = await git('log', '--first-parent', '--format=%H%x00%s%x00%an%x00%cI%x00%b%x1e', ...which, '--', ...paths(inside))
+    return said.split('\x1e').map((one) => one.trim()).filter(Boolean).map((one) => { const [commit = '', message = '', author = '', committedAt = '', more = ''] = one.split('\0'); return { commit, message: sayMerge(message, more), author, committedAt } })
   }
   return {
     has,

@@ -114,7 +114,13 @@ a.button { color: inherit; text-decoration: none; }
 .builds li > div:first-child span { color: var(--soft); font-size: 14px; }
 .builds strong { font-weight: 600; overflow-wrap: anywhere; }
 .builds .actions { justify-content: end; }
-.builds li > :is(details, .help) { grid-column: 1 / -1; }
+.builds .states { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.builds .states:empty { display: none; }
+.builds li > .actions { grid-column: 3; }
+.switch { display: grid; gap: 4px; max-width: 76ch; margin: 4px 0 6px; padding: 14px 16px; border-radius: 10px; background: var(--desk); }
+.switch p:empty { display: none; }
+.builds .switch .actions { justify-content: start; margin-top: 8px; }
+.builds li > :is(details, .help, .switch) { grid-column: 1 / -1; }
 .builds summary { width: max-content; color: var(--soft); font-size: 14px; cursor: pointer; }
 /* What's waiting to go live. */
 .publish > header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
@@ -463,7 +469,7 @@ td .plain { text-align: left; }
   .places section { padding-right: 0; }
   .places section + section { padding-left: 0; border: 0; border-top: 1px solid var(--line); }
   .builds { grid-template-columns: minmax(0, 1fr) auto; }
-  .builds .actions { grid-column: 1 / -1; justify-content: start; }
+  .builds li > .actions { grid-column: 1 / -1; justify-content: start; }
   .builds .actions:empty { display: none; }
   .changes { grid-template-columns: auto minmax(0, 1fr) auto; }
   .changes > li > .button { grid-column: 2; justify-self: start; margin-top: 8px; }

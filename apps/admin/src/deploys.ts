@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, wri
 import { join, resolve, sep } from 'node:path'
 import { Readable } from 'node:stream'
 import { setTimeout as wait } from 'node:timers/promises'
-import type { Content, Fault } from 'wiblet'
+import type { Content, Fault, SiteDescription } from 'wiblet'
 import { startHost, testLink, type BuildAbout, type HostState } from 'wiblet/host'
 import { startLocalDatabase } from 'wiblet/local-database'
 import { openSecrets } from 'wiblet/secrets'
@@ -13,7 +13,7 @@ import type { openMedia } from 'wiblet/media'
 import { mediaIn } from 'wiblet/content'
 import { sendMedia, sendNeeded } from './media.ts'
 import { openDrawing, standIns } from './drawing.ts'
-import { openHistory, type Commit } from './history.ts'
+import { openHistory, sayMerge, type Commit } from './history.ts'
 import { Problem } from './problem.ts'
 import { openSource } from './source.ts'
 import type { Store } from './store.ts'
@@ -40,7 +40,22 @@ export interface Build {
   problems?: PageProblem[]
 }
 export interface Place { url: string; /** Which build it runs. */ now?: string; /** Why it can't be used. */ trouble?: string; /** What has gone wrong for visitors since it started. */ faults?: Fault[] }
-export interface Deploys { repository?: Repository; /** The repository that was asked for, while Wiblet waits to be let in. It carries on by itself once its key is there. */ asked?: Asked; /** For a private repository: what lets Wiblet read it. */ key?: string; /** Why the repository can't be read. */ trouble?: string; test?: Place & { /** Lets a browser in, for five minutes. */ link: string }; live: Place; builds: Build[] }
+/** A commit of the branch, and where it is. */
+export interface CommitRow extends Commit {
+  /** Its newest build, if there's been one that's still known. */
+  build?: string
+  state?: Build['state']
+  doing?: Build['doing']
+  log?: string
+  problems?: PageProblem[]
+  draft?: true
+  live?: true
+  /** It isn't one of the branch's commits that Wiblet lists, because it's older, or isn't on the branch any more. */
+  elsewhere?: true
+}
+/** The commit that someone put on draft themselves. Newer ones don't take its place. */
+export interface Picked { commit: string; by: string; at: string }
+export interface Deploys { /** The branch's commits that can change the website, newest first. */ commits: CommitRow[]; /** There are more than these. */ moreCommits?: true; picked?: Picked; /** Why the last commit that someone picked isn't on draft. */ notPicked?: string; repository?: Repository; /** The repository that was asked for, while Wiblet waits to be let in. It carries on by itself once its key is there. */ asked?: Asked; /** For a private repository: what lets Wiblet read it. */ key?: string; /** Why the repository can't be read. */ trouble?: string; test?: Place & { /** Lets a browser in, for five minutes. */ link: string }; live: Place; builds: Build[] }
 
 /** Code that's on draft and not live. */
 export interface CodeWaiting extends Commit {
@@ -128,6 +143,8 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
   let local: Awaited<ReturnType<typeof startLocalDatabase>> | undefined
   let testing: Website | undefined
   let trouble: { repository?: string; test?: string } = {}
+  /** Why the last commit that someone picked isn't on draft. */
+  let pickTrouble: string | undefined
   let stopped = false
   let timer: ReturnType<typeof setTimeout> | undefined
   let working: Promise<void> | undefined
@@ -156,6 +173,7 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
   const history = openHistory({ folder: join(place, 'history'), command })
   /** The newest commit whose history is here. */
   let knows: string | undefined
+  let commits: Commit[] = []
 
   async function makeKey() {
     mkdirSync(join(place, 'home'), { recursive: true })
@@ -232,6 +250,8 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
     rmSync(code, { recursive: true, force: true })
     history.forget()
     knows = undefined
+    commits = []
+    for (const name of ['picked', 'followed']) store.keep(name, undefined)
     getting.clear()
     await clear()
   }
@@ -240,7 +260,7 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
     const live = await website.builds().catch(() => undefined)
     if (!live) return
     const kept = new Set([...builds().filter((one) => one.state === 'ready'), ...live.builds].map(({ id }) => `${id}.tgz`))
-    for (const name of existsSync(place) ? readdirSync(place) : []) if (name.endsWith('.tgz') && !kept.has(name)) rmSync(join(place, name))
+    for (const name of existsSync(place) ? readdirSync(place) : []) if (/\.(tgz|json)$/.test(name) && !kept.has(name.replace(/json$/, 'tgz'))) rmSync(join(place, name))
   }
 
   async function build(from: Repository, commit: string) {
@@ -259,7 +279,8 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
       await step('git', ['fetch', '-q', '--depth', '1', '--', from.address, commit], code).catch(() => step('git', ['fetch', '-q', '--depth', '50', '--', from.address, `refs/heads/${from.branch}`], code))
       await command('git', ['checkout', '-q', '-f', commit], code)
       await command('git', ['clean', '-ffdxq'], code)
-      const [message = '', author = '', at = ''] = (await command('git', ['log', '-1', '--format=%s%x00%an%x00%cI'], code)).trim().split('\0')
+      const [said = '', author = '', at = '', more = ''] = (await command('git', ['log', '-1', '--format=%s%x00%an%x00%cI%x00%b'], code)).trim().split('\0')
+      const message = sayMerge(said, more)
       setBuild(id, { message, author, committedAt: at })
       changed()
       const folder = resolve(code, from.folder)
@@ -279,8 +300,7 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
       writeFileSync(join(out, 'package.json'), JSON.stringify({ ...about, wiblet: { ...about.wiblet, commit, message, author, from: whichCode(from) } satisfies BuildAbout }, null, 2))
       await command('tar', ['-czf', packed(id), '-C', out, '.'])
       doing('draft')
-      const { problems } = await send(testing, id)
-      store.keep('on_draft', id)
+      const problems = await toDraft(id)
       await fillBuild()
       finish('ready', (await testing?.check()) ?? problems)
     } catch (error) {
@@ -290,11 +310,25 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
       finish('failed')
     }
     // Only the newest few can still be put live from here. The live website keeps its own last ones.
-    const old = new Set(['ready', 'failed'].flatMap((state) => builds().filter((one) => one.state === state).slice(KEPT)))
+    const old = new Set(['ready', 'failed'].flatMap((state) => builds().filter((one) => one.state === state).slice(KEPT)).filter(({ id }) => id !== store.kept('on_draft')))
     store.keep('builds', builds().filter((one) => !old.has(one)))
     await clear()
   }
 
+  /** Has the draft website run a build. The one before it stays if the admin can't work with this one. */
+  async function toDraft(id: string) {
+    const before = onDraft()
+    const { problems } = await send(testing, id)
+    try { writeFileSync(sitePlace(id), JSON.stringify((await testing!.describe()).site)) } catch (error) {
+      if (!(error instanceof Problem) || error.code !== 'website_refused') throw error
+      if (before && before !== id) await send(testing, before).catch(() => undefined)
+      throw new Problem('invalid', 'This commit has another version of Wiblet than this admin works with, so it can’t go on draft. What’s there now stays.')
+    }
+    store.keep('on_draft', id)
+    return problems
+  }
+  /** What a build's code has, to tell what would change before anyone switches to it. */
+  const sitePlace = (id: string) => join(place, `${id}.json`)
   /** Gives a website a build, unless it has it, and has it take over. */
   async function send(to: Website | undefined, id: string) {
     if (!to) throw new Problem('website_off', trouble.test ?? 'The draft website isn’t running.')
@@ -375,6 +409,17 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
     }
   }
 
+  /** Puts a commit on draft, with the build that it has or a new one. */
+  async function putThere(from: Repository, commit: string) {
+    const had = builds().find((one) => one.commit === commit)
+    if (had?.id === onDraft() && had) return
+    if (had?.state !== 'ready' || !existsSync(packed(had.id))) return build(from, commit)
+    const problems = await toDraft(had.id)
+    await fillBuild()
+    const now = (await testing?.check()) ?? problems
+    setBuild(had.id, { problems: now.length ? now : undefined })
+    changed()
+  }
   /** The build that the draft website runs, whether or not it's running now. */
   const onDraft = () => (repository() ? store.kept<string>('on_draft') ?? builds().find((one) => one.state === 'ready')?.id : undefined)
   /** Looks for a new commit, builds it, and keeps the draft website's content up to date. One at a time. */
@@ -392,12 +437,19 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
         else {
           delete trouble.repository
           // Without it, only what the commits say is missing.
-          if (knows !== found.commit) await history.update(from.address, from.branch).then(() => { knows = found.commit; changed() }, (error) => { if (!(error instanceof Trouble)) throw error })
+          if (knows !== found.commit) await history.update(from.address, from.branch).then(async () => { commits = await history.list(from.folder); knows = found.commit; changed() }, (error) => { if (!(error instanceof Trouble)) throw error })
           if (stopped) return
+          const now = onDraft()
           // A backup of the admin leaves out the builds, so there may be none to run any more.
-          const was = onDraft()
-          const lost = !!was && !existsSync(packed(was)) && !!testing && !(await testing.builds()).now
-          if (rebuild || lost || builds()[0]?.commit !== found.commit) await build(from, found.commit)
+          const lost = !!now && !existsSync(packed(now)) && !!testing && !(await testing.builds()).now
+          const picked = store.kept<Picked>('picked')
+          // A commit that changes nothing here, such as in another folder, isn't worth a build.
+          const newest = commits[0]?.commit ?? found.commit
+          if (rebuild) { store.keep('followed', newest); await build(from, found.commit) }
+          else if (lost) await build(from, builds().find((one) => one.id === now)?.commit ?? newest)
+          // From before Wiblet knew which commits matter, when it built every one.
+          else if (!picked && !store.kept('followed') && builds()[0]?.commit === found.commit) store.keep('followed', newest)
+          else if (!picked && store.kept('followed') !== newest) { store.keep('followed', newest); await putThere(from, newest) }
         }
       } catch (error) {
         if (!(error instanceof Trouble)) throw error
@@ -484,22 +536,65 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
       return problems
     },
     async disconnect() { store.keep('repository', undefined); store.keep('repository_asked', undefined); await host?.stop(); await local?.stop(); host = testing = local = undefined; await working; await forget(); trouble = {} },
-    async state(owner: boolean): Promise<Deploys> {
+    /** The commit that this names, if it's one that the branch has or that was built from it. A repository's host may give out others too, such as from someone else's copy of it. */
+    findCommit(name: string): Commit | undefined {
+      const all = [...commits, ...builds()].filter(({ commit }) => /^[0-9a-f]{7,64}$/.test(name) && commit.startsWith(name))
+      return new Set(all.map(({ commit }) => commit)).size === 1 ? all[0] : undefined
+    },
+    /** What the code of a commit has, if it has been built and is still here. */
+    siteOf(commit: string): SiteDescription | undefined {
+      const one = builds().find((each) => each.commit === commit && existsSync(sitePlace(each.id)))
+      return one && JSON.parse(readFileSync(sitePlace(one.id), 'utf8'))
+    },
+    /** Puts a commit on draft and keeps it there, or goes back to the newest one. It goes on by itself. */
+    pick(commit: string | undefined, by: string) {
+      const from = repository()
+      if (!from) throw new Problem('invalid', 'Connect the website’s repository first.')
+      if (builds()[0]?.state === 'building') throw new Problem('invalid', 'Another commit is on its way to draft. Try again once it’s there.')
+      const before = store.kept<Picked>('picked')
+      pickTrouble = undefined
+      if (!commit) { store.keep('picked', undefined); store.keep('followed', undefined); changed(); return void look() }
+      store.keep('picked', { commit, by, at: new Date().toISOString() } satisfies Picked)
+      changed()
+      const mine = (working ?? Promise.resolve()).then(async () => {
+        await openTest()
+        await putThere(from, commit).catch((error: unknown) => { if (!(error instanceof Problem)) throw error; pickTrouble = error.message })
+        // Draft stays where it was if that didn't work.
+        if (builds().find((one) => one.id === onDraft())?.commit !== commit && store.kept<Picked>('picked')?.commit === commit) { store.keep('picked', before); changed() }
+      }).catch((error) => { if (!stopped) console.error(error) })
+      working = mine
+      void mine.finally(() => { if (working === mine) working = undefined })
+    },
+    async state(owner: boolean, most = 30): Promise<Deploys> {
       const [from, waits] = [repository(), asked()]
       const [live, testNow, faults] = await Promise.all([about(website), testing ? about(testing) : undefined, website.describe().then((one) => one.faults, () => undefined)])
       const key = owner ? await makeKey() : undefined
       const known = builds()
       // The live website may run one that has gone from here.
       const others = live.builds.filter((one) => !known.some(({ id }) => id === one.id)).map((one): Build => ({ id: one.id, commit: one.commit ?? '', message: one.message ?? '', author: one.author ?? '', committedAt: one.builtAt ?? '', startedAt: one.builtAt ?? '', state: 'ready' }))
+      const picked = store.kept<Picked>('picked')
+      const every = [...known, ...others]
+      const row = (one: Commit): CommitRow => {
+        // The one that runs somewhere says more than a newer try.
+        const its = every.filter(({ commit }) => commit === one.commit)
+        const build = its.find(({ id, state }) => state === 'building' || id === testNow?.now) ?? its.find(({ id }) => id === live.now) ?? its[0]
+        const { commit, message, author, committedAt } = one
+        return { commit, message, author, committedAt, ...(build && { build: build.id, state: build.state, ...(build.doing && { doing: build.doing }), ...(build.log && { log: build.log }), ...(build.problems && { problems: build.problems }) }), ...(its.some(({ id }) => id === testNow?.now) && { draft: true as const }), ...(its.some(({ id }) => id === live.now) && { live: true as const }) }
+      }
+      const shown = commits.slice(0, most)
+      // What runs somewhere is always in the list, and so is one that's being built.
+      const missing = every.filter((one, index) => one.commit && !shown.some(({ commit }) => commit === one.commit) && (one.id === testNow?.now || one.id === live.now || index === 0 && one.state !== 'ready')).filter((one, index, all) => all.findIndex(({ commit }) => commit === one.commit) === index)
       return {
-        ...(from ? { repository: from } : waits && { asked: waits }), ...(key && { key }), ...(trouble.repository && { trouble: trouble.repository }),
+        commits: from ? [...shown.map(row), ...missing.map((one) => ({ ...row(one), ...(!commits.some(({ commit }) => commit === one.commit) && { elsewhere: true as const }) }))] : [],
+        ...(from && commits.length > most && { moreCommits: true as const }), ...(from && picked && { picked }),
+        ...(from ? { repository: from } : waits && { asked: waits }), ...(key && { key }), ...(trouble.repository && { trouble: trouble.repository }), ...(pickTrouble && { notPicked: pickTrouble }),
         ...(from && test && { test: { url: test.address, link: testLink(test.address, passes()), ...(testNow?.now && { now: testNow.now }), ...((trouble.test ?? testNow?.trouble) && { trouble: trouble.test ?? testNow!.trouble! }) } }),
         live: { url: website.url, ...(live.now && { now: live.now }), ...(live.trouble && { trouble: live.trouble }), ...(faults && { faults }) },
         builds: [...known, ...others],
       }
     },
     /** Builds the newest commit, even if it's been built before. */
-    rebuild() { if (!repository()) throw new Problem('invalid', 'Connect the website’s repository first.'); void look(true) },
+    rebuild() { if (!repository()) throw new Problem('invalid', 'Connect the website’s repository first.'); store.keep('picked', undefined); pickTrouble = undefined; void look(true) },
     async putLive(id: string) {
       const one = builds().find((each) => each.id === id)
       if (one && one.state !== 'ready') throw new Problem('invalid', one.state === 'failed' ? 'That build failed, so it can’t go live.' : 'That build isn’t finished yet.')
@@ -522,6 +617,8 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
     drafted: () => fillLater(1000),
     /** Someone may no longer see the draft website, so everybody comes in from the admin again. */
     shut: () => store.keep('passes', randomBytes(12).toString('base64url')),
+    /** Looks at the repository now, without waiting for its turn. */
+    look: () => look(),
     /** Settles once everything asked for so far is done. */
     idle: async () => { while (working) await working },
     async stop() { stopped = true; clearTimeout(timer); clearTimeout(fillSoon); stopping.abort(); drawing.stop(); await host?.stop(); await working?.catch(() => undefined); await filling; await host?.stop(); await local?.stop() },

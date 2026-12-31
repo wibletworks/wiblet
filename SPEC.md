@@ -67,6 +67,7 @@ Each step gets used on Wiblet’s own docs website before the next one starts.
    - **Done:** deploying from the website’s git repository: a push to `main` updates the draft website, and going live is a separate step
    - **Done:** agents and scripts can read the website’s code on the server, as it is in git. Only the repository changes it
    - **Done:** connecting a repository is the only step: Wiblet builds it and fills the admin with its pages, before anything is live
+   - **Done:** source control in the admin: the branch’s commits, any of them on draft, and what each one would change
    - **Done:** one Publish screen for everything that isn’t live yet, code and content, with one button and one undo
    - **Done:** drafts drawn beside the admin with the code on draft, and every publish tried out there first
    - **Done:** the admin’s own Postgres database, apart from the website’s

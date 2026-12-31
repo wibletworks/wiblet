@@ -113,9 +113,10 @@ To put several changes live, or newer code with its pages, use `waiting_changes`
 | `restore_dashboard` | Brings back a deleted dashboard, or what one was before | No |
 | `read_guide` | Gives these guides | No |
 | `live_content` | Gives what visitors see of every page and entry at once | No |
-| `deploys` | Shows each build of the website’s code, and which one is on the draft website and which is live | No |
+| `deploys` | Lists the branch’s commits, and which one is on the draft website and which is live | No |
+| `put_on_draft` | Puts another commit on the draft website, or follows the newest one again | No |
 | `build_now` | Builds the repository’s newest commit now, for the draft website | No |
-| `put_live` | Puts a build in front of visitors, or an older one back | Yes |
+| `put_live` | Puts one build in front of visitors, without any pages | Yes |
 | `list_source` | Lists the files of the website’s own code, in the commit that the draft website or the live one runs | No |
 | `read_source` | Reads one of them | No |
 | `show_work` | Says which component the agent is working on, in a local preview | No |
@@ -124,7 +125,7 @@ To put several changes live, or newer code with its pages, use `waiting_changes`
 
 The website’s [plugins](plugins.md) add their own, with the plugin’s name in front, such as `forms_list_answers`.
 
-`deploys`, `build_now`, `put_live`, `list_source` and `read_source` are only there on a server. On your own computer, an agent has the website’s folder. Some things stay with an owner, in the admin, so an agent has no tool for them: who can sign in, the website’s repository, and telling search engines about changes. Ask the owner to do it on the **People**, **Deploy** or **SEO** screen.
+`deploys`, `put_on_draft`, `build_now`, `put_live`, `list_source` and `read_source` are only there on a server. On your own computer, an agent has the website’s folder. Some things stay with an owner, in the admin, so an agent has no tool for them: who can sign in, the website’s repository, and telling search engines about changes. Ask the owner to do it on the **People**, **Deploy** or **SEO** screen.
 
 **An agent never handles a secret.** If one is missing, ask an owner to set it on the **Secrets** screen, and don’t ask for the value. Code that needs a new one [lists it in the site’s settings](building-a-website.md#ask-for-a-key-or-a-setting).
 

@@ -13,7 +13,7 @@ import { startHost } from 'wiblet/host'
 import { connectWebsite } from '../apps/admin/src/website.ts'
 import { startSite } from '../packages/wiblet/src/site.ts'
 import { addPackages, freePort, install, keys, startAlone } from './install.ts'
-import { packShop } from './repository.ts'
+import { packShop, repository } from './repository.ts'
 import { openTab } from './tab.ts'
 
 const root = join(import.meta.dirname, '..')
@@ -1246,4 +1246,41 @@ test('someone looks over what’s waiting, leaves one out, publishes the rest an
   assert.deepEqual([body.state, body.draft.heading], ['changed', 'New words'])
   document.querySelector<HTMLAnchorElement>('a[aria-label="Open Home"]')!.click()
   await until('the page opens', () => box('Heading'))
+})
+
+test('an owner connects a repository, puts the whole website live, and goes back to an older commit', async (t) => {
+  const it = await install(t)
+  await it.admin.stop()
+  const repo = repository(t)
+  writeFileSync(join(repo.folder, '.gitignore'), 'node_modules\ndist\n')
+  repo.commit('Begin')
+  repo.commit('Say more', (code) => code.replace('<h1>', '<h1 id="more">'))
+  const key = 'a-key-that-is-long-enough'
+  const live = await startHost({ key, data: join(repo.place, 'live'), port: 0 })
+  t.after(() => live.stop())
+  const [port, testPort] = [await freePort(), await freePort()]
+  it.admin = await it.openAdmin(live.url, undefined, key, undefined, { port, address: `http://localhost:${port}`, deploys: { data: join(repo.place, 'server'), test: { address: `http://localhost:${testPort}`, port: testPort } } })
+  const { cookie } = await it.call('join', { token: it.admin.firstLink!.split('#')[1], name: 'Jo Park', email: 'jo@example.com', password: 'correct horse battery' })
+  const page = await openScreens(t, it.admin.url, '/', [cookie])
+  await page.sees('Your pages are in your website’s code')
+  await page.follow('Connect the repository')
+  await page.type('Repository', repo.folder)
+  await page.press('Connect')
+  await page.sees('Wiblet is setting up')
+  await page.sees('all of it is in this admin now')
+  await page.follow('Put the website live')
+  await page.sees('This puts all of it up at once')
+  await page.press('Put the website live')
+  await page.sees('Jo Park published the code and Home')
+  assert.match(await (await globalThis.fetch(live.url)).text(), /id="more"/)
+  await page.follow('Deploy')
+  await page.press('Put “Begin” on draft')
+  await page.sees('Wiblet has to build this one first')
+  await page.press('Put it on draft')
+  await page.sees('Jo Park put this commit here')
+  await page.sees('There is 1 newer commit')
+  await page.follow('Publish')
+  await page.sees('This is older than what’s live')
+  await page.press('Publish 1 change')
+  await page.until('the older code is live', async () => !/id="more"/.test(await (await globalThis.fetch(live.url)).text()))
 })

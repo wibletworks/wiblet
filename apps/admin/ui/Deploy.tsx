@@ -1,30 +1,34 @@
 // How the website's code gets to visitors: each new commit goes to the draft website, and someone puts it live.
-import { useState, type FormEvent } from 'react'
-import type { Build, Deploys } from '../src/deploys.ts'
+import { useEffect, useState, type FormEvent } from 'react'
+import type { Build, CommitRow, Deploys } from '../src/deploys.ts'
 import { call, type Answer, type ApiError } from './api.ts'
 import { ago, Copy, exactly, Icon, Notice, useRepeating } from './parts.tsx'
 import { count } from './Publish.tsx'
 
 /** What it's busy with, in the order it does them. */
 const DOING = [['code', 'Get the code'], ['packages', 'Install its packages'], ['build', 'Build the website'], ['draft', 'Start the draft website']] as const
-const STATES = { building: ['changed', 'Building'], failed: ['failed', 'Didn’t build'], ready: ['off', 'Built'] } as const
-const words = (one: Build) => one.message || 'A new commit'
-const by = (one: Build) => <span title={one.committedAt && exactly(one.committedAt)}>{[one.commit.slice(0, 7), one.author, one.committedAt && ago(one.committedAt)].filter(Boolean).join(', ')}</span>
+type Said = Pick<Build, 'commit' | 'message' | 'author' | 'committedAt'>
+const words = (one: Said) => one.message || 'A new commit'
+const by = (one: Said) => <span title={one.committedAt && exactly(one.committedAt)}>{[one.commit.slice(0, 7), one.author, one.committedAt && ago(one.committedAt)].filter(Boolean).join(', ')}</span>
 
 export function Deploy({ owner, site }: { owner: boolean; site: Answer<'list_pages'> | undefined }) {
   const [now, setNow] = useState<Deploys>()
   const [failure, setFailure] = useState<ApiError>()
   const [busy, setBusy] = useState<string>()
   const [asking, setAsking] = useState<string>()
-  useRepeating(() => { if (!busy) call('deploys', {}).then(setNow, setFailure) }, 3)
+  const [most, setMost] = useState(30)
+  useRepeating(() => { if (!busy) call('deploys', { commits: most }).then(setNow, setFailure) }, 3)
   const act = (what: string, work: Promise<Deploys>) => { setBusy(what); setFailure(undefined); work.then(setNow, setFailure).finally(() => { setBusy(undefined); setAsking(undefined) }) }
   if (!now) return <div className="screen reading" aria-busy={!failure}><h1>Deploy</h1>{failure ? <Notice tone="stop" title="This didn’t load"><p>{failure.message}</p></Notice> : <div className="waiting" />}</div>
 
-  const { repository, test, live, builds } = now
+  const { repository, test, live, builds, commits, picked } = now
   const find = (id: string | undefined) => builds.find((one) => one.id === id)
   const [tested, shown] = [find(test?.now), find(live.now)]
   const newest = builds[0]
-  const putLive = (id: string) => act(id, call('put_live', { build: id }))
+  const onDraft = commits.find((one) => one.draft)
+  const newer = onDraft ? commits.filter((one) => !one.elsewhere).findIndex((one) => one.commit === onDraft.commit) : 0
+  const building = builds.some((one) => one.state === 'building')
+  const put = (commit: string) => act(commit, call('put_on_draft', { commit }))
   const disconnect = () => act('disconnect', call('disconnect_repository', {}))
   if (!repository) return (
     <div className="screen reading">
@@ -66,9 +70,11 @@ export function Deploy({ owner, site }: { owner: boolean; site: Answer<'list_pag
         <section aria-labelledby="on-test">
           <h2 id="on-test">Draft</h2>
           {test?.trouble ? <p>{test.trouble}</p> : tested ? <><strong>{words(tested)}</strong>{by(tested)}{!shown && site && <p className="help">It has {count(site.pages.length, 'page')}{site.collections.length > 0 && <> and {count(site.collections.length, 'collection')}</>}, and all of it is in this admin now.</p>}</> : <p>{newest?.state === 'building' ? 'The first build is on its way.' : 'Nothing has been built yet.'}</p>}
+          {picked && tested && <p className="help">{picked.by} put this commit here, so newer ones wait. {newer > 0 && `There ${newer === 1 ? 'is 1 newer commit' : `are ${newer} newer commits`}.`}</p>}
           {tested?.problems && <><p className="trouble">On the draft website, {tested.problems.map(({ path }) => path).join(', ')} {tested.problems.length === 1 ? 'fails' : 'fail'}. {tested.problems[0]!.message}</p><p>If it needs a key or another setting, give it a test value under <a href="/secrets">Secrets</a>.</p></>}
           <div className="actions">
             {tested && test && <a className="button" href={test.link} target="_blank" rel="noreferrer">Open the draft website <Icon name="external" /></a>}
+            {picked && <button type="button" className="button" disabled={!!busy || building} onClick={() => put('newest')}>Follow the newest commit</button>}
             {tested && tested.id !== live.now && <a className="button main" href="/publish">{shown ? 'Look it over and publish' : 'Put the website live'}</a>}
           </div>
         </section>
@@ -80,38 +86,64 @@ export function Deploy({ owner, site }: { owner: boolean; site: Answer<'list_pag
         </section>
       </div>
 
-      <h2>Builds</h2>
-      {builds.length === 0 ? <p>Wiblet is looking for the newest commit.</p> : (
+      {now.notPicked && <Notice tone="stop" title="That commit isn’t on draft"><p className="said-by">{now.notPicked}</p></Notice>}
+
+      <h2>Commits</h2>
+      <p>Pick any commit to put it on draft. The pages in this admin follow it, and what people wrote is kept. Visitors see nothing until you publish it.</p>
+      {commits.length === 0 ? <p className="after">Wiblet is looking for the newest commit.</p> : (
         <ul className="builds">
-          {builds.map((one) => {
-            const [colour, said] = one.id === live.now ? ['live', 'Live'] : one.id === test?.now ? ['changed', 'On draft'] : STATES[one.state]
-            return (
-              <li key={one.id}>
-                <div><strong>{words(one)}</strong>{by(one)}</div>
-                <span className="state" data-state={colour}>{one.doing ? DOING.find(([name]) => name === one.doing)![1] : said}</span>
-                <div className="actions">
-                  {one.state === 'ready' && one.id !== live.now && one.id !== test?.now && (asking === one.id
-                    ? <><button type="button" className="button main" autoFocus disabled={!!busy} onClick={() => putLive(one.id)}>{busy === one.id ? 'Putting it live…' : 'Put it live'}</button><button type="button" className="button" disabled={!!busy} onClick={() => setAsking(undefined)}>Cancel</button></>
-                    : <button type="button" className="button" disabled={!!busy} aria-label={`Put “${words(one)}” live`} onClick={() => setAsking(one.id)}>Put this live</button>)}
-                </div>
-                {asking === one.id && <p className="help">Visitors get the website’s code as it is in this build. What’s published stays as it is.</p>}
-                {one.log && <details open={one === newest}><summary>What it said</summary><pre tabIndex={0}>{one.log}</pre></details>}
-              </li>
-            )
-          })}
+          {commits.map((one, index) => (
+            <li key={one.commit}>
+              <div><strong>{words(one)}</strong>{by(one)}</div>
+              <span className="states"><Where one={one} /></span>
+              <div className="actions">
+                {!one.draft && one.state !== 'building' && asking !== one.commit && <button type="button" className="button" disabled={!!busy || building} aria-label={`Put “${words(one)}” on draft`} onClick={() => setAsking(one.commit)}>{one.state === 'failed' ? 'Try it again' : 'Put on draft'}</button>}
+                {one.draft && !one.live && <a className="button" href="/publish">Publish</a>}
+              </div>
+              {asking === one.commit && <Switch one={one} busy={!!busy} put={() => put(index === 0 && !one.elsewhere ? 'newest' : one.commit)} cancel={() => setAsking(undefined)} />}
+              {one.elsewhere && <p className="help">This one isn’t in the list of the branch’s commits. It may be older, not on the branch any more, or change nothing in the website’s folder.</p>}
+              {one.log && <details open={index === 0}><summary>What it said</summary><pre tabIndex={0}>{one.log}</pre></details>}
+            </li>
+          ))}
         </ul>
       )}
+      {now.moreCommits && <div className="actions after"><button type="button" className="button" onClick={() => setMost(most + 60)}>Show older commits</button></div>}
 
       <h2>Repository</h2>
       <p><code>{repository.address}</code></p>
-      <p>Wiblet builds the branch <strong>{repository.branch}</strong>{repository.folder && <>, in the folder <strong>{repository.folder}</strong></>}. It looks for a new commit every minute.</p>
+      <p>Wiblet builds the branch <strong>{repository.branch}</strong>{repository.folder && <>, in the folder <strong>{repository.folder}</strong></>}. It looks for a new commit every minute{repository.folder && ', and skips the ones that change nothing there'}.</p>
       <div className="actions after">
-        <button type="button" className="button" disabled={!!busy || newest?.state === 'building'} onClick={() => act('build', call('build_now', {}))}>Build the newest commit</button>
+        <button type="button" className="button" disabled={!!busy || building} onClick={() => act('build', call('build_now', {}))}>Build the newest commit</button>
         {owner && (asking === 'disconnect'
           ? <><button type="button" className="button stop" autoFocus disabled={!!busy} onClick={disconnect}>Disconnect it</button><button type="button" className="button" onClick={() => setAsking(undefined)}>Cancel</button></>
           : <button type="button" className="button" onClick={() => setAsking('disconnect')}>Disconnect</button>)}
       </div>
       {asking === 'disconnect' && <p className="help after">The draft website goes off, and new commits aren’t built. The live website carries on as it is.</p>}
+    </div>
+  )
+}
+
+/** Which websites run a commit, and how its build went. */
+function Where({ one }: { one: CommitRow }) {
+  const tag = (colour: string, said: string) => <span className="state" data-state={colour}>{said}</span>
+  if (one.state === 'building') return tag('changed', DOING.find(([name]) => name === one.doing)?.[1] ?? 'Building')
+  return <>{one.live && tag('live', 'Live')}{one.draft && tag('changed', 'On draft')}{one.state === 'failed' && !one.live && !one.draft && tag('failed', 'Didn’t build')}</>
+}
+
+/** Says what a commit would change in the admin, before it goes on draft. */
+function Switch({ one, busy, put, cancel }: { one: CommitRow; busy: boolean; put: () => void; cancel: () => void }) {
+  const [would, setWould] = useState<Answer<'put_on_draft'>['would'] | 'asking'>('asking')
+  useEffect(() => { call('put_on_draft', { commit: one.commit, check: true }).then((answer) => setWould(answer.would), () => setWould(undefined)) }, [one.commit])
+  const names = (all: { title: string }[]) => all.map(({ title }) => `“${title}”`).join(', ')
+  return (
+    <div className="switch">
+      {would === 'asking' ? <p aria-busy="true">Looking at what it changes…</p> : would ? <>
+        {would.takesAway.length > 0 && <p>It doesn’t have {names(would.takesAway)}, so {would.takesAway.length === 1 ? 'that leaves' : 'those leave'} the admin until you go on to a commit that does.</p>}
+        {would.hides.map(({ id, title, fields }) => <p key={id}>“{title}” won’t show {fields.join(', ')}.</p>)}
+        {would.adds.length > 0 && <p>It has {names(would.adds)} as well.</p>}
+        <p>{would.takesAway.length || would.hides.length ? 'All the words in them are kept.' : would.adds.length ? '' : 'The pages and fields stay as they are.'}</p>
+      </> : <p>Wiblet has to build this one first, so it can’t tell yet which pages it has. Whatever it lacks is kept, and draft stays as it is if it doesn’t build.</p>}
+      <div className="actions"><button type="button" className="button main" autoFocus disabled={busy} onClick={put}>{busy ? 'Putting it on draft…' : 'Put it on draft'}</button><button type="button" className="button" disabled={busy} onClick={cancel}>Cancel</button></div>
     </div>
   )
 }

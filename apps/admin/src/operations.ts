@@ -15,7 +15,7 @@ import type { Deployments } from './deploys.ts'
 import type { People } from './people.ts'
 import { reaches, type Level } from './access.ts'
 import { Problem } from './problem.ts'
-import { countWaiting, publishChanges, undoPublish, waiting } from './publishing.ts'
+import { compareCode, countWaiting, publishChanges, undoPublish, waiting } from './publishing.ts'
 import type { SeoCheck, SeoItem } from './seo.ts'
 import type { MediaRow, Store } from './store.ts'
 import type { Together } from './together.ts'
@@ -1036,11 +1036,26 @@ export const operations = {
   }),
   deploys: operation({
     onServer: true,
-    title: 'Show deploys',
-    description: 'Shows how the website’s code gets from its git repository to visitors. Wiblet builds each new commit on the repository’s branch by itself, within about a minute, and runs it on the draft website, with a copy of what’s live and every draft as if it were published. Nothing goes live until put_live. builds lists them newest first: building, failed (log has the end of what it said) or ready. problems lists the pages that the new code can’t draw with what’s live. test.now and live.now say which build each website runs. live.faults lists the pages that failed for visitors since the website started. test.link lets a browser in to the draft website for five minutes.',
-    input: {},
+    title: 'Show the website’s commits and where each one is',
+    description: 'Shows how the website’s code gets from its git repository to visitors. commits lists the branch’s commits that can change the website, newest first, with draft and live on the ones that each website runs. Wiblet builds each new commit by itself, within about a minute, and runs it on the draft website, with a copy of what’s live and every draft as if it were published. put_on_draft puts another one there, and picked says who did that: then newer commits wait. Nothing goes live until publish_changes. state is building, failed (log has the end of what it said) or ready. problems lists the pages that the code can’t draw with what’s live. builds lists the builds that are still here. live.faults lists the pages that failed for visitors since the live website started.',
+    input: { commits: z.number().int().min(1).max(300).optional().describe('How many commits to list. Left out, it’s 30') },
     reads: true,
-    run: (context) => deploysOf(context).state(!!context.owner),
+    run: (context, input) => deploysOf(context).state(!!context.owner, input.commits),
+  }),
+  put_on_draft: operation({
+    onServer: true,
+    title: 'Put a commit on the draft website',
+    description: 'Has the draft website run another commit of the branch, older or newer, and it stays there when someone pushes. The pages and fields in the admin follow it. If it was built before, that takes seconds, and otherwise it’s built first, so look at deploys to see how it went. If it doesn’t build, draft stays as it was. Nothing changes for visitors, and nothing that people wrote is lost: what the code has no place for is kept for when it does. "newest" follows the branch again.',
+    input: { commit: z.string().describe('From commits in deploys, at least its first 7 letters, or "newest"'), check: z.boolean().optional().describe('Changes nothing, and says in would which pages the admin would gain and lose, and which words it would hide. It can only tell for a commit that has been built') },
+    run: async (context, input) => {
+      const deploys = deploysOf(context)
+      const { site } = await look(context)
+      const found = input.commit === 'newest' ? undefined : deploys.findCommit(input.commit)
+      if (!found && input.commit !== 'newest') throw new Problem('not_found', 'The branch has no commit like that. deploys lists the ones it has.')
+      const next = found && deploys.siteOf(found.commit)
+      if (!input.check) deploys.pick(found?.commit, context.by)
+      return { ...await deploys.state(!!context.owner), ...(next && site && { would: compareCode(context.store, site, next, true) }) }
+    },
   }),
   connect_repository: operation({
     onlyOwners: true,
@@ -1059,7 +1074,7 @@ export const operations = {
   build_now: operation({
     onServer: true,
     title: 'Build the newest commit',
-    description: 'Looks at the repository now and builds its newest commit, even if that one failed or was built before. It goes to the draft website. Look at deploys to see how it went.',
+    description: 'Looks at the repository now and builds its newest commit, even if that one failed or was built before, or changes nothing in the website’s folder. It goes to the draft website, and draft follows the branch again. Look at deploys to see how it went.',
     input: {},
     run: async (context) => { const deploys = deploysOf(context); deploys.rebuild(); return deploys.state(!!context.owner) },
   }),

@@ -54,13 +54,26 @@ Commit `package-lock.json`, because Wiblet installs exactly what’s in it.
 
 ## Push, look, put it live
 
-1. **Push to the branch.** Wiblet looks for a new commit every minute. It installs the packages, runs `npm run build`, and starts the result on the draft website. If the build fails, the screen shows what it said, and both websites stay as they were.
+1. **Push to the branch.** Wiblet looks for a new commit every minute. If one changes the website, it installs the packages, runs `npm run build`, and starts the result on the draft website. If the build fails, the screen shows what it said, and both websites stay as they were.
 2. **Open the draft website** from the Deploy screen. It shows the new code with everything that’s in the admin: what’s published, and each draft as if it were published too, a second or two after someone changes it. A label in the corner says **Draft website**, and whether the page itself has a draft. It’s private: the button lets your browser in for a week, and search engines are told to stay out. When someone is removed from Wiblet, everybody’s browser has to be let in again. If the new code fails on something that’s live, the screen says which page. It doesn’t say so for a draft.
 3. **Publish.** The **Publish** screen lists what would go live: the code, with its commits and what it does to the pages, and every page that has changes. One button puts all of it live, and one undo takes all of it back. The first time, that’s the whole website at once. The code isn’t built again, so what you looked at is what visitors get. [More about publishing](using-the-admin.md#publish-everything-at-once).
 
-An agent can do all of this too, except connect a repository. It can also read the website’s code there, as can anyone who’s signed in to Wiblet, so keep passwords out of the repository. Putting a build live needs an agent that may publish.
+An agent can do all of this too, except connect a repository, and so can your own programs over [the API](using-the-api.md). It can also read the website’s code there, as can anyone who’s signed in to Wiblet, so keep passwords out of the repository. Putting a build live needs an agent that may publish.
 
-**To go back,** put an older build live from the list. The website keeps its last few builds. The content stays as it is now.
+## Go to any commit
+
+**Deploy** lists the branch’s commits, newest first, and shows which one is on draft and which is live.
+
+1. **Pick one,** older or newer, and press **Put on draft**. If Wiblet has built it before, it says first which pages and fields the admin would gain or lose, and it’s there in seconds. Otherwise it’s built first.
+2. **Look at the draft website.** The commit stays there when someone pushes. **Follow the newest commit** goes back to that.
+3. **Publish it.** The **Publish** screen says what visitors would no longer see. If the commit is older than what’s live, it lists the ones that visitors would lose, and leaves the pages unticked.
+
+- **Nothing that people wrote is lost,** whichever way you go. [What the code has no place for](#the-admin-follows-the-code-on-draft) is kept.
+- **If a commit doesn’t build,** the screen shows what it said, and draft stays as it was. The same goes for a commit whose Wiblet is too old or too new for this admin.
+- **Pull requests are one step each,** under their own titles. The list has the branch as it was after each one.
+- **In a bigger repository,** only commits that change the website’s folder are listed and built, or the `package.json` and `package-lock.json` at the top. If something else there matters to the website, press **Build the newest commit**.
+- **The list goes back 300 commits.**
+- **To undo what you just published,** there’s a quicker way: **Undo all of it** on the **Publish** screen.
 
 ## The admin follows the code on draft
 

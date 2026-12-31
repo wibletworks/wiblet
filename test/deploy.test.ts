@@ -1,5 +1,6 @@
 // From a push to visitors: each commit goes to the draft website by itself, and goes live when someone says so.
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer, request } from 'node:http'
 import { dirname, join } from 'node:path'
@@ -7,6 +8,7 @@ import { test } from 'node:test'
 import { startHost } from 'wiblet/host'
 import { listen } from 'wiblet/http'
 import { overSsh, repositoryAddress } from '../apps/admin/src/deploys.ts'
+import { sayMerge } from '../apps/admin/src/history.ts'
 import sharp from 'sharp'
 import { browser } from './browser.ts'
 import { freePort, install } from './install.ts'
@@ -422,4 +424,104 @@ export const team = definePage({ title: 'Team', path: '/team', fields: { names: 
   await ask('undo_publish', { publish: (await ask('waiting_changes')).last.id })
   assert.doesNotMatch(await seen('/') as string, /Newest words/)
   assert.equal((await ask('get_page', { page: 'home' })).draft.heading, 'Newest words')
+})
+
+test('any commit can go on draft and stay there, and only the ones that matter are listed', async (t) => {
+  const it = await install(t)
+  const repo = repository(t)
+  // The website is a folder of a bigger repository.
+  const top = join(repo.place, 'work')
+  mkdirSync(join(top, 'other'), { recursive: true })
+  execFileSync('cp', ['-r', repo.folder, join(top, 'site')])
+  rmSync(join(top, 'site/.git'), { recursive: true, force: true })
+  const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=Sam', '-c', 'user.email=sam@example.com', ...args], { cwd: top, encoding: 'utf8' }).trim()
+  git('init', '-q', '-b', 'main')
+  writeFileSync(join(top, '.gitignore'), 'node_modules\ndist\n')
+  const home = join(top, 'site/src/pages/home.tsx')
+  const code = readFileSync(home, 'utf8')
+  const commit = (message: string, id?: string, more = (code: string) => code) => { if (id) writeFileSync(home, more(code.replace('<h1>', `<h1 id="${id}">`))); else writeFileSync(join(top, 'other', `${message}.txt`), message); git('add', '-A'); git('commit', '-q', '-m', message); return git('rev-parse', 'HEAD') }
+  const one = commit('One', 'one')
+  const two = commit('Two', 'two', (code) => code.replace('fields: {', "fields: { extra: field.text({ label: 'Extra' }),").replace('start: {', "start: { extra: 'More',"))
+  commit('Elsewhere')
+  const live = await startHost({ key, data: join(repo.place, 'live'), port: 0 })
+  t.after(() => live.stop())
+  const [port, testPort] = [await freePort(), await freePort()]
+  await it.admin.stop()
+  const start = () => it.openAdmin(live.url, undefined, key, undefined, { port, address: `http://localhost:${port}`, deploys: { data: join(repo.place, 'server'), test: { address: `http://localhost:${testPort}`, port: testPort } } })
+  it.admin = await start()
+  const me = browser(it)
+  await me.post('join', { token: it.admin.firstLink!.split('#')[1], name: 'Jo', email: 'jo@example.com', password: 'correct horse battery' })
+  const ask = async (name: string, input: object = {}) => { const { status, body } = await me.post(name, input); assert.equal(status, 200, body.message); return body }
+  const settled = async () => { await it.admin.deploys!.idle(); return ask('deploys') }
+  const pushed = async () => { await it.admin.deploys!.look(); return settled() }
+  const all = ({ code, changes }: any) => ({ ...(code && { build: code.build }), pages: changes.map(({ id, revision }: any) => ({ page: id, revision })) })
+  const where = ({ commits }: any) => commits.map((one: any) => [one.message, one.draft ? 'draft' : '', one.live ? 'live' : ''].filter(Boolean).join(' '))
+  await ask('connect_repository', { address: top, folder: 'site' })
+  let now = await settled()
+  assert.deepEqual([where(now), now.builds[0].commit, now.picked], [['Two draft', 'One'], two, undefined])
+  await ask('publish_changes', all(await ask('waiting_changes')))
+  let page = await ask('get_page', { page: 'home' })
+  await ask('save_draft', { page: 'home', revision: page.revision, changes: { extra: 'Written for two' } })
+
+  // One that was never built can't be looked into first. It's built, and stays there when someone pushes.
+  assert.equal((await ask('put_on_draft', { commit: one.slice(0, 8), check: true })).would, undefined)
+  await ask('put_on_draft', { commit: one.slice(0, 8) })
+  now = await settled()
+  assert.deepEqual([where(now), now.picked.by, now.picked.commit], [['Two live', 'One draft'], 'Jo', one])
+  assert.equal((await ask('get_page', { page: 'home' })).draft.extra, undefined, 'the admin follows')
+  const three = commit('Three', 'three')
+  now = await pushed()
+  assert.deepEqual([where(now), now.builds.length], [['Three', 'Two live', 'One draft'], 2])
+  // It goes back, and says what visitors would lose. What it hides is only what they have.
+  let waits = await ask('waiting_changes')
+  assert.deepEqual([waits.code.goesBack.map(({ message }: any) => message), waits.code.commits, waits.code.hides.map(({ fields }: any) => fields)], [['Two'], [], [['Extra']]])
+  // One that's here already says what would change.
+  const { would } = await ask('put_on_draft', { commit: two, check: true })
+  assert.deepEqual(would, { adds: [], takesAway: [], hides: [] })
+  assert.equal((await ask('deploys')).picked.commit, one, 'looking changes nothing')
+
+  // It stays through a restart too.
+  await it.admin.stop()
+  it.admin = await start()
+  assert.deepEqual(where(await pushed()), ['Three', 'Two live', 'One draft'])
+
+  // Back to one that was built before, which needs no new build, with its words still there.
+  await ask('put_on_draft', { commit: two })
+  now = await settled()
+  assert.deepEqual([where(now), now.builds.length], [['Three', 'Two draft live', 'One'], 2])
+  assert.equal((await ask('get_page', { page: 'home' })).draft.extra, 'Written for two')
+  assert.deepEqual((await ask('put_on_draft', { commit: one, check: true })).would.hides.map(({ fields }: any) => fields), [['Extra']])
+
+  // One that doesn't build changes nothing, and neither does one that isn't the branch's.
+  const broken = commit('Broken', 'x', () => 'export default nonsense(')
+  await pushed()
+  await ask('put_on_draft', { commit: broken })
+  now = await settled()
+  assert.deepEqual([where(now), now.commits[0].state, now.picked.commit], [['Broken', 'Three', 'Two draft live', 'One'], 'failed', two])
+  git('checkout', '-q', '-b', 'side', three)
+  const side = commit('Side', 'side')
+  git('checkout', '-q', 'main')
+  assert.equal((await me.post('put_on_draft', { commit: side })).status, 404)
+
+  // Following again takes the newest, now and after the next push. An agent that can't publish may do this too.
+  commit('Four', 'four')
+  const { token } = (await me.post('agents', { name: 'Drafter', level: 'edit' })).body
+  assert.equal((await it.call('put_on_draft', { commit: 'newest' }, { authorization: `Bearer ${token}` })).status, 200)
+  now = await settled()
+  assert.deepEqual([where(now)[0], now.picked], ['Four draft', undefined])
+  // A merge is one step, with the title of its pull request.
+  git('checkout', '-q', 'side')
+  git('merge', '-q', '-s', 'ours', '-m', 'x', 'main')
+  commit('In between', 'five')
+  git('checkout', '-q', 'main')
+  git('merge', '-q', '--no-ff', 'side', '-m', 'Merge pull request #5 from you/side\n\nAdd five')
+  now = await pushed()
+  assert.deepEqual(where(now).slice(0, 2), ['Add five (#5) draft', 'Four'])
+  assert.match((await ask('preview_page', { page: 'home' })).html, /id="five"/)
+})
+
+test('a merge is called what its pull request was', () => {
+  assert.equal(sayMerge('Merge pull request #12 from you/fix', 'Fix the menu\n\nMore'), 'Fix the menu (#12)')
+  assert.equal(sayMerge('Merge pull request #12 from you/fix', ''), 'Merge pull request #12 from you/fix')
+  assert.equal(sayMerge('Fix it', 'More'), 'Fix it')
 })

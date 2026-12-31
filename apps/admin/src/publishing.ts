@@ -21,7 +21,7 @@ export interface ChangeWaiting {
   editedAt?: string
   fields: FieldChange[]
   /** What has to be fixed first. */
-  problems: ContentProblem[]
+  problems: (ContentProblem & { label: string })[]
   /** It can only go live together with the code on draft: all of it, or some of the fields. */
   needsCode?: 'all' | 'some'
   /** Entries that this shows, by id. They aren't live, so they have to go too, or first. */
@@ -89,10 +89,10 @@ function changesIn(fields: Fields, live: Content, draft: Content, titleOf: (id: 
 }
 
 /** What going from one version of the code to another does to what visitors see. */
-export function compareCode(store: Store, from: SiteDescription | undefined, to: SiteDescription): CodeChanges {
+export function compareCode(store: Store, from: SiteDescription | undefined, to: SiteDescription, /** Goes by what people see in the admin, and not by what visitors see. */ here = false): CodeChanges {
   const place = ({ id, title, path }: Place): Place => ({ id, title, path })
   const all = (site: SiteDescription | undefined) => [...site?.pages ?? [], ...site?.collections ?? []]
-  const seen = (id: string) => [id, ...store.entries(id).map((one) => one.id)].flatMap((one): Content[] => { const live = store.live(one); return live ? [live.content] : [] })
+  const seen = (id: string) => [id, ...store.entries(id).map((one) => one.id)].flatMap((one): Content[] => { const its = here ? store.draft(one) ?? store.live(one) : store.live(one); return its ? [its.content] : [] })
   const now = all(to)
   return {
     adds: from ? now.filter((one) => !all(from).some(({ id }) => id === one.id)).map(place) : [],
@@ -152,7 +152,7 @@ export async function waiting(context: Context): Promise<Waiting> {
     const { id, title, path, collection, editedBy, editedAt, needsCode } = summary
     return {
       id, title, path, ...(collection && { collection }), kind: liveContent ? 'changed' : store.everLive(id) ? 'back' : 'new', revision,
-      ...(editedBy && { editedBy }), ...(editedAt && { editedAt }), ...(needsCode && { needsCode }), problems,
+      ...(editedBy && { editedBy }), ...(editedAt && { editedAt }), ...(needsCode && { needsCode }), problems: problems.map((one) => ({ ...one, label: item.fields[one.field.split('.')[0]!]?.label ?? one.field })),
       fields: liveContent ? changesIn(item.fields, liveContent, draft, titleOf) : [],
       needs: [...needs].map((id) => ({ id, title: titleOf(id) })),
     }

@@ -26,6 +26,8 @@ export function Publish() {
   const { code, building, changes, publishing, last, website } = now
   const byId = new Map(changes.map((one) => [one.id, one]))
   const codeStuck = !!code?.problems?.length
+  /** Whoever goes back is in a hurry, and what's being written has nothing to do with it. */
+  const goesBack = !!code?.goesBack
   const wants = (id: string, otherwise: boolean) => chosen[id] ?? otherwise
   const takesCode = !!code && !codeStuck && wants(CODE, true)
   /** Why it can't go now, if it can't. */
@@ -35,7 +37,7 @@ export function Publish() {
     const other = one.needs.find(({ id }) => !on.includes(id) && (!byId.has(id) || !goes(byId.get(id)!, [...on, one.id])))
     return other && `Shows “${other.title}”, which isn’t going`
   }
-  const goes = (one: ChangeWaiting, on: string[] = []): boolean => wants(one.id, one.kind !== 'back') && !stuck(one, on)
+  const goes = (one: ChangeWaiting, on: string[] = []): boolean => wants(one.id, one.kind !== 'back' && !goesBack) && !stuck(one, on)
   const going = changes.filter((one) => goes(one))
   const toFix = changes.filter((one) => one.problems.length)
   const all = going.length + (takesCode ? 1 : 0)
@@ -83,6 +85,7 @@ export function Publish() {
 
       {changes.length > 0 && <>
         <h2>Pages</h2>
+        {goesBack && <p className="help">These aren’t ticked, because the code goes back.</p>}
         <ul className="changes">{changes.map((one) => {
           const why = stuck(one)
           const [colour, said] = KINDS[one.kind]
@@ -93,7 +96,7 @@ export function Publish() {
               <div>
                 <label htmlFor={`tick-${one.id}`}><strong>{one.title}</strong> <span className="path">{one.path}</span></label>
                 {one.editedAt && <span className="when" title={exactly(one.editedAt)}>{one.editedBy}, {ago(one.editedAt)}{since && ', changed while you were looking'}</span>}
-                {one.problems.length > 0 && <p className="trouble">{one.problems[0]!.message}{one.problems.length > 1 && ` And ${one.problems.length - 1} more.`} <a href={`/pages/${encodeURIComponent(one.id)}`}>Fix it</a></p>}
+                {one.problems.length > 0 && <p className="trouble">{one.problems[0]!.label}: {one.problems[0]!.message}{one.problems.length > 1 && ` And ${one.problems.length - 1} more.`} <a href={`/pages/${encodeURIComponent(one.id)}`}>Fix it</a></p>}
                 {!one.problems.length && why && <p className="help">{why}.</p>}
                 {one.needsCode === 'some' && !takesCode && <p className="help">Some of it needs the code, and waits.</p>}
                 {one.fields.length > 0 && <Differences fields={one.fields} />}
