@@ -93,6 +93,28 @@ export function useRepeating(work: () => void, seconds: number) {
   }, [seconds])
 }
 
+/** Adding something slides in over the list that it goes in. Escape shuts it, and so does a press beside it. */
+export function Panel({ title, shut, children }: { title: string; shut: () => void; children: ReactNode }) {
+  const box = useRef<HTMLElement>(null)
+  const latest = useRef(shut)
+  latest.current = shut
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null
+    if (!box.current!.contains(before)) box.current!.querySelector<HTMLElement>('input, select, textarea, button')?.focus()
+    const typed = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') return latest.current()
+      if (event.key !== 'Tab') return
+      // The keyboard stays in here until it's shut.
+      const all = [...box.current!.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea')].filter((one) => !(one as HTMLButtonElement).disabled)
+      const to = event.shiftKey ? all.at(-1) : all[0]
+      if (document.activeElement === (event.shiftKey ? all[0] : all.at(-1))) { event.preventDefault(); to?.focus() }
+    }
+    document.addEventListener('keydown', typed)
+    return () => { document.removeEventListener('keydown', typed); before?.isConnected && before.focus() }
+  }, [])
+  return <div className="over" onMouseDown={(event) => { if (event.target === event.currentTarget) shut() }}><section ref={box} role="dialog" aria-modal="true" aria-label={title}><header><h2>{title}</h2><button type="button" className="button calm small" aria-label="Close" onClick={shut}><Icon name="close" /></button></header>{children}</section></div>
+}
+
 export function Copy({ text, label }: { text: string; label: string }) {
   const [said, say] = useState('')
   const copy = () => navigator.clipboard.writeText(text).then(() => say('Copied'), () => say('Select it and copy it by hand'))

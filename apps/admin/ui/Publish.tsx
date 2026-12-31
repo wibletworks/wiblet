@@ -4,6 +4,7 @@ import type { Deploys } from '../src/deploys.ts'
 import type { ChangeWaiting, Publishing } from '../src/publishing.ts'
 import { call, type Answer, type ApiError } from './api.ts'
 import { Commits, words } from './Commits.tsx'
+import { editPath, pagePath } from './PagesTable.tsx'
 import { ago, count, exactly, Icon, Notice, useRepeating, websiteTrouble } from './parts.tsx'
 
 type Waiting = Answer<'waiting_changes'>
@@ -118,13 +119,13 @@ function WaitingChanges({ deploys }: { deploys: Deploys | undefined }) {
               <div>
                 <label htmlFor={`tick-${one.id}`}><strong>{one.title}</strong> <span className="path">{one.path}</span></label>
                 {one.editedAt && <span className="when" title={exactly(one.editedAt)}>{one.editedBy}, {ago(one.editedAt)}{since && ', changed while you were looking'}</span>}
-                {one.problems.length > 0 && <p className="trouble">{one.problems[0]!.label}: {one.problems[0]!.message}{one.problems.length > 1 && ` And ${one.problems.length - 1} more.`} <a href={`/pages/${encodeURIComponent(one.id)}`}>Fix it</a></p>}
+                {one.problems.length > 0 && <p className="trouble">{one.problems[0]!.label}: {one.problems[0]!.message}{one.problems.length > 1 && ` And ${one.problems.length - 1} more.`} <a href={editPath(one.id)}>Fix it</a></p>}
                 {!one.problems.length && why && <p className="help">{why}.</p>}
                 {one.needsCode === 'some' && !takesCode && <p className="help">Some of it needs the code, and waits.</p>}
                 {one.fields.length > 0 && <Differences fields={one.fields} />}
               </div>
               <span className="state" data-state={colour}>{said}</span>
-              <a className="button" href={`/pages/${encodeURIComponent(one.id)}`} aria-label={`Open ${one.title}`}>Open</a>
+              <a className="button" href={pagePath(one.id)} aria-label={`Open ${one.title}`}>Open</a>
             </li>
           )
         })}</ul>
@@ -147,11 +148,13 @@ function WaitingChanges({ deploys }: { deploys: Deploys | undefined }) {
 }
 
 /** What a page said and says, field by field. */
+export const Fields = ({ fields }: { fields: ChangeWaiting['fields'] }) => <dl className="differences">{fields.map(({ field, label, live, draft }) => <div key={field}><dt>{label}</dt><dd>{live ? <del>{live}</del> : <span className="when">Nothing before</span>}</dd><dd>{draft ? <ins>{draft}</ins> : <span className="when">Nothing now</span>}</dd></div>)}</dl>
+
 function Differences({ fields }: { fields: ChangeWaiting['fields'] }) {
   return (
     <details>
       <summary>{fields.length < 4 ? list(fields.map(({ label }) => label)) : `${fields.length} things changed`}</summary>
-      <dl>{fields.map(({ field, label, live, draft }) => <div key={field}><dt>{label}</dt><dd>{live ? <del>{live}</del> : <span className="when">Nothing before</span>}</dd><dd>{draft ? <ins>{draft}</ins> : <span className="when">Nothing now</span>}</dd></div>)}</dl>
+      <Fields fields={fields} />
     </details>
   )
 }

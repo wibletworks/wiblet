@@ -3,6 +3,7 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import type { SeoPage, SeoProblem, SeoReport } from '../src/seo.ts'
 import { call, type Answer, type ApiError } from './api.ts'
 import { ago, Icon, Notice, State, useRepeating } from './parts.tsx'
+import { editPath } from './PagesTable.tsx'
 import { PluginPart, Setup, type Place } from './Plugin.tsx'
 
 type Addresses = Answer<'list_redirects'>
@@ -34,7 +35,7 @@ export function Seo({ path, search, go, owner, plugins }: Place & { owner: boole
 }
 
 type Act = (work: Promise<SeoReport>) => Promise<void>
-const editor = (page: string) => `/pages/${encodeURIComponent(page)}`
+const editor = editPath
 
 const YEAR = 365 * 24 * 60 * 60_000
 

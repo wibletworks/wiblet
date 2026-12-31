@@ -78,6 +78,7 @@ To put several changes live, or newer code with its pages, use `waiting_changes`
 | `create_entry` | Adds an entry to a collection, as a draft | No |
 | `save_entries` | Adds many entries at once, each with its content, as drafts. It checks them all first, and it’s safe to call again | No |
 | `get_page` | Gives the fields, the draft and what to fix before publishing | No |
+| `page_overview` | Gives a page in short: what it says and waits for, its search problems, and its links both ways | No |
 | `save_draft` | Changes some fields of the draft | No |
 | `preview_page` | Gives the draft page as HTML, drawn with the code in Wiblet if it’s on a server, and what search engines would get | No |
 | `publish_page` | Makes the draft live. On a server, it’s tried out first, and refused if any page would break | Yes |

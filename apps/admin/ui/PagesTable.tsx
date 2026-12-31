@@ -11,6 +11,7 @@ const list = (all: string[]) => (all.length < 3 ? all.join(' and ') : `${all[0]}
 const waits = (page: Listed) => (page.deleted || page.takenDown || page.state === 'live' ? '' : page.state === 'changed' ? page.changed?.length ? `${list(page.changed)} changed` : 'Changed' : page.inCode ? 'New, with the code' : 'New')
 const changedAt = (page: Listed) => (page.state !== 'live' && page.editedAt ? { by: page.editedBy!, at: page.editedAt } : page.publishedAt ? { by: page.publishedBy!, at: page.publishedAt } : page.editedAt ? { by: page.editedBy!, at: page.editedAt } : undefined)
 export const pagePath = (id: string) => `/pages/${encodeURIComponent(id)}`
+export const editPath = (id: string) => `${pagePath(id)}/edit`
 
 export function PagesTable({ id, one, many, pages, go, empty, bringBack }: { id: string; one: string; /** What several are called. */ many: string; pages: Listed[] | undefined; go: (path: string) => void; empty: ReactNode; /** For entries that someone deleted. */ bringBack?: (entry: string) => void }) {
   const [report, setReport] = useState<Answer<'seo_report'>>()
@@ -47,7 +48,7 @@ export function PagesTable({ id, one, many, pages, go, empty, bringBack }: { id:
     { key: 'by', label: 'Last changed by', of: (page) => changedAt(page)?.by ?? '' },
   ]
   return <Table id={id} one={one} many={many} rows={pages} columns={columns} views={views} facets={facets} go={go} empty={empty}
-    name={(page) => page.title} words={(page) => `${page.title} ${page.path} ${page.source ?? ''}`} open={(page) => (page.deleted ? undefined : pagePath(page.id))}
+    name={(page) => page.title} words={(page) => `${page.title} ${page.path} ${page.source ?? ''}`} open={(page) => (page.deleted ? undefined : pagePath(page.id))} edit={(page) => (page.deleted ? undefined : { path: editPath(page.id), label: page.inCode ? 'Preview' : 'Edit' })}
     chosen={(picked) => {
       const ready = picked.filter((page) => !page.deleted && !page.inCode && page.state !== 'live')
       return <>

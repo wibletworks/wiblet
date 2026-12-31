@@ -205,6 +205,11 @@ export function openSeo({ store, website, siteKey, everything, changed, indexNow
       if (!canTell) throw new Problem('invalid', 'Search engines can’t open this website yet. It needs a public address that starts with https://.')
       store.keep('seo_telling', { ...store.kept<Saved>('seo_telling'), on } satisfies Saved)
     },
+    /** The pages whose own part links to this one, and the addresses that it links to. */
+    links(path: string, id: string) {
+      const readings = last()?.readings ?? []
+      return { from: readings.filter((one) => one.id !== id && one.own.includes(path)).map((one) => one.id), to: readings.find((one) => one.id === id)?.own ?? [] }
+    },
     async now() { clearTimeout(soon); await working; await run() },
     ignore(key: string, ignored: boolean, by: string) { const { [key]: before, ...others } = ignoredNow(); store.keep('seo_ignored', ignored ? { ...others, [key]: before ?? { by, at: new Date().toISOString() } } : others) },
     async report(): Promise<SeoReport> {

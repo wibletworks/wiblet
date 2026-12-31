@@ -1,0 +1,60 @@
+// One page on its own: what it says, what waits, how search engines see it and what it links to. All in words, for whoever looks before they change anything.
+import type { Content, Field } from 'wiblet'
+import { isMany, isSeo, itemFields, shorten } from 'wiblet/content'
+import { livePath, open, siblings, toFix, type Context, type PageSummary, type WebsiteStatus } from './operations.ts'
+import { changesIn, inWords, type FieldChange } from './publishing.ts'
+import type { LinkIdea, SeoPage, SeoProblem } from './seo.ts'
+
+export interface LinkedPage { id: string; title: string; path: string }
+export interface PageOverview extends PageSummary {
+  website: WebsiteStatus
+  /** The words in each field of the draft, cut short. Pictures and other pages are named. */
+  says: { field: string; label: string; words: string }[]
+  /** What visitors would see that's different, field by field. It's empty if the page isn't live, because then all of it is new. */
+  waiting: FieldChange[]
+  /** What to fix before it can go live. */
+  toFix: { field: string; label: string; message: string }[]
+  /** How search engines see it, from the last check of the live website. */
+  search?: Pick<SeoPage, 'written' | 'live' | 'words'> & { problems: Pick<SeoProblem, 'key' | 'message' | 'field' | 'ignored'>[]; ideas: Pick<LinkIdea, 'to' | 'toTitle' | 'words'>[] }
+  /** The pages that link to it in their own part, and the ones that it links to. It's missing until the live website has been checked. */
+  links?: { from: LinkedPage[]; to: LinkedPage[] }
+  /** The ones beside it in its list. */
+  beside: { at: number; of: number; before?: string; after?: string }
+}
+
+/** A list says what its first few items are called, and everything else says itself. */
+function saying(field: Field, value: unknown, titleOf: (id: string) => string) {
+  if (!isMany(field)) return inWords(field, value, titleOf)
+  const items = value as Content[]
+  const names = items.map((item) => {
+    const of = field.kind === 'sections' ? field.of[item.section as string]?.title : undefined
+    const [first] = Object.entries(itemFields(field, item) ?? {}).map(([name, one]) => (isMany(one) ? '' : inWords(one, item[name], titleOf))).filter(Boolean)
+    return shorten([of, first].filter(Boolean).join(': '), 60)
+  }).filter(Boolean)
+  return names.length ? `${names.slice(0, 4).join(', ')}${items.length > 4 ? ` and ${items.length - 4} more` : ''}` : inWords(field, value, titleOf)
+}
+
+export async function overview(context: Context, id: string): Promise<PageOverview> {
+  const { page, site, status, summary, draft, liveContent } = await open(context, id)
+  const report = await context.seo.report()
+  const known = new Map(report.pages.map((one) => [one.id, one]))
+  const titleOf = (one: string) => known.get(one)?.title ?? one
+  const list = siblings(context, site, page)
+  const at = list.indexOf(id)
+  const seen = known.get(id)
+  const linked = (pages: SeoPage[]) => pages.map(({ id, title, path }) => ({ id, title, path }))
+  const links = report.checkedAt && summary.state !== 'not_published' ? context.seo.links(livePath(context.store, page), id) : undefined
+  return {
+    ...summary, website: status,
+    says: Object.entries(page.fields).filter(([name]) => !isSeo(name)).map(([field, about]) => ({ field, label: about.label, words: shorten(saying(about, draft[field], titleOf), 320) })),
+    waiting: liveContent ? changesIn(page.fields, liveContent, draft, titleOf) : [],
+    toFix: summary.inCode ? [] : toFix(context, page, draft).map(({ field, message }) => ({ field, message, label: page.fields[field.split('.')[0]!]?.label ?? field })),
+    ...(report.checkedAt && seen && { search: {
+      ...(seen.written && { written: seen.written }), ...(seen.live && { live: seen.live }), ...(seen.words !== undefined && { words: seen.words }),
+      problems: report.problems.filter((one) => one.page === id).map(({ key, message, field, ignored }) => ({ key, message, ...(field && { field }), ignored })),
+      ideas: report.ideas.filter((one) => one.page === id).map(({ to, toTitle, words }) => ({ to, toTitle, words })),
+    } }),
+    ...(links && { links: { from: linked(report.pages.filter((one) => links.from.includes(one.id))), to: linked(report.pages.filter((one) => one.id !== id && links.to.includes(one.path))) } }),
+    beside: { at: at + 1, of: list.length, ...(at > 0 && { before: list[at - 1]! }), ...(list[at + 1] && { after: list[at + 1]! }) },
+  }
+}

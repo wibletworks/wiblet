@@ -60,7 +60,7 @@ const KEPT = 20
 const records = (store: Store) => store.kept<Publishing[]>('publishes') ?? []
 
 /** A value in a few words. */
-function inWords(field: Field, value: unknown, titleOf: (id: string) => string): string {
+export function inWords(field: Field, value: unknown, titleOf: (id: string) => string): string {
   if (isMany(field)) { const { length } = value as unknown[]; return length ? `${length} ${itemName(field)}${length === 1 ? '' : 's'}` : '' }
   if (field.kind === 'toggle') return value ? 'On' : 'Off'
   if (field.kind === 'choice') { const option = (field.options as Record<string, unknown>)[value as string]; return typeof option === 'string' ? option : String(value ?? '') }
@@ -77,7 +77,7 @@ function aroundChange(before: string, after: string): [string, string] {
   return [before, after].map((one) => `${from && one ? '…' : ''}${shorten(one.slice(from), 140)}`) as [string, string]
 }
 /** What's different inside a list, when it's as long as it was. */
-function changesIn(fields: Fields, live: Content, draft: Content, titleOf: (id: string) => string, at = '', names = ''): FieldChange[] {
+export function changesIn(fields: Fields, live: Content, draft: Content, titleOf: (id: string) => string, at = '', names = ''): FieldChange[] {
   return Object.entries(fields).flatMap(([name, field]): FieldChange[] => {
     if (sameContent(live[name], draft[name])) return []
     const [a, b] = [live[name], draft[name]]

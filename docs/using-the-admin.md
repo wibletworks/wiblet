@@ -6,7 +6,7 @@ On a server, it has an address of its own. On your own computer, `npm run dev` i
 
 ## Edit a page
 
-1. Open **Pages** and choose a page. Every page of the website is in the list.
+1. Open **Pages**, choose a page and press **Edit page**. Every page of the website is in the list.
 2. Click any words on the page and type there. The form on the right shows the same words, and you can use that instead.
 3. Your draft saves by itself, and **Draft saved** shows at the top.
 
@@ -62,7 +62,9 @@ The form has the same text, for when the website is off.
 - **Search** with **/**, **filter**, and press a heading to sort by it.
 - **Columns** chooses what else shows. **Links in** and **Words** are about the live page, from the last [check of the website](#check-the-whole-website).
 - **Tick a few** to publish them together or copy their addresses. Publishing takes you to **Publish** first, with only those ticked.
-- **From the keyboard,** the arrow keys move, **Enter** opens and **X** ticks.
+- **From the keyboard,** the arrow keys move, **Enter** opens, **E** edits and **X** ticks.
+
+A row opens the page’s own screen. It shows what’s waiting to go live beside what visitors see, what each field says, and what’s left to fix. **Search** has what search engines get, **Links** has the pages that link to it and the ones it links to, and **History** has every version that was live. A page that’s written in the code has words there to copy for an agent. **Edit page** is where you change it.
 
 ## Publish
 

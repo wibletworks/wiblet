@@ -129,7 +129,7 @@ test('someone edits, publishes, works beside someone else, goes back a version a
   const it = await install(t)
   const screen = await openScreens(t, it.admin.url)
   await screen.sees('Not live yet')
-  ;(await screen.until('Home', () => screen.document.querySelector<HTMLAnchorElement>('.names a'))).click()
+  ;(await screen.until('Home', () => screen.document.querySelector<HTMLAnchorElement>('.to-edit a'))).click()
 
   await screen.type('Heading', 'Typed by a person')
   await screen.sees('Draft saved')
@@ -190,7 +190,7 @@ test('someone edits, publishes, works beside someone else, goes back a version a
 })
 
 const openHome = async (screen: Awaited<ReturnType<typeof openScreens>>) => {
-  ;(await screen.until('Home', () => screen.document.querySelector<HTMLAnchorElement>('a[href="/pages/home"]'))).click()
+  ;(await screen.until('Home', () => screen.document.querySelector<HTMLAnchorElement>('a[href="/pages/home/edit"]'))).click()
   await screen.sees('Click any words on the page to type there')
 }
 
@@ -351,7 +351,7 @@ test('rich text can be typed in while the page can’t be drawn, and after', asy
   const it = await install(t)
   const { body: made } = await it.call('create_entry', { collection: 'posts', title: 'Rich' })
   await it.call('save_draft', { page: made.id, revision: made.revision, changes: { summary: 'S', body: 'One\n\n- Two' } })
-  const screen = await openScreens(t, it.admin.url, '/pages/posts%2Frich')
+  const screen = await openScreens(t, it.admin.url, '/pages/posts%2Frich/edit')
   let on = await screen.openPage()
   const says = async () => (await it.call('get_page', { page: 'posts/rich' })).body.draft.body as string
   const editor = () => screen.until('somewhere to type', () => on.page.querySelector<HTMLElement>('.prose[contenteditable=true]'))
@@ -466,7 +466,7 @@ test('paragraphs can be started, joined and pasted on the page', async (t) => {
   assert.equal((await it.call('save_draft', { page: 'posts/paragraphs', revision: 1, changes: { summary: 'S', body: 'One two\n\nThree' } })).status, 200)
   await screen.press('Collections1')
   ;(await screen.until('Blog posts', () => screen.document.querySelector<HTMLAnchorElement>('a[href="/collections/posts"]'))).click()
-  ;(await screen.until('the post', () => screen.document.querySelector<HTMLAnchorElement>('a[href="/pages/posts%2Fparagraphs"]'))).click()
+  ;(await screen.until('the post', () => screen.document.querySelector<HTMLAnchorElement>('a[href="/pages/posts%2Fparagraphs/edit"]'))).click()
   const on = await screen.openPage()
   const body = () => it.call('get_page', { page: 'posts/paragraphs' }).then((answer) => answer.body.draft.body as string)
   const saved = (words: string) => screen.until(JSON.stringify(words), async () => await body() === words)
@@ -523,7 +523,7 @@ test('someone writes rich text on the page, with an agent and someone else in it
   const it = await install(t)
   const { body: made } = await it.call('create_entry', { collection: 'posts', title: 'Rich' })
   await it.call('save_draft', { page: made.id, revision: made.revision, changes: { summary: 'S', body: 'One two\n\n- Three' } })
-  const screen = await openScreens(t, it.admin.url, '/pages/posts%2Frich')
+  const screen = await openScreens(t, it.admin.url, '/pages/posts%2Frich/edit')
   const on = await screen.openPage()
   const says = async () => (await it.call('get_page', { page: 'posts/rich' })).body.draft.body as string
   const saved = (words: string) => screen.until(JSON.stringify(words), async () => await says() === words)
@@ -627,7 +627,7 @@ test('someone writes rich text on the page, with an agent and someone else in it
 
 test('someone sees what search engines would get, and changes it', async (t) => {
   const it = await install(t)
-  const { document, press, sees, box, type, until } = await openScreens(t, it.admin.url, '/pages/home')
+  const { document, press, sees, box, type, until } = await openScreens(t, it.admin.url, '/pages/home/edit')
   const result = (words: string) => until(words, () => document.querySelector('.result')?.textContent?.includes(words))
   await result('Your pages and templates stay in code.')
   assert.equal([...document.querySelectorAll('label')].some((one) => one.textContent?.startsWith('Title in search')), false, 'the form stays short until someone wants more')
@@ -714,6 +714,53 @@ test('the table of pages is searched, filtered, sorted, ticked and used from the
   await until('the page', () => document.defaultView!.location.pathname === '/pages/home')
 })
 
+test('a page is looked over before anyone edits it: what waits, what it says, search, links and history', async (t) => {
+  const it = await install(t)
+  const post = (await it.call('create_entry', { collection: 'posts', title: 'Hello' })).body
+  const save = async (id: string, changes: object) => { const { revision } = (await it.call('get_page', { page: id })).body; return (await it.call('save_draft', { page: id, revision, changes })).body }
+  const publish = async (id: string) => assert.equal((await it.call('publish_page', { page: id, revision: (await it.call('get_page', { page: id })).body.revision })).status, 200)
+  await publish('home')
+  await save(post.id, { summary: 'First words', body: 'See [the home page](/).' })
+  await publish(post.id)
+  await it.call('check_site')
+  await save('home', { heading: 'A better heading' })
+
+  const look = (await it.call('page_overview', { page: 'home' })).body
+  assert.deepEqual(look.waiting.map(({ label, draft }: any) => [label, draft]), [['Heading', 'A better heading']])
+  assert.equal(look.says.find((one: any) => one.field === 'heading').words, 'A better heading')
+  assert.ok(look.links.from.some((one: any) => one.id === post.id), 'the post links here')
+  assert.ok(look.links.to.some((one: any) => one.id === 'building-a-website'))
+  assert.ok(look.search.words > 20 && look.beside.at === 1)
+  const guide = (await it.call('page_overview', { page: 'using-the-admin' })).body
+  assert.deepEqual([guide.inCode, guide.source, guide.says, guide.toFix], [true, 'docs/using-the-admin.md', [], []])
+  assert.equal((await it.call('page_overview', { page: 'nowhere' })).status, 404)
+
+  const { document, press, sees, follow, until } = await openScreens(t, it.admin.url, '/pages/home')
+  await sees('Waiting to go live')
+  assert.equal(document.querySelector('.differences ins')!.textContent, 'A better heading')
+  await until('a small picture of the page', () => document.querySelector('.picture-of iframe')?.getAttribute('srcdoc')?.includes('A better heading'))
+  await press(`Links${look.links.from.length + look.links.to.length}`)
+  await sees('Pages that link here')
+  await follow('Hello')
+  await sees('First words')
+  assert.equal(document.defaultView!.location.pathname, '/pages/posts%2Fhello')
+  await press('History')
+  await sees('Published by')
+  await follow('Edit page')
+  await until('the form', () => document.querySelector('form [data-field=summary]'))
+  assert.equal(document.defaultView!.location.pathname, '/pages/posts%2Fhello/edit')
+  document.querySelector<HTMLAnchorElement>('[aria-label="Back to Hello"]')!.click()
+  await sees('Nothing yet')
+
+  // The arrows go through the list it's in, and a page in the code says who can change it.
+  await follow('Blog posts')
+  document.querySelector<HTMLAnchorElement>('nav a[href="/"]')!.click()
+  ;(await until('a guide', () => document.querySelector<HTMLAnchorElement>('a[href="/pages/using-the-admin"]'))).click()
+  await sees('It’s written in docs/using-the-admin.md.')
+  await press('The one before')
+  await until('the guide before it', () => document.querySelector('.details h1')?.textContent === 'Building a website')
+})
+
 test('every page is in one list, and one written in code opens as a preview that says where to change it', async (t) => {
   const it = await install(t)
   const screen = await openScreens(t, it.admin.url)
@@ -721,7 +768,7 @@ test('every page is in one list, and one written in code opens as a preview that
   const { pages } = (await it.call('list_pages')).body
   assert.deepEqual([...screen.document.querySelectorAll('.names a')].map((one) => one.textContent), pages.map((one: { title: string }) => one.title))
   assert.equal(pages.length, 16)
-  ;(await screen.until('a guide', () => screen.document.querySelector<HTMLAnchorElement>('a[href="/pages/using-the-admin"]'))).click()
+  ;(await screen.until('a guide', () => screen.document.querySelector<HTMLAnchorElement>('a[href="/pages/using-the-admin/edit"]'))).click()
   await screen.sees('Change it in docs/using-the-admin.md.')
   await screen.until('a preview of the guide', () => screen.document.querySelector('iframe')?.getAttribute('srcdoc')?.includes('it has an address of its own'))
   assert.equal(screen.button('Publish'), undefined)
@@ -752,7 +799,7 @@ for (const command of ['dev', 'start']) test(`the preview has the website’s ow
   const website = await startAlone(t, [cli, command], { WIBLET_SITE_PORT: '0', WIBLET_SITE_KEY: key }, folder)
   const admin = await it.openAdmin(website.url, command, key)
   t.after(() => admin.stop())
-  const screen = await openScreens(t, admin.url, '/pages/home')
+  const screen = await openScreens(t, admin.url, '/pages/home/edit')
   const html = await screen.until('the preview', () => screen.document.querySelector('iframe')?.getAttribute('srcdoc'))
   // The page is at the admin's address, and nothing in it may be looked for there.
   const { document } = new JSDOM(html, { url: `${admin.url}/pages/home` }).window
@@ -796,7 +843,7 @@ test('someone adds a post, features it, takes it down and deletes it', async (t)
   assert.match((await it.visit('/blog')).html, /My first post/)
 
   ;(await screen.until('Pages', () => screen.document.querySelector<HTMLAnchorElement>('nav a[href="/"]'))).click()
-  ;(await screen.until('Home', () => screen.document.querySelector<HTMLAnchorElement>('a[href="/pages/home"]'))).click()
+  ;(await screen.until('Home', () => screen.document.querySelector<HTMLAnchorElement>('a[href="/pages/home/edit"]'))).click()
   const picker = await screen.until('the picker', () => screen.document.querySelector('select'))
   assert.deepEqual([...picker.options].map((one) => one.textContent), ['None', 'My first post'])
   await screen.choose(picker, 'posts/my-first-post')
@@ -805,7 +852,7 @@ test('someone adds a post, features it, takes it down and deletes it', async (t)
   assert.match((await it.visit()).html, /What it’s about/)
 
   ;(await screen.until('Blog posts', () => screen.document.querySelector<HTMLAnchorElement>('a[href="/collections/posts"]'))).click()
-  ;(await screen.until('the post', () => screen.document.querySelector<HTMLAnchorElement>('.names a'))).click()
+  ;(await screen.until('the post', () => screen.document.querySelector<HTMLAnchorElement>('.to-edit a'))).click()
   await screen.press('Change its address')
   await screen.type('New address', 'the-first-one')
   await screen.press('Move it')
@@ -953,7 +1000,7 @@ test('someone turns on sign-in, invites someone, and sees them by name', async (
   await screen.sees('kim@example.com')
   const kim = await openTab(t, { ...it, call: (name: string, input: unknown) => it.call(name, input, { cookie: joined.cookie }) }, 'home', { me: joined.body.me, cookie: joined.cookie })
   ;(await screen.until('Pages', () => screen.document.querySelector<HTMLAnchorElement>('nav a[href="/"]'))).click()
-  ;(await screen.until('Home', () => screen.document.querySelector<HTMLAnchorElement>('.names a'))).click()
+  ;(await screen.until('Home', () => screen.document.querySelector<HTMLAnchorElement>('.to-edit a'))).click()
   await screen.until('Kim’s initials', () => screen.document.querySelector('.who .badge[aria-label="Kim Park is on this page"]')?.textContent === 'KP')
   kim.type('heading', 'From Kim. ')
   await screen.until('Kim’s words', async () => (await screen.box('Heading')).value.startsWith('From Kim. '))
@@ -1121,7 +1168,7 @@ test('secrets are set in the admin on your own computer too, and it says when .e
 
 test('someone who’s writing hears once that the admin’s database is off, and what that means for their words', async (t) => {
   const it = await install(t)
-  const screen = await openScreens(t, it.admin.url, '/pages/home')
+  const screen = await openScreens(t, it.admin.url, '/pages/home/edit')
   await screen.openPage()
   screen.database(false)
   await screen.sees('The admin can’t reach its database')
@@ -1136,7 +1183,7 @@ test('someone who’s writing hears once that the admin’s database is off, and
 test('someone fills in a day, a number and a choice, beside an agent', async (t) => {
   const it = await install(t, join(import.meta.dirname, 'gigs'))
   const id = (await it.call('create_entry', { collection: 'gigs', title: 'First night' })).body.id as string
-  const screen = await openScreens(t, it.admin.url, `/pages/${encodeURIComponent(id)}`)
+  const screen = await openScreens(t, it.admin.url, `/pages/${encodeURIComponent(id)}/edit`)
   const draft = async () => (await it.call('get_page', { page: id })).body.draft
   const saved = (what: string, look: (draft: any) => boolean) => screen.until(what, async () => look(await draft()))
   const leave = (input: Element) => input.dispatchEvent(new (input.ownerDocument.defaultView as any).FocusEvent('focusout', { bubbles: true }))
@@ -1271,7 +1318,7 @@ test('someone puts a dashboard together, and sees an agent change it', async (t)
 
 test('someone adds a section, fills it in and moves it up', async (t) => {
   const it = await install(t, join(import.meta.dirname, 'gigs'))
-  const { document, press, sees, type, until } = await openScreens(t, it.admin.url, '/pages/visit')
+  const { document, press, sees, type, until } = await openScreens(t, it.admin.url, '/pages/visit/edit')
   await sees('Big heading: Come and see us')
   await press('Add a section')
   await sees('For the top of a page.')
@@ -1302,7 +1349,7 @@ test('someone looks over what’s waiting, leaves one out, publishes the rest an
   await it.call('publish_page', { page: 'home', revision: 0 })
   const { body: post } = await it.call('create_entry', { collection: 'posts', title: 'Not ready' })
   await it.call('save_draft', { page: 'home', revision: (await it.call('get_page', { page: 'home' })).body.revision, changes: { heading: 'New words' } })
-  const { document, press, sees, until, box } = await openScreens(t, it.admin.url, '/publish')
+  const { document, press, sees, until, box, follow } = await openScreens(t, it.admin.url, '/publish')
   await sees('1 page needs fixing first')
   await sees('Changed')
   assert.match(document.querySelector('del')!.textContent!, /\w/)
@@ -1324,6 +1371,8 @@ test('someone looks over what’s waiting, leaves one out, publishes the rest an
   const { body } = await it.call('get_page', { page: 'home' })
   assert.deepEqual([body.state, body.draft.heading], ['changed', 'New words'])
   document.querySelector<HTMLAnchorElement>('a[aria-label="Open Home"]')!.click()
+  await sees('Waiting to go live')
+  await follow('Edit page')
   await until('the page opens', () => box('Heading'))
 })
 
