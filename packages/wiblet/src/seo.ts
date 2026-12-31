@@ -18,7 +18,7 @@ export function seoOf({ fields, seo }: { fields: Fields; seo?: SeoDefaults | ((c
   const rich = own.filter(({ kind }) => kind === 'richText').map(({ saved }) => richStart(String(saved ?? '')))
   const longest = [...own.filter(({ kind }) => kind === 'longText').map(({ saved }) => String(saved ?? '').trim()), ...rich.map(({ words }) => words)].find(Boolean)
   const pictures = [...own.filter(({ kind }) => kind === 'media').map(({ shows }) => shows as Media | undefined), ...rich.map(({ picture }) => picture)]
-  const picture = [values.seo_picture as Media | undefined, coded.picture ? { src: coded.picture } : undefined, ...pictures, sharing].find((one) => one && !one.src.startsWith('data:'))
+  const picture = [values.seo_picture as Media | undefined, coded.picture ? { src: coded.picture } : undefined, ...pictures, sharing].find((one) => one && !one.src.startsWith('data:') && !/\.svg(?:\?|$)/i.test(one.src))
   const title = written('seo_title') || coded.title
   const description = written('seo_description') || coded.description || (longest && shorten(longest))
   return { ...(title && { title }), ...(description && { description }), ...(picture && { picture }), /* What the code says once for all of them is what the box in the admin starts with. */ hidden: values.seo_hidden === true || typeof seo === 'function' && !!coded.hidden, ...(coded.structured !== undefined && { structured: coded.structured }) }

@@ -154,7 +154,6 @@ test('each kind of picture works, and anything else is refused with a reason', a
   assert.equal((await sharp(join(it.folder, 'library', moving.id)).metadata()).pages, 3)
   assert.match((await add('../../写真.png', await picture().png().toBuffer())).id, /^picture-[0-9a-f]{12}-60x40\.png$/)
 
-  assert.match((await add('logo.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><script>alert(1)</script></svg>')).message, /SVG drawings go in the website’s code/)
   assert.match((await add('notes.jpg', 'just words')).message, /can’t read that picture/)
   assert.match((await add('scan.tiff', await picture().tiff().toBuffer())).message, /can’t use that kind of file/)
   assert.match((await it.call('add_media', {})).body.message, /either the path/)
@@ -207,4 +206,57 @@ test('an agent says what a picture shows, on each page by itself, in fields and 
   const wrong = await agent(it, 'describe_media', { media: added.id, page: 'home', shows: 'A ferry' })
   assert.deepEqual([wrong.failed, wrong.body.message], [true, '“The ferry” isn’t on that page, or it’s only decoration there, which needs no words.'])
   assert.equal((await it.call('get_page', { page: two.id })).body.draft.picture.alt, 'The ferry')
+})
+
+/** Everything that makes an SVG more than a drawing, each with something that still draws. */
+const HOSTILE = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd" [<!ENTITY bad "<script>alert(1)</script>"><!ENTITY file SYSTEM "file:///etc/passwd">]>
+<!-- <script>alert(1)</script> -->
+<svg:svg xmlns:svg="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 200 100" onload="alert(1)" ONCLICK="alert(1)">
+  <svg:script>alert(1)</svg:script><svg:script href="https://evil.example/a.js"/>
+  <svg:style><![CDATA[@import "https://evil.example/a.css"; @font-face { font-family: x; src: url(https://evil.example/f) } .a { fill: #e54; background: url('https://evil.example/b') } .b { fill: url(#paint) }]]></svg:style>
+  <svg:style>.c { back\\67round: url(https://evil.example/c) }</svg:style>
+  <svg:defs><svg:linearGradient id="paint"><svg:stop offset="0" stop-color="#fff"/></svg:linearGradient></svg:defs>
+  <svg:foreignObject><body xmlns="http://www.w3.org/1999/xhtml"><iframe src="https://evil.example"></iframe></body></svg:foreignObject>
+  <svg:a xlink:href="javascript:alert(1)"><svg:path class="a" d="M0 0h200v100z" fill="url(#paint)" stroke="url(https://evil.example/d)" onmouseover="alert(1)"/></svg:a>
+  <svg:rect width="10" height="10" style="fill: red; filter: url(//evil.example/e)"><svg:animate attributeName="href" to="javascript:alert(1)"/><svg:set attributeName="onclick" to="alert(1)"/></svg:rect>
+  <svg:image href="https://evil.example/pixel.png"/><svg:image xlink:href="data:image/svg+xml;base64,PHN2Zz4="/><svg:use href="https://evil.example/x.svg#a"/><svg:use xlink:href="#paint"/>
+  <svg:text x="1">&bad;</svg:text><svg:text x="2">Tom &amp; &lt;script&gt;&#106;s</svg:text><svg:iframe src="javascript:alert(1)"/><svg:handler type="text/ecmascript">alert(1)</svg:handler>
+</svg:svg>`
+
+test('an SVG keeps what draws, and nothing that runs, loads or leads away', async (t) => {
+  const it = await install(t)
+  const add = async (name: string, file: Buffer | string) => (await it.call('add_media', { name, data: Buffer.from(file).toString('base64') })).body
+  const logo = await add('Our logo.svg', HOSTILE)
+  assert.match(logo.id, /^our-logo-[0-9a-f]{12}-200x100\.svg$/)
+  const response = await fetch(`${it.admin.url}/media/${logo.id}`)
+  const drawing = await response.text()
+  assert.doesNotMatch(drawing, /script>|alert|evil|javascript|\son\w+=|foreignObject|iframe|animate|<set|<a[ >]|handler|ENTITY|passwd|@import|font-face|svg:/i)
+  assert.equal(drawing, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100" width="200" height="100"><style>.a { fill: #e54; background: none } .b { fill: url(#paint) }</style><style></style><defs><linearGradient id="paint"><stop offset="0" stop-color="#fff"/></linearGradient></defs><g><path class="a" d="M0 0h200v100z" fill="url(#paint)"/></g><rect width="10" height="10" style="fill: red; filter: none"></rect><use/><use href="#paint"/><text x="1"></text><text x="2">Tom &amp; &lt;script&gt;js</text></svg>')
+  // Opened by itself it can't do anything either, in the admin or on the website.
+  for (const one of [response, await fetch(`${it.site.url}/_wiblet/media/${logo.id}`, { headers: { authorization: 'Bearer key' } })].filter(({ ok }) => ok)) assert.deepEqual([one.headers.get('content-type'), one.headers.get('content-security-policy'), one.headers.get('x-content-type-options')], ['image/svg+xml', "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox", 'nosniff'])
+
+  // Its size comes from whatever says it. It's never a file with copies.
+  const size = async (inside: string) => { const { width, height, message } = await add('a.svg', `<svg xmlns="http://www.w3.org/2000/svg" ${inside}><path d="M0 0h9v9z"/></svg>`); return message ?? [width, height] }
+  assert.deepEqual([await size('width="30" height="20"'), await size('viewBox="0 0 24.4 12" width="100%"'), await size('width="1in" viewBox="0 0 2 1"'), await size('viewBox="0,0,9000,4500"')], [[30, 20], [24, 12], [96, 48], [2400, 1200]])
+  assert.match(await size(''), /doesn’t say how large it is/)
+  for (const [file, why] of [
+    ['<svg viewBox="0 0 1 1"><g></svg>', /isn’t written right/], ['<svg viewBox="0 0 1 1"><path d="a" d="b"/></svg>', /isn’t written right/], ['<svg viewBox="0 0 1 1"/><script>alert(1)</script>', /isn’t written right|./],
+    [`<svg viewBox="0 0 1 1">${'<g>'.repeat(5000)}`, /isn’t written right/], ['<html><svg viewBox="0 0 1 1"/></html>', /something else in it/], [Buffer.from('<svg viewBox="0 0 1 1"/>'.padEnd(2_100_000)), /the most is 2 MB/], [Buffer.concat([Buffer.from('<svg viewBox="0 0 1 1">'), Buffer.from([0xff]), Buffer.from('</svg>')]), /UTF-8/],
+  ] as const) { const answer = await add('b.svg', file); if (answer.message) assert.match(answer.message, why); else assert.doesNotMatch(await (await fetch(`${it.admin.url}/media/${answer.id}`)).text(), /script/) }
+
+  // On a page it's a picture like any other, but nobody sees it in a preview of a shared page.
+  const page = (await it.call('create_entry', { collection: 'posts', title: 'With a logo' })).body
+  const saved = (await it.call('save_draft', { page: page.id, revision: page.revision, changes: { picture: { id: logo.id, alt: 'Our logo' }, summary: 'Short', body: 'Words' } })).body
+  const shared = (await it.call('save_draft', { page: page.id, revision: saved.revision, changes: { seo_picture: { id: logo.id, alt: '' } } })).body
+  const refused = (await it.call('publish_page', { page: page.id, revision: shared.revision })).body
+  assert.match(JSON.stringify(refused), /can’t show an SVG/)
+  const without = (await it.call('save_draft', { page: page.id, revision: shared.revision, changes: { seo_picture: { id: '', alt: '' } } })).body
+  const published = await it.call('publish_page', { page: page.id, revision: without.revision })
+  assert.equal(published.status, 200, JSON.stringify(published.body))
+  const html = await (await fetch(`${it.site.url}${without.path ?? '/posts/with-a-logo'}`)).text()
+  assert.match(html, new RegExp(`<img[^>]*src="/media/${logo.id.replaceAll('.', '\\.')}"`))
+  assert.doesNotMatch(html, new RegExp(`og:image"[^>]*${logo.id}`))
+  const seen = await fetch(`${it.site.url}/media/${logo.id}`)
+  assert.deepEqual([seen.status, seen.headers.get('content-security-policy')?.includes('sandbox'), await seen.text()], [200, true, drawing])
 })

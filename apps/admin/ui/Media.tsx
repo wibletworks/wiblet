@@ -6,7 +6,7 @@ import { pagePath } from './PagesTable.tsx'
 import { ago, Art, Copy, exactly, Fact, Icon, Notice, OutOfDate, Panel, useLook } from './parts.tsx'
 
 type Library = Answer<'list_media'>
-const TAKES = '.jpg,.jpeg,.png,.webp,.gif,.avif'
+const TAKES = '.jpg,.jpeg,.png,.webp,.gif,.avif,.svg'
 const LARGEST = 20_000_000
 
 const weight = (bytes: number) => (bytes < 1_000_000 ? `${Math.max(1, Math.round(bytes / 1000))} KB` : `${(bytes / 1_000_000).toFixed(1)} MB`)

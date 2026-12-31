@@ -97,7 +97,7 @@ Each step gets used on Wiblet’s own docs website before the next one starts.
     - **Done:** Google Search Console, which adds to the SEO screens and only ever reads
 12. Writing and media:
     - **Done:** rich text, typed on the page and drawn by the website’s own React code. It’s saved as Markdown
-    - More kinds of media: video, PDF, SVG and photos straight from an iPhone
+    - More kinds of media: video, PDF and photos straight from an iPhone
 13. Wiblet’s own docs website:
     - **Done:** every guide in one place, with a list, a search and feedback, built and put live from this repository like any other website
     - On a server of its own, once there is one
