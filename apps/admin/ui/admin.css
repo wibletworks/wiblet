@@ -275,7 +275,7 @@ dt { color: var(--soft); }
 .panel > .in { padding: 6px 0 40px; }
 .panel .views .to-page { display: none; }
 .panel .history li { flex-wrap: wrap; gap: 8px 16px; padding: 14px 20px; }
-.switch { display: flex; align-items: center; gap: 6px; max-width: 100%; padding: 2px 6px; margin: -2px -6px; border: 0; border-radius: var(--radius-panel); background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.switch { display: flex; align-items: center; gap: 6px; max-width: calc(100% + 12px); padding: 2px 6px; margin: -2px -6px; border: 0; border-radius: var(--radius-panel); background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; overflow-wrap: break-word; cursor: pointer; }
 .switch:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
 .switch svg { flex: none; width: 15px; height: 15px; color: var(--soft); }
 .widths { margin: 0; }
