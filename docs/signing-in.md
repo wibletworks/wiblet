@@ -29,7 +29,7 @@ After 5 wrong passwords, that address has to wait 15 minutes. People stay signed
 
 ## Use accounts you already have
 
-Wiblet works with OpenID Connect providers, such as Microsoft Entra, Google Workspace, Okta, Authentik or Keycloak. An owner sets it up under **Settings**, **Sign in**, where Wiblet checks its address before saving it.
+Wiblet works with OpenID Connect providers, such as Microsoft Entra, Google Workspace, Okta, Authentik or Keycloak. An owner sets it up under **Settings**, **Sign in**, where Wiblet checks its address before saving it, and the client ID and secret if the provider says whether they’re right.
 
 It needs four things: what people call it, its address, a client ID and a client secret. The provider asks for these in return. They’re on the same screen, with your own address filled in and a button to copy each one. If your admin is at `https://admin.example.com`:
 
