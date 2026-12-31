@@ -2,7 +2,7 @@
 import { createElement as h, Fragment, type ComponentType, type HTMLAttributes, type ReactNode } from 'react'
 import { isSafeHref } from './content.ts'
 import type { Media, RichContent } from './index.ts'
-import type { Block, Words } from './rich.ts'
+import type { Align, Block, Words } from './rich.ts'
 
 /** What each part of rich text is drawn with. Leave one out and it's the plain element. */
 export interface RichParts {
@@ -18,6 +18,10 @@ export interface RichParts {
   pre: ComponentType<{ language: string; children: string }>
   img: ComponentType<Media & { caption: string }>
   hr: ComponentType<object>
+  /** The children are its head and its rows. Put it in an element that scrolls if a wide one shouldn’t make the page scroll. */
+  table: ComponentType<{ children: ReactNode }>
+  th: ComponentType<{ align?: 'left' | 'center' | 'right'; children: ReactNode }>
+  td: ComponentType<{ align?: 'left' | 'center' | 'right'; children: ReactNode }>
   a: ComponentType<{ href: string; children: ReactNode }>
   strong: ComponentType<{ children: ReactNode }>
   em: ComponentType<{ children: ReactNode }>
@@ -34,6 +38,9 @@ export const PLAIN: RichParts = {
   pre: ({ language, children }) => h('pre', null, h('code', language ? { className: `language-${language}` } : null, children)),
   img: ({ caption, ...picture }) => (caption ? h('figure', null, h('img', picture), h('figcaption', null, caption)) : h('img', picture)),
   hr: () => h('hr'),
+  table: ({ children }) => h('table', null, children),
+  th: ({ align, children }) => h('th', align && { style: { textAlign: align } }, children),
+  td: ({ align, children }) => h('td', align && { style: { textAlign: align } }, children),
   a: (props) => h('a', props),
   strong: ({ children }) => h('strong', null, children),
   em: ({ children }) => h('em', null, children),
@@ -66,6 +73,10 @@ export function RichText({ content, components, ...rest }: { content: RichConten
     if (one.kind === 'quote') return look('blockquote', {}, key, blocks(one.blocks))
     if (one.kind === 'code') return look('pre', { language: one.language }, key, one.text)
     if (one.kind === 'picture') return look('img', { ...one.picture, caption: one.caption }, key)
+    if (one.kind === 'table') {
+      const row = (name: 'th' | 'td', cells: Words[][], key?: number) => h('tr', { key }, cells.map((cell, at) => look(name, one.align[at] ? { align: one.align[at] satisfies Align } : {}, at, words(cell))))
+      return look('table', {}, key, [h('thead', { key: 'head' }, row('th', one.head)), ...(one.rows.length ? [h('tbody', { key: 'rows' }, one.rows.map((cells, index) => row('td', cells, index)))] : [])])
+    }
     return look('hr', {}, key)
   })
   // Only all of it can be typed in. A part of it, such as its first paragraph, only says which field it's from.

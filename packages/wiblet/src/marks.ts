@@ -1,7 +1,7 @@
 // Works out which field each part of a page came from, so someone can click the page and edit it. The page's code does nothing for this.
 // It draws the page twice: as it is, and with invisible marks around each field's words. Where a mark comes out says which element shows that field.
 // If the marks changed anything else about the page, the fields that did it are left out, so what people see is always the real page.
-import { createElement, type ComponentType } from 'react'
+import { createElement, type ComponentType, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { isPicked, MAX_FIELD } from './content.ts'
 import type { Content, Fields, Link, Media, RichContent, SectionOf } from './index.ts'
@@ -53,7 +53,7 @@ function mark(fields: Fields, content: Content, paths: string[], at = ''): Conte
 export const HOLE = '\u2061'
 /** What each of the website's own parts of rich text looks like, with a hole for what goes in it. The admin draws what people type with these. */
 function samplesOf(parts: RichParts) {
-  const sample = (name: keyof RichParts, props: object, children?: string) => {
+  const sample = (name: keyof RichParts, props: object, children?: ReactNode) => {
     if (parts[name] === PLAIN[name]) return
     // One that can't do without real words gets the plain element while someone types.
     // React asks for a picture early, which is for the page's head.
@@ -61,7 +61,9 @@ function samplesOf(parts: RichParts) {
   }
   const picture = { src: '/media/picture', alt: '', width: 1, height: 1 }
   return JSON.stringify({
-    ...Object.fromEntries((['p', 'h2', 'h3', 'h4', 'ul', 'ol', 'li', 'blockquote', 'strong', 'em', 'code'] as const).map((name) => [name, sample(name, /^h/.test(name) ? { id: '' } : {}, HOLE)])),
+    ...Object.fromEntries((['p', 'h2', 'h3', 'h4', 'ul', 'ol', 'li', 'blockquote', 'strong', 'em', 'code', 'th', 'td'] as const).map((name) => [name, sample(name, /^h/.test(name) ? { id: '' } : {}, HOLE)])),
+    // Words by themselves can't be in a table, so its hole is where the rows go.
+    table: sample('table', {}, createElement('tbody', null, createElement('tr', null, createElement('td', null, HOLE)))),
     pre: sample('pre', { language: '' }, HOLE), a: sample('a', { href: '#' }, HOLE), hr: sample('hr', {}), img: sample('img', { ...picture, caption: '' }), figure: sample('img', { ...picture, caption: HOLE }),
   })
 }

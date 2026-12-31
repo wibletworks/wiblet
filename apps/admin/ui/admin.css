@@ -351,6 +351,9 @@ dt { color: var(--soft); }
 .rich [data-wiblet-typing] > :is(blockquote, pre, figure):first-child { margin-top: 0; }
 .rich [data-wiblet-typing] blockquote { padding-left: 12px; border-left: 3px solid var(--line); }
 .rich [data-wiblet-typing] pre { padding: 9px 11px; border-radius: var(--radius); background: var(--desk); white-space: pre-wrap; }
+.rich [data-wiblet-typing] table { border: 0; table-layout: auto; }
+.rich [data-wiblet-typing] :is(th, td) { min-width: 60px; padding: 5px 8px; border: 1px solid var(--line); text-align: left; vertical-align: top; }
+.rich [data-wiblet-typing] th { background: var(--desk); font-weight: 600; }
 .rich [data-wiblet-typing] figcaption { color: var(--soft); font-size: 13.5px; }
 .rich [data-wiblet-typing] img { display: block; max-width: 100%; height: auto; border-radius: var(--radius); }
 .rich [data-wiblet-typing] hr { border: 0; border-top: 1px solid var(--edge); }

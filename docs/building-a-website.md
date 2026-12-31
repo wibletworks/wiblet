@@ -164,7 +164,7 @@ TypeScript knows what `content` holds from the fields.
 | --- | --- |
 | `field.text` | One line of text |
 | `field.longText` | Text, with its line breaks |
-| `field.richText` | Headings, lists, links and pictures, for `<RichText>`. See [Rich text](#rich-text) |
+| `field.richText` | Headings, lists, tables, links and pictures, for `<RichText>`. See [Rich text](#rich-text) |
 | `field.link` | `{ label, href }` |
 | `field.media` | `{ src, srcSet, alt, width, height }`, or `undefined` until there’s a picture |
 | `field.toggle` | `true` or `false`, from a box to tick |
@@ -219,7 +219,7 @@ component: ({ content }) => (
 ),
 ```
 
-`<RichText>` draws a `<div>` with plain elements in it, so CSS is often all you need: `.prose h2`, `.prose blockquote`. It holds headings, bold, italic, code, links, lists, quotes, blocks of code, pictures and lines across the page. There are no columns or buttons in it, because layout belongs in your code.
+`<RichText>` draws a `<div>` with plain elements in it, so CSS is often all you need: `.prose h2`, `.prose blockquote`. It holds headings, bold, italic, code, links, lists, quotes, tables, blocks of code, pictures and lines across the page. There are no columns or buttons in it, because layout belongs in your code.
 
 **To draw a part your own way,** give it a component:
 
@@ -233,12 +233,13 @@ component: ({ content }) => (
 />
 ```
 
-You can replace `p`, `h2`, `h3`, `h4`, `ul`, `ol`, `li`, `blockquote`, `pre`, `img`, `hr`, `a`, `strong`, `em` and `code`. TypeScript knows what each one gets.
+You can replace `p`, `h2`, `h3`, `h4`, `ul`, `ol`, `li`, `blockquote`, `pre`, `img`, `hr`, `table`, `th`, `td`, `a`, `strong`, `em` and `code`. TypeScript knows what each one gets.
 
 - **Headings start at `h2`,** because the page has its own `h1`. Each has an `id` from its words, for links such as `/blog/a-post#prices`.
+- **A wide table** makes a phone’s whole page scroll sideways. Put it in an element that scrolls by itself: `table: ({ children }) => <div className="wide"><table>{children}</table></div>`, with `overflow-x: auto` on `.wide`. A cell holds words and links, and no pictures or lists.
 - **`content.body.blocks`** has the parts in order, such as for a list of the headings. `content.body.text` has the words alone.
 - **While someone types,** each part is drawn from a sample of your component. One that works with the words themselves, such as a code highlighter, shows them plain in the editor and properly everywhere else.
-- **In code it’s Markdown:** `start: { body: '## Hello\n\nSome **words**.' }`. That’s also how it’s saved, and how agents send it. A new line is a line break. HTML and tables aren’t used, and would show as they’re written.
+- **In code it’s Markdown:** `start: { body: '## Hello\n\nSome **words**.' }`. That’s also how it’s saved, and how agents send it. A new line is a line break. A table is written with `|` between its cells and a line of `| - | - |` under its head. HTML isn’t used, and would show as it’s written.
 
 **To change a `longText` field to rich text,** change its kind in the code and draw it with `<RichText>`. What’s in it comes along: an empty line still starts a paragraph and a new line is still a new line. It’s read as Markdown, so `**this**` turns bold, a line that starts with `- ` or `1. ` becomes a list, and a `\` before a sign goes. Live pages show it that way as soon as the new code is live, so look through them on the draft website first. To go back, change the code back. The words are then the Markdown.
 

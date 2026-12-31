@@ -9,6 +9,7 @@ import { Decoration, DecorationSet, EditorView, type NodeView } from 'prosemirro
 import { isSafeHref, mediaSource } from 'wiblet/content'
 import { absolutePositionToRelativePosition, initProseMirrorDoc, relativePositionToAbsolutePosition, ySyncPlugin, ySyncPluginKey } from 'y-prosemirror'
 import * as Y from 'yjs'
+import { sidesOf } from '../src/rich.ts'
 import { cleanPaste, schema, sliceOf } from './rich-schema.ts'
 
 const { nodes, marks } = schema
@@ -16,7 +17,9 @@ const { nodes, marks } = schema
 const HOLE = '\u2061'
 export type Samples = Partial<Record<string, string>>
 const PLAIN: Samples = {
-  ...Object.fromEntries(['p', 'h2', 'h3', 'h4', 'ul', 'ol', 'li', 'blockquote', 'strong', 'em', 'code', 'a'].map((tag) => [tag, `<${tag}>${HOLE}</${tag}>`])),
+  ...Object.fromEntries(['p', 'h2', 'h3', 'h4', 'ul', 'ol', 'li', 'blockquote', 'strong', 'em', 'code', 'a', 'th', 'td'].map((tag) => [tag, `<${tag}>${HOLE}</${tag}>`])),
+  // Words by themselves can't be in a table, so its rows go where this one is.
+  table: `<table><tbody><tr><td>${HOLE}</td></tr></tbody></table>`,
   pre: `<pre><code>${HOLE}</code></pre>`, hr: '<hr>', img: '<img>', figure: `<figure><img><figcaption>${HOLE}</figcaption></figure>`,
 }
 
@@ -67,17 +70,117 @@ function make(page: Document, name: string, samples: Samples, inline = false): {
   return { dom, ...(inside && { contentDOM: inside }) }
 }
 
-/** An item's first words are the item itself, not a paragraph in it. The website draws them that way too. */
-const isBare = (all: readonly Decoration[]) => all.some(({ spec }) => (spec as { bare?: true }).bare)
-const bareItems = new Plugin<DecorationSet>({
-  state: { init: (_, { doc }) => bareIn(doc), apply: (change, now) => (change.docChanged ? bareIn(change.doc) : now) },
+/** What a part looks like because of where it is. An item's first words are the item itself, not a paragraph in it, and a table's first row is its head. The website draws them that way too. */
+interface Spot { bare?: true; head?: boolean; side?: string }
+const spotOf = (all: readonly Decoration[]): Spot => Object.assign({}, ...all.map(({ spec }) => spec as Spot))
+const spots = new Plugin<DecorationSet>({
+  state: { init: (_, { doc }) => spotsIn(doc), apply: (change, now) => (change.docChanged ? spotsIn(change.doc) : now) },
   props: { decorations(state) { return this.getState(state) } },
 })
-function bareIn(doc: Node) {
+function spotsIn(doc: Node) {
   const all: Decoration[] = []
-  doc.descendants((node, at) => { if (node.type === nodes.list_item) all.push(Decoration.node(at + 1, at + 1 + node.firstChild!.nodeSize, {}, { bare: true })) })
+  doc.descendants((node, at) => {
+    if (node.type === nodes.list_item) all.push(Decoration.node(at + 1, at + 1 + node.firstChild!.nodeSize, {}, { bare: true } satisfies Spot))
+    if (node.type !== nodes.table) return
+    const sides = sidesOf(node.attrs.align as string)
+    node.forEach((row, before, index) => row.forEach((cell, inside, column) => { const from = at + before + inside + 2; all.push(Decoration.node(from, from + cell.nodeSize, {}, { head: !index, side: sides[column] ?? '' } satisfies Spot)) }))
+  })
   return DecorationSet.create(doc, all)
 }
+
+/** Where the cursor is in a table: which one, and which row and column. */
+interface Cell { table: Node; at: number; row: number; column: number }
+export function cellAround({ selection: { $from } }: EditorState): Cell | undefined {
+  const depth = $from.depth
+  return $from.parent.type === nodes.table_cell ? { table: $from.node(depth - 2), at: $from.before(depth - 2), row: $from.index(depth - 2), column: $from.index(depth - 1) } : undefined
+}
+/** The start of a cell, as a place in the whole text. One past the last is the end of its row. */
+function placeOf(table: Node, at: number, row: number, column: number) {
+  let place = at + 1
+  for (let index = 0; index < row; index++) place += table.child(index).nodeSize
+  if (row >= table.childCount) return place
+  place++
+  for (let index = 0; index < Math.min(column, table.child(row).childCount); index++) place += table.child(row).child(index).nodeSize
+  return place
+}
+/** Puts the cursor at the end of what a cell says. */
+function toCell(change: Transaction, at: number, row: number, column: number) {
+  const table = change.doc.nodeAt(at)!
+  const cells = table.child(row)
+  const to = Math.min(column, cells.childCount - 1)
+  return change.setSelection(TextSelection.create(change.doc, placeOf(table, at, row, to) + 1 + cells.child(to).content.size)).scrollIntoView()
+}
+const emptyRow = (wide: number) => nodes.table_row.create(null, Array.from({ length: wide }, () => nodes.table_cell.create()))
+const isEmpty = (node: Node) => !node.textContent.trim()
+export type TableChange = 'row' | 'column' | 'no_row' | 'no_column' | 'no_table'
+/** Adds a row under the cursor or a column after it, or takes one away. */
+const inTable = (what: TableChange): Command => (state, send) => {
+  const cell = cellAround(state)
+  if (!cell) return false
+  const { table, at, row, column } = cell
+  const change = state.tr
+  const wide = Math.max(...Array.from({ length: table.childCount }, (_, index) => table.child(index).childCount))
+  if (what === 'no_table' || what === 'no_row' && table.childCount === 1 || what === 'no_column' && wide === 1) {
+    change.replaceWith(at, at + table.nodeSize, nodes.paragraph.create())
+    change.setSelection(TextSelection.create(change.doc, at + 1))
+  } else if (what === 'row') toCell(change.insert(placeOf(table, at, row + 1, 0), emptyRow(wide)), at, row + 1, 0)
+  else if (what === 'no_row') { const from = placeOf(table, at, row, 0) - 1; toCell(change.delete(from, from + table.child(row).nodeSize), at, Math.min(row, table.childCount - 2), column) } else {
+    for (let index = table.childCount - 1; index >= 0; index--) {
+      const its = table.child(index)
+      if (what === 'column') change.insert(placeOf(table, at, index, column + 1), nodes.table_cell.create())
+      else if (column < its.childCount) { const from = placeOf(table, at, index, column); change.delete(from, from + its.child(column).nodeSize) }
+    }
+    if (table.attrs.align) { const sides = sidesOf(table.attrs.align as string).map((side) => side ?? ''); if (what === 'column') sides.splice(column + 1, 0, ''); else sides.splice(column, 1); change.setNodeMarkup(at, undefined, { align: sides.join() }) }
+    toCell(change, at, row, what === 'column' ? column + 1 : Math.max(0, column - 1))
+  }
+  send?.(change.scrollIntoView())
+  return true
+}
+/** Tab goes to the next cell, and from the last one to a new row. */
+const nextCell = (by: 1 | -1): Command => (state, send, view) => {
+  const cell = cellAround(state)
+  if (!cell) return false
+  const { table, at, row, column } = cell
+  const wide = table.child(row).childCount
+  if (by > 0 && column === wide - 1 && row === table.childCount - 1) return inTable('row')(state, send, view)
+  const next = column + by < 0 ? [row - 1, Infinity] as const : column + by >= wide ? [row + 1, 0] as const : [row, column + by] as const
+  if (next[0] >= 0) send?.(toCell(state.tr, at, ...next))
+  return true
+}
+/** Enter goes down a row, and out of the table from an empty last one. */
+const downCell: Command = (state, send, view) => {
+  const cell = cellAround(state)
+  if (!cell) return false
+  const { table, at, row, column } = cell
+  if (row < table.childCount - 1) { send?.(toCell(state.tr, at, row + 1, column)); return true }
+  if (!row || !isEmpty(table.child(row))) return inTable('row')(state, (change) => send?.(toCell(change, at, row + 1, column)), view)
+  const change = state.tr
+  const from = placeOf(table, at, row, 0) - 1
+  change.delete(from, from + table.child(row).nodeSize)
+  const after = at + change.doc.nodeAt(at)!.nodeSize
+  change.insert(after, nodes.paragraph.create())
+  send?.(change.setSelection(TextSelection.create(change.doc, after + 1)).scrollIntoView())
+  return true
+}
+/** Backspace in a table that says nothing takes it away. */
+const dropEmpty: Command = (state, send, view) => { const cell = cellAround(state); return !!cell && state.selection.empty && isEmpty(cell.table) && inTable('no_table')(state, send, view) }
+
+/** Every row has as many cells as the longest one, whatever was pasted or taken away. */
+const evenRows = new Plugin({
+  appendTransaction: (changes, _, state) => {
+    if (!changes.some((one) => one.docChanged && !one.getMeta(ySyncPluginKey))) return null
+    const short: [number, number][] = []
+    state.doc.descendants((node, at) => {
+      if (node.type !== nodes.table) return
+      const wide = Math.max(...node.children.map((row) => row.childCount))
+      node.forEach((row, before) => { if (row.childCount < wide) short.push([at + before + row.nodeSize, wide - row.childCount]) })
+    })
+    if (!short.length) return null
+    const change = state.tr
+    for (const [at, count] of short.reverse()) change.insert(at, Array.from({ length: count }, () => nodes.table_cell.create()))
+    return change
+  },
+})
 
 /** A heading is one line, so lines that become one get a space between them. */
 const headingLines = new Plugin({
@@ -140,7 +243,8 @@ const leaveCode: Command = (state, send, view) => {
 }
 const downFromLast: Command = (state, send) => {
   const { $from, empty } = state.selection
-  const last = (state.selection instanceof NodeSelection ? state.selection.to : empty && $from.depth === 1 && $from.parent.type === nodes.code_block && $from.parentOffset === $from.parent.content.size ? $from.after() : -1) === state.doc.content.size
+  const table = cellAround(state)
+  const last = (table && table.row === table.table.childCount - 1 ? table.at + table.table.nodeSize : state.selection instanceof NodeSelection ? state.selection.to : empty && $from.depth === 1 && $from.parent.type === nodes.code_block && $from.parentOffset === $from.parent.content.size ? $from.after() : -1) === state.doc.content.size
   if (!last) return false
   if (send) { const end = state.doc.content.size; const change = state.tr.insert(end, nodes.paragraph.create()); send(change.setSelection(TextSelection.create(change.doc, end + 1)).scrollIntoView()) }
   return true
@@ -152,13 +256,15 @@ const plainFirst: Command = (state, send) => {
 }
 const newLine: Command = (state, send) => {
   const { $from } = state.selection
+  // A cell is one line.
+  if ($from.parent.type === nodes.table_cell) return true
   if ($from.parent.type !== nodes.paragraph) return false
   send?.(state.tr.replaceSelectionWith(nodes.hard_break.create()).scrollIntoView())
   return true
 }
 const inList = (command: Command): Command => (state, send, view) => { if (!inside(state, nodes.list_item)) return false; command(state, send, view); return true }
 
-export type Turn = 'h2' | 'h3' | 'bullets' | 'numbers' | 'quote' | 'code_block' | 'rule'
+export type Turn = 'h2' | 'h3' | 'bullets' | 'numbers' | 'quote' | 'code_block' | 'table' | 'rule'
 export type Look = 'strong' | 'em' | 'code'
 
 export class RichEditor {
@@ -193,13 +299,13 @@ export class RichEditor {
         ySyncPlugin(shared, { mapping }),
         shortcuts,
         keymap({
-          'Enter': chainCommands(fence, leaveCode, splitListItem(nodes.list_item)), 'Shift-Enter': newLine, 'Tab': inList(sinkListItem(nodes.list_item)), 'Shift-Tab': inList(liftListItem(nodes.list_item)),
-          'Backspace': chainCommands(undoInputRule, plainFirst), 'ArrowDown': downFromLast, 'Escape': (_, __, view) => { (view!.dom as HTMLElement).blur(); return true },
+          'Enter': chainCommands(downCell, fence, leaveCode, splitListItem(nodes.list_item)), 'Shift-Enter': newLine, 'Tab': chainCommands(nextCell(1), inList(sinkListItem(nodes.list_item))), 'Shift-Tab': chainCommands(nextCell(-1), inList(liftListItem(nodes.list_item))),
+          'Backspace': chainCommands(undoInputRule, dropEmpty, plainFirst), 'ArrowDown': downFromLast, 'Escape': (_, __, view) => { (view!.dom as HTMLElement).blur(); return true },
           'Mod-b': toggleMark(marks.strong), 'Mod-i': toggleMark(marks.em), 'Mod-e': toggleMark(marks.code), 'Mod-k': () => { hooks.askLink(); return true },
           'Mod-z': back(false), 'Shift-Mod-z': back(true), 'Mod-y': back(true),
         }),
         keymap(baseKeymap),
-        bareItems, headingLines,
+        spots, headingLines, evenRows,
         new Plugin({
           // A picture stays selected while others change something else.
           appendTransaction: (changes, _, state) => {
@@ -220,14 +326,28 @@ export class RichEditor {
       attributes: { 'role': 'textbox', 'aria-multiline': 'true', 'aria-label': label, 'data-wiblet-typing': '' },
       nodeViews: {
         paragraph: (_, __, ___, around): NodeView => {
-          const bare = isBare(around)
+          const { bare } = spotOf(around)
           const made = bare ? (() => { const dom = page.createElement('span'); dom.style.display = 'block'; return { dom, contentDOM: dom } })() : make(page, 'p', samples)
-          return { ...made, update: (next, around) => next.type === nodes.paragraph && isBare(around) === bare }
+          return { ...made, update: (next, around) => next.type === nodes.paragraph && spotOf(around).bare === bare }
         },
         heading: ({ attrs }) => make(page, `h${attrs.level}`, samples),
         bullet_list: node('ul'), list_item: node('li'), quote: node('blockquote'),
         ordered_list: ({ attrs }) => { const made = make(page, 'ol', samples); if (attrs.start !== 1) (made.dom.closest('ol') ?? made.dom.querySelector('ol'))?.setAttribute('start', String(attrs.start)); return made },
         code_block: node('pre'), rule: node('hr'),
+        table: () => {
+          const whole = make(page, 'table', samples)
+          const { dom, contentDOM } = whole.contentDOM?.closest('tbody') ? whole : make(page, 'table', {})
+          const rows = contentDOM!.closest('tbody')!
+          rows.textContent = ''
+          return { dom, contentDOM: rows }
+        },
+        table_row: () => { const dom = page.createElement('tr'); return { dom, contentDOM: dom } },
+        table_cell: (_, __, ___, around): NodeView => {
+          const { head, side } = spotOf(around)
+          const made = make(page, head ? 'th' : 'td', samples)
+          if (side) (made.dom.closest('th, td') as HTMLElement | null ?? made.dom).style.textAlign = side
+          return { ...made, update: (next, around) => { const now = spotOf(around); return next.type === nodes.table_cell && now.head === head && now.side === side } }
+        },
         picture: ({ attrs }) => {
           const { dom, contentDOM } = make(page, attrs.caption ? 'figure' : 'img', samples)
           const picture = dom.tagName === 'IMG' ? dom : dom.querySelector('img')!
@@ -307,11 +427,13 @@ export class RichEditor {
     return [...range.getClientRects()].filter((one, _, all) => one.width && !all.some((other) => other !== one && other.height < one.height && other.top >= one.top && other.bottom <= one.bottom && other.left >= one.left && other.right <= one.right))
   }
 
-  /** What's selected: some words, one picture, or an empty line that something can go on. */
-  get chosen(): { kind: 'words' | 'line' | 'picture'; at: DOMRect } | undefined {
+  /** What's selected: some words, one picture, an empty line that something can go on, or the table that the cursor is in. */
+  get chosen(): { kind: 'words' | 'line' | 'picture' | 'table'; at: DOMRect } | undefined {
     const { selection } = this.view.state
     const { $from, from, to, empty } = selection
     if (selection instanceof NodeSelection) { const dom = this.view.nodeDOM(from) as HTMLElement | null; return selection.node.type === nodes.picture && dom ? { kind: 'picture', at: (dom.querySelector?.('img') ?? dom).getBoundingClientRect() } : undefined }
+    const cell = empty && cellAround(this.view.state)
+    if (cell) { const dom = this.view.nodeDOM(cell.at) as HTMLElement | null; return dom ? { kind: 'table', at: dom.getBoundingClientRect() } : undefined }
     if (empty) return $from.parent.type === nodes.paragraph && !$from.parent.content.size ? { kind: 'line', at: this.#at(from) } : undefined
     const [a, b] = [this.view.coordsAtPos(from), this.view.coordsAtPos(to, -1)]
     const oneLine = Math.abs(a.top - b.top) < 4
@@ -326,6 +448,7 @@ export class RichEditor {
     const { parent } = state.selection.$from
     if (turn === 'h2' || turn === 'h3') return parent.type === nodes.heading && parent.attrs.level === Number(turn[1])
     if (turn === 'bullets' || turn === 'numbers') return listAround(state)?.node.type === nodes[turn === 'bullets' ? 'bullet_list' : 'ordered_list']
+    if (turn === 'table') return !!cellAround(state)
     return turn === 'quote' ? !!inside(state, nodes.quote) : turn === 'code_block' && parent.type === nodes.code_block
   }
   #turning(turn: Turn): Command {
@@ -334,6 +457,15 @@ export class RichEditor {
     if (turn === 'code_block') return this.is(turn) ? setBlockType(nodes.paragraph) : setBlockType(nodes.code_block)
     if (turn === 'quote') return this.is(turn) ? (now, send) => { const { $from, $to } = now.selection; const range = $from.blockRange($to, (node) => node.type === nodes.quote); if (!range) return lift(now, send); send?.(now.tr.lift(range, range.depth - 1)); return true } : wrapIn(nodes.quote)
     if (turn === 'rule') return (now, send) => { const { $from } = now.selection; if ($from.depth !== 1) return false; send?.(withRule(now.tr, $from.parent.content.size ? $from.after() : $from.before(), $from.after())); return true }
+    // In place of an empty line, or after the words.
+    if (turn === 'table') return (now, send) => {
+      const { $from } = now.selection
+      if ($from.parent.type !== nodes.paragraph || $from.node(-1).type === nodes.list_item && $from.index(-1) === 0) return false
+      const [from, to] = [$from.parent.content.size ? $from.after() : $from.before(), $from.after()]
+      const change = now.tr.replaceWith(from, to, [nodes.table.create(null, [emptyRow(2), emptyRow(2)]), ...(to === $from.end(-1) ? [nodes.paragraph.create()] : [])])
+      send?.(toCell(change, from, 0, 0))
+      return true
+    }
     const type = turn === 'bullets' ? nodes.bullet_list : nodes.ordered_list
     if (this.is(turn)) return liftListItem(nodes.list_item)
     const list = listAround(state)
@@ -341,6 +473,8 @@ export class RichEditor {
   }
   can(turn: Turn) { return this.#turning(turn)(this.view.state) }
   turn(turn: Turn) { this.#do(this.#turning(turn)) }
+  /** Changes the table that the cursor is in. */
+  table(what: TableChange) { this.#do(inTable(what)) }
   look(look: Look) { this.#do(toggleMark(marks[look]!)) }
   #do(command: Command) { command(this.view.state, this.view.dispatch, this.view); this.view.focus() }
 

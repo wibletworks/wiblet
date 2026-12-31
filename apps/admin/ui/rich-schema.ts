@@ -33,6 +33,10 @@ export const schema = new Schema({
       group: 'block', atom: true, draggable: true, attrs: { id: { default: '' }, alt: { default: '' }, caption: { default: '' } },
       parseDOM: [{ tag: 'img[src]', getAttrs: picture }], toDOM: ({ attrs }) => ['img', { src: `/media/${attrs.id}`, alt: attrs.alt, title: attrs.caption }],
     },
+    /** Its first row is the head. align says which side each column is on, such as "left,,right". */
+    table: { group: 'block', content: 'table_row+', isolating: true, attrs: { align: { default: '' } }, parseDOM: [{ tag: 'table' }], toDOM: () => ['table', ['tbody', 0]] },
+    table_row: { content: 'table_cell+', parseDOM: [{ tag: 'tr' }], toDOM: () => ['tr', 0] },
+    table_cell: { content: 'text*', isolating: true, parseDOM: [{ tag: 'td' }, { tag: 'th' }], toDOM: () => ['td', 0] },
     rule: { group: 'block', atom: true, parseDOM: [{ tag: 'hr' }], toDOM: () => ['hr'] },
     text: { group: 'inline' },
     hard_break: { group: 'inline', inline: true, selectable: false, linebreakReplacement: true, parseDOM: [{ tag: 'br' }], toDOM: () => ['br'] },
@@ -77,13 +81,26 @@ export function cleanPaste(html: string) {
   // A line break between two paragraphs is only the space between them.
   const beside = (one: Node, next: 'previousSibling' | 'nextSibling') => { let found = one[next]; while (found?.nodeType === 3 && !found.nodeValue!.trim()) found = found[next]; return !found || /^(P|H\d|UL|OL|TABLE|BLOCKQUOTE|PRE|HR|DIV)$/.test(found.nodeName) }
   for (const one of all('br')) if (!/^(P|H\d|LI|SPAN)$/.test(one.parentElement!.tagName) && beside(one, 'previousSibling') && beside(one, 'nextSibling')) one.remove()
-  // There are no tables here, so each row is a line of its own.
-  for (const row of all('tr')) {
-    const line = page.createElement('p')
-    for (const cell of row.querySelectorAll('td, th')) { for (const one of cell.querySelectorAll('p, div')) one.replaceWith(...one.childNodes, ' '); line.append(...(line.childNodes.length ? [' '] : []), ...cell.childNodes) }
-    row.replaceWith(line)
+  for (const table of all('table')) {
+    // One that's inside another went with it.
+    if (!table.isConnected) continue
+    const rows = [...table.querySelectorAll('tr')]
+    // Some programs lay a whole page out with a table. One column, or a table with others in it, is that.
+    const isLayout = !!table.querySelector('table') || rows.every((row) => row.children.length < 2)
+    const lines = rows.map((row) => {
+      const cells = [...row.children].flatMap((cell) => {
+        for (const one of cell.querySelectorAll('p, div, li, h1, h2, h3, h4, h5, h6, br')) one.replaceWith(...one.childNodes, ' ')
+        const next = page.createElement('td')
+        next.append(...cell.childNodes)
+        // One that goes over several columns leaves the others empty.
+        return [next, ...Array.from({ length: isLayout ? 0 : Math.min(Number(cell.getAttribute('colspan')) || 1, 50) - 1 }, () => page.createElement('td'))]
+      })
+      const line = page.createElement(isLayout ? 'p' : 'tr')
+      line.append(...(isLayout ? cells.flatMap((cell, index) => [...(index ? [' '] : []), ...cell.childNodes]) : cells))
+      return line
+    })
+    if (isLayout) table.replaceWith(...lines); else table.replaceChildren(...lines)
   }
-  for (const one of all('table')) one.replaceWith(...one.querySelectorAll('p'))
   for (const first of all('p')) {
     if (!first.isConnected || !wordLevel(first)) continue
     const items: Element[] = []

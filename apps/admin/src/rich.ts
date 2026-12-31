@@ -1,6 +1,6 @@
 // Rich text in a shared draft. It's a tree in the form that ProseMirror's Yjs binding reads and writes, so what someone types goes straight in, and an agent's Markdown changes only what's different.
 import { diff } from 'lib0/diff/patience'
-import { readRich, writeRich, type Block, type Words } from 'wiblet/rich'
+import { readRich, writeRich, type Align, type Block, type Words } from 'wiblet/rich'
 import * as Y from 'yjs'
 import { wordChanges } from './shared.ts'
 
@@ -10,7 +10,7 @@ export interface Part { name: string; attributes: Record<string, unknown>; insid
 const isPart = (one: Part | Run[] | undefined): one is Part => !!one && !Array.isArray(one)
 
 /** What each kind of part has when nothing else is said. */
-const USUAL: Record<string, Record<string, unknown>> = { heading: { level: 2 }, ordered_list: { start: 1 }, code_block: { language: '' }, picture: { id: '', alt: '', caption: '' } }
+const USUAL: Record<string, Record<string, unknown>> = { heading: { level: 2 }, ordered_list: { start: 1 }, code_block: { language: '' }, picture: { id: '', alt: '', caption: '' }, table: { align: '' } }
 
 function wordsTo(words: Words[]): Part['inside'] {
   const inside: Part['inside'] = []
@@ -33,6 +33,7 @@ export const partsTo = (blocks: Block[]): Part[] => blocks.map((one): Part => {
   if (one.kind === 'quote') return { name: 'quote', attributes: {}, inside: partsTo(one.blocks) }
   if (one.kind === 'code') return { name: 'code_block', attributes: { language: one.language }, inside: one.text ? [[{ insert: one.text }]] : [] }
   if (one.kind === 'picture') return { name: 'picture', attributes: { ...one.picture, caption: one.caption }, inside: [] }
+  if (one.kind === 'table') return { name: 'table', attributes: { align: one.align.some(Boolean) ? one.align.map((side) => side ?? '').join() : '' }, inside: [one.head, ...one.rows].map((row) => ({ name: 'table_row', attributes: {}, inside: row.map((cell) => ({ name: 'table_cell', attributes: {}, inside: wordsTo(cell) })) })) }
   return { name: 'rule', attributes: {}, inside: [] }
 })
 
@@ -46,6 +47,9 @@ function wordsFrom(element: Y.XmlElement): Words[] {
     return one instanceof Y.XmlElement && one.nodeName === 'hard_break' ? [{ text: '\n' }] : []
   })
 }
+const elementsIn = (parent: Y.XmlFragment) => parent.toArray().filter((one): one is Y.XmlElement => one instanceof Y.XmlElement)
+/** Which side each column of a table is on, as the draft keeps it: "left,,right". */
+export const sidesOf = (align: string): Align[] => align.split(',').map((side) => (side === 'left' || side === 'center' || side === 'right' ? side : null))
 const said = (element: Y.XmlElement, name: string) => String((element.getAttribute(name) as unknown) ?? '')
 export const blocksFrom = (parent: Y.XmlFragment, deep = 0): Block[] => parent.toArray().flatMap((one): Block[] => {
   // Nobody goes this deep by typing.
@@ -57,6 +61,7 @@ export const blocksFrom = (parent: Y.XmlFragment, deep = 0): Block[] => parent.t
   if (kind === 'quote') return [{ kind, blocks: blocksFrom(one, deep + 1) }]
   if (kind === 'code_block') return [{ kind: 'code', language: said(one, 'language'), text: wordsFrom(one).map(({ text }) => text).join('') }]
   if (kind === 'picture') return [{ kind, picture: { id: said(one, 'id'), alt: said(one, 'alt') }, caption: said(one, 'caption') }]
+  if (kind === 'table') { const [head = [], ...rows] = elementsIn(one).map((row) => elementsIn(row).map(wordsFrom)); return [{ kind, align: sidesOf(said(one, 'align')), head, rows }] }
   return kind === 'rule' ? [{ kind: 'line' }] : []
 })
 
@@ -107,7 +112,7 @@ const alike = (a: Part | Run[], b: Part | Run[]) => {
 }
 
 /** Whether there's nothing in it that Markdown can say, such as a paragraph that someone has only just started. */
-const isBlank = (one: Part | Run[]): boolean => (!isPart(one) ? !one.length : /^(paragraph|heading|code_block)$/.test(one.name) ? !saidBy(one).trim() : one.name === 'picture' ? !one.attributes.id : /^(bullet_list|ordered_list|list_item|quote)$/.test(one.name) && one.inside.every(isBlank))
+const isBlank = (one: Part | Run[]): boolean => (!isPart(one) ? !one.length : /^(paragraph|heading|code_block|table)$/.test(one.name) ? !saidBy(one).trim() : one.name === 'picture' ? !one.attributes.id : /^(bullet_list|ordered_list|list_item|quote)$/.test(one.name) && one.inside.every(isBlank))
 
 /** Makes some shared parts say this. What's the same stays, and what's nearly the same is changed inside, so anyone typing there keeps their place. What's blank stays too, because someone may be about to type there, unless it's to be clean. */
 function rewriteParts(parent: Y.XmlFragment, given: (Part | Run[])[], clean: boolean) {
