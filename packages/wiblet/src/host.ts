@@ -47,6 +47,7 @@ const opens = (key: string, what: string, given = '') => { const until = Number(
 /** The address that lets someone into a draft website. It works for five minutes, and then their browser stays let in for a week. */
 export const testLink = (address: string, key: string) => `${address}/_wiblet/open?pass=${seal(key, 'open', Date.now() + 5 * MINUTE)}`
 const COOKIE = 'wiblet_test'
+const STOPPED = 'The website is stopping, so nothing new goes live there.'
 
 export interface Running { port: number; child: ChildProcess; /** What it last said, for when it goes wrong. */ said: () => string; stop: () => Promise<void> }
 class Refused extends Error {
@@ -56,7 +57,7 @@ class Refused extends Error {
 interface Problem { path: string; message: string; shows?: true }
 
 /** Starts a build as its own process, and says where it is once it answers. */
-export async function startBuild({ folder, data, key, env, secrets = {}, test, drafts }: { folder: string; /** Where its content is. */ data: string; key: string; env: NodeJS.ProcessEnv; /** What an owner set in the admin. It never gets into the log. */ secrets?: Record<string, string>; test?: boolean; /** It only draws drafts, with this much memory in MB, so one that eats memory stops nothing else. */ drafts?: number | undefined }): Promise<Running> {
+export async function startBuild({ folder, data, key, env, secrets = {}, test, drafts, ending }: { folder: string; /** Where its content is. */ data: string; key: string; env: NodeJS.ProcessEnv; /** What an owner set in the admin. It never gets into the log. */ secrets?: Record<string, string>; test?: boolean; /** It only draws drafts, with this much memory in MB, so one that eats memory stops nothing else. */ drafts?: number | undefined; /** When nobody wants it any more, even while it's still starting. */ ending?: AbortSignal }): Promise<Running> {
   // Nobody has looked at this code yet, or at this draft, so it can only open its own files.
   const limits = test ? ['--permission', `--allow-fs-read=${folder}`, `--allow-fs-read=${data}`, `--allow-fs-write=${data}`] : []
   const child = spawn(process.execPath, [...limits, ...(drafts ? [`--max-old-space-size=${drafts}`] : []), join(folder, 'server.js')], { env: { ...env, ...secrets, PORT: '0', HOST: '127.0.0.1', WIBLET_SITE_KEY: key, WIBLET_DATA: data, WIBLET_HOSTED: '1', WIBLET_TEST: test ? '1' : '', WIBLET_PREVIEW: drafts ? '1' : '' }, stdio: ['ignore', 'pipe', 'pipe'] })
@@ -84,6 +85,11 @@ export async function startBuild({ folder, data, key, env, secrets = {}, test, d
     }
   })
   const stop = async () => { child.kill('SIGTERM'); await Promise.race([gone, wait(6000)]); child.kill('SIGKILL') }
+  if (ending) {
+    const end = () => void stop()
+    if (ending.aborted) end(); else ending.addEventListener('abort', end, { once: true })
+    void gone.then(() => ending.removeEventListener('abort', end))
+  }
   const port = await Promise.race([found, gone, wait(START)])
   // Its last words may still be on their way.
   if (!port) { await stop(); await Promise.race([closed, wait(500)]); throw new Refused(`The new build didn’t start.\n\n${said.trim()}`) }
@@ -101,6 +107,8 @@ export async function startHost({ key, data: place, port, host, test, passes = (
   type Named = Running & { id: string }
   let running: Named | undefined
   let stopped = false
+  /** Ends every build that it has started, the ones that are still being tried too. */
+  const ending = new AbortController()
   /** One change at a time. Publishing waits for it too, so nothing lands in a website that's on its way out. */
   let changing: Promise<unknown> = Promise.resolve()
   /** What the admin has asked the website, and hasn't heard back on. */
@@ -113,7 +121,7 @@ export async function startHost({ key, data: place, port, host, test, passes = (
 
   const secrets = openSecrets({ data, key, env })
   sayLost(secrets)
-  const start = async (id: string, values = secrets.values()) => ({ id, ...await startBuild({ folder: join(builds, id), data, key, env, secrets: values, test: !!test }) })
+  const start = async (id: string, values = secrets.values()) => ({ id, ...await startBuild({ folder: join(builds, id), data, key, env, secrets: values, test: !!test, ending: ending.signal }) })
 
   /** Every page has to be drawn with what's published before anyone sees it. */
   async function check({ port, said }: Running, ignoreDatabase = false) {
@@ -130,6 +138,7 @@ export async function startHost({ key, data: place, port, host, test, passes = (
   /** With values, it's the same code with a secret changed, and keep makes that count. */
   async function use(id: string, values?: Record<string, string>, keep = () => {}) {
     await Promise.all(asked)
+    if (stopped) throw new Refused(STOPPED)
     const next = await start(id, values)
     const problems = await check(next, !!values).catch(async (error) => { await next.stop(); throw error })
     // On a draft website you may want to see what's wrong. A page that was broken before a secret changed can stay so, because it may need another one too.
@@ -138,6 +147,7 @@ export async function startHost({ key, data: place, port, host, test, passes = (
       await next.stop()
       throw Object.assign(new Refused(`The new build can’t draw ${problems.length === 1 ? 'a page' : `${problems.length} pages`} with what’s published there, so it isn’t live:\n\n${problems.map(({ path, message }) => `${path}: ${message}`).join('\n')}`), { shows: problems.some((one) => one.shows) })
     }
+    if (stopped) { await next.stop(); throw new Refused(STOPPED) }
     // If the disk is full, nothing changes.
     try {
       if (now() !== id) { writeFileSync(`${pointer}.next`, id); renameSync(`${pointer}.next`, pointer) }
@@ -170,6 +180,7 @@ export async function startHost({ key, data: place, port, host, test, passes = (
       if (stopped || running) return void one.stop()
       watch(running = one)
     } catch (error) {
+      if (stopped) return
       console.error((error as Error).message)
       // Nobody waits for this, because the way out may be a new build.
       void wait(pause).then(() => again(Math.min(pause * 2, MINUTE)))
@@ -301,7 +312,7 @@ export async function startHost({ key, data: place, port, host, test, passes = (
   const url = await listen(server, port, host)
   for (const name of readdirSync(builds)) if (name.startsWith('.new-')) rmSync(join(builds, name), { recursive: true, force: true })
   await change(() => again(1000))
-  return { url, stop: async () => { stopped = true; agent.destroy(); server.closeAllConnections(); await new Promise((done) => server.close(done)); await running?.stop() } }
+  return { url, stop: async () => { stopped = true; ending.abort(); agent.destroy(); server.closeAllConnections(); await new Promise((done) => server.close(done)); await changing; await running?.stop() } }
 }
 
 /** From a terminal, or in a container, everything comes from the environment. */

@@ -628,7 +628,8 @@ export const team = definePage({ title: 'Team', path: '/team', fields: { names: 
   await it.admin.stop()
   it.admin = await start()
   await settled()
-  assert.equal((await ask('deploys')).commits[0].inWiblet, true)
+  const restarted = await ask('deploys')
+  assert.equal(restarted.commits[0].inWiblet, true, JSON.stringify({ ...restarted, commits: restarted.commits.length }))
 
   // It may also stop after the draft website has the build, and before the build says that it's done.
   await it.admin.stop()
