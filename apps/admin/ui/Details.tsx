@@ -11,9 +11,9 @@ import { Fields } from './Publish.tsx'
 type Page = Answer<'page_overview'>
 type Site = Answer<'list_pages'>
 
-export function Details({ id, go, site }: { id: string; go: (path: string) => void; site: Site | undefined }) {
+export function Details({ id, search, go, site }: { id: string; /** It can say which part to open at. */ search: string; go: (path: string) => void; site: Site | undefined }) {
   const [page, setPage] = useState<Page>()
-  const [tab, setTab] = useState('overview')
+  const [tab, setTab] = useState(() => new URLSearchParams(search).get('tab') ?? 'overview')
   /** What someone did here, and how to take it back. */
   const [did, setDid] = useState<{ undo?: () => void; trouble?: ApiError; busy?: boolean }>()
   const latest = useRef(id)
