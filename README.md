@@ -66,4 +66,4 @@ Copyright © 2026 Jayden Nawotka. Wiblet has two parts, and **a website that you
 - **The framework** is under the [MIT licence](packages/wiblet/LICENSE). That’s what ends up inside a website: `packages/wiblet`, the website in `sites/docs` that you can copy from, and the guides in `docs`.
 - **The platform** is everything else, the admin included. It’s under the [GNU Affero General Public License, version 3 only](LICENSE). If you change it and let people use it over a network, you have to offer them your changes.
 
-The Wiblet name and marks (`mark.svg`) aren’t covered by either.
+The Wiblet name, marks and drawings (`mark.svg` and `apps/admin/ui/public/brand`) aren’t covered by either. The admin’s fonts are under the [SIL Open Font License](apps/admin/ui/public/fonts-licence.txt).

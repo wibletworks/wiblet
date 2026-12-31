@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { slugFrom } from 'wiblet/content'
 import { call, type Answer, type ApiError } from './api.ts'
 import { PagesTable, editPath } from './PagesTable.tsx'
-import { Icon, Notice, OutOfDate, Panel, useLook, websiteTrouble } from './parts.tsx'
+import { Art, Icon, Notice, OutOfDate, Panel, useLook, websiteTrouble } from './parts.tsx'
 
 export function CollectionScreen({ id, go }: { id: string; go: (path: string) => void }) {
   const [list, setList] = useState<Answer<'list_entries'>>()
@@ -22,7 +22,7 @@ export function CollectionScreen({ id, go }: { id: string; go: (path: string) =>
       {adding && <NewEntry collection={collection!} done={(made) => (made ? go(editPath(made)) : setAdding(false))} />}
       <PagesTable key={id} id={`collection-${id}`} one={collection?.item ?? 'entry'} many={collection?.title.toLowerCase() ?? 'entries'} pages={list && [...entries!, ...deleted!.map((entry) => ({ ...entry, deleted: true as const }))]} go={go}
         bringBack={(entry) => { setFailure(undefined); void call('undelete_entry', { entry }).then(look, setFailure) }}
-        empty={<div className="empty"><strong>No {collection?.title.toLowerCase()} yet</strong><p>Each new {collection?.item} starts from the template in the website’s code. Give it a title, fill it in, and publish it when it’s ready.</p>{!deleted?.length && add}</div>} />
+        empty={<div className="empty"><Art name="ink-pot" /><strong>No {collection?.title.toLowerCase()} yet</strong><p>Each new {collection?.item} starts from the template in the website’s code. Give it a title, fill it in, and publish it when it’s ready.</p>{!deleted?.length && add}</div>} />
     </div>
   )
 }

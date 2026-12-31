@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { mediaFiles, mediaSize, type MediaChoice } from 'wiblet/content'
 import { call, type Answer, type ApiError } from './api.ts'
-import { Icon, Notice, OutOfDate, useLook } from './parts.tsx'
+import { Art, Icon, Notice, OutOfDate, useLook } from './parts.tsx'
 
 type Library = Answer<'list_media'>
 const TAKES = '.jpg,.jpeg,.png,.webp,.gif,.avif'
@@ -81,7 +81,7 @@ export function MediaScreen() {
             </li>
           ))}
         </ul>
-      ) : <div className="empty"><strong>No pictures yet</strong><p>Add some here, or drop them anywhere on this screen. You can also add one while you edit a page that takes a picture.</p></div>}
+      ) : <div className="empty"><Art name="tray" /><strong>No pictures yet</strong><p>Add some here, or drop them anywhere on this screen. You can also add one while you edit a page that takes a picture.</p></div>}
       {!!library?.deleted.length && (
         <details className="deleted">
           <summary>Deleted ({library.deleted.length})</summary>

@@ -4,6 +4,8 @@ The admin is where you change what the website says. The design and layout stay 
 
 On a server, it has an address of its own. On your own computer, `npm run dev` in the website’s folder starts one at `http://localhost:4700`. That one says **On this computer** under its name, and what you do there stays there.
 
+The admin has a light look, Day, and a dark one, Ink. It follows your device until you pick one, at the bottom of **Settings**. Your pick is only for that browser.
+
 ## Edit a page
 
 1. Open **Pages**, choose a page and press **Edit page**. Every page of the website is in the list.

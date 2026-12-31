@@ -1,7 +1,7 @@
 // The menu beside every screen: what people do each day, then the website, and what's only set up once is in Settings.
 import { useEffect, useState } from 'react'
 import type { Answer, Session } from './api.ts'
-import { Icon, Initials } from './parts.tsx'
+import { Icon, Initials, Lockup, lookNow, LOOKS, setLook } from './parts.tsx'
 
 type Site = Answer<'list_pages'>
 export interface At { path: string; /** The collection that the open screen is about. */ collection?: string | undefined; /** The page that's open. */ page?: string | undefined; plugin?: Site['plugins'][number] | undefined; pluginPage?: string | undefined }
@@ -18,6 +18,7 @@ export function Menu({ site, session, at, signOut }: { site: Site | undefined; s
   const [shown, show] = useState(false)
   /** Collections stay open or shut the way someone left them. */
   const [open, setOpen] = useState(() => { try { return localStorage.getItem('collections') === 'open' } catch { return false } })
+  const [look, pick] = useState(lookNow)
   const press = () => { setOpen(!open); try { localStorage.setItem('collections', open ? 'shut' : 'open') } catch { /* It isn't kept. */ } }
   useEffect(() => { show(false) }, [path])
   const here = (on: boolean | undefined) => (on ? 'page' as const : undefined)
@@ -31,8 +32,8 @@ export function Menu({ site, session, at, signOut }: { site: Site | undefined; s
       <img src="/mark.svg" alt="" width="24" height="24" /><strong>{website?.name ?? 'Wiblet'}</strong>
     </div>
     <aside data-shown={shown || undefined}>
+      <a className="lockup" href="/"><Lockup /></a>
       <a className="brand" href="/">
-        <img src="/mark.svg" alt="" width="26" height="26" />
         <span><strong>{website?.name ?? 'Wiblet'}</strong>{session.onlyHere && (!website || website.on) ? <small>On this computer</small> : state && <small className="state" data-state={state[0]}>{state[1]}</small>}</span>
       </a>
       {settings ? (
@@ -61,6 +62,7 @@ export function Menu({ site, session, at, signOut }: { site: Site | undefined; s
         </nav>
       )}
       <div className="end">
+        {settings && <div className="look"><span id="look">Look</span><div className="seg" role="group" aria-labelledby="look">{LOOKS.map(([key, label]) => <button key={key} type="button" aria-pressed={look === key} onClick={() => { setLook(key); pick(key) }}>{label}</button>)}</div></div>}
         {website && !website.notLive && <a href={website.url} target="_blank" rel="noreferrer"><Icon name="external" /> Open the website</a>}
         {!settings && <a href="/settings"><Icon name="settings" /> Settings</a>}
         {session.signIn && <div className="me"><Initials name={session.me.name} /><span>{session.me.name}</span><button type="button" className="plain" onClick={signOut}>Sign out</button></div>}

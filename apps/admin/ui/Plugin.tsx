@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { Act, Block, Cell, Params, ScreenPlace, Target } from 'wiblet'
 import { call, type Answer, type ApiError } from './api.ts'
-import { ago, exactly, Notice, useRepeating } from './parts.tsx'
+import { ago, Art, exactly, Notice, useRepeating } from './parts.tsx'
 
 const isTime = (text: string) => /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(text)
 const said = (text: string, short = false) => (isTime(text) ? <time dateTime={text} title={exactly(text)}>{short ? ago(text) : exactly(text)}</time> : text)
@@ -29,6 +29,7 @@ export function Plugins({ plugins }: { plugins: Described[] }) {
     <div className="screen reading">
       <h1>Plugins</h1>
       <p>They come from the website’s code. Its developer adds one there, and it shows up here.</p>
+      {!plugins.length && <div className="empty"><Art name="spanner" /><strong>No plugins yet</strong><p>A plugin adds something the website doesn’t do by itself, such as forms or email.</p></div>}
       <ul className="settings after">{plugins.map(({ name, title, screens, settings, reads }) => {
         const missing = settings.filter((one) => !one.set && !one.optional)
         return (
