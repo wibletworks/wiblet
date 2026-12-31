@@ -155,7 +155,7 @@ TypeScript knows what `content` holds from the fields.
 
 - `start` is what the draft says before anyone edits it.
 - The name in `pages`, such as `about`, ties the page to its content. Keep it when you change the title or the path. The live website then sees that the page moved, and its old address leads to the new one.
-- A page with no `fields` works too. It’s public as soon as it’s in the code, and the admin lists it as **In code**. Give it a `source`, such as `source: 'src/pages/terms.tsx'`, and the admin and agents say which file to change. Write it from the top of the repository.
+- A page with no `fields` works too. It’s public as soon as it’s in the code, and the admin lists it under **Edit in the code**. Give it a `source`, such as `source: 'src/pages/terms.tsx'`, and the admin and agents say which file to change. Write it from the top of the repository.
 - By default no other website can show yours inside a frame, which stops click-through tricks. To let one, add `embed` to `defineSite` with the origins that may, such as `embed: ['https://partner.example']`.
 
 ## Fields

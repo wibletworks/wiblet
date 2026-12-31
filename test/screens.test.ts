@@ -1331,7 +1331,7 @@ test('an owner connects a repository, puts the whole website live, and goes back
   it.admin = await it.openAdmin(live.url, undefined, key, undefined, { port, address: `http://localhost:${port}`, deploys: { data: join(repo.place, 'server'), test: { address: `http://localhost:${testPort}`, port: testPort } } })
   const { cookie } = await it.call('join', { token: it.admin.firstLink!.split('#')[1], name: 'Jo Park', email: 'jo@example.com', password: 'correct horse battery' })
   const page = await openScreens(t, it.admin.url, '/', [cookie])
-  await page.sees('Your pages are in your website’s code')
+  await page.sees('Your pages appear here when Wiblet has read the code')
   await page.follow('Connect the repository')
   await page.type('Repository', repo.folder)
   await page.press('Connect')

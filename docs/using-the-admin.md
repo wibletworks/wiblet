@@ -48,18 +48,25 @@ Some fields, such as the text of a post, hold rich text. Click in one on the pag
 
 The form has the same text, for when the website is off.
 
+## Find a page
+
+**Pages** and each collection are lists that work the same way. The dot beside a title says where it stands:
+
+| The dot | What it means |
+| --- | --- |
+| Green | Live. Visitors see exactly what’s in the form |
+| Amber | Live, with changes waiting. The list says which ones |
+| An amber ring | Not live yet. Its address says “not found” |
+
+- **The tabs** at the top narrow the list, such as to what’s waiting to go live. **Edit in the code** has the pages with nothing to fill in here. Open one for a preview and the file to change.
+- **Search** with **/**, **filter**, and press a heading to sort by it.
+- **Columns** chooses what else shows. **Links in** and **Words** are about the live page, from the last [check of the website](#check-the-whole-website).
+- **Tick a few** to publish them together or copy their addresses. Publishing takes you to **Publish** first, with only those ticked.
+- **From the keyboard,** the arrow keys move, **Enter** opens and **X** ticks.
+
 ## Publish
 
 Press **Publish**. The page is live straight away. If something still needs fixing, nothing is published, and Wiblet takes you to the first field to fix. On a server, Wiblet also tries it out on every page first, so nothing goes live that would break the website.
-
-Each page says where it stands:
-
-| It says | What it means |
-| --- | --- |
-| Not published | Visitors can’t see the page. Its address says “not found” |
-| Unpublished changes | Your draft is different from what visitors see |
-| Live | Visitors see exactly what’s in the form |
-| In code | Visitors can see the page, and there’s nothing to fill in. Open it for a preview and the file to change |
 
 ## Publish everything at once
 
