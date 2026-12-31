@@ -229,7 +229,7 @@ An entry can’t be taken down or deleted by itself while others are under it. T
 
 ## Add pictures
 
-**Media** holds every picture. Press **Add pictures**, or drop files anywhere on that screen. Press one for its page: where it’s used, what it says on each page, its size and who added it.
+**Media** holds every picture. Press **Add pictures**, or drop files anywhere on that screen. Press one for its page: where it’s used, what it says on each page, its size and who added it. **Rename** changes what it’s called here, and its address stays.
 
 - **No description** lists the pictures that a page shows without saying what they are. Type it right there, and it’s in that page’s draft. An agent can write them too, and you read them before they go live.
 - **Not used** lists what no page shows. Tick some and delete them together.
@@ -255,7 +255,9 @@ A post that’s down can be deleted. The list keeps it under **Deleted**, where 
 
 A page has its address under **Settings** too. That’s part of its draft, so it moves when you publish it, and the old address leads to the new one. Two pages can’t have the same address. If a link still goes to the old one, **SEO** says so.
 
-**Redirects**, under **SEO**, lists them all, and you can add your own, such as for addresses from an older website. It also lists what visitors asked for and didn’t find, and which of your pages links there. A redirect works on the live website as soon as you add or remove it. It doesn’t wait for Publish.
+**Redirects**, under **SEO**, lists them all, and you can add your own, such as for addresses from an older website. It also lists what visitors asked for and didn’t find, and which of your pages links there. Open one to change where it leads or which address it’s for, and **Undo** puts back what you just changed or removed. A redirect works on the live website at once. It doesn’t wait for Publish.
+
+You can change the ones that Wiblet added too. What you set stays, unless a page gets that old address again.
 
 ## Go back
 
@@ -284,6 +286,8 @@ If the website is on and can’t draw the page, a note says why, over the page a
 ## See who changed what
 
 **People** and **Agents**, under **Settings**, list who can get in, what each may do and when they were last here. Open one for everything that they changed, newest first, with what still waits to go live. An agent’s page also says what it can never do.
+
+**Change** on an agent’s page gives it another name, or lets it do more or less, without connecting it again. Everyone can change their own name. What was made under the old name stays on that person’s or agent’s page, and each version of a page keeps the name it was published under.
 
 ## Use it with other people
 

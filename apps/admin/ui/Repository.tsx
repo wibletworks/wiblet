@@ -32,7 +32,7 @@ export function Repository({ owner, site }: { owner: boolean; site: Answer<'list
     </Connecting>
   )
   const { address, branch, folder } = repository
-  const again = (given: { branch?: string; folder?: string }) => act('connect', call('connect_repository', { address, branch, folder, ...given }))
+  const again = (given: { address?: string; branch?: string; folder?: string }) => act('connect', call('connect_repository', { address, branch, folder, ...given }))
   const code = [
     { id: 'branch', cells: ['Branch', <span className="path">{branch}</span>], inside: <Change key={branch} id="branch" label="Branch" help="Wiblet looks here every minute for new commits. Changing it brings in that branch’s newest one." value={branch} may={owner} busy={!!busy || building} save={(value) => again({ branch: value })} /> },
     { id: 'folder', cells: ['Folder', folder ? <span className="path">{folder}</span> : 'At the top of the repository'], inside: <Change key={folder} id="folder" label="Folder" help="Only if the website isn’t at the top of the repository. Wiblet sets the draft website up again with it, so the pages are away until that build is done. Visitors notice nothing." value={folder} may={owner} busy={!!busy || building} empty save={(value) => again({ folder: value })} /> },
@@ -80,7 +80,7 @@ export function Repository({ owner, site }: { owner: boolean; site: Answer<'list
         {now.itself && <NewCommits itself={now.itself} branch={branch} owner={owner} busy={!!busy} choose={(next) => act('itself', call('change_code_updates', next))} />}
         <h2>Where the code comes from</h2>
         <Opens head={['What', 'Now']} wide="minmax(110px, 170px) minmax(0, 1fr)" cells={({ cells }) => cells} inside={({ inside }) => inside} rows={[
-          { id: 'address', cells: ['Repository', <span className="path">{address}</span>], inside: <><p>To use another one, disconnect this one first. What people wrote stays here, under the pages and fields that both have.</p></> },
+          { id: 'address', cells: ['Repository', <span className="path">{address}</span>], inside: <Change key={address} id="address" label="Address" help="For when the repository moved, or to use another one. Wiblet reads it before anything changes, so a private one needs the key below first. Then it sets the draft website up again. What people wrote stays, under the pages and fields that both have. Visitors notice nothing." value={address} may={owner} busy={!!busy || building} save={(value) => again({ address: value })} /> },
           ...code,
           ...(owner && now.key ? [{ id: 'key', cells: ['Key', 'It can only read'], inside: <><p>A private repository needs it. On GitHub, it’s under <strong>Settings</strong>, <strong>Deploy keys</strong>. If it’s gone from there, add it again.</p><div className="command"><code>{now.key}</code><Copy text={now.key} label="Copy the key" /></div></> }] : []),
         ]} />

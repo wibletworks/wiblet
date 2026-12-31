@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { call, type Answer, type ApiError } from './api.ts'
 import { canType, FIELD, PageTyping, pathsOf } from './page-typing.ts'
-import { Notice } from './parts.tsx'
+import { Notice, unfold } from './parts.tsx'
 import { AddPicture, FormatBar, PictureParts, pictureFor } from './Rich.tsx'
 import { RichEditor } from './rich-editor.ts'
 import type { SharedDraft } from './shared-draft.ts'
@@ -137,7 +137,11 @@ export function Preview({ id, stamp, website, phone, editing }: { id: string; st
   const stop = () => { typing.current?.stop(); deaf.current?.() }
   const loaded = () => {
     const page = frame.current!.contentDocument!
-    frame.current!.contentWindow?.scrollTo(0, scrolled.current)
+    // What belongs to a plugin, such as a form, may be anywhere on the page that it's shown on, and folded shut there.
+    const its = id.startsWith('_') && id.includes('.') ? page.querySelector(`[${FIELD}]`) : undefined
+    if (its) unfold(its)
+    if (its && !scrolled.current) its.scrollIntoView?.({ block: 'center' })
+    else frame.current!.contentWindow?.scrollTo(0, scrolled.current)
     stop()
     typing.current = undefined
     const { draft } = latest.current ?? {}
@@ -231,6 +235,7 @@ export function Preview({ id, stamp, website, phone, editing }: { id: string; st
     // Once for each field. After that, how far they scroll is up to them.
     const moved = broughtTo.current !== current?.path
     if (element || !current) broughtTo.current = current?.path
+    if (element && moved) unfold(element)
     if (element && moved && !typing.current?.active && !typing.current?.editors.some((one) => one.focused) && !open) {
       const { top, bottom } = element.getBoundingClientRect()
       if (top < 0 || bottom > (page!.defaultView?.innerHeight ?? Infinity)) element.scrollIntoView({ block: 'center' })
