@@ -39,9 +39,10 @@ To try a website with the Wiblet that’s in this folder, make one with `npx wib
 | `@wibletworks/admin` | The admin for a developer’s own computer, with its source | AGPL-3.0-only |
 | `create-wiblet` | The questions, and the same template | MIT |
 
-This makes them as files in `release`, all with the version you give, and says how to publish them. It publishes nothing itself:
+This makes them as files in `release`, all with the version you give, and says how to publish them. It publishes nothing itself. Before that, the test makes a website with them, on this computer:
 
 ```sh
+node --test test/create.test.ts
 npm run release -- 0.1.0
 ```
 

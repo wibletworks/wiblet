@@ -32,7 +32,7 @@ const HELP = `Usage: wiblet <command>
   password [email]   Makes a link to choose a new password, for the admin on this computer
   start              Builds the website and runs that build, the way a server would
   update <folder>    Gives a website this copy of Wiblet, from Wiblet’s own folder
-  update             Brings Wiblet’s part of AGENTS.md up to date, after you put a newer wiblet.tgz in
+  update             Brings Wiblet’s part of AGENTS.md up to date, after you install a newer Wiblet
 
 Run dev, connect, pull, media, import, build, check, password and start in the website’s folder.`
 
