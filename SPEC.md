@@ -89,6 +89,7 @@ Each step gets used on Wiblet’s own docs website before the next one starts.
    - Not built, because they need data from outside: rankings, search volumes, backlinks and what competitors do
 11. Plugins, whose server code runs with the website:
     - **Done:** how plugins work, Forms, and Email through Resend, which other plugins can use
+    - **Done:** a captcha for a form, with Cloudflare Turnstile, off until someone switches it on
     - **Done:** a Postgres database for what plugins keep, with tables of its own for each
     - **Done:** who gets a form’s emails, and who they come from, changed by an owner in the admin, with the code as the default. No agent can
     - **Done:** an address of the website’s own for a plugin’s page, given in the website’s code
