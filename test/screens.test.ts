@@ -696,6 +696,16 @@ test('the table of pages is searched, filtered, sorted, ticked and used from the
   await press('Publish 1 change')
   await until('Home is live', async () => (await it.call('get_page', { page: 'home' })).body.state === 'live')
 
+  // What someone took down doesn't wait for anyone, but ticking it is enough to bring it back.
+  assert.equal((await it.call('take_down_page', { page: 'home' })).status, 200)
+  document.querySelector<HTMLAnchorElement>('nav a[href="/"]')!.click()
+  await sees('Taken down')
+  await sees('Waiting to go live 0')
+  document.querySelector<HTMLInputElement>('[aria-label="Tick Home"]')!.click()
+  await press('Publish')
+  await press('Publish 1 change')
+  await until('Home is back', async () => (await it.call('get_page', { page: 'home' })).body.state === 'live')
+
   // Coming back, a row opens with Enter.
   document.querySelector<HTMLAnchorElement>('nav a[href="/"]')!.click()
   await until('the list', () => titles().length === pages.length)

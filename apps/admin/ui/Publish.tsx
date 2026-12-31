@@ -50,7 +50,7 @@ function WaitingChanges({ deploys }: { deploys: Deploys | undefined }) {
   const codeStuck = !!code?.problems?.length
   /** Whoever goes back is in a hurry, and what's being written has nothing to do with it. */
   const goesBack = !!code?.goesBack
-  const wants = (id: string, otherwise: boolean) => chosen[id] ?? (only ? otherwise && (only.includes(id) || id === CODE && changes.some((one) => only.includes(one.id) && one.needsCode)) : otherwise)
+  const wants = (id: string, otherwise: boolean) => chosen[id] ?? (!only ? otherwise : id === CODE ? otherwise && changes.some((one) => only.includes(one.id) && one.needsCode === 'all') : only.includes(id))
   const takesCode = !!code && wants(CODE, !codeStuck)
   /** Why it can't go now, if it can't. */
   const stuck = (one: ChangeWaiting, on: string[] = []): string | undefined => {
@@ -75,7 +75,7 @@ function WaitingChanges({ deploys }: { deploys: Deploys | undefined }) {
     {failure && <Notice tone="stop" title={busy === 'undo' ? 'Not undone' : 'That didn’t work'}><p className="said-by">{failure.message}</p></Notice>}
     {!website.on && <Notice title={websiteTrouble(website)}><p>{website.message}</p></Notice>}
     {publishing && <p className="note" role="status">{publishing.by} is publishing: {publishing.pages.length + (publishing.code ? 1 : 0)} of {publishing.of} done.</p>}
-    {only && <p className="note">Only what you ticked in the list is ticked here. <button type="button" className="plain" onClick={everything}>Tick everything</button></p>}
+    {only && <p className="note">Only what you ticked in the list is ticked here{takesCode && chosen[CODE] === undefined && ', and the code that it needs'}. <button type="button" className="plain" onClick={everything}>Tick everything</button></p>}
     {last && <Last last={last} url={website.url} asking={asking} busy={!!busy} ask={setAsking} undo={() => act('undo', call('undo_publish', { publish: last.id }))} />}
     {building && <p className="help after">A commit is being brought in, “{building.message || building.commit.slice(0, 7)}”. This list changes once it’s there.</p>}
     {!building && newest && <div className="new-in-git"><Icon name="deploy" /><p><strong>{deploys!.newCommits === 1 ? '1 new commit' : `${deploys!.newCommits} new commits`} in git.</strong> {words(newest)}. Nothing changes here until you bring it in.</p><a className="button" href="/publish/commits">See {deploys!.newCommits === 1 ? 'it' : 'them'}</a></div>}

@@ -534,6 +534,7 @@ kbd { display: inline-block; min-width: 18px; padding: 0 5px; border: 1px solid 
 .names { display: flex; align-items: center; gap: 9px; }
 .names .state { gap: 0; font-size: 0; }
 .names > div { min-width: 0; }
+.names .button { margin-left: 12px; }
 .names :is(a, strong) { display: block; max-width: 340px; overflow: hidden; color: inherit; font-weight: 550; text-decoration: none; text-overflow: ellipsis; }
 .names a:hover { text-decoration: underline; }
 .names small { display: none; color: var(--soft); font-size: 13px; }

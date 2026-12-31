@@ -50,7 +50,7 @@ export function Icon({ name }: { name: keyof typeof ICONS }) {
 }
 
 const STATES: Record<PageState, string> = { live: 'Live', changed: 'Live, with changes waiting', not_published: 'Not live yet' }
-export const State = ({ state }: { state: PageState }) => <span className="state" data-state={state}>{STATES[state]}</span>
+export const State = ({ state, down }: { state: PageState; /** Visitors saw it once, and someone took it down. */ down?: boolean | undefined }) => <span className="state" data-state={down ? 'off' : state}>{down ? 'Taken down' : STATES[state]}</span>
 
 export function Notice({ tone = 'warning', title, children }: { tone?: 'warning' | 'stop'; title: string; children?: ReactNode }) {
   return (

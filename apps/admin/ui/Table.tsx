@@ -1,6 +1,6 @@
 // The one table that every list uses: views, search, filters, columns, sorting and ticks. Arrow keys move, Enter opens, X ticks and / searches.
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
-import { count, Icon } from './parts.tsx'
+import { Icon } from './parts.tsx'
 
 export interface Column<Row> {
   key: string
@@ -21,10 +21,12 @@ interface Kept { search: string; view: string; sort?: string; down?: boolean; fi
 const kept = new Map<string, Kept>()
 const shownFor = (id: string): Record<string, boolean> => { try { return JSON.parse(localStorage.getItem(`columns-${id}`) ?? '{}') } catch { return {} } }
 
-export function Table<Row extends { id: string }>({ id, one, rows, columns, views, facets = [], name, words, open, go, empty, chosen }: {
+export function Table<Row extends { id: string }>({ id, one, many, rows, columns, views, facets = [], name, words, open, go, empty, chosen }: {
   id: string
   /** What one row is, as in “page”. */
   one: string
+  /** What several are called, as in “pages”. */
+  many: string
   rows: Row[] | undefined
   /** The first one names the row, and always shows. */
   columns: Column<Row>[]
@@ -124,6 +126,6 @@ export function Table<Row extends { id: string }>({ id, one, rows, columns, view
         </table>
       </div>}
     {chosen && picked.length > 0 && <div className="with-ticked" role="toolbar" aria-label="With what’s ticked"><span>{picked.length} ticked</span>{chosen(picked)}<button type="button" className="button" aria-label="Untick all" onClick={() => setTicked(new Set())}><Icon name="close" /></button></div>}
-    {!!rows?.length && <p className="foot"><span role="status">{count(listed.length, one)}</span><span className="keys" aria-hidden="true"><kbd>↑</kbd><kbd>↓</kbd> move <kbd>Enter</kbd> open {chosen && <><kbd>X</kbd> tick</>}</span></p>}
+    {!!rows?.length && <p className="foot"><span role="status">{listed.length} {listed.length === 1 ? one : many}</span><span className="keys" aria-hidden="true"><kbd>↑</kbd><kbd>↓</kbd> move <kbd>Enter</kbd> open {chosen && <><kbd>X</kbd> tick</>}</span></p>}
   </>
 }

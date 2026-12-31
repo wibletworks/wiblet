@@ -136,9 +136,9 @@ function itemsWaiting(context: Context, site: SiteDescription) {
   return items.map((item) => ({ item, ...describe(context, item) })).filter(({ summary: { state, inCode } }) => !inCode && state !== 'live')
 }
 /** Whether visitors saw it once and someone took it down since. Undoing the publish that brought it doesn't count. */
-const wasTakenDown = (store: Store, id: string) => { const [last] = records(store); return store.everLive(id) && !(last?.undone && last.pages.some((one) => one.id === id && !one.before)) }
+export const wasTakenDown = (store: Store, id: string) => { const [last] = records(store); return store.everLive(id) && !(last?.undone && last.pages.some((one) => one.id === id && !one.before)) }
 /** How much is waiting, for the menu. What someone took down on purpose doesn't count. */
-export const pagesWaiting = (context: Context, site: SiteDescription) => itemsWaiting(context, site).filter(({ summary }) => summary.state === 'changed' || !wasTakenDown(context.store, summary.id)).length
+export const pagesWaiting = (context: Context, site: SiteDescription) => itemsWaiting(context, site).filter(({ summary }) => summary.state === 'changed' || !summary.takenDown).length
 export const countWaiting = async (context: Context, site: SiteDescription) => pagesWaiting(context, site) + (await context.deploys?.waiting() ? 1 : 0)
 
 export async function waiting(context: Context): Promise<Waiting> {
@@ -163,7 +163,7 @@ export async function waiting(context: Context): Promise<Waiting> {
     const problems = toFix(context, item, draft, (id) => byId.has(id) && !!needs.add(id))
     const { id, title, path, collection, editedBy, editedAt, needsCode } = summary
     return {
-      id, title, path, ...(collection && { collection }), kind: liveContent ? 'changed' : wasTakenDown(store, id) ? 'back' : 'new', revision,
+      id, title, path, ...(collection && { collection }), kind: liveContent ? 'changed' : summary.takenDown ? 'back' : 'new', revision,
       ...(editedBy && { editedBy }), ...(editedAt && { editedAt }), ...(needsCode && { needsCode }), problems: problems.map((one) => ({ ...one, label: item.fields[one.field.split('.')[0]!]?.label ?? one.field })),
       fields: liveContent ? changesIn(item.fields, liveContent, draft, titleOf) : [],
       needs: [...needs].map((id) => ({ id, title: titleOf(id) })),

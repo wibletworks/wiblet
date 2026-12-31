@@ -20,7 +20,7 @@ export function CollectionScreen({ id, go }: { id: string; go: (path: string) =>
       {website && !website.on && <Notice title={websiteTrouble(website)}><p>{website.message} You can still add and edit drafts.</p></Notice>}
       {failure && <Notice tone="stop" title="The list may be out of date"><p>{failure.message}</p></Notice>}
       {adding && <NewEntry collection={collection!} done={(made) => (made ? go(pagePath(made)) : setAdding(false))} />}
-      <PagesTable key={id} id={`collection-${id}`} one={collection?.item ?? 'entry'} pages={list && [...entries!, ...deleted!.map((entry) => ({ ...entry, deleted: true as const }))]} go={go}
+      <PagesTable key={id} id={`collection-${id}`} one={collection?.item ?? 'entry'} many={collection?.title.toLowerCase() ?? 'entries'} pages={list && [...entries!, ...deleted!.map((entry) => ({ ...entry, deleted: true as const }))]} go={go}
         bringBack={(entry) => void call('undelete_entry', { entry }).then(refresh, setFailure)}
         empty={adding ? null : <div className="empty"><strong>No {collection?.title.toLowerCase()} yet</strong><p>Each new {collection?.item} starts from the template in the website’s code. Give it a title, fill it in, and publish it when it’s ready.</p>{!deleted?.length && add}</div>} />
     </div>
