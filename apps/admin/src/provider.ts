@@ -11,14 +11,13 @@ interface Trip { state: string; nonce: string; verifier: string; back: string; u
 
 const isHere = (url: URL) => /^(localhost|127\.0\.0\.1|\[::1\])$/.test(url.hostname)
 
-/** Microsoft's addresses for every organisation at once. Its answer leaves out which one someone is from, so nobody could sign in. */
-const EVERYONES = 'That address is for every organisation at Microsoft at once, and Wiblet needs the one that’s yours. Put your tenant ID in it, such as https://login.microsoftonline.com/your-tenant-id/v2.0. It’s on the overview page of Microsoft Entra.'
+/** Microsoft's addresses that aren't one organisation's: nobody could sign in with the first two, and anybody at all with a personal account could with the others. */
+const SHARED = /^\/(common|organizations|consumers|9188040d-6c67-4c5b-b112-36a304b66dad)(\/|$)/i
 
 /** Asks the provider how it works. */
 async function find({ issuer, clientId, clientSecret }: Provider) {
   const url = URL.parse(issuer)
   if (!url || (url.protocol !== 'https:' && !(url.protocol === 'http:' && isHere(url)))) throw new Problem('invalid', 'The provider’s address has to start with https://.')
-  if (url.hostname === 'login.microsoftonline.com' && /^\/(common|organizations)(\/|$)/i.test(url.pathname)) throw new Problem('invalid', EVERYONES)
   const ask = (at: string) => oidc.discovery(new URL(at), clientId, clientSecret, undefined, { timeout: 10, ...(isHere(url) && { execute: [oidc.allowInsecureRequests] }) })
   try {
     // Some addresses end with a / and some don't, and the provider minds which.
@@ -28,11 +27,19 @@ async function find({ issuer, clientId, clientSecret }: Provider) {
   }
 }
 
+/** What the provider says is wrong, in its own code for it. GitLab sends a challenge whatever's wrong, so what counts is what the challenge says, and then the answer. */
+async function whyNot(error: unknown): Promise<unknown> {
+  if (error instanceof oidc.ResponseBodyError) return error.error
+  if (!(error instanceof oidc.WWWAuthenticateChallengeError)) return
+  const said = error.cause.find(({ parameters }) => parameters.error)?.parameters.error ?? (await error.response.json().catch(() => undefined) as { error?: unknown } | undefined)?.error
+  return said ?? (error.status === 401 ? 'invalid_client' : undefined)
+}
+
 /** Whether it takes the client ID and the secret. It's asked with a code that can't be right, and most say first that they don't know who's asking. */
 async function introduce(config: oidc.Configuration, { name }: Provider, back: string) {
   try { await oidc.genericGrantRequest(config, 'authorization_code', { code: 'wiblet-is-checking', redirect_uri: back, code_verifier: oidc.randomPKCECodeVerifier() }) } catch (error) {
     // Keycloak says the second one for a wrong secret. Either way, a real code wouldn't get anyone in.
-    if (error instanceof oidc.ResponseBodyError ? ['invalid_client', 'unauthorized_client'].includes(error.error) : error instanceof oidc.WWWAuthenticateChallengeError) throw new Problem('invalid', `${name} doesn’t take that client ID with that client secret. Copy both again, and nothing is saved until then.`)
+    if (['invalid_client', 'unauthorized_client'].includes(await whyNot(error) as string)) throw new Problem('invalid', `${name} doesn’t take that client ID with that client secret. Copy both again, and nothing is saved until then.`)
   }
 }
 
@@ -53,6 +60,8 @@ export function openProvider(saved: () => Promise<Provider | undefined>) {
   return {
     /** Tries what can be tried before anyone signs in, and gives a provider back with the address that it goes by itself. */
     async check(provider: Provider, back: string): Promise<Provider> {
+      const at = URL.parse(provider.issuer)
+      if (at?.hostname === 'login.microsoftonline.com' && SHARED.test(at.pathname)) throw new Problem('invalid', 'That address isn’t for one organisation at Microsoft, and Wiblet needs the one that’s yours. Put your tenant ID in it, such as https://login.microsoftonline.com/your-tenant-id/v2.0. It’s on the overview page of Microsoft Entra.')
       const config = await find(provider)
       await introduce(config, provider, back)
       // Whoever saves it again may have changed something over there.

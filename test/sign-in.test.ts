@@ -352,28 +352,32 @@ test('what can’t work isn’t saved, and a / at the end doesn’t matter', asy
   const sam = await owner(it)
   // It answers at the exact address only, as Keycloak does, and takes one secret.
   let refusal: { status: number; error?: string; challenge?: string } = { status: 401, error: 'invalid_client' }
+  let wrongCode: typeof refusal = { status: 400, error: 'invalid_grant' }
   const server = createServer(async (request, response) => {
     let body = ''
     for await (const part of request) body += part
     response.setHeader('content-type', 'application/json')
     if (request.url === '/realms/wiblet/.well-known/openid-configuration') return void response.end(JSON.stringify({ issuer, authorization_endpoint: `${issuer}/auth`, token_endpoint: `${issuer}/token`, jwks_uri: `${issuer}/keys` }))
     if (request.url !== '/realms/wiblet/token') return void response.writeHead(404).end('{}')
-    if (new URLSearchParams(body).get('client_secret') === 'the-right-one') return void response.writeHead(400).end(JSON.stringify({ error: 'invalid_grant' }))
-    if (refusal.challenge) response.setHeader('www-authenticate', refusal.challenge)
-    response.writeHead(refusal.status).end(JSON.stringify({ error: refusal.error }))
+    const { status, error, challenge } = new URLSearchParams(body).get('client_secret') === 'the-right-one' ? wrongCode : refusal
+    if (challenge) response.setHeader('www-authenticate', challenge)
+    response.writeHead(status).end(JSON.stringify({ error }))
   })
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
   t.after(() => { server.closeAllConnections(); server.close() })
   const issuer = `http://localhost:${(server.address() as { port: number }).port}/realms/wiblet`
   const setting = { name: 'Keycloak', issuer: `${issuer}/`, clientId: 'wiblet', clientSecret: 'the-right-one' }
 
-  for (refusal of [{ status: 401, error: 'invalid_client' }, { status: 401, error: 'unauthorized_client' }, { status: 401, error: 'invalid_client', challenge: 'Basic realm="wiblet"' }]) {
+  for (refusal of [{ status: 401, error: 'invalid_client' }, { status: 401, error: 'unauthorized_client' }, { status: 401, error: 'invalid_client', challenge: 'Basic realm="wiblet"' }, { status: 401, challenge: 'Basic realm="wiblet"' }, { status: 401, challenge: 'Bearer realm="wiblet", error="invalid_client"' }]) {
     const wrong = await sam.post('sign_in_settings', { ...setting, clientSecret: 'a-wrong-one' })
     assert.deepEqual([wrong.status, /Keycloak doesn’t take that client ID/.test(wrong.body.message)], [422, true], JSON.stringify(refusal))
   }
-  for (const all of ['common', 'organizations', 'Common']) assert.match((await sam.post('sign_in_settings', { ...setting, issuer: `https://login.microsoftonline.com/${all}/v2.0` })).body.message, /tenant ID/)
+  for (const all of ['common', 'organizations', 'Common', 'consumers', '9188040d-6c67-4c5b-b112-36a304b66dad']) assert.match((await sam.post('sign_in_settings', { ...setting, issuer: `https://login.microsoftonline.com/${all}/v2.0` })).body.message, /tenant ID/)
   assert.equal((await (await sam.go('/api/sign_in_settings')).json() as any).provider, undefined, 'none of them was saved')
 
   assert.equal((await sam.post('sign_in_settings', setting)).body.provider.issuer, issuer)
   assert.equal((await sam.post('sign_in_settings', { ...setting, issuer })).body.provider.issuer, issuer)
+  // GitLab sends a challenge about the code too, and that says nothing against the secret.
+  for (wrongCode of [{ status: 400, error: 'invalid_grant', challenge: 'Bearer realm="wiblet", error="invalid_grant"' }, { status: 401, error: 'invalid_grant', challenge: 'Bearer realm="wiblet", error="invalid_grant"' }, { status: 401, error: 'invalid_grant', challenge: 'Basic realm="wiblet"' }])
+    assert.equal((await sam.post('sign_in_settings', setting)).status, 200, JSON.stringify(wrongCode))
 })
