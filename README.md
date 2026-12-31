@@ -75,7 +75,7 @@ A website’s `package.json` then has `"wiblet": "npm:@wibletworks/wiblet@^0.1.0
 
 The website in `sites/docs` shows the same guides, with a search. It’s deployed like any other website: connect this repository, with `sites/docs` as the folder. Its guides are entries in Wiblet, in a [nested collection](docs/building-a-website.md#put-entries-under-each-other), so people and agents edit and arrange them there.
 
-- **To bring in the guides from `docs`,** run `npm run guides` in `sites/docs`, then `npx wiblet import guides.json` there. They come in as drafts. Guides that someone has changed in Wiblet stay as they are, and you hear which ones. Add `--replace` to change those too.
+- **To bring in the guides from `docs`,** run `npm run guides` in `sites/docs`, then `npx wiblet import guides.json` there. They come in as drafts. Guides that someone has changed in Wiblet stay as they are, and you hear which ones. Add `--replace` to change those too. **To take newer versions without losing what someone wrote,** run `npm run guides -- --for https://admin.example.com` instead. It looks at what’s there, leaves out each guide that someone has changed in Wiblet, and says how to bring in the rest.
 - **To write what’s published back to `docs`,** run `npm run guides -- --from` with the docs website’s address, and look at what `git diff` shows.
 
 ## What’s where
