@@ -38,7 +38,7 @@ test('a form tells someone by email, through whatever sends it', async (t) => {
   const { answers: [failed] } = (await site.tool('forms', 'list_answers', { form: 'contact' })).body.answer
   assert.equal((await site.tool('forms', 'send_again', { id: failed.id })).body.answer.email, 'Sent')
 
-  const screen = JSON.stringify((await site.ask({ plugin: 'email', screen: 'menu', owner: true })).body)
+  const screen = JSON.stringify((await site.ask({ plugin: 'email', screen: 'settings', owner: true })).body)
   assert.match(screen, /office@harbour\.example/)
   assert.ok(!screen.includes('re_secret') && !screen.includes('Is Friday free'), 'neither the key nor what an email said')
   assert.equal((await site.tool('email', 'send_test', { to: 'not an address' })).status, 422)
@@ -66,7 +66,7 @@ test('an owner changes who hears about a form and who emails come from, and nobo
   const plugins = [forms({ forms: { contact: contact(), quiet: defineForm({ title: 'Quiet', fields: { name: { kind: 'text', label: 'Name' } } }) } }), email({ from: 'The Harbour <hello@harbour.example>', api: resend })]
   const site = await openWebsite(t, plugins, { RESEND_API_KEY: 're_secret' })
   const owner = (plugin: string, tool: string, input: object = {}) => site.ask({ plugin, tool, input, by: 'Olive', owner: true })
-  const see = async (plugin: string, page?: string, more: object = {}) => JSON.stringify((await site.ask({ plugin, ...(page ? { page } : { screen: 'menu' }), params: {}, ...more })).body.blocks)
+  const see = async (plugin: string, page?: string, more: object = {}) => JSON.stringify((await site.ask({ plugin, ...(page ? { page } : { screen: plugin === 'email' ? 'settings' : 'menu' }), params: {}, ...more })).body.blocks)
   const sent = async () => { const before = got.length; await fill(site.url); await until(async () => got.length > before); return got.at(-1) }
 
   // Someone who isn't an owner sees no addresses and can't change them, whichever admin asks.
