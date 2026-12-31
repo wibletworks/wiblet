@@ -716,7 +716,7 @@ kbd { display: inline-block; min-width: 18px; padding: 0 5px; border: 1px solid 
 .rows th .icon { width: 11px; height: 11px; }
 .rows td { height: 42px; vertical-align: middle; padding: 7px 10px; border-top: 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .rows .tick { width: 25px; padding: 0 0 0 20px; }
-.rows .tick:empty { width: 10px; padding: 0; }
+.rows .tick:empty { width: 10px; min-width: 10px; padding: 0; }
 .rows :is(th, td):last-child { padding-right: 20px; }
 .rows [data-opens] { cursor: pointer; }
 .rows [data-opens]:hover td { background: color-mix(in srgb, var(--ink) 3%, var(--sheet)); }
@@ -728,6 +728,7 @@ kbd { display: inline-block; min-width: 18px; padding: 0 5px; border: 1px solid 
 .names .state { gap: 0; font-size: 0; }
 .names small .state { gap: 7px; font-size: 13px; }
 .names > div { min-width: 0; }
+.names > .badge { flex: none; }
 .names > div > span { display: flex; align-items: baseline; gap: 7px; }
 /* The name takes the room that the rest leaves, and is only cut when there's none. */
 .rows td:has(> .names) { width: 44%; min-width: 220px; max-width: 0; }
@@ -1135,6 +1136,7 @@ ul.facts > li { display: flex; flex-wrap: wrap; align-items: center; justify-con
   .rows td { height: 58px; padding-block: 10px; white-space: normal; }
   .rows td:has(> .names) { width: auto; min-width: 0; max-width: none; }
   .names { --in: 14px; }
+  .list-screen > header .actions > .calm:first-child { margin-left: -12px; }
   .names small { display: block; }
   .names > div > :is(a, strong) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   .find, .views :is(a, button) { min-height: 44px; }
