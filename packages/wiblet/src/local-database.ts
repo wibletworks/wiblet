@@ -19,14 +19,15 @@ export async function startLocalDatabase(folder: string) {
   let child: ChildProcess | undefined
   let started: Promise<void> | undefined
   let stopped = false
+  let up = false
   const start = () => started ??= new Promise<void>((done, failed) => {
     mkdirSync(folder, { recursive: true, mode: 0o700 })
     mkdirSync(inside, { recursive: true })
     rmSync(join(inside, SOCKET), { force: true })
     const mine = child = spawn(process.execPath, [import.meta.filename, folder, join(inside, SOCKET)], { stdio: ['ignore', 'inherit', 'inherit', 'ipc'], env: { PATH: process.env.PATH } })
-    mine.once('message', () => done())
+    mine.once('message', () => { up = true; done() })
     mine.once('error', failed)
-    mine.once('exit', () => { if (child === mine) { child = undefined; started = undefined } failed(new Error('It stopped')) })
+    mine.once('exit', () => { if (child === mine) { child = undefined; started = undefined; up = false } failed(new Error('It stopped')) })
   })
   const open = new Set<Socket>()
   const server = createServer((socket) => {
@@ -46,6 +47,9 @@ export async function startLocalDatabase(folder: string) {
   process.once('exit', tidy)
   return {
     url: `postgres://postgres@localhost/postgres?sslmode=disable&host=${encodeURIComponent(place)}`,
+    isUp: () => up,
+    /** When it's up, if something has asked for it. */
+    starting: () => started,
     async stop() {
       if (stopped) return
       stopped = true
