@@ -61,6 +61,19 @@ Each page says where it stands:
 | Live | Visitors see exactly what’s in the form |
 | In code | Visitors can see the page, and there’s nothing to fill in. Open it for a preview and the file to change |
 
+## Publish everything at once
+
+**Publish** in the menu lists everything that visitors don’t see yet, with a number beside it for how much there is. Each page says who changed it and when. Open one to see what each field said and says now.
+
+- **Everything is ticked** unless it still needs fixing, or someone took it down before. Untick what should wait, and press the button at the top.
+- **On a server, the code is in the list too,** with its commits, the pages it adds, and what visitors would no longer see. A page that needs that code can only go live with it.
+- **A page that shows another one,** such as a featured post, needs that one live too.
+- **If one can’t go live,** it stays as it was and the list says why. The others still go. If the code can’t, nothing does.
+- **If someone changes a page while you look,** it says so. If they do it just as you press the button, that page stays as it was.
+- **Undo all of it** puts back what visitors saw before, code and pages together. What people wrote stays in the drafts. Only the last time can be undone.
+
+Redirects, moving a post, taking something down and deleting it work at once, so they’re never in the list. Anyone who can publish a page can publish the code too.
+
 ## Search and sharing
 
 At the bottom of each page’s form is what search engines and share previews get: the title, the description and the picture. **You don’t have to fill anything in.** They come from the page’s own words and its first picture, and they change when those do.

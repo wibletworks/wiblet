@@ -13,6 +13,7 @@ import type { openMedia } from 'wiblet/media'
 import { mediaIn } from 'wiblet/content'
 import { sendMedia, sendNeeded } from './media.ts'
 import { openDrawing, standIns } from './drawing.ts'
+import { openHistory, type Commit } from './history.ts'
 import { Problem } from './problem.ts'
 import { openSource } from './source.ts'
 import type { Store } from './store.ts'
@@ -40,6 +41,19 @@ export interface Build {
 }
 export interface Place { url: string; /** Which build it runs. */ now?: string; /** Why it can't be used. */ trouble?: string; /** What has gone wrong for visitors since it started. */ faults?: Fault[] }
 export interface Deploys { repository?: Repository; /** The repository that was asked for, while Wiblet waits to be let in. It carries on by itself once its key is there. */ asked?: Asked; /** For a private repository: what lets Wiblet read it. */ key?: string; /** Why the repository can't be read. */ trouble?: string; test?: Place & { /** Lets a browser in, for five minutes. */ link: string }; live: Place; builds: Build[] }
+
+/** Code that's on draft and not live. */
+export interface CodeWaiting extends Commit {
+  build: string
+  /** Nothing has been live yet. */
+  first?: true
+  /** The commits that visitors would get, newest first. It's empty if Wiblet can't tell. */
+  commits: Commit[]
+  /** The commits that visitors would lose, because the code on draft is older than what's live. */
+  goesBack?: Commit[]
+  /** The pages that fail on the draft website. */
+  problems?: PageProblem[]
+}
 
 const MINUTE = 60_000
 /** How often the repository is asked for its newest commit. */
@@ -139,6 +153,9 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
     return out
   }
   class Trouble extends Error {}
+  const history = openHistory({ folder: join(place, 'history'), command })
+  /** The newest commit whose history is here. */
+  let knows: string | undefined
 
   async function makeKey() {
     mkdirSync(join(place, 'home'), { recursive: true })
@@ -213,6 +230,8 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
     store.keep('builds', undefined)
     store.keep('on_draft', undefined)
     rmSync(code, { recursive: true, force: true })
+    history.forget()
+    knows = undefined
     getting.clear()
     await clear()
   }
@@ -372,6 +391,9 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
         if (!found) trouble.repository = `The repository has no branch called “${from.branch}” any more.`
         else {
           delete trouble.repository
+          // Without it, only what the commits say is missing.
+          if (knows !== found.commit) await history.update(from.address, from.branch).then(() => { knows = found.commit; changed() }, (error) => { if (!(error instanceof Trouble)) throw error })
+          if (stopped) return
           // A backup of the admin leaves out the builds, so there may be none to run any more.
           const was = onDraft()
           const lost = !!was && !existsSync(packed(was)) && !!testing && !(await testing.builds()).now
@@ -421,6 +443,23 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
   const about = async (one: Website | undefined): Promise<HostState & { trouble?: string }> => { try { return await one!.builds() } catch (error) { return { builds: [], trouble: error instanceof Problem ? error.message : 'It isn’t running.' } } }
   return {
     connect,
+    /** The code on draft that isn't live yet, and what's in it. */
+    async waiting(): Promise<CodeWaiting | undefined> {
+      const id = onDraft()
+      const from = repository()
+      const build = builds().find((one) => one.id === id)
+      if (!from || !build) return
+      const live = await website.builds().catch(() => undefined)
+      const now = live?.builds.find((one) => one.id === live.now)
+      if (!live || live.now === id || now?.commit === build.commit) return
+      const between = now?.commit && now.from === whichCode(from) ? await history.between(from.folder, now.commit, build.commit).catch(() => undefined) : undefined
+      const { commit, message, author, committedAt } = build
+      return { build: build.id, commit, message, author, committedAt, ...(!live.now && { first: true as const }), commits: between?.adds ?? [], ...(between?.drops.length && { goesBack: between.drops }), ...(build.problems && { problems: build.problems }) }
+    },
+    /** A build that's on its way to draft. */
+    building: () => { const [one] = builds(); return one?.state === 'building' ? { commit: one.commit, message: one.message } : undefined },
+    /** The build that visitors have. */
+    onLive: async () => (await website.builds()).now,
     /** The build that drafts are drawn with. */
     onDraft,
     /** What the code on draft has. It's "away" while that can't be asked, and nothing if there's no code on draft. */

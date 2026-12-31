@@ -15,6 +15,7 @@ import type { Deployments } from './deploys.ts'
 import type { People } from './people.ts'
 import { reaches, type Level } from './access.ts'
 import { Problem } from './problem.ts'
+import { countWaiting, publishChanges, undoPublish, waiting } from './publishing.ts'
 import type { SeoCheck, SeoItem } from './seo.ts'
 import type { MediaRow, Store } from './store.ts'
 import type { Together } from './together.ts'
@@ -88,7 +89,7 @@ export interface MediaItem { id: string; name: string; width: number; height: nu
 export interface VersionSummary { version: string; publishedAt: string; by: string; live: boolean }
 
 /** A page, or an entry of a collection. An entry's id is its collection's id, a slash and the last part of its address. */
-type Item = PageDescription & { collection?: CollectionDescription }
+export type Item = PageDescription & { collection?: CollectionDescription }
 
 /** Puts each picture file that the code starts a slot with into the library, so from then on it's a picture like any other. */
 async function startFromLibrary(context: Context, website: Website, title: string, codeVersion: number, value: unknown): Promise<unknown> {
@@ -130,7 +131,7 @@ async function startFromLibrary(context: Context, website: Website, title: strin
 const OLDER = 'The website is running a build from before its code last changed. Stop npm start in its folder and run it again to see the change here, or use npm run dev, which follows the code.'
 
 /** Asks the website what it has. If it's off, carries on with what it said last time. On a server, what people work with here is what the code on draft has. */
-async function look(context: Context) {
+export async function look(context: Context) {
   const { store, media, website, deploys } = context
   let status: WebsiteStatus = { url: website.url, on: true }
   let here: Local | undefined
@@ -202,7 +203,7 @@ function waitsForCode(store: Store, item: Item, draft: Content, live: Content | 
   return !waits.length ? undefined : live && waits.length === changed.length ? 'all' : 'some'
 }
 
-function describe({ store, website }: Pick<Context, 'store' | 'website'>, item: Item) {
+export function describe({ store, website }: Pick<Context, 'store' | 'website'>, item: Item) {
   const saved = store.draft(item.id)
   const live = store.live(item.id)
   const liveContent = live && tidy(item.fields, live.content, item.start)
@@ -222,7 +223,7 @@ function describe({ store, website }: Pick<Context, 'store' | 'website'>, item: 
   return { summary, draft, revision: saved?.revision ?? 0, before, liveContent }
 }
 
-const entryItem = (collection: CollectionDescription, id: string, slug: string): Item => ({ ...collection, id, path: `${collection.path}/${slug}`, collection })
+export const entryItem = (collection: CollectionDescription, id: string, slug: string): Item => ({ ...collection, id, path: `${collection.path}/${slug}`, collection })
 
 /** The entries of a collection, last made first. */
 const entriesOf = (context: Context, collection: CollectionDescription, deleted = false) =>
@@ -240,7 +241,7 @@ export const openDrafted = (context: Pick<Context, 'store' | 'website'>) => cont
 
 export async function knownSite(context: Context) {
   const { status, site, code } = await look(context)
-  if (!site) throw new Problem(status.refused ? 'website_refused' : 'website_off', status.message!)
+  if (!site) throw new Problem(status.refused ? 'website_refused' : 'website_off', status.notLive ? 'Wiblet doesn’t have the website’s code yet. An owner connects its repository on the Deploy screen, and its pages are here once the first build is done.' : status.message!)
   return { status, site, code }
 }
 
@@ -270,7 +271,7 @@ const editable = (page: Item) => {
 const sameRevision = (mine: number, theirs: number) => {
   if (mine !== theirs) throw new Problem('changed_since', `Someone changed the draft since you last read it (revision ${mine} is now ${theirs}). Look at what’s there now, then try again.`)
 }
-const toFix = ({ store }: Context, page: Pick<Item, 'fields'>, draft: Content) => publishProblems(page.fields, draft, { entry: (id) => !!store.live(id), media: (id) => { const found = store.media(id); return !!found && !found.deletedAt } })
+export const toFix = ({ store }: Context, page: Pick<Item, 'fields'>, draft: Content, /** One that isn't live, and may be soon. */ soon = (_: string) => false) => publishProblems(page.fields, draft, { entry: (id) => !!store.live(id) || soon(id), media: (id) => { const found = store.media(id); return !!found && !found.deletedAt } })
 
 async function details(context: Context, id: string): Promise<PageDetails> {
   const { page, site, status, code, summary, draft, revision, before, liveContent } = await open(context, id)
@@ -343,28 +344,43 @@ function inTurn<Result>({ store }: Context, page: string, run: () => Promise<Res
 /** What the live website's code takes of a draft, which is everything unless that code is older or newer than the one on draft. */
 function forLive(context: Context, item: Item, content: Content) {
   const there = onLive(context.store, item)
-  if (!there) throw new Problem('invalid', `The code that’s live doesn’t have ${item.collection ? `any ${item.collection.title}` : 'this page'} yet. Put the code on draft live first.`)
+  if (!there) throw new Problem('invalid', `The code that’s live doesn’t have ${item.collection ? `any ${item.collection.title}` : 'this page'} yet. Publish it together with that code, on the Publish page.`)
   if (sameContent(there.fields, item.fields)) return content
   // The draft and what's live still have what only the live code shows.
   const fits = tidy(there.fields, { ...context.store.live(item.id)?.content, ...context.store.draft(item.id)?.content, ...content }, there.start)
   const [wrong] = toFix(context, there, fits)
   const name = wrong?.field.split('.')[0]
-  if (name && !Object.hasOwn(item.fields, name)) throw new Problem('invalid', `The code that’s live still needs “${there.fields[name]?.label}”, which the code on draft doesn’t have any more. Put the code on draft live first.`)
+  if (name && !Object.hasOwn(item.fields, name)) throw new Problem('invalid', `The code that’s live still needs “${there.fields[name]?.label}”, which the code on draft doesn’t have any more. Publish it together with that code, on the Publish page.`)
   return fits
 }
 
 async function goLive(context: Context, item: Item, content: Content, old: string[] = []) {
   const [page, path] = [item.id, livePath(context.store, item)]
-  const release: Release = { version: randomUUID(), publishedAt: new Date().toISOString(), by: context.by, content, ...movedTo(context, page) }
-  await context.deploys?.drawing.tryOut(page, content, release.slug)
-  for (const id of new Set(mediaIn(content))) await sendMedia(context.website, context.media, id)
-  context.store.addVersion(page, release)
-  await context.store.saved()
-  await context.website.publish(page, release)
-  context.store.setLive(page, release)
+  await release(context, page, content)
   // One that's kept out of search is nobody's news.
   wentLive(context, content.seo_hidden === true ? old : [path, ...old])
 }
+/** Tries it out, and then has the website show it. */
+async function release(context: Context, page: string, content: Content) {
+  const one: Release = { version: randomUUID(), publishedAt: new Date().toISOString(), by: context.by, content, ...movedTo(context, page) }
+  await context.deploys?.drawing.tryOut(page, content, one.slug)
+  for (const id of new Set(mediaIn(content))) await sendMedia(context.website, context.media, id)
+  context.store.addVersion(page, one)
+  await context.store.saved()
+  await context.website.publish(page, one)
+  context.store.setLive(page, one)
+}
+/** Shows visitors what a page said before, whatever its draft says now. */
+export const backTo = (context: Context, page: string, content: Content) => inTurn(context, page, async () => { await release(context, page, content); wentLive(context, []) })
+/** Takes a page off the website. The code on draft may not have it any more. */
+export const takeDown = (context: Context, page: string) => inTurn(context, page, async () => {
+  const now = await open(context, page, true).catch((error: unknown) => { if (error instanceof Problem && error.code === 'not_found') return; throw error })
+  // Taking it down must not lose what it said, so a draft that only ever matched the live version is written down first.
+  if (now && !context.store.draft(page)) write(context, now.page, now.draft)
+  await context.website.takeDown(page)
+  context.store.setDown(page)
+  wentLive(context, [])
+})
 
 /** What a plugin's tool takes, as the rest of Wiblet's tools say it. */
 export const toolInput = ({ input = {} }: Pick<Tool, 'input'>) => Object.fromEntries(Object.entries(input).map(([name, { type, description, optional }]) => {
@@ -426,13 +442,13 @@ async function changeSecret(context: Context, { name, where }: { name: string; w
 }
 
 /** Publishes a page's whole draft, unless it's live already. */
-const publish = (context: Context, page: string, revision: number) => inTurn(context, page, async () => {
+export const publish = (context: Context, page: string, revision: number) => inTurn(context, page, async () => {
   const now = await open(context, page, true)
   editable(now.page)
   sameRevision(revision, now.revision)
   const problems = toFix(context, now.page, now.draft)
   if (problems.length) throw new Problem('invalid', 'Some fields need fixing before this can be published.', problems)
-  if (now.summary.needsCode === 'all') throw new Problem('invalid', 'What’s new here needs code that isn’t live yet. Put the code on draft live first.')
+  if (now.summary.needsCode === 'all') throw new Problem('invalid', 'What’s new here needs code that isn’t live yet. Publish it together with that code, on the Publish page.')
   if (now.summary.state !== 'live') await goLive(context, now.page, forLive(context, now.page, now.draft))
 })
 
@@ -531,7 +547,7 @@ const revision = z.number().int().describe('The revision you last read. If the d
 export const operations = {
   list_pages: operation({
     title: 'List pages and collections',
-    description: 'Lists every page of the website, with where each one stands: not_published (visitors can’t see it), changed (the draft differs from what is live), live, or code (always public, and changed in the website’s repository, in the file that source names). On a server, the pages are the ones in the code on draft. needsCode says that what waits to be published on a page needs that code live first, all of it or some of the fields, and leaving lists what visitors still see that the code on draft doesn’t have. Also lists the collections that entries can be added to and the website’s plugins, and says whether the website is on. If the website runs from its code on this computer, website.folder is where that code is. Check that it’s the copy you’re working in before you change any code.',
+    description: 'Lists every page of the website, with where each one stands: not_published (visitors can’t see it), changed (the draft differs from what is live), live, or code (always public, and changed in the website’s repository, in the file that source names). On a server, the pages are the ones in the code on draft. needsCode says that what waits to be published on a page needs that code live first, all of it or some of the fields, and leaving lists what visitors still see that the code on draft doesn’t have. waiting is how many things are waiting to go live, which waiting_changes lists. Also lists the collections that entries can be added to and the website’s plugins, and says whether the website is on. If the website runs from its code on this computer, website.folder is where that code is. Check that it’s the copy you’re working in before you change any code.',
     input: {},
     reads: true,
     run: async (context) => {
@@ -542,6 +558,7 @@ export const operations = {
         collections: site?.collections?.map((one) => ({ id: one.id, title: one.title, item: one.item, path: one.path, entries: entriesOf(context, one).length })) ?? [],
         settings: site?.settings ?? [],
         leaving: leaving(context, site),
+        waiting: site ? await countWaiting(context, site) : 0,
         plugins: site?.plugins?.map(({ name, title, screens, pages = [], settings, reads }) => ({ name, title, screens, pages, settings, ...(reads && { reads }) })) ?? [],
       }
     },
@@ -710,6 +727,27 @@ export const operations = {
       }
       return { pages }
     },
+  }),
+  waiting_changes: operation({
+    title: 'Show what’s waiting to go live',
+    description: 'Gives everything that visitors don’t see yet, code and content together. changes lists each page and entry with what differs in a few words, what has to be fixed first, and needs, the entries that have to go live with it. code is there on a server when the code on draft isn’t live: its commits, the pages it adds, the ones it takesAway, and hides, the words on live pages that it has no place for. goesBack lists commits that visitors would lose, because the code on draft is older. needsCode on a change says that it can only go live with that code. last is the last time that someone published. Redirects, taking a page down and deleting an entry work at once, so they’re never in here.',
+    input: {},
+    reads: true,
+    run: (context) => waiting(context),
+  }),
+  publish_changes: operation({
+    title: 'Put several changes live at once',
+    description: 'Publishes the pages that you give, and the code on draft if you give its build, both from waiting_changes. The code goes first, and if it can’t go live, nothing does. The first time a website goes live, give the build and every page. Each page is tried out before it’s published. One that can’t go live stays as it was, without stopping the others, and left says why. If publishing is still there in the answer, it’s going on by itself, so look at waiting_changes again. undo_publish takes all of it back.',
+    input: { build: z.string().optional().describe('code.build from waiting_changes, to put that code live too'), pages: z.array(z.object({ page, revision })).max(1000).describe('The id and revision of each change, from waiting_changes') },
+    goesLive: true,
+    run: (context, input) => publishChanges(context, input),
+  }),
+  undo_publish: operation({
+    title: 'Undo the last publish',
+    description: 'Puts back what visitors saw before the last publish_changes, both code and pages. A page that wasn’t live before goes off again. What people wrote stays in the drafts, so it can be published again. Whatever was published since then stays as it is.',
+    input: { publish: z.string().describe('last.id from waiting_changes') },
+    goesLive: true,
+    run: (context, input) => undoPublish(context, input.publish),
   }),
   take_down_page: operation({
     title: 'Take a page down',
@@ -1028,7 +1066,7 @@ export const operations = {
   put_live: operation({
     onServer: true,
     title: 'Put a build live',
-    description: 'Puts a build in front of visitors, exactly as it is on the draft website. It has to draw every published page first, or the live website stays as it was. An older build goes back to how the code was then. The content stays as it is either way.',
+    description: 'To put the code on draft live, use publish_changes, which takes its pages with it. This is for another build. Puts a build in front of visitors, exactly as it is on the draft website. It has to draw every published page first, or the live website stays as it was. An older build goes back to how the code was then. The content stays as it is either way.',
     input: { build: z.string().describe('The id of a build, from deploys') },
     goesLive: true,
     run: async (context, input) => { const deploys = deploysOf(context); await deploys.putLive(input.build); context.seo.soon(); return deploys.state(!!context.owner) },

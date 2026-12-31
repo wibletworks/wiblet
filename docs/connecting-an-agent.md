@@ -69,6 +69,8 @@ To change a page, call these in order:
 3. `save_draft` with that `revision`, and only the fields to change.
 4. `publish_page` with the `revision` that `save_draft` gave back.
 
+To put several changes live, or newer code with its pages, use `waiting_changes` and then `publish_changes`.
+
 | Tool | What it does | Visitors see it |
 | --- | --- | --- |
 | `list_pages` | Lists the pages and where each one stands, and the collections | No |
@@ -77,9 +79,12 @@ To change a page, call these in order:
 | `save_entries` | Adds many entries at once, each with its content, as drafts. It checks them all first, and it’s safe to call again | No |
 | `get_page` | Gives the fields, the draft and what to fix before publishing | No |
 | `save_draft` | Changes some fields of the draft | No |
-| `preview_page` | Gives the draft page as HTML, drawn with the website’s live code, and what search engines would get | No |
+| `preview_page` | Gives the draft page as HTML, drawn with the code on draft if it’s on a server, and what search engines would get | No |
 | `publish_page` | Makes the draft live. On a server, it’s tried out first, and refused if any page would break | Yes |
 | `publish_pages` | Publishes several pages or entries, one after another | Yes |
+| `waiting_changes` | Lists everything that isn’t live yet, code and content, with what differs and what needs fixing | No |
+| `publish_changes` | Puts the ones you choose live at once, and the code on draft too | Yes |
+| `undo_publish` | Puts back what visitors saw before the last `publish_changes` | Yes |
 | `take_down_page` | Removes a page or entry from the website | Yes |
 | `move_entry` | Changes an entry’s address, and the old one leads to the new one | Yes |
 | `seo_report` | Lists what’s worth fixing on the live website, links worth adding, and what search engines get from each page | No |

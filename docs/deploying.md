@@ -56,7 +56,7 @@ Commit `package-lock.json`, because Wiblet installs exactly what’s in it.
 
 1. **Push to the branch.** Wiblet looks for a new commit every minute. It installs the packages, runs `npm run build`, and starts the result on the draft website. If the build fails, the screen shows what it said, and both websites stay as they were.
 2. **Open the draft website** from the Deploy screen. It shows the new code with everything that’s in the admin: what’s published, and each draft as if it were published too, a second or two after someone changes it. A label in the corner says **Draft website**, and whether the page itself has a draft. It’s private: the button lets your browser in for a week, and search engines are told to stay out. When someone is removed from Wiblet, everybody’s browser has to be let in again. If the new code fails on something that’s live, the screen says which page. It doesn’t say so for a draft.
-3. **Put this live** sends that same build to the live website. It isn’t built again, so what you looked at is what visitors get.
+3. **Publish.** The **Publish** screen lists what would go live: the code, with its commits and what it does to the pages, and every page that has changes. One button puts all of it live, and one undo takes all of it back. The first time, that’s the whole website at once. The code isn’t built again, so what you looked at is what visitors get. [More about publishing](using-the-admin.md#publish-everything-at-once).
 
 An agent can do all of this too, except connect a repository. It can also read the website’s code there, as can anyone who’s signed in to Wiblet, so keep passwords out of the repository. Putting a build live needs an agent that may publish.
 
@@ -66,7 +66,7 @@ An agent can do all of this too, except connect a repository. It can also read t
 
 The pages and fields in the admin are the ones in the code on draft, and previews are drawn with it. So you can write a new page before its code is live.
 
-- **A page or field that’s only in the newer code** waits for that code. The page says so, and can be published once the code is live. Everything else can still be published at any time, whatever is on draft.
+- **A page or field that’s only in the newer code** waits for that code. The page says so, and is published together with that code. Everything else can still be published at any time, whatever is on draft.
 - **A page that the code on draft doesn’t have** isn’t in the admin. Visitors still see it until that code goes live, and **Pages** says which ones those are.
 - **Nothing that people wrote is lost.** Words in a page, a field or a section that the code doesn’t have stay in the draft, out of sight. They’re back when you go back to code that has it.
 - **Plugins** are in the admin once they’re live, because they work with what visitors send.

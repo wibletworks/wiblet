@@ -5,6 +5,7 @@ import { whenChanged } from './live.ts'
 // The Wiblet Works' icons: a line, then the one part that is solid.
 const ICONS = {
   pages: ['M8 3h7l4 4v11H8zM5 7v14h11', 'M11 10h5v3h-5z'],
+  publish: ['M4 20h16M12 16V9', 'M6.5 10L12 3.5 17.5 10z'],
   media: ['M3 5h18v14H3z', 'M5.5 16.5l4.5-6 3.5 4 2-2 3 4z'],
   dashboard: ['M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-3H4zM14 7h6V4h-6z'],
   agent: ['M3 5h18v14H3zM7 9.5l2.5 2.5L7 14.5', 'M12 13h5v2.5h-5z'],
@@ -18,7 +19,7 @@ const ICONS = {
   up: ['M5 15l7-7 7 7'],
   down: ['M5 9l7 7 7-7'],
   tab: ['M3 5h18v14H3z', 'M3 5h9v5H3z'],
-  deploy: ['M5 14v6h14v-6M12 16V9', 'M6.5 10L12 3.5 17.5 10z'],
+  deploy: ['M7 6v12M7 14c0-3 10-1 10-6', 'M7 1.8a2.7 2.7 0 1 0 .01 0zM7 16.8a2.7 2.7 0 1 0 .01 0zM17 3.8a2.7 2.7 0 1 0 .01 0z'],
   search: ['M15.5 15.5L21 21M10.5 4a6.5 6.5 0 1 0 .01 0z', 'M10.5 7.5a3 3 0 1 0 .01 0z'],
   plugin: ['M9 3v5M15 3v5M12 17v4', 'M6 8h12v3a6 6 0 0 1-12 0z'],
   link: ['M9.5 14.5l5-5M11 6.5l2-2a4.6 4.6 0 0 1 6.5 6.5l-2 2M13 17.5l-2 2A4.6 4.6 0 0 1 4.5 13l2-2'],

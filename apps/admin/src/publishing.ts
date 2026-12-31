@@ -1,0 +1,250 @@
+// Everything that's waiting to go live, code and content together, and putting it live in one go.
+import type { Content, Field, Fields, SiteDescription } from 'wiblet'
+import { isMany, isSeo, itemFields, itemName, sameContent, shorten, tidy, type ContentProblem } from 'wiblet/content'
+import { richOf, wordsOf } from 'wiblet/rich'
+import type { CodeWaiting } from './deploys.ts'
+import { backTo, describe, entryItem, knownSite, look, publish, takeDown, toFix, type Context, type Item, type WebsiteStatus } from './operations.ts'
+import { Problem } from './problem.ts'
+import type { Store } from './store.ts'
+
+/** One field that visitors would see something else in, in a few words. */
+export interface FieldChange { field: string; label: string; live: string; draft: string }
+export interface ChangeWaiting {
+  id: string
+  title: string
+  path: string
+  collection?: string
+  /** new has never been live, back was taken down before, and changed is live now with other words. */
+  kind: 'new' | 'back' | 'changed'
+  revision: number
+  editedBy?: string
+  editedAt?: string
+  fields: FieldChange[]
+  /** What has to be fixed first. */
+  problems: ContentProblem[]
+  /** It can only go live together with the code on draft: all of it, or some of the fields. */
+  needsCode?: 'all' | 'some'
+  /** Entries that this shows, by id. They aren't live, so they have to go too, or first. */
+  needs: { id: string; title: string }[]
+}
+interface Place { id: string; title: string; path: string }
+/** What putting the code on draft live does to the pages. */
+export interface CodeChanges {
+  adds: Place[]
+  /** Visitors get "not found" there. What it says is kept. */
+  takesAway: Place[]
+  /** Words that visitors see now and that this code has no place for, by page. They're kept too. */
+  hides: (Place & { fields: string[] })[]
+}
+/** One time that someone pressed Publish. */
+export interface Publishing {
+  id: string
+  by: string
+  at: string
+  /** It isn't finished. */
+  running?: true
+  code?: { build: string; commit: string; message: string; /** What was live before. */ before?: string }
+  pages: { id: string; title: string; version: string; before?: string }[]
+  /** What didn't go live, and why. */
+  left: { id: string; title: string; message: string }[]
+  /** How many there were to do. */
+  of: number
+  /** Why nothing went live. */
+  failed?: string
+  undone?: { by: string; at: string }
+}
+
+const KEPT = 20
+const records = (store: Store) => store.kept<Publishing[]>('publishes') ?? []
+
+/** A value in a few words. */
+function inWords(field: Field, value: unknown, titleOf: (id: string) => string): string {
+  if (isMany(field)) { const { length } = value as unknown[]; return length ? `${length} ${itemName(field)}${length === 1 ? '' : 's'}` : '' }
+  if (field.kind === 'toggle') return value ? 'On' : 'Off'
+  if (field.kind === 'choice') { const option = (field.options as Record<string, unknown>)[value as string]; return typeof option === 'string' ? option : String(value ?? '') }
+  if (field.kind === 'entry') return value ? titleOf(value as string) : ''
+  if (field.kind === 'link') { const { label, href } = value as { label: string; href: string }; return [label, href && `(${href})`].filter(Boolean).join(' ') }
+  if (field.kind === 'media') { const { id, alt } = value as { id: string; alt: string }; return id ? alt || 'A picture' : '' }
+  return field.kind === 'richText' ? wordsOf(richOf(value as string).blocks) : String(value ?? '')
+}
+/** Two texts cut to where they start to differ. */
+function aroundChange(before: string, after: string): [string, string] {
+  let same = 0
+  while (same < Math.min(before.length, after.length) && before[same] === after[same]) same++
+  const from = same > 60 ? Math.max(0, before.lastIndexOf(' ', same - 30) + 1) : 0
+  return [before, after].map((one) => `${from && one ? '…' : ''}${shorten(one.slice(from), 140)}`) as [string, string]
+}
+/** What's different inside a list, when it's as long as it was. */
+function changesIn(fields: Fields, live: Content, draft: Content, titleOf: (id: string) => string, at = '', names = ''): FieldChange[] {
+  return Object.entries(fields).flatMap(([name, field]): FieldChange[] => {
+    if (sameContent(live[name], draft[name])) return []
+    const [a, b] = [live[name], draft[name]]
+    const label = names + field.label
+    if (isMany(field) && Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((one: Content, index) => one.section === (b[index] as Content).section)) {
+      return a.flatMap((one: Content, index) => changesIn(itemFields(field, one) ?? {}, one, b[index] as Content, titleOf, `${at}${name}.${index}.`, `${label} ${index + 1}, `))
+    }
+    const [before, after] = aroundChange(inWords(field, a, titleOf), inWords(field, b, titleOf))
+    return [{ field: at + name, label, live: before, draft: before === after ? `${after}${after ? ', changed' : 'Changed'}` : after }]
+  })
+}
+
+/** What going from one version of the code to another does to what visitors see. */
+export function compareCode(store: Store, from: SiteDescription | undefined, to: SiteDescription): CodeChanges {
+  const place = ({ id, title, path }: Place): Place => ({ id, title, path })
+  const all = (site: SiteDescription | undefined) => [...site?.pages ?? [], ...site?.collections ?? []]
+  const seen = (id: string) => [id, ...store.entries(id).map((one) => one.id)].flatMap((one): Content[] => { const live = store.live(one); return live ? [live.content] : [] })
+  const now = all(to)
+  return {
+    adds: from ? now.filter((one) => !all(from).some(({ id }) => id === one.id)).map(place) : [],
+    // A page that's only code is always there, and the others once they're published.
+    takesAway: all(from).filter((one) => !now.some(({ id }) => id === one.id) && (seen(one.id).length || !Object.keys(one.fields).length)).map(place),
+    hides: all(from).flatMap((one) => {
+      const next = now.find(({ id }) => id === one.id)
+      if (!next || sameContent(next.fields, one.fields)) return []
+      const lost = new Set(seen(one.id).flatMap((content) => {
+        const was = tidy(one.fields, content)
+        // What comes back unchanged from the newer fields has a place there.
+        const back = tidy(one.fields, tidy(next.fields, was))
+        return Object.keys(one.fields).filter((name) => !isSeo(name) && !sameContent(back[name], was[name]))
+      }))
+      return lost.size ? [{ ...place(next), fields: [...lost].map((name) => one.fields[name]!.label) }] : []
+    }),
+  }
+}
+
+export interface Waiting {
+  /** The code on draft, if it isn't live yet. */
+  code?: CodeWaiting & CodeChanges
+  /** A newer commit that's being built, so it isn't in here yet. */
+  building?: { commit: string; message: string }
+  changes: ChangeWaiting[]
+  /** Someone's publishing now. */
+  publishing?: Publishing
+  /** The last time. */
+  last?: Publishing & { canUndo: boolean }
+  website: WebsiteStatus
+}
+
+/** Every page and entry that has something visitors don't see yet. */
+function itemsWaiting(context: Context, site: SiteDescription) {
+  const { store } = context
+  const items: Item[] = [...site.pages, ...(site.collections ?? []).flatMap((one) => store.entries(one.id).filter((entry) => !entry.deletedAt).map((entry) => entryItem(one, entry.id, entry.slug)))]
+  return items.map((item) => ({ item, ...describe(context, item) })).filter(({ summary: { state } }) => state === 'changed' || state === 'not_published')
+}
+/** How much is waiting, for the menu. What someone took down on purpose doesn't count. */
+export async function countWaiting(context: Context, site: SiteDescription) {
+  const code = await context.deploys?.waiting()
+  return itemsWaiting(context, site).filter(({ summary }) => summary.state === 'changed' || !context.store.everLive(summary.id)).length + (code ? 1 : 0)
+}
+
+export async function waiting(context: Context): Promise<Waiting> {
+  const { store, deploys } = context
+  const { status, site } = await look(context)
+  const building = deploys?.building()
+  if (!site) return { ...(building && { building }), changes: [], website: status }
+  const code = await deploys?.waiting()
+  const all = itemsWaiting(context, site)
+  const byId = new Map(all.map((one) => [one.summary.id, one.summary]))
+  const titleOf = (id: string) => byId.get(id)?.title ?? id
+  const changes = all.map(({ item, summary, draft, revision, liveContent }): ChangeWaiting => {
+    const needs = new Set<string>()
+    const problems = toFix(context, item, draft, (id) => byId.has(id) && !!needs.add(id))
+    const { id, title, path, collection, editedBy, editedAt, needsCode } = summary
+    return {
+      id, title, path, ...(collection && { collection }), kind: liveContent ? 'changed' : store.everLive(id) ? 'back' : 'new', revision,
+      ...(editedBy && { editedBy }), ...(editedAt && { editedAt }), ...(needsCode && { needsCode }), problems,
+      fields: liveContent ? changesIn(item.fields, liveContent, draft, titleOf) : [],
+      needs: [...needs].map((id) => ({ id, title: titleOf(id) })),
+    }
+  })
+  const [last] = records(store)
+  return {
+    ...(code && { code: { ...code, ...compareCode(store, store.liveSite(), site) } }), ...(building && { building }), changes, website: status,
+    ...(last && (last.running ? { publishing: last } : { last: { ...last, canUndo: canUndo(last) } })),
+  }
+}
+const canUndo = (one: Publishing) => !one.undone && !one.running && (one.pages.length > 0 || !!one.code?.before)
+
+/** Only one at a time, because each has to find things as the one before left them. */
+const busy = new WeakSet<Store>()
+/** Longer than this, and what's in front of the admin may stop waiting. It carries on by itself. */
+const ANSWERS = 45_000
+
+export async function publishChanges(context: Context, { build, pages }: { build?: string | undefined; pages: { page: string; revision: number }[] }) {
+  const { store, deploys } = context
+  if (busy.has(store)) throw new Problem('invalid', 'Someone is publishing now. Look again in a moment.')
+  if (!build && !pages.length) throw new Problem('invalid', 'There’s nothing to publish in that. Give the code’s build, or at least one page.')
+  busy.add(store)
+  const keep = (more: Partial<Publishing>) => { Object.assign(one, more); store.keep('publishes', [one, ...records(store).filter(({ id }) => id !== one.id)].slice(0, KEPT)); context.changed?.() }
+  const at = new Date().toISOString()
+  const one: Publishing = { id: at.replaceAll(/\D/g, ''), by: context.by, at, running: true, pages: [], left: [], of: pages.length + (build ? 1 : 0) }
+  let code: CodeWaiting | undefined
+  try {
+    const { site } = await knownSite(context)
+    code = await deploys?.waiting()
+    if (build && code?.build !== build) throw new Problem('changed_since', 'The code on draft is another commit now, or it’s live already. Look at what’s waiting, then try again.')
+    const titles = new Map(itemsWaiting(context, site).map(({ summary }) => [summary.id, summary.title]))
+    keep({})
+    const work = run(titles).catch((error: unknown) => { if (!(error instanceof Problem)) console.error(error); keep({ failed: error instanceof Problem ? error.message : 'Wiblet hit a fault of its own. The admin’s log shows more.' }) }).finally(() => { keep({ running: undefined }); busy.delete(store) })
+    await Promise.race([work, new Promise((done) => setTimeout(done, ANSWERS).unref())])
+  } catch (error) { busy.delete(store); throw error }
+  return waiting(context)
+
+  async function run(titles: Map<string, string>) {
+    if (build && code) {
+      const before = await deploys!.onLive()
+      await deploys!.putLive(build)
+      keep({ code: { build, commit: code.commit, message: code.message, ...(before && { before }) } })
+    }
+    // One that shows another can only go once that one is live, so this goes round until nothing more can.
+    let rest = pages
+    for (let went = true; went && rest.length;) {
+      went = false
+      const next: typeof pages = []
+      const left: Publishing['left'] = []
+      for (const each of rest) {
+        const title = titles.get(each.page) ?? each.page
+        const before = store.live(each.page)?.version
+        try {
+          await publish(context, each.page, each.revision)
+          const version = store.live(each.page)?.version
+          if (version && version !== before) one.pages.push({ id: each.page, title, version, ...(before && { before }) })
+          went = true
+        } catch (error) {
+          if (!(error instanceof Problem)) throw error
+          next.push(each)
+          left.push({ id: each.page, title, message: [error.message, ...error.problems?.map(({ field, message }) => `${field}: ${message}`) ?? []].join(' ') })
+          // With the website away, the others would only wait for it one by one.
+          if (['website_off', 'website_refused'].includes(error.code)) { for (const { page } of rest.slice(rest.indexOf(each) + 1)) left.push({ id: page, title: titles.get(page) ?? page, message: error.message }); keep({ left }); return }
+        }
+        keep({})
+      }
+      rest = next
+      keep({ left })
+    }
+  }
+}
+
+/** Puts back what visitors saw before the last time that someone published. What people wrote stays in the drafts. */
+export async function undoPublish(context: Context, id: string) {
+  const { store, deploys } = context
+  const [last] = records(store)
+  if (!last || last.id !== id) throw new Problem('not_found', last ? 'Only the last time can be undone, and someone has published since.' : 'Nothing has been published from here yet.')
+  if (!canUndo(last)) throw new Problem('invalid', last.undone ? 'That was undone already.' : 'There’s nothing in that to undo.')
+  if (busy.has(store)) throw new Problem('invalid', 'Someone is publishing now. Look again in a moment.')
+  busy.add(store)
+  try {
+    // The older code knows nothing of the newer pages, and that's fine. The other way round it might not be.
+    if (last.code?.before && await deploys?.onLive() === last.code.build) { await deploys!.putLive(last.code.before); await knownSite(context) }
+    const left: Publishing['left'] = []
+    for (const { id: page, title, version, before } of [...last.pages].reverse()) {
+      // Whatever someone published since then stays.
+      if (store.live(page)?.version !== version) { left.push({ id: page, title, message: 'Someone has published this since, so it stays as it is.' }); continue }
+      const old = before === undefined ? undefined : await store.version(page, before)
+      try { if (old) await backTo(context, page, old.content); else await takeDown(context, page) } catch (error) { if (!(error instanceof Problem)) throw error; left.push({ id: page, title, message: error.message }) }
+    }
+    store.keep('publishes', records(store).map((one) => (one.id === id ? { ...one, left, undone: { by: context.by, at: new Date().toISOString() } } : one)))
+    context.changed?.()
+  } finally { busy.delete(store) }
+  return waiting(context)
+}
