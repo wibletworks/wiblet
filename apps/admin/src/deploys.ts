@@ -58,7 +58,7 @@ export interface CommitRow extends Commit {
 }
 /** A commit that someone brought into Wiblet, or asked to. Pushing changes nothing here by itself. */
 export interface BroughtIn { commit: string; by: string; at: string }
-export interface Deploys { /** The branch's commits that can change the website, newest first. */ commits: CommitRow[]; /** There are more than these. */ moreCommits?: true; /** How many commits are newer than the one in Wiblet. */ newCommits: number; /** Who brought in the one that's in Wiblet. */ broughtIn?: BroughtIn; /** Why the last one that someone asked for isn't in Wiblet. */ notBroughtIn?: string; repository?: Repository; /** The repository that was asked for, while Wiblet waits to be let in. It carries on by itself once its key is there. */ asked?: Asked; /** For a private repository: what lets Wiblet read it. */ key?: string; /** Why the repository can't be read. */ trouble?: string; test?: Place & { /** Lets a browser in, for five minutes. */ link: string }; live: Place; builds: Build[] }
+export interface Deploys { /** The branch's commits, newest first. */ commits: CommitRow[]; /** There are more than these. */ moreCommits?: true; /** How many commits are newer than the one in Wiblet. */ newCommits: number; /** Who brought in the one that's in Wiblet. */ broughtIn?: BroughtIn; /** Why the last one that someone asked for isn't in Wiblet. */ notBroughtIn?: string; repository?: Repository; /** The repository that was asked for, while Wiblet waits to be let in. It carries on by itself once its key is there. */ asked?: Asked; /** For a private repository: what lets Wiblet read it. */ key?: string; /** Why the repository can't be read. */ trouble?: string; test?: Place & { /** Lets a browser in, for five minutes. */ link: string }; live: Place; builds: Build[] }
 
 /** Code that's in Wiblet and not live. */
 export interface CodeWaiting extends Commit {
@@ -95,8 +95,14 @@ export function repositoryAddress(given: string, here: boolean) {
 /** The same repository over SSH, where Wiblet's key works. */
 export const overSsh = (address: string) => { const url = URL.parse(address); return url?.protocol === 'https:' ? `git@${url.host}:${url.pathname.slice(1).replace(/\.git$/, '')}.git` : undefined }
 
+const NO_ANSWER = 'The server that has it didn’t answer. If that goes on, check that the server Wiblet runs on can connect to it, at port 22 for SSH and 443 for HTTPS.'
+/** It never got as far as asking for the repository, so this says nothing about the address or the key. */
+const unreached = (words: string) => words.endsWith(NO_ANSWER)
+const NOT_THERE = /connect to (host|address) .*: (Connection (timed out|refused)|No route to host|Network is unreachable)|Connection timed out|Operation timed out|banner exchange|Failed to connect to|Could not resolve host/i
+const onGitHub = (args: string[]) => args.some((one) => /^(ssh:\/\/)?git@github\.com[:/]/i.test(one))
 /** The line that matters of what git said, unless all it said is that Wiblet may not read this. */
 function gitSaid(words: string) {
+  if (unreached(words)) return ` ${NO_ANSWER}`
   const lines = words.split('\n').map((one) => one.trim()).filter(Boolean)
   if (lines.some((one) => /Permission denied|could not read Username|not found|does not exist|does not appear to be a git|Authentication failed/i.test(one))) return ''
   return ` Git said: ${lines.find((one) => /^(fatal|error|ssh):/i.test(one)) ?? lines.at(-1)}`
@@ -157,21 +163,36 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
 
   /** The website's code runs in here, so it gets none of Wiblet's own settings. */
   const clean = () => ({ PATH: process.env.PATH, LANG: process.env.LANG, HOME: join(place, 'home'), CI: '1', COPYFILE_DISABLE: '1', ...Object.fromEntries(Object.entries(process.env).filter(([name]) => /^((https?|no)_proxy|node_extra_ca_certs|ssl_cert_file|npm_config_registry)$/i.test(name))) })
+  /** GitHub answers at port 443 too, for networks where SSH's own port doesn't get through. This is the one that worked last. */
+  let gitHubAt443 = false
   async function command(name: string, args: string[], cwd = place, lasts = SLOWEST, heard: (words: string) => void = () => {}) {
+    if (name !== 'git' || !onGitHub(args)) return run(name, args, cwd, lasts, heard)
+    try { return await run(name, args, cwd, lasts, heard, gitHubAt443) } catch (error) {
+      if (stopped || !(error instanceof Trouble && unreached(error.message))) throw error
+      gitHubAt443 = !gitHubAt443
+      return run(name, args, cwd, lasts, heard, gitHubAt443)
+    }
+  }
+  async function run(name: string, args: string[], cwd: string, lasts: number, heard: (words: string) => void, at443 = false) {
     const child = spawn(name, args, {
       cwd, stdio: ['ignore', 'pipe', 'pipe'], detached: true,
-      env: { ...clean(), GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_NOSYSTEM: '1', GIT_SSH_COMMAND: `ssh -i '${keyFile}' -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile='${join(place, 'known_hosts')}'`, npm_config_cache: join(place, 'npm'), npm_config_update_notifier: 'false' },
+      env: { ...clean(), GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_NOSYSTEM: '1', GIT_SSH_COMMAND: `ssh -i '${keyFile}' -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile='${join(place, 'known_hosts')}' -o ConnectTimeout=10${at443 ? ' -o HostName=ssh.github.com -o Port=443 -o HostKeyAlias=github.com' : ''}`, npm_config_cache: join(place, 'npm'), npm_config_update_notifier: 'false' },
     })
     // Whatever it started goes with it.
     const end = () => { try { process.kill(-child.pid!, 'SIGKILL') } catch { /* It's gone. */ } }
-    const late = setTimeout(end, lasts)
+    let tooLate = false
+    const late = setTimeout(() => { tooLate = true; end() }, lasts)
     stopping.signal.addEventListener('abort', end, { once: true })
     let out = ''
     let all = ''
     child.stdout.on('data', (words) => { out += words; all = (all + words).slice(-LOG); heard(String(words)) })
     child.stderr.on('data', (words) => { all = (all + words).slice(-LOG); heard(String(words)) })
     const status = await new Promise<number | null>((done, failed) => { child.once('close', done); child.once('error', () => failed(new Problem('invalid', `Wiblet needs ${name} to deploy from git, and this server doesn’t have it.`))) }).finally(() => { clearTimeout(late); stopping.signal.removeEventListener('abort', end) })
-    if (status !== 0) throw new Trouble(all.trim() || `${name} stopped without saying why.`)
+    if (status !== 0) {
+      const network = name === 'git' && ['ls-remote', 'fetch'].includes(args[0]!)
+      if (network && (NOT_THERE.test(all) || tooLate)) throw new Trouble(`${all.trim()}\n${NO_ANSWER}`.trim())
+      throw new Trouble(all.trim() || (tooLate ? `${name} didn’t finish in ${Math.round(lasts / MINUTE)} min.` : `${name} stopped without saying why.`))
+    }
     return out
   }
   class Trouble extends Error {}
@@ -207,6 +228,7 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
       if (!(error instanceof Trouble)) throw error
       const why = gitSaid(error.message)
       // It may only need its key there. A website that's connected already stays as it is until the new one can be read.
+      if (unreached(error.message)) throw new Problem('invalid', `Wiblet can’t reach that repository.${why}`)
       if (why || !key || repository()) throw new Problem('invalid', `Wiblet can’t read that repository. Check the address. If it’s private, add Wiblet’s key to it, then try again.${why}`)
       store.keep('repository_asked', { address, branch: branch ?? '', folder, waiting: new Date().toISOString() } satisfies Asked)
       again()
@@ -476,7 +498,6 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
           const now = onDraft()
           // A backup of the admin leaves out the builds, so there may be none to run any more.
           const lost = !!now && !existsSync(packed(now)) && !!testing && !(await testing.builds()).now
-          // A commit that changes nothing here, such as in another folder, doesn't matter.
           const newest = commits[0]?.commit ?? found.commit
           if (rebuild) { await build(from, found.commit); if (onDraft() !== now) store.keep('brought_in', { ...rebuild, at: new Date().toISOString(), commit: found.commit } satisfies BroughtIn) }
           else if (lost) await build(from, builds().find((one) => one.id === now)?.commit ?? newest)
@@ -486,7 +507,7 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
         }
       } catch (error) {
         if (!(error instanceof Trouble)) throw error
-        trouble.repository = `Wiblet can’t read the repository now, so it isn’t building new commits.${gitSaid(error.message)}`
+        trouble.repository = `Wiblet can’t ${unreached(error.message) ? 'reach' : 'read'} the repository now, so it can’t see new commits. It tries again every minute.${gitSaid(error.message)}`
       }
       await fillTest().catch(() => undefined)
     }).catch((error) => { if (!stopped) console.error(error) })
@@ -537,7 +558,7 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
       const live = await website.builds().catch(() => undefined)
       const now = live?.builds.find((one) => one.id === live.now)
       if (!live || live.now === id || now?.commit === build.commit) return
-      const between = now?.commit && now.from === whichCode(from) ? await history.between(from.folder, now.commit, build.commit).catch(() => undefined) : undefined
+      const between = now?.commit && now.from === whichCode(from) ? await history.between(now.commit, build.commit).catch(() => undefined) : undefined
       const { commit, message, author, committedAt } = build
       return { build: build.id, commit, message, author, committedAt, ...(!live.now && { first: true as const }), commits: between?.adds ?? [], ...(between?.drops.length && { goesBack: between.drops }), ...(build.problems && { problems: build.problems }) }
     },
@@ -612,7 +633,7 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
       const missing = every.filter((one, index) => one.commit && !shown.some(({ commit }) => commit === one.commit) && (one.id === testNow?.now || one.id === live.now || index === 0 && one.state !== 'ready')).filter((one, index, all) => all.findIndex(({ commit }) => commit === one.commit) === index)
       return {
         newCommits: newCommits(),
-        commits: from ? [...shown.map((one, index) => ({ ...row(one), ...(index < newCommits() && { isNew: true as const }) })), ...missing.map((one) => ({ ...row(one), ...(!commits.some(({ commit }) => commit === one.commit) && { elsewhere: true as const }) }))] : [],
+        commits: from ? [...shown.map((one, index) => ({ ...row(one), ...(index < newCommits() && { isNew: true as const }), ...(one.outside && { outside: true as const }) })), ...missing.map((one) => ({ ...row(one), ...(!commits.some(({ commit }) => commit === one.commit) && { elsewhere: true as const }) }))] : [],
         ...(from && commits.length > most && { moreCommits: true as const }), ...(from && broughtIn && builds().find(({ id }) => id === onDraft())?.commit === broughtIn.commit && { broughtIn }),
         ...(from ? { repository: from } : waits && { asked: waits }), ...(key && { key }), ...(trouble.repository && { trouble: trouble.repository }), ...(bringTrouble && { notBroughtIn: bringTrouble }),
         ...(from && test && { test: { url: test.address, link: testLink(test.address, passes()), ...(testNow?.now && { now: testNow.now }), ...((trouble.test ?? testNow?.trouble) && { trouble: trouble.test ?? testNow!.trouble! }) } }),
