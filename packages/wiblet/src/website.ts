@@ -22,8 +22,8 @@ import { hasOldRows, oldRows } from './sqlite.ts'
 import { forOlderAdmin, type Block, type Params, type ScreenPlace } from './plugins.ts'
 import { above, UNDER, underOf } from './nest.ts'
 import { publishedMark, readDrafts, readPublished, writeDrafts, writePublished } from './published.ts'
-import { draw as drawPage, isWrittenInCode, placeById, placeByPath, settled, type Place, type Published } from './render.ts'
-import { asSaved } from './settings.ts'
+import { draw as drawPage, isWrittenInCode, placeById, placeByPath, placeShowing, settled, type Place, type Published } from './render.ts'
+import { ADDRESS, addressTrouble, asSaved, isPart } from './settings.ts'
 import { hide, showsOne, takeSecret } from './secrets.ts'
 import type { LocalSecrets } from './local-secrets.ts'
 import { settings, unset } from './unset.ts'
@@ -157,6 +157,15 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
 
   /** Draws a page with all that a visitor gets, to see whether the code can. */
   class Shows extends Error {}
+  /** Two pages at one address, by the names that people know them by. Nothing if there are none. */
+  function clash(site: Site, content: Published) {
+    const at = new Map<string, Place>()
+    for (const place of visiblePlaces(site, false, content)) {
+      const other = at.get(place.path)
+      if (other) return `“${place.title(content[place.id]?.content ?? {})}” and “${other.title(content[other.id]?.content ?? {})}” would both be at ${place.path}.`
+      at.set(place.path, place)
+    }
+  }
   function tryOut(site: Site, place: Place, content: Content, around = published) {
     // Plugins are asked while the page is drawn, and they have to find what it's drawn with.
     const before = seen
@@ -290,11 +299,14 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     const content = body.content ?? {}
     /** As it would be with this. */
     const around: Published = { ...published, [id]: { ...now!, ...(body.slug && { slug: body.slug }), content } }
-    const place = placeById(site, id, around)
+    /** What's set about the website or a collection is drawn on a page that shows it. */
+    const part = isPart(id) && Object.hasOwn(site.parts ?? {}, id) ? site.parts![id] : undefined
+    const shows = part && placeShowing(site, id, around)
+    const place: Place | undefined = part ? { ...shows?.place ?? { path: part.path, component: () => null }, id, fields: part.fields, start: part.start, title: () => part.title } : placeById(site, id, around)
     // It's for code that's about to go live. Nobody sees it before that, and the new code is only let in if it can draw it.
     if (!place && action === 'publish' && body.early) {
       const { version, publishedAt, by, slug } = body
-      if (!/^[a-z][\w-]{0,80}(\/[a-z0-9-]{1,80})?$/i.test(id) || !version || !publishedAt || !by) return send(response, 422, { message: 'A release needs a page, a version, a time and who published it.' })
+      if (!/^_?[a-z][\w-]{0,80}(\/[a-z0-9-]{1,80})?$/i.test(id) || !version || !publishedAt || !by) return send(response, 422, { message: 'A release needs a page, a version, a time and who published it.' })
       keep({ ...published, [id]: { version, publishedAt, by, content, ...(slug && { slug }), firstPublishedAt: publishedAt } })
       return send(response, 200, { version })
     }
@@ -302,6 +314,11 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     const problems = shapeProblems(place.fields, content, true)
     if (action === 'publish' && !problems.length) problems.push(...publishProblems(place.fields, content, { entry: (entry) => Object.hasOwn(published, entry), media: media.has }))
     if (action === 'publish' && place.nested && above(id, (one) => underOf(around[one]?.content)).length === 0 && underOf(content)) problems.push({ field: UNDER, message: 'What this is under is live under this one. Publish that first, or move this somewhere else.' })
+    if (part && action === 'publish' && !problems.length) {
+      const address = String(content[ADDRESS] ?? part.path)
+      const wrong = (address !== part.path ? addressTrouble(address) : undefined) ?? clash(site, around) ?? Object.keys(site.pluginAddresses ?? {}).filter((one) => id !== '_site' && one.startsWith(`${address}/`)).map((one) => `A plugin has a page at ${one}.`)[0]
+      if (wrong) problems.push({ field: ADDRESS, message: `${wrong} Choose another address.` })
+    }
     if (problems.length) return send(response, 422, { message: 'The content doesn’t fit the page’s fields.', problems })
 
     // The admin keeps a copy of what's live beside the process that draws drafts, and may have just changed it.
@@ -311,7 +328,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
       const before = published
       const next = { ...before, [id]: { version: '', by: '', publishedAt: new Date().toISOString(), content, ...(body.slug && { slug: body.slug }), ...(now && { firstPublishedAt: now.firstPublishedAt ?? now.publishedAt }) } }
       const trouble = (place: Place, around: Published) => { try { tryOut(site, place, around[place.id]?.content ?? {}, around); return } catch (error) { return { id: place.id, path: place.path, message: said(error), ...(unset.size && { unset: [...unset] }) } } }
-      if (preview) return send(response, 200, { broken: (body.everywhere ? visiblePlaces(site, false, next) : [place]).flatMap((one) => trouble(one, next) ?? []) })
+      if (preview) return send(response, 200, { broken: (body.everywhere ? visiblePlaces(site, false, next) : [shows?.place ?? place]).flatMap((one) => trouble(one, next) ?? []) })
       if (!body.only) return send(response, 404, { message: 'This website draws no drafts. Wiblet’s admin does, in a process of its own.' })
       // Where visitors are, it only draws what couldn't be drawn anywhere else, such as a page that needs one of this website's settings. Visitors get their turn in between.
       const broken = []
@@ -328,15 +345,16 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     try {
       // In a nested collection the page shows where it is, so that goes by what this says.
       const beside = place.nested ? around : published
-      html = action === 'preview' ? drawWithFields(place.fields, (change) => draw(site, place, content, beside, change, { origin: originFor(site, request) })) : tryOut(site, place, content, beside)
+      html = part ? !shows ? '' : action === 'preview' ? drawWithFields(part.fields, (change) => draw(site, shows.place, shows.content, around, undefined, { origin: originFor(site, request) }, change)) : tryOut(site, shows.place, shows.content, around)
+        : action === 'preview' ? drawWithFields(place.fields, (change) => draw(site, place, content, beside, change, { origin: originFor(site, request) })) : tryOut(site, place, content, beside)
     } catch (error) {
       return send(response, 422, { message: `The page’s code failed with this content: ${said(error)}`, ...(unset.size && { unset: [...unset] }) })
     }
     if (action === 'preview') return send(response, 200, { html })
 
     const { version, publishedAt, by, slug } = body
-    const there = placeByPath(site, place.path, published)
-    if (action === 'publish' && Object.hasOwn(site.pluginAddresses ?? {}, place.path)) return send(response, 422, { message: `A plugin has a page at ${place.path}. Choose another address.` })
+    const there = part ? undefined : placeByPath(site, place.path, published)
+    if (action === 'publish' && !part && Object.hasOwn(site.pluginAddresses ?? {}, place.path)) return send(response, 422, { message: `A plugin has a page at ${place.path}. Choose another address.` })
     if (action === 'publish' && there && there.id !== id && (published[there.id] || isWrittenInCode(there))) return send(response, 422, { message: `Another page is at ${place.path}. Change one of their addresses first.` })
     if (!version || !publishedAt || !by) return send(response, 422, { message: 'A release needs a version, a time and who published it.' })
     keep({ ...published, [id]: { version, publishedAt, by, content, ...(slug && { slug }), firstPublishedAt: now?.firstPublishedAt ?? now?.publishedAt ?? publishedAt } })
@@ -364,6 +382,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
   const plugins = openPlugins({
     database, env, mode: test ? 'test' : dev ? 'local' : 'live',
     address: (site) => address ?? site.address,
+    name: (site) => settled(site, seen).name,
     pages: (site, hiddenToo) => (hiddenToo ? visiblePlaces(site, false, seen) : openPages(site, seen)).map((one) => ({ id: one.id, path: one.path, title: one.title(seen[one.id]?.content ?? one.start) })),
     content: (site) => visiblePlaces(site, false, seen).map((place) => { const release = seen[place.id]; const content = release?.content ?? place.start; return { id: place.id, path: place.path, title: place.title(content), content, ...(release && { publishedAt: release.publishedAt }) } }),
     // Drawing a page for a plugin goes the same way as for any visitor.
@@ -416,7 +435,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
   }
 
   /** What's published, with what the drafts say of each page's settings. */
-  const withSettings = (site: Site, content: Published): Published => ({ ...content, ...Object.fromEntries(Object.keys(site.pages).flatMap((id) => { const draft = dev?.draft(id); return draft ? [[id, { version: 'draft', by: '', publishedAt: '', ...content[id], content: draft }]] : [] })) })
+  const withSettings = (site: Site, content: Published): Published => ({ ...content, ...Object.fromEntries([...Object.keys(site.pages), ...Object.keys(site.parts ?? {})].flatMap((id) => { const draft = dev?.draft(id); return draft ? [[id, { version: 'draft', by: '', publishedAt: '', ...content[id], content: draft }]] : [] })) })
 
   const pathOf = (request: IncomingMessage) => readablePath(new URL(request.url ?? '/', 'http://website').pathname).replace(/(.)\/+$/, '$1')
 
@@ -433,7 +452,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     lookForMoves(given)
     // The person building the site sees where a draft puts each page too.
     const asVisitors = !!dev && /(?:^|; )wiblet_see=published(?:;|$)/.test(request.headers.cookie ?? '')
-    const site = dev && !asVisitors ? settled(given, withSettings(given, seen)) : given
+    const site = dev && !asVisitors ? settled(given, withSettings(given, seen)) : settled(given, seen)
     const place = placeByPath(site, path, seen)
     const release = place && seen[place.id]
     const visible = place && (release || isWrittenInCode(place))
@@ -448,7 +467,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     const [what, content] = visible || early ? [place, draft ?? release?.content ?? {}] : [missing, {}]
     const visit = { origin: what.id ? origin : undefined, query: url.search, ...(state && { state }) }
     const drawn = dev && !asVisitors ? drawWithFields(what.fields, (change) => draw(site, what, content, seen, change, visit)) : draw(site, what, content, seen, undefined, visit)
-    const finished = plugins.finish(site, drawn, { path, title: what.title(content) })
+    const finished = plugins.finish(given, drawn, { path, title: what.title(content) })
     const html = test ? withLabel(finished, what !== place ? 'Draft website' : !published[what.id] && !isWrittenInCode(what) ? 'Draft website: this page isn’t live yet' : drafts[what.id] ? 'Draft website: this page has changes that aren’t live' : 'Draft website') : finished
     // By default no other site may show this one in a frame, which stops click-through tricks. A site that wants to be embedded lists the origins that may in its `embed`.
     const frame = site.embed?.length ? { 'content-security-policy': `frame-ancestors ${site.embed.join(' ')}` } : { 'content-security-policy': "frame-ancestors 'none'", 'x-frame-options': 'DENY' }

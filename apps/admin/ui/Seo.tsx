@@ -3,7 +3,8 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import type { SeoPage, SeoReport } from '../src/seo.ts'
 import { call, type Answer, type ApiError } from './api.ts'
 import { ago, Copy, count, Icon, Notice, OutOfDate, Panel, State, useLook, Who } from './parts.tsx'
-import { pagePath } from './PagesTable.tsx'
+import { SITE } from 'wiblet/settings'
+import { editPath, pagePath } from './PagesTable.tsx'
 import { PluginPart, Setup, type Place } from './Plugin.tsx'
 import { fineIn, NOTHING, Tasks, tasksIn, ToDo, type Fixes } from './SeoTasks.tsx'
 import { Fill, FITS, Titles, wordsOf, type Typed, type Words, type Writing } from './SeoWords.tsx'
@@ -94,6 +95,7 @@ export function Seo({ path, search, go, owner, plugins }: Place & { owner: boole
       <nav className="views" aria-label="SEO" ref={tab}>{tabs.map(([to, name, many]) => <a key={to} href={to} aria-current={path === to ? 'page' : undefined}>{name}{many !== undefined && <span className="many">{many}</span>}</a>)}</nav>
       {(path === '/seo/redirects' ? redirects : report) && <OutOfDate off={path === '/seo/redirects' ? lost : off} />}
       {failure && <Notice tone="stop" title="That didn’t work"><p>{failure.message}</p></Notice>}
+      {report?.hidden && path !== '/seo/redirects' && <Notice title="The whole website is kept out of search engines"><p>None of this shows in Google until you turn that off and publish. <a href={editPath(SITE, 'site_hidden')}>Change it in Settings</a></p></Notice>}
       {report?.trouble && report.checkedAt && !plugin && path !== '/seo/redirects' && <Notice title="The last check didn’t finish"><p>{report.trouble} What’s below is from {ago(report.checkedAt)}.</p></Notice>}
       {inside()}
     </div>
@@ -182,6 +184,7 @@ function Redirects({ now: { redirects, missing }, went, from, write, failed, go 
       ))}</ul>
       {missing.length > 4 && !all && <button type="button" className="plain" onClick={() => setAll(true)}>Show all {missing.length}</button>}
     </section>}
+    <p className="help">Redirects work at once, on the live website. They don’t wait for Publish.</p>
     <Table id="redirects" one="redirect" many="redirects" rows={redirects.map((one) => ({ ...one, id: one.from }))} columns={columns} go={go} open={() => undefined} name={(one) => one.from} words={(one) => `${one.from} ${one.to ?? ''} ${one.by}`}
       views={[{ key: 'all', label: 'All', has: () => true }, { key: 'moved', label: 'Moved by themselves', has: moved }, { key: 'added', label: 'Added by someone', has: (one) => !moved(one) }]}
       chosen={(picked) => <button type="button" className="button" onClick={() => remove(picked.map((one) => one.from))}>Remove {count(picked.length, 'redirect')}</button>}

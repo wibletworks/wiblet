@@ -1,5 +1,6 @@
 // The menu beside every screen: what people do each day, then the website, and what's only set up once is in Settings.
 import { useEffect, useState } from 'react'
+import { SITE } from 'wiblet/settings'
 import type { Answer, Session } from './api.ts'
 import { Icon, Initials, Lockup } from './parts.tsx'
 
@@ -9,7 +10,8 @@ export interface At { path: string; /** The collection that the open screen is a
 /** The screens in Settings, in groups. */
 export function settingsOf(session: Session, site: Site | undefined) {
   const needsSecrets = [...site?.settings ?? [], ...site?.plugins.flatMap((one) => one.settings) ?? []].length > 0
-  const website = [...(session.onServer ? [['repository', 'Repository', 'deploy'] as const] : []), ['plugins', 'Plugins', 'plugin'] as const, ...(session.onServer || needsSecrets ? [['secrets', 'Secrets', 'secret'] as const] : [])]
+  // An older website has nothing to set there.
+  const website = [...(!site || site.parts.some(({ id }) => id === SITE) ? [['website', 'Website', 'desktop'] as const] : []), ...(session.onServer ? [['repository', 'Repository', 'deploy'] as const] : []), ['plugins', 'Plugins', 'plugin'] as const, ...(session.onServer || needsSecrets ? [['secrets', 'Secrets', 'secret'] as const] : [])]
   return [['The website', website], ['Who gets in', [['people', 'People', 'people'] as const, ...(session.signIn && session.me?.owner ? [['sign-in', 'Sign in', 'tab'] as const] : []), ['agents', 'Agents', 'agent'] as const]],
     // With nobody signed in, no name at the bottom leads to it.
     ...(session.signIn ? [] : [['This browser', [['account', 'Look', 'columns'] as const]] as const])] as const

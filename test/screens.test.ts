@@ -871,6 +871,68 @@ test('each setting of a page has a box of its own, and a way back to what the co
   assert.match((await it.visit('/about-us')).html, /<title>Two people<\/title>.*noindex.*Open/)
 })
 
+test('the website and each collection have their settings where people look, and the big one asks first', async (t) => {
+  const it = await install(t, join(root, 'test/settings'))
+  const { document, press, sees, until } = await openScreens(t, it.admin.url, '/')
+  const window = document.defaultView!
+  const box = (name: string) => until(`the box for ${name}`, () => document.querySelector<HTMLInputElement>(`[data-field="${name}"] :is(input, select, textarea)`))
+  const change = async (name: string, value: string) => {
+    const one = await box(name)
+    const proto = one.tagName === 'SELECT' ? window.HTMLSelectElement : one.tagName === 'TEXTAREA' ? window.HTMLTextAreaElement : window.HTMLInputElement
+    Object.getOwnPropertyDescriptor(proto.prototype, 'value')!.set!.call(one, value)
+    one.dispatchEvent(new window.Event(one.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }))
+  }
+  const open = async (href: string) => (await until(`a link to ${href}`, () => document.querySelector<HTMLAnchorElement>(`a[href="${href}"]`))).click()
+  const draft = async (page: string) => (await it.call('get_page', { page })).body.draft
+  const shown = () => [...document.querySelectorAll('.in:not([hidden]) [data-field]')].map((one) => (one as HTMLElement).dataset.field)
+  const tabs = () => [...document.querySelectorAll('.panel .views button')].map((one) => one.textContent!.replace(/\d+$/, ''))
+
+  await open('/settings')
+  await sees('Settings for the website')
+  await box('site_name')
+  assert.deepEqual(tabs(), ['Settings', 'Search', 'History', 'Page'])
+  assert.deepEqual(shown().filter((one) => !one!.includes('.')), ['site_name', 'site_icon', 'menu', 'footer', 'missing', 'accent'])
+  await change('site_name', 'Three people')
+  await change('footer', 'Made by three people.')
+  await until('both in the draft', async () => { const { site_name, footer } = await draft('_site'); return site_name === 'Three people' && footer === 'Made by three people.' })
+  await until('the page with them', () => document.querySelector('iframe')?.getAttribute('srcdoc')?.includes('Made by three people.'))
+
+  await press('Search')
+  assert.deepEqual(shown().filter((one) => !one!.includes('.')), ['site_titles', 'site_picture', 'site_phone', 'site_email', 'site_profiles', 'site_hidden'])
+  await change('site_titles', '{page} at {site}')
+  await until('the pattern in the draft', async () => (await draft('_site')).site_titles === '{page} at {site}')
+  ;(await box('site_hidden')).click()
+  await sees('Every page of this website goes out of Google')
+  assert.equal((await draft('_site')).site_hidden, false, 'it only asked')
+  await press('Cancel')
+  assert.equal((await box('site_hidden')).checked, false)
+  ;(await box('site_hidden')).click()
+  await press('Yes, turn it on')
+  await until('it on in the draft', async () => (await draft('_site')).site_hidden === true)
+  // Turning it off is nothing to think twice about.
+  ;(await box('site_hidden')).click()
+  await until('it off again', async () => (await draft('_site')).site_hidden === false)
+  await press('Publish')
+  await sees('Published.')
+  assert.match((await it.visit('/about')).html, /<title>About at Three people<\/title>.*Made by three people\./)
+
+  await open('/')
+  if (!document.querySelector('a[href="/collections/posts"]')) await press('Collections')
+  await open('/collections/posts')
+  await open('/collections/posts/settings')
+  await sees('Settings for Posts')
+  await box('page_title')
+  assert.deepEqual(shown(), ['page_title', 'page_address', 'big'])
+  await change('page_address', '/stories')
+  await until('the address in the draft', async () => (await draft('_posts')).page_address === '/stories')
+  await press('Search')
+  assert.deepEqual(shown(), ['seo_picture', 'seo_hidden'])
+  await open('/publish')
+  await sees('Settings for Posts')
+  ;(await until('its row', () => document.querySelector<HTMLButtonElement>('button[aria-controls="in-_posts"]'))).click()
+  await until('the way back to it', () => document.querySelector('a[href="/collections/posts/settings"][aria-label="Edit Settings for Posts"]'))
+})
+
 for (const command of ['dev', 'start']) test(`the preview has the website’s own styles and fonts, with wiblet ${command}`, async (t) => {
   const it = await install(t)
   const place = realpathSync(mkdtempSync(join(tmpdir(), 'wiblet-styles-')))
@@ -1730,6 +1792,7 @@ test('an owner connects a repository, puts the whole website live, and goes back
 
   // Where the code comes from says how far each commit is, and can follow another branch.
   await page.follow('Settings')
+  await page.follow('Repository')
   await page.sees('The newest on main')
   await page.sees('Every page drew')
   await page.press('Branchmain')
@@ -1775,7 +1838,7 @@ test('the menu keeps collections under one entry, and what’s set up once in Se
   // Where a screen was before leads to where it is now.
   await sees('Connect an agent')
   assert.equal(document.location.pathname, '/settings/agents')
-  assert.deepEqual([...document.querySelectorAll('aside nav a')].map((one) => one.textContent!.trim()), ['Settings', 'Plugins', 'People', 'Agents', 'Look'])
+  assert.deepEqual([...document.querySelectorAll('aside nav a')].map((one) => one.textContent!.trim()), ['Settings', 'Website', 'Plugins', 'People', 'Agents', 'Look'])
   await follow('Settings')
   await sees('Using the admin')
   const places = () => [...document.querySelectorAll('aside nav :is(a, button)')].map((one) => one.textContent!.trim())

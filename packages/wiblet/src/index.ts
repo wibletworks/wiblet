@@ -10,7 +10,7 @@ export type { Database, TableChange } from './tables.ts'
 
 import { everyField, fit, isDay, isMediaId, isStartPicture, mediaSource, type MediaChoice } from './content.ts'
 import { ORDER, UNDER } from './nest.ts'
-import { ADDRESS, isAbout, isSetting, TITLE } from './settings.ts'
+import { ADDRESS, isAbout, isPart, isSetting, partId, SITE, TITLE } from './settings.ts'
 import type { Block } from './rich.ts'
 
 interface Common {
@@ -19,6 +19,8 @@ interface Common {
   help?: string
   /** Fields have to be filled in before publishing unless this is true. */
   optional?: boolean
+  /** What someone is asked before they switch it on, for a toggle that does something they may not expect. */
+  sure?: string
   /** Only a setting has this: what it says until someone changes it in the admin. Wiblet fills it in, from the page's start. */
   start?: unknown
 }
@@ -315,13 +317,35 @@ export function useParents<F extends Fields, O extends Fields = {}>(collection: 
 }
 
 /** Where each page is now, by the page as the code has it. The website sets this. */
-export const PageAddresses = createContext<(page: Page) => string>(({ path }) => path)
-/** Where a page is, for a link to it: <a href={useAddress(contact)}>. People can change a page's address in the admin, and this goes along. Its path in the code is only what it started with. */
-export const useAddress = (page: Page) => useContext(PageAddresses)(page)
+export const PageAddresses = createContext<(page: Page | Collection<any, any>) => string>(({ path }) => path)
+/** Where a page or a collection is, for a link to it: <a href={useAddress(contact)}>. People can change an address in the admin, and this goes along. Its path in the code is only what it started with. */
+export const useAddress = (page: Page | Collection<any, any>) => useContext(PageAddresses)(page)
 
-export interface LayoutProps { title: string; path: string; children: ReactNode }
+/** Words, links and pictures that aren't on one page, such as the menu, the footer and what a missing page says. */
+export interface Shared<F extends Fields = Fields> { fields: F; start: Content }
+/** What people can change about the parts that every page has. Put it in defineSite as shared, and read it with useShared in the layout or any component. */
+export const defineShared = <const F extends Fields>(shared: { fields: F; /** What each one says until someone changes it in the admin. */ start: StartOf<F> }): Shared<F> => shared
+/** The website sets this. */
+export const SharedWords = createContext<((shared: Shared<any>) => Content) | undefined>(undefined)
+/** What people wrote for the parts that every page has: const { menu, footer } = useShared(shared). */
+export function useShared<F extends Fields>(shared: Shared<F>): ContentOf<F> {
+  const read = useContext(SharedWords)
+  if (!read) throw new Error('useShared only works while Wiblet draws a page')
+  return read(shared) as ContentOf<F>
+}
+
+export interface LayoutProps { title: string; path: string; /** What people call the website now. */ site: { name: string }; children: ReactNode }
+/** What's set about the whole website or a collection, as the admin gets it. */
+export interface Part { title: string; path: string; fields: Fields; start: Content }
 export interface Site {
+  /** What it starts as. People can change it in the admin, and the layout gets what it is now as site.name. */
   name: string
+  /** The words, links and pictures that every page has, from defineShared. */
+  shared?: Shared<any>
+  /** How each page's title in the browser and in search results is made, such as '{page} | {site}'. The home page has only the website's name. Left out, that's up to the layout, until someone sets it in the admin. */
+  titles?: string
+  /** What's set about the website and each collection. defineSite fills it in. */
+  parts?: Record<string, Part>
   /** Where visitors open it, such as https://www.example.com, for search engines. WIBLET_SITE_ADDRESS says so too, and wins. */
   address?: string
   /** Other sites that may show this one inside a frame. By default none can, which stops click-through tricks. Give full origins, such as ['https://partner.example']. */
@@ -367,6 +391,36 @@ const nest = (from: Collection<any>): Fields => ({
   [ORDER]: field.number({ label: 'Place in the list', optional: true }),
 })
 
+/** What people can change about the whole website. */
+const aboutSite = ({ name, titles = '', picture, shared }: Site): Fields => {
+  for (const [one, { kind }] of Object.entries<Field>(shared?.fields ?? {})) {
+    if (one.startsWith('site_')) throw new Error(`“${one}” in shared needs another name, because Wiblet’s own start with site_`)
+    if (/^(seo|nest|page)_/.test(one)) throw new Error(`“${one}” in shared needs another name, because Wiblet’s own fields start with seo_, nest_ and page_`)
+    if (kind === 'sections') throw new Error(`“${one}” in shared can’t be sections. Make it a list, or put it on a page`)
+  }
+  const with_ = (field: Field, start?: unknown): Field => ({ ...field, start: fit(field, start) })
+  return {
+    site_name: with_(field.text({ label: 'Website’s name', help: 'For search engines, share previews and this admin.', max: 80 }), name),
+    site_icon: with_(field.media({ label: 'Icon', help: 'The small square in the browser’s tab. Left empty, it’s the one in the website’s code.', optional: true, decorative: true })),
+    ...Object.fromEntries(Object.entries(shared?.fields ?? {} as Fields).map(([one, field]) => [one, with_(field as Field, shared!.start[one])])),
+    site_titles: with_(field.text({ label: 'Title of each page', help: 'Such as {page} | {site}, with the page’s name and the website’s. The home page only has the website’s. Left empty, the website’s code decides.', optional: true }), titles),
+    site_picture: with_(field.media({ label: 'Picture for sharing', help: 'For pages that have no picture of their own.', optional: true, decorative: true }), picture?.startsWith('/') ? { src: picture, alt: '' } : undefined),
+    site_phone: with_(field.text({ label: 'Phone number for search engines', help: 'They can show it beside the website’s name. Write it as people dial it from abroad, such as +61 2 5550 1234.', optional: true })),
+    site_email: with_(field.text({ label: 'Email address for search engines', optional: true })),
+    site_profiles: with_(field.list({ label: 'Your pages elsewhere', help: 'Such as on Instagram or LinkedIn. Search engines read these to know it’s the same people. Visitors don’t see them.', item: 'page', optional: true, fields: { address: field.text({ label: 'Address' }) } })),
+    site_hidden: with_(field.toggle({ label: 'Keep the whole website out of search engines', help: 'Asks Google and the others to leave out every page. Anyone with an address can still open it.', sure: 'Every page of this website goes out of Google and other search engines, within days or weeks of publishing this. Coming back takes as long. Do you want that?', optional: true })),
+  }
+}
+/** What people can change about a collection. Its entries go along, unless someone chose something else for one of them. */
+const aboutCollection = ({ title, item, path, fields, options = {} }: Collection<any, any>): Fields => ({
+  [TITLE]: { ...field.text({ label: 'Collection’s name', help: 'What this admin calls it.', max: 80 }), start: title },
+  [ADDRESS]: { ...field.text({ label: 'Address', help: `Each ${item} is under it, such as ${path}/first. Once it’s published, all of them move and their old addresses lead to the new ones.` }), start: path },
+  ...Object.fromEntries(Object.keys(options).map((name) => [name, fields[name] as Field])),
+  seo_picture: { ...SEO.seo_picture!, help: `For each ${item} that has no picture of its own.`, decorative: true, start: { id: '', alt: '' } } as Field,
+  seo_hidden: { ...(fields.seo_hidden as Field), label: `Keep each ${item} out of search engines`, help: `Unless its own page says otherwise. Anyone with the address can still open it.` },
+})
+const partFrom = (title: string, path: string, fields: Fields): Part => ({ title, path, fields, start: Object.fromEntries(Object.entries(fields).map(([name, one]) => [name, one.start])) })
+
 export function defineSite(site: Site): Site {
   for (const one of [...Object.values(site.pages), ...Object.values(site.collections ?? {})]) {
     // The same page may be in two sites, so what an earlier one added goes first.
@@ -391,9 +445,11 @@ export function defineSite(site: Site): Site {
   const parts = Object.entries<{ path: string; fields: Fields }>({ ...site.pages, ...site.collections })
   if (parts.length < Object.keys(site.pages).length + Object.keys(site.collections ?? {}).length) throw new Error('A page and a collection can’t have the same id')
   for (const [id, collection] of Object.entries(site.collections ?? {})) collection.id = id
+  site.parts = { [SITE]: partFrom('The website', '/', aboutSite(site)), ...Object.fromEntries(Object.entries(site.collections ?? {}).map(([id, one]) => [partId(id), partFrom(one.title, one.path, aboutCollection(one))])) }
   for (const [id, { path, fields }] of parts) {
     const what = site.collections?.[id] ? 'collection' : 'page'
     if (id.includes('/')) throw new Error(`The id of ${what} "${id}" can’t have a / in it`)
+    if (isPart(id)) throw new Error(`The id of ${what} "${id}" can’t start with _`)
     if (!path.startsWith('/')) throw new Error(`The path of ${what} "${id}" has to start with /`)
     if (/^\/_(wiblet|plugins)/.test(path)) throw new Error(`The path of ${what} "${id}" can’t be under /_wiblet or /_plugins, which Wiblet needs`)
     if (what === 'collection' && path.endsWith('/')) throw new Error(`The path of collection "${id}" can’t end with /`)
@@ -405,6 +461,10 @@ export function defineSite(site: Site): Site {
       if (field.kind === 'choice' && (!Object.keys(field.options).length || Object.hasOwn(field.options, ''))) throw new Error(`The field "${name}" of ${what} "${id}" needs options to choose from, and each needs a name`)
       if (field.kind === 'entry' && !Object.hasOwn(site.collections ?? {}, field.collection)) throw new Error(`The field "${name}" of ${what} "${id}" picks from a collection that isn’t in the site’s collections`)
     }
+  }
+  for (const [name, field] of everyField(site.parts[SITE]!.fields)) {
+    if (field.kind === 'choice' && (!Object.keys(field.options).length || Object.hasOwn(field.options, ''))) throw new Error(`“${name}” in shared needs options to choose from, and each needs a name`)
+    if (field.kind === 'entry' && !Object.hasOwn(site.collections ?? {}, field.collection)) throw new Error(`“${name}” in shared picks from a collection that isn’t in the site’s collections`)
   }
   const collections = Object.values(site.collections ?? {})
   for (const outer of collections) for (const inner of collections) if (outer.nested === true && inner.path.startsWith(`${outer.path}/`)) throw new Error(`The path of collection "${inner.id}" can’t be inside ${outer.path}, because collection "${outer.id}" is nested and may have an entry there`)
@@ -430,7 +490,7 @@ export interface CollectionDescription extends PageDescription { item: string; t
  * A live website keeps the version it was built with, so the admin checks this first and leaves the website alone if they don't match.
  */
 export const BRIDGE_VERSION = 1
-export interface SiteDescription { name: string; pages: PageDescription[]; collections: CollectionDescription[]; /** The pictures from the library that its code uses. */ media?: string[]; plugins?: PluginDescription[]; /** What its own code needs set. */ settings?: SettingDescription[] }
+export interface SiteDescription { name: string; pages: PageDescription[]; collections: CollectionDescription[]; /** The pictures from the library that its code uses. */ media?: string[]; plugins?: PluginDescription[]; /** What its own code needs set. */ settings?: SettingDescription[]; /** What's set about the whole website, as _site, and about each collection, as _ and its id. */ parts?: PageDescription[] }
 export interface Release { version: string; publishedAt: string; by: string; content: Content; /** The last part of an entry's address, once it isn't the one in its id. */ slug?: string }
 
 /** Someone in the admin, and where they are: which page, and in which field's words. What they've highlighted goes from one letter to the other. */
@@ -469,5 +529,6 @@ export const describeSite = (site: Site): SiteDescription => ({
   name: site.name,
   pages: Object.entries(site.pages).map(([id, { title, path, fields, start, source }]) => ({ id, title, path, fields: described(fields), start, ...(source && { source }) })),
   collections: Object.values(site.collections ?? {}).map(({ id, title, item, path, titledBy, nested, fields, start }) => ({ id, title, item, path, titledBy, ...(nested && { nested }), fields: described(fields), start })),
+  parts: Object.entries(site.parts ?? {}).map(([id, { title, path, fields, start }]) => ({ id, title, path, fields: described(fields), start })),
   ...(inCode.size && { media: mediaInCode() }),
 })

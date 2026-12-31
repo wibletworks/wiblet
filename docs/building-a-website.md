@@ -179,16 +179,18 @@ People who write, look after search or change how a page looks a little shouldn�
 | The title, description and picture for search and sharing, and whether search engines may have it | The admin. The code’s `seo` is what’s used until someone writes something |
 | A choice about how a page or an entry looks: a switch, a side, a colour, a number | The admin, in its `options` |
 | Posts, projects, people and anything else there are more of | The admin, as entries of a collection |
+| The menu, the footer, the words for a missing page, and anything else that’s on every page | The admin, in what’s [`shared`](#what-every-page-has). The code’s `start` is what they start with |
+| The website’s name, its icon, how page titles are made, the picture for sharing, and whether search engines may have any of it | The admin, under **Settings**, **Website**. The code’s `name`, `titles` and `picture` are what they start with |
+| A collection’s name, its address, and the options and search settings that all its entries start with | The admin, under **Settings** in its list. The code’s `title`, `path` and `start` are what they start with |
 | Redirects | The admin |
 | How it looks: the layout, components and styles | The code |
 | Which pages, collections, fields and options there are | The code |
-| The website’s name, menu and footer | The code |
 | Plugins, the website’s own API, and which websites may show it in a frame | The code |
 | Keys and secrets | The admin, under **Settings**, **Secrets** |
 
-**A setting goes along with the code until someone changes it.** That’s a page’s name, its address, whether search engines may have it, and its options. Change `title` in the code, and the page’s name changes with the next deploy, unless someone gave it another name in the admin. Then theirs stays, whatever the code says later. **Go back to “About”**, beside the setting, hands it back to the code.
+**A setting goes along with the code until someone changes it.** That’s a page’s name, its address, whether search engines may have it, its options, and what’s set about the website or a collection. Change `title` in the code, and the page’s name changes with the next deploy, unless someone gave it another name in the admin. Then theirs stays, whatever the code says later. **Go back to “About”**, beside the setting, hands it back to the code.
 
-They’re drafts like everything else. They’re published, undone and kept in the page’s history with its words.
+They’re drafts like everything else. They’re published, undone and kept in the page’s history with its words. Only redirects work at once.
 
 ## Options
 
@@ -229,7 +231,7 @@ import contact from './pages/contact.tsx'
 const Menu = () => <a href={useAddress(contact)}>Contact</a>
 ```
 
-Use it in any component, and in the layout. A link with the address written in it still works after the page moves, because the old address leads to the new one, but it takes visitors the long way round.
+Use it in any component, and in the layout. It takes a collection too, such as `useAddress(posts)` for a link to your list of posts, because people can move those as well. A link with the address written in it still works after the page moves, because the old address leads to the new one, but it takes visitors the long way round.
 
 ## Fields
 
@@ -488,6 +490,8 @@ export default defineSite({
 - An entry can move to another address, and its `id` stays the same. Use `entry.path` for links, and never make one from the `id`.
 - `entry` has the `id`, `slug`, `path`, `publishedAt` and `firstPublishedAt`, and in a [nested collection](#put-entries-under-each-other) its `parent` and `depth`. A preview of a new entry has no dates.
 - The name in `collections` ties entries to their template, so keep it.
+- **`title` and `path` are what it starts with.** People can change both in the admin, so ask for its address with [`useAddress`](#links-to-a-page). When the address changes, every entry moves along and the old addresses lead to the new ones.
+- **An entry goes along with its collection’s options and search settings** until someone chooses something else for that entry.
 
 To add many at once, such as from an older website, [put them in a JSON file](moving-a-website.md#bring-many-entries-at-once).
 
@@ -603,7 +607,8 @@ seo: (content) => ({ structured: { '@type': 'Event', name: content.title, startD
 ```
 
 - **`structured` in `defineSite`** says more about who the website is for, such as `{ '@type': 'LocalBusiness', telephone: '…' }`. Say only what visitors can also see.
-- **`picture` in `defineSite`** is for pages that have none.
+- **`picture` in `defineSite`** is for pages that have none, and **`titles`**, such as `'{page} | {site}'`, is how each page’s title is made. Without it, that’s up to your layout. People can change both in the admin.
+- **People add the phone number, the email address and the other pages about them** in the admin, for the same data. Theirs win over `structured`.
 - **Your layout’s own tags stay.** If it already has a description or a canonical, Wiblet doesn’t add another.
 
 Every page and collection gets four more fields for this. Their names start with `seo_`, so yours can’t. Names that start with `nest_`, and `page_title` and `page_address`, are Wiblet’s too. Your component never sees them.
@@ -652,6 +657,54 @@ Read it where it’s used, not at the top of a file. Otherwise the whole website
 ## The layout
 
 `layout` in `src/site.tsx` is a React component for the whole document, from `<html>` down. Put the header and footer there. Files in `public` are served from `/`.
+
+It gets the page’s `title` and `path`, and `site.name`, which is what people call the website now. Don’t write the name in the code a second time, or the two won’t match once someone changes it. People can also choose the icon in the browser’s tab. Theirs goes in place of your layout’s `<link rel="icon">`.
+
+### What every page has
+
+The menu, the footer and the words for a missing page belong to no page, so `shared` makes them fields of the website itself:
+
+```tsx
+// src/site.tsx
+import { defineShared, defineSite, field, useShared, type LayoutProps } from 'wiblet'
+
+const shared = defineShared({
+  fields: {
+    menu: field.list({ label: 'Menu', item: 'link', fields: { link: field.link({ label: 'Link' }) } }),
+    footer: field.longText({ label: 'Words at the foot of each page' }),
+    missing: field.text({ label: 'What a missing page says' }),
+  },
+  start: { menu: [{ link: { label: 'About', href: '/about' } }], footer: 'Made in Sydney.', missing: 'There’s no page here' },
+})
+
+function Layout({ title, site, children }: LayoutProps) {
+  const { menu, footer } = useShared(shared)
+  return (
+    <html lang="en">
+      <head><title>{`${title} | ${site.name}`}</title></head>
+      <body>
+        <header><a href="/">{site.name}</a> {menu.map(({ link }) => <a key={link.href} href={link.href}>{link.label}</a>)}</header>
+        <main>{children}</main>
+        <footer>{footer}</footer>
+      </body>
+    </html>
+  )
+}
+
+export default defineSite({
+  name: 'My website',
+  layout: Layout,
+  shared,
+  notFound: () => <h1>{useShared(shared).missing}</h1>,
+  pages: { home },
+})
+```
+
+- **`useShared` works anywhere:** in the layout, in `notFound`, and in any component.
+- **People change them** in the admin, under **Settings**, **Website**, with the page beside them. One publish changes every page.
+- **They work at once,** like options. Nobody has to publish anything for `start` to show.
+- **Any kind of field works,** except sections. Names that start with `site_` are Wiblet’s own.
+- **There’s one `shared` for a website.** For more of something, such as a team, make a collection.
 
 ### Stylesheets and fonts
 

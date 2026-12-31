@@ -47,6 +47,23 @@ Each one starts with what the website’s code says. Once you’ve changed it, a
 
 Some pages have only settings here, because a developer keeps their words in the code. The page says in which file. You can still change its name, its address, its search words and its options.
 
+## Change the website’s settings
+
+Under **Settings**, **Website** has what belongs to the whole website and not to one page. The page beside the form shows what it does.
+
+- **Website’s name** and **Icon** are what people see in the browser’s tab, in search and in share previews.
+- **What every page has** is here too, such as the menu, the footer and the words for a missing page. A developer decides which of these there are.
+- **Search** has how each page’s title is made, the picture for pages that have none, and what search engines may say about who the website is for.
+- **Keep the whole website out of search engines** asks Google and the others to leave out every page. It says so and asks you first, because coming back takes days or weeks. While it’s on, the **SEO** screen says so. Anyone with an address can still open it.
+
+It’s a draft like a page’s. Publish it from there or with everything else, and undo it the same way. **History** has what it was before.
+
+### Settings for a collection
+
+**Settings**, at the top of a collection’s list, has what goes for all of its entries: what the admin calls it, its address, how each entry looks, and what search engines get. An entry goes along with these until someone chooses something else on the entry itself.
+
+Change the address and publish, and every entry moves at once. Their old addresses lead to the new ones.
+
 ## Put a page together from sections
 
 Some pages are made of sections, such as a big heading, a quote or a list of questions. The website’s code says which kinds there are and how each one looks.
@@ -219,7 +236,7 @@ A post that’s down can be deleted. The list keeps it under **Deleted**, where 
 
 A page has its address under **Settings** too. That’s part of its draft, so it moves when you publish it, and the old address leads to the new one. Two pages can’t have the same address. If a link still goes to the old one, **SEO** says so.
 
-**Redirects**, under **SEO**, lists them all, and you can add your own, such as for addresses from an older website. It also lists what visitors asked for and didn’t find, and which of your pages links there.
+**Redirects**, under **SEO**, lists them all, and you can add your own, such as for addresses from an older website. It also lists what visitors asked for and didn’t find, and which of your pages links there. A redirect works on the live website as soon as you add or remove it. It doesn’t wait for Publish.
 
 ## Go back
 

@@ -1,5 +1,4 @@
-import type { Content } from 'wiblet'
-import { isSeo } from 'wiblet/content'
+import type { Content, Fields } from 'wiblet'
 import type { Answer } from './api.ts'
 import { Form, type Editing } from './Fields.tsx'
 
@@ -7,8 +6,7 @@ import { Form, type Editing } from './Fields.tsx'
 const pictureAt = (address: string) => /\/media\/[^/?]+$/.exec(address)?.[0] ?? address
 
 /** What search engines and share previews get from the page, and the fields that change it. */
-export function Search({ page, seo, content, editing }: { page: Answer<'get_page'>; seo: Answer<'preview_page'>['seo'] | undefined; content: Content; editing: Editing }) {
-  const fields = Object.fromEntries(Object.entries(page.fields).filter(([name]) => isSeo(name)))
+export function Search({ page, fields, seo, content, editing }: { page: Answer<'get_page'>; fields: Fields; seo: Answer<'preview_page'>['seo'] | undefined; content: Content; editing: Editing }) {
   return (
     <section className="search" aria-label="Search and sharing">
       {seo ? <>
@@ -18,7 +16,7 @@ export function Search({ page, seo, content, editing }: { page: Answer<'get_page
           <p>{seo.description || 'No description'}</p>
           {seo.picture && <img src={pictureAt(seo.picture)} alt="" />}
         </div>
-        {seo.advice.length > 0 && <ul className="advice">{seo.advice.map(({ about, message }) => <li key={about}>{message}</li>)}</ul>}
+        {!page.part && seo.advice.length > 0 && <ul className="advice">{seo.advice.map(({ about, message }) => <li key={about}>{message}</li>)}</ul>}
       </> : <p className="quiet">What search engines get shows here once the website has drawn the page.</p>}
       {Object.keys(fields).length > 0 && <Form fields={fields} content={content} editing={editing} />}
     </section>

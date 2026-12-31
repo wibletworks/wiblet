@@ -41,6 +41,8 @@ function startIn(field: Field & { start: unknown }): string {
 function Box({ field, value, at, shelf, editing }: OneProps<Field, unknown> & { shelf?: boolean }) {
   const id = useId()
   const { draft, view, others, problems, choices } = editing
+  /** Someone pressed what's worth thinking about first. */
+  const [asking, setAsking] = useState(false)
   if (isMany(field)) return <ListBox field={field} value={value as Content[]} at={at} editing={editing} />
   const problem = problems.find((one) => one.field === at)?.message
   const about = { 'aria-invalid': problem ? true : undefined, 'aria-describedby': `${id}-help ${id}-problem` }
@@ -77,9 +79,10 @@ function Box({ field, value, at, shelf, editing }: OneProps<Field, unknown> & { 
   )
   if (field.kind === 'toggle') return (
     <div className="field toggle" data-field={at}>
-      <input id={id} type="checkbox" checked={value === true} {...about} onChange={(event) => draft.set(view, at, event.target.checked)} />
+      <input id={id} type="checkbox" checked={value === true} {...about} onChange={({ target }) => (target.checked && field.sure ? setAsking(true) : (setAsking(false), draft.set(view, at, target.checked)))} />
       <label htmlFor={id}>{label}</label>
       {help}
+      {asking && value !== true && <div className="sure" role="alertdialog" aria-label={field.label}><p>{field.sure}</p><button type="button" className="button stop" onClick={() => { setAsking(false); draft.set(view, at, true) }}>Yes, turn it on</button><button type="button" className="button" autoFocus onClick={() => setAsking(false)}>Cancel</button></div>}
     </div>
   )
   if (field.kind === 'richText') return (
