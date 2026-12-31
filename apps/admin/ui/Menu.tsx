@@ -49,7 +49,7 @@ export function Menu({ site, session, at, signOut }: { site: Site | undefined; s
             <button type="button" aria-expanded={open} data-inside={!open && !!collection || undefined} onClick={press}><Icon name="entries" /> Collections{!open && waits > 0 && <span className="many" aria-label={`${waits} waiting`}>{waits}</span>}<Icon name={open ? 'up' : 'down'} /></button>
             {open && site.collections.map((one) => <a key={one.id} className="under" href={`/collections/${one.id}`} aria-current={here(collection === one.id)}>{one.title}{one.waiting > 0 && <span className="many" aria-label={`${one.waiting} waiting`}>{one.waiting}</span>}</a>)}
           </>}
-          <a href="/media" aria-current={here(path === '/media')}><Icon name="media" /> Media</a>
+          <a href="/media" aria-current={here(path === '/media' || path.startsWith('/media/'))}><Icon name="media" /> Media</a>
           <div role="group" aria-label="The website">
             <h2>The website</h2>
             <a href="/publish" aria-current={here(/^\/publish(\/|$)/.test(path))}><Icon name="publish" /> Publish{!!site?.waiting && <span className="how-many" aria-label={`${site.waiting} waiting`}>{site.waiting}</span>}</a>

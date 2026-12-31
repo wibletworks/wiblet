@@ -390,13 +390,36 @@ dt { color: var(--soft); }
 .shelf button { display: block; width: 100%; padding: 0; border: 0; border-radius: var(--radius); background: none; }
 .shelf button[aria-pressed=true] { outline: 2px solid var(--action); outline-offset: 2px; }
 .shelf img { display: block; width: 100%; aspect-ratio: 1; border-radius: var(--radius); object-fit: cover; }
-.media-screen { min-height: 100%; }
-.media-screen[data-over] { max-width: none; outline: 2px dashed var(--action); outline-offset: -10px; }
-.media { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 28px 20px; }
-.media li { min-width: 0; display: flex; flex-direction: column; color: var(--soft); font-size: 13.5px; }
-.media img { width: 100%; aspect-ratio: 4 / 3; margin-bottom: 8px; border-radius: var(--radius-panel); background: var(--desk); object-fit: contain; }
-.media strong { overflow: hidden; color: var(--ink); font-weight: 600; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
-.unused { display: flex; align-items: center; justify-content: space-between; margin-top: -6px; }
+/* The wall of pictures. Each keeps its own shape, and a row fills the width. */
+.media-screen[data-over] { outline: 2px dashed var(--action); outline-offset: -10px; }
+.wall-of { flex: 1; min-height: 0; padding: 8px 20px 80px; overflow-y: auto; }
+.wall-of > p:first-child { max-width: 76ch; margin: 10px 0 14px; }
+.wall { --tall: 176px; display: flex; flex-wrap: wrap; gap: 22px 16px; }
+/* The last row doesn't stretch. */
+.wall::after { flex: 1000 1 0; content: ""; }
+.wall li { position: relative; display: grid; flex: var(--shape) 1 calc(var(--shape) * var(--tall)); align-content: start; min-width: 120px; max-width: calc(var(--shape) * var(--tall) * 1.5); }
+.wall a, .description .its-picture { display: block; border: 1px solid var(--line); border-radius: var(--radius); background: #fffdf8; overflow: hidden; }
+.wall a { margin-bottom: 7px; }
+.wall a:hover, .description .its-picture:hover { border-color: var(--ink); }
+.wall img { display: block; width: 100%; aspect-ratio: var(--shape); object-fit: cover; }
+.wall .waiting { height: auto; aspect-ratio: var(--shape); }
+.wall li > :is(strong, span) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wall strong { font-weight: 600; }
+.wall li > span { color: var(--soft); font-size: 13px; }
+:is(.wall, .descriptions) em { color: var(--wait); font-style: normal; }
+.wall li > input { position: absolute; top: 9px; left: 9px; width: 18px; height: 18px; }
+.wall [data-on] a { outline: 3px solid var(--action); outline-offset: 1px; }
+.descriptions { max-width: 860px; margin-top: 8px; border-top: 1px solid var(--line); }
+.description { padding: 14px 0; border-bottom: 1px solid var(--line); }
+.description[data-big] { display: grid; grid-template-columns: 150px minmax(0, 1fr); align-items: start; gap: 20px; }
+.description .its-picture img { display: block; width: 100%; height: 96px; object-fit: contain; }
+.description .field textarea { min-height: 60px; }
+.description .help { min-height: 20px; margin-top: 4px; }
+.descriptions + .join { max-width: 860px; }
+.stage { display: grid; place-items: center; padding: 20px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--desk); }
+.stage img { display: block; max-width: 100%; max-height: 56vh; border-radius: var(--radius); }
+.deleted-ones { max-width: 860px; margin-top: 8px; }
+.deleted-ones img { width: 72px; height: 46px; border-radius: var(--radius); background: var(--desk); object-fit: cover; }
 
 .toggle { display: grid; grid-template-columns: auto 1fr; gap: 0 10px; align-items: center; }
 .field.toggle > input { width: 18px; min-height: 18px; height: 18px; margin: 0; accent-color: var(--action); }
@@ -1022,6 +1045,11 @@ ul.facts > li { display: flex; flex-wrap: wrap; align-items: center; justify-con
   .editor[data-view=edit] .side, .editor:not([data-view=edit]) .work > form { display: none; }
 }
 @media (max-width: 760px) {
+  .wall { --tall: 112px; gap: 16px 10px; }
+  .description[data-big] { grid-template-columns: 84px minmax(0, 1fr); gap: 14px; }
+  .description .its-picture img { height: 60px; }
+  .stage { padding: 10px; }
+  .wall li > input { width: 24px; height: 24px; }
   .hook, .three, .stages { grid-template-columns: minmax(0, 1fr); }
   .three { gap: 18px; }
   .stages { gap: 14px; }

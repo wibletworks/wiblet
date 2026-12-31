@@ -7,7 +7,7 @@ import { everyField, isMany, isOwn, isSafeHref, isSeo, isSlug, isStartPicture, i
 import type { SecretState } from 'wiblet/secrets'
 import { mediaCheck, type openMedia } from 'wiblet/media'
 import { above, inReadingOrder, isNest, ORDER, UNDER, underOf } from 'wiblet/nest'
-import { linkWords, richTrouble } from 'wiblet/rich'
+import { describeIn, linkWords, picturesOf, richOf, richTrouble } from 'wiblet/rich'
 import { readHead, seoAdvice } from 'wiblet/seo'
 import { z } from 'zod'
 import { makeCopies, preparePicture, readPicture, sendMedia } from './media.ts'
@@ -93,7 +93,7 @@ export interface WebsiteStatus {
   /** Where the draft website is. Only on a server. */
   draft?: string
 }
-export interface MediaItem { id: string; name: string; width: number; height: number; bytes: number; addedBy: string; addedAt: string; usedOn: { id: string; title: string; live: boolean }[] }
+export interface MediaItem { id: string; name: string; width: number; height: number; bytes: number; addedBy: string; addedAt: string; usedOn: { id: string; title: string; live: boolean; /** What the page's draft says that it shows. It's left out where it's only decoration, or in the website's code. */ shows?: string; /** At least one place on that page says nothing. */ undescribed?: true }[] }
 export interface VersionSummary { version: string; publishedAt: string; by: string; live: boolean }
 
 /** A page, or an entry of a collection. An entry's id is its collection's id, a slash and the last part of its address. */
@@ -352,14 +352,24 @@ async function details(context: Context, id: string): Promise<PageDetails> {
   return { ...summary, revision, fields: page.fields, draft, canDiscard: !sameContent(draft, before), mustFixToPublish: toFix(context, page, draft), ...((all, live) => all + live > 0 && { under: { all, live } })(page.collection ? below(context.store, page.collection, id).length : 0, page.collection ? liveBelow(context.store, page.collection, id).length : 0), ...(liveContent && { unpublished: Object.keys(page.fields).filter((field) => !sameContent(draft[field], liveContent[field])).map((field) => ({ field, live: liveContent[field], draft: draft[field] })) }), ...(code && { code }), choices, website: status }
 }
 
+const saysOf = (said: string[] | undefined) => said && { shows: said.find((one) => one) ?? '', ...(said.some((one) => !one) && { undescribed: true as const }) }
+/** What a page's draft says that each of its pictures shows. One that's only decoration isn't in it, because it says nothing on purpose. */
+function saidOf(fields: Fields, draft: Content) {
+  const said = new Map<string, string[]>()
+  const add = (id: string, alt: string) => { if (id) said.set(id, [...said.get(id) ?? [], alt.trim()]) }
+  mapMedia(fields, draft, (value, field) => { if (!field.decorative && value && typeof value === 'object' && 'id' in value) add(String(value.id), String((value as { alt?: unknown }).alt ?? '')); return value })
+  for (const words of Object.values(richIn(fields, draft))) if (typeof words === 'string') for (const { id, alt } of picturesOf(richOf(words).blocks)) add(id, alt)
+  return said
+}
+
 /** The library, with every page and entry that uses each picture, in its draft or live. */
 function library(context: Context, site: SiteDescription | undefined, rows: MediaRow[]): MediaItem[] {
   const { store } = context
   const items: Item[] = [...site?.pages ?? [], ...entryItems(store, site)]
-  const uses = items.map((item) => {
+  const uses: { id: string; title: string; live: Set<string>; all: Set<string>; said?: Map<string, string[]> }[] = items.map((item) => {
     const { summary, draft } = describe(context, item)
     const live = new Set(mediaIn(store.live(item.id)?.content))
-    return { id: item.id, title: summary.title, live, all: new Set([...live, ...mediaIn(draft), ...mediaIn(store.draft(item.id)?.content)]) }
+    return { id: item.id, title: summary.title, live, all: new Set([...live, ...mediaIn(draft), ...mediaIn(store.draft(item.id)?.content)]), ...(!summary.inCode && { said: saidOf(item.fields, draft) }) }
   })
   // A page that the code in Wiblet doesn't have may still be live, and it may be back.
   const known = new Set(uses.map(({ id }) => id))
@@ -367,7 +377,7 @@ function library(context: Context, site: SiteDescription | undefined, rows: Medi
     const live = new Set(mediaIn(store.live(id)?.content))
     uses.push({ id, title: store.liveSite()?.pages.find((one) => one.id === id)?.title ?? id, live, all: new Set([...live, ...mediaIn(store.draft(id)?.content)]) })
   }
-  return rows.map(({ id, name, size, addedBy, addedAt }) => ({ id, name, ...mediaSize(id), bytes: size, addedBy, addedAt, usedOn: uses.filter((one) => one.all.has(id)).map((one) => ({ id: one.id, title: one.title, live: one.live.has(id) })) }))
+  return rows.map(({ id, name, size, addedBy, addedAt }) => ({ id, name, ...mediaSize(id), bytes: size, addedBy, addedAt, usedOn: uses.filter((one) => one.all.has(id)).map((one) => ({ id: one.id, title: one.title, live: one.live.has(id), ...saysOf(one.said?.get(id)) })) }))
 }
 function mediaRow({ store }: Context, id: string) {
   const row = store.media(id)
@@ -581,11 +591,18 @@ interface Given { slug: string; /** The address of the one it goes under, after 
 /** Characters, of all the entries together. */
 const MOST_AT_ONCE = 3_000_000
 /** Changes what's in each media field, in lists too. */
-const mapMedia = (fields: Fields, content: Content, change: (value: unknown) => unknown): Content => Object.fromEntries(Object.entries(content).map(([name, value]) => {
+const mapMedia = (fields: Fields, content: Content, change: (value: unknown, field: Extract<Field, { kind: 'media' }>) => unknown): Content => Object.fromEntries(Object.entries(content).map(([name, value]) => {
   const field = Object.hasOwn(fields, name) ? fields[name] : undefined
-  if (field?.kind === 'media') return [name, change(value)]
+  if (field?.kind === 'media') return [name, change(value, field)]
   return [name, isMany(field) && Array.isArray(value) ? value.map((one: unknown) => (one && typeof one === 'object' && !Array.isArray(one) ? mapMedia(itemFields(field, one as Content) ?? {}, one as Content, change) : one)) : value]
 }))
+/** Puts something in a field, or in one inside a list, such as answers.0.text. Gives back which field of the page that is. */
+function putIn(content: Content, at: string, value: unknown) {
+  const [name = '', ...inside] = at.split('.')
+  const last = inside.pop()
+  if (last === undefined) content[name] = value; else inside.reduce<any>((all, part) => all[part], content[name])[last] = value
+  return name
+}
 const fileOf = (value: unknown) => { const { path } = (value ?? {}) as { path?: unknown }; return typeof path === 'string' ? path : undefined }
 
 /** The same content without which picture it is, wherever the given content names a file that isn't in the library yet. */
@@ -1053,9 +1070,7 @@ export const operations = {
       const linked = linkWords(says, input.words, input.to)
       if (linked === undefined) throw new Problem('invalid', `“${input.words}” isn’t there, or it’s a heading or a link already.`)
       const next = structuredClone(now.draft)
-      const [name = '', ...inside] = input.field.split('.')
-      const last = inside.pop()
-      if (last === undefined) next[name] = linked; else inside.reduce<any>((value, part) => value[part], next[name])[last] = linked
+      const name = putIn(next, input.field, linked)
       context.together.change(input.page, now.page.fields, () => describe(context, now.page).draft, now.revision, { [name]: next[name] }, context.by, !!context.level)
       return details(context, input.page)
     },
@@ -1163,7 +1178,7 @@ export const operations = {
   }),
   list_media: operation({
     title: 'List the media library',
-    description: 'Lists every picture in the library, newest first, with its size and the pages that use it, and the ones that were deleted.',
+    description: 'Lists every picture in the library, newest first, with its size, the pages that use it and what each says it shows, and the ones that were deleted.',
     input: {},
     reads: true,
     run: async (context) => {
@@ -1185,6 +1200,25 @@ export const operations = {
       if (input.path && context.onServer) throw new Problem('invalid', 'This admin runs on a server, which can’t see your files. Send the picture’s bytes as data.')
       const id = await addPicture(context, input.name ?? input.path ?? '', input.path ? readPicture(input.path) : Buffer.from(input.data!, 'base64'))
       return library(context, context.store.website(), [mediaRow(context, id)])[0]!
+    },
+  }),
+  describe_media: operation({
+    title: 'Say what a picture shows',
+    description: 'Says what a picture shows on one page, for people who can’t see it and for search engines, in that page’s draft. Each page has its own words for it, because it may be there for another reason. list_media says where each picture is, and which ones say nothing yet. Read the page first, and describe the job that the picture does there, in a sentence.',
+    input: { media, page, shows: z.string().max(1000).describe('What it shows, such as "The harbour at night, with the ferry coming in". Empty takes the words out') },
+    run: async (context, input) => {
+      const now = await open(context, input.page)
+      editable(now.page)
+      const shows = input.shows.replaceAll(/\s+/g, ' ').trim()
+      const next = mapMedia(now.page.fields, now.draft, (value, field) => (!field.decorative && (value as { id?: unknown } | undefined)?.id === input.media ? { ...value as object, alt: shows } : value))
+      for (const [at, words] of Object.entries(richIn(now.page.fields, next))) {
+        const said = typeof words === 'string' ? describeIn(words, input.media, shows) : undefined
+        if (said !== undefined) putIn(next, at, said)
+      }
+      const changes = Object.fromEntries(Object.keys(next).filter((name) => !sameContent(next[name], now.draft[name])).map((name) => [name, next[name]]))
+      if (!Object.keys(changes).length && !saidOf(now.page.fields, now.draft).has(input.media)) throw new Problem('invalid', `“${mediaRow(context, input.media).name}” isn’t on that page, or it’s only decoration there, which needs no words.`)
+      if (Object.keys(changes).length) context.together.change(input.page, now.page.fields, () => describe(context, now.page).draft, now.revision, changes, context.by, !!context.level)
+      return library(context, context.store.website(), [mediaRow(context, input.media)])[0]!
     },
   }),
   delete_media: operation({

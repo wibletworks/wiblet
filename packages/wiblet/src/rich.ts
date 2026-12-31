@@ -240,6 +240,17 @@ export function linkWords(markdown: string, words: string, href: string): string
   return done ? writeRich(blocks) : undefined
 }
 
+/** Says what a picture shows, everywhere that it is in here. Gives nothing if it isn't. */
+export function describeIn(markdown: string, id: string, alt: string): string | undefined {
+  let done = false
+  const look = (blocks: Block[]): Block[] => blocks.map((one) => {
+    if (one.kind === 'picture' && one.picture.id === id) { done = true; return { ...one, picture: { id, alt } } }
+    return one.kind === 'list' ? { ...one, items: one.items.map(look) } : one.kind === 'quote' ? { ...one, blocks: look(one.blocks) } : one
+  })
+  const blocks = look(richOf(markdown).blocks)
+  return done ? writeRich(blocks) : undefined
+}
+
 /** What an agent wrote that rich text can't hold. It would only show as the letters it's written with. */
 export function richTrouble(markdown: string): string[] {
   const found = new Set<string>()
