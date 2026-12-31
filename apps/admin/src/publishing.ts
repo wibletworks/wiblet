@@ -4,7 +4,7 @@ import { isMany, isOwn, itemFields, itemName, sameContent, shorten, tidy, type C
 import { ORDER } from 'wiblet/nest'
 import { richOf, wordsOf } from 'wiblet/rich'
 import type { CodeWaiting } from './deploys.ts'
-import { backTo, describe, entryItems, knownSite, look, publish, takeDown, toFix, type Context, type Item, type WebsiteStatus } from './operations.ts'
+import { backTo, describe, entryItems, knownSite, look, publish, publishEarly, takeDown, toFix, type Context, type Item, type WebsiteStatus } from './operations.ts'
 import { Problem } from './problem.ts'
 import type { Store } from './store.ts'
 
@@ -236,9 +236,26 @@ export async function publishChanges(context: Context, { build, pages }: { build
   async function run(titles: Map<string, string>) {
     if (build && code) {
       const before = await deploys!.onLive()
+      // What's new with this code goes ahead of it, and shows once the code does. So there's never a moment with one and not the other.
+      const early = new Map<string, NonNullable<Awaited<ReturnType<typeof publishEarly>>>>()
+      const takeBack = () => Promise.allSettled([...early.values()].map((one) => one.takeBack()))
       // It's noted first, so it can be undone even if the admin stops right after.
       keep({ code: { build, commit: code.commit, message: code.message, ...(before && { before }) } })
-      await deploys!.putLive(build).catch((error: unknown) => { keep({ code: undefined }); throw error })
+      try {
+        for (let went = !!before; went;) {
+          went = false
+          for (const { page, revision } of pages) {
+            if (early.has(page)) continue
+            // One that can't go yet gets its turn after the code, and says why if it still can't. A website with an older Wiblet takes none of them early.
+            const sent = await publishEarly(context, page, revision, (id) => early.has(id)).catch((error: unknown) => { if (!(error instanceof Problem) || error.code === 'website_off') throw error })
+            if (sent) { early.set(page, sent); went = true }
+          }
+        }
+        await deploys!.putLive(build)
+      } catch (error) { await takeBack(); keep({ code: undefined }); throw error }
+      for (const [id, { arrived }] of early) { arrived(); one.pages.push({ id, title: titles.get(id) ?? id, version: store.live(id)!.version }) }
+      await store.saved()
+      pages = pages.filter(({ page }) => !early.has(page))
       // The same pages may link and look differently with other code.
       context.seo.soon()
     }

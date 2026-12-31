@@ -227,7 +227,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     if (action === 'preview' && !preview) return send(response, 404, { message: 'This website draws no drafts. Wiblet’s admin does, in a process of its own.' })
     if (request.method !== 'POST' || !['release', 'preview', 'try', 'publish', 'takedown', 'redirect', 'plugin', ...(dev ? ['work'] : []), ...(test ? ['content', 'drafts'] : [])].includes(action)) return send(response, 404, { message: 'This website doesn’t know that request. The admin and the website may be different versions of Wiblet.' })
 
-    const body = await readJson(request, test ? 100_000_000 : undefined) as Partial<Release> & Omit<Work, 'drafts'> & { page?: string; bridge?: number; published?: Published; redirects?: Redirect[]; drafts?: Record<string, { content: Content; slug?: string } | null>; all?: boolean; from?: string; to?: string | null; remove?: boolean; plugin?: string; tool?: string; data?: string; everywhere?: boolean; only?: string[]; input?: unknown; screen?: ScreenPlace; params?: Params; owner?: boolean; /** Which kinds of blocks the admin knows. */ draws?: number }
+    const body = await readJson(request, test ? 100_000_000 : undefined) as Partial<Release> & Omit<Work, 'drafts'> & { page?: string; early?: boolean; bridge?: number; published?: Published; redirects?: Redirect[]; drafts?: Record<string, { content: Content; slug?: string } | null>; all?: boolean; from?: string; to?: string | null; remove?: boolean; plugin?: string; tool?: string; data?: string; everywhere?: boolean; only?: string[]; input?: unknown; screen?: ScreenPlace; params?: Params; owner?: boolean; /** Which kinds of blocks the admin knows. */ draws?: number }
     if (body.bridge !== BRIDGE_VERSION) return send(response, 409, { message: 'The admin and this website are from versions of Wiblet that can’t talk to each other. The website was left as it is.' })
     if (dev && action === 'work') return send(response, 200, await dev.hear(body as Work, site, published))
     // A draft website gets what's live, whether or not it fits the new code. Seeing how it does is what the test is for.
@@ -281,6 +281,13 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     /** As it would be with this. */
     const around: Published = { ...published, [id]: { ...now!, ...(body.slug && { slug: body.slug }), content } }
     const place = placeById(site, id, around)
+    // It's for code that's about to go live. Nobody sees it before that, and the new code is only let in if it can draw it.
+    if (!place && action === 'publish' && body.early) {
+      const { version, publishedAt, by, slug } = body
+      if (!/^[a-z][\w-]{0,80}(\/[a-z0-9-]{1,80})?$/i.test(id) || !version || !publishedAt || !by) return send(response, 422, { message: 'A release needs a page, a version, a time and who published it.' })
+      keep({ ...published, [id]: { version, publishedAt, by, content, ...(slug && { slug }), firstPublishedAt: publishedAt } })
+      return send(response, 200, { version })
+    }
     if (!place) return send(response, 404, { message: `This website has nothing with the id "${id}".` })
     const problems = shapeProblems(place.fields, content, true)
     if (action === 'publish' && !problems.length) problems.push(...publishProblems(place.fields, content, { entry: (entry) => Object.hasOwn(published, entry), media: media.has }))
