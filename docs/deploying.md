@@ -16,7 +16,7 @@ You need a server with Docker, and three addresses with something in front that 
 | The admin | Port 4700 | `admin.example.com` |
 | The draft website | Port 4801, on the admin | `draft.example.com` |
 
-This puts everything on one server. [The website and the admin can also have one each](two-servers.md).
+This puts everything on one server. [The website and the admin can also have one each](two-servers.md), and [Coolify has files of its own](coolify.md).
 
 Wiblet’s folder has a `compose.yaml` that runs all of it, and backs it up every day. Put the settings in a file called `.env` beside it:
 

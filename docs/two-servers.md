@@ -113,14 +113,4 @@ What visitors send between steps 2 and 4 stays on the old server, and so does an
 
 ## With Coolify
 
-Add both servers to Coolify, and make one application on each from Wiblet’s repository, with the **Dockerfile** build pack.
-
-| | The website | The admin |
-| --- | --- | --- |
-| Dockerfile | `/website.Dockerfile` | `/Dockerfile` |
-| Port | 4800 | 4700, and 4801 for the draft website |
-| Storage | `/data` | `/data` |
-| Settings | `WIBLET_SITE_KEY`, `WIBLET_SITE_ADDRESS`, `WIBLET_DATABASE_URL` | [These](on-a-server.md#settings), with the website’s `https://` address as `WIBLET_SITE_URL`, and `WIBLET_TEST_ADDRESS` |
-| Database | A Postgres on the same server | Another one, on this server |
-
-Coolify can back up the databases. The `/data` folders aren’t in that, so back those up too.
+[On Coolify](coolify.md) has a compose file for each of the two. Add both servers to Coolify, make the website’s application on one and the admin’s on the other, and set the admin’s `WIBLET_SITE_URL` to the website’s `https://` address.
