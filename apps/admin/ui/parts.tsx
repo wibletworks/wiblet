@@ -16,6 +16,10 @@ const ICONS = {
   warning: ['M12 4l9 16H3z', 'M10.8 10h2.4l-.4 4.5h-1.6zM12 15.8a1.2 1.2 0 1 0 .01 0z'],
   entries: ['M11 7h9M11 17h9', 'M4 4.5h5v5H4zM4 14.5h5v5H4z'],
   back: ['M15 5l-7 7 7 7'],
+  menu: ['M4 7h16M4 12h16M4 17h16'],
+  close: ['M6 6l12 12M18 6L6 18'],
+  check: ['M5 12.5l4.5 4.5L19 7.5'],
+  settings: ['M4 7h9M19 7h1M4 17h1M11 17h9', 'M16 4.5a2.5 2.5 0 1 0 .01 0zM8 14.5a2.5 2.5 0 1 0 .01 0z'],
   up: ['M5 15l7-7 7 7'],
   down: ['M5 9l7 7 7-7'],
   tab: ['M3 5h18v14H3z', 'M3 5h9v5H3z'],
@@ -111,3 +115,5 @@ export function Copy({ text, label }: { text: string; label: string }) {
   useEffect(() => { if (!said) return; const timer = setTimeout(() => say(''), 2500); return () => clearTimeout(timer) }, [said])
   return <button type="button" className="button" onClick={copy}><span role="status">{said || label}</span></button>
 }
+
+export const count = (many: number, what: string) => `${many} ${what}${many === 1 ? '' : 's'}`

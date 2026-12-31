@@ -1,25 +1,29 @@
-import { Fragment, StrictMode, useEffect, useRef, useState, type MouseEvent } from 'react'
+import { StrictMode, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { call, door, signedOut, whoAmI, type Answer, type ApiError, type Session } from './api.ts'
 import { Agents } from './Agents.tsx'
 import { Approve } from './Approve.tsx'
 import { CollectionScreen } from './CollectionScreen.tsx'
 import { Dashboards, DashboardScreen } from './Dashboards.tsx'
-import { Deploy } from './Deploy.tsx'
+import { Repository } from './Repository.tsx'
 import { Editor } from './Editor.tsx'
 import { MediaScreen } from './Media.tsx'
-import { Icon, Initials, Notice, useRepeating } from './parts.tsx'
+import { Menu, settingsOf } from './Menu.tsx'
+import { Notice, useRepeating } from './parts.tsx'
 import { Publish } from './Publish.tsx'
 import { Pages } from './Pages.tsx'
 import { Seo } from './Seo.tsx'
-import { PluginScreen } from './Plugin.tsx'
+import { Plugins, PluginScreen } from './Plugin.tsx'
 import { People } from './People.tsx'
 import { Secrets } from './Secrets.tsx'
 import { Join, SignIn } from './SignIn.tsx'
 
+/** Where screens were before. */
+const MOVED: Record<string, string> = { '/deploy': '/publish/commits', '/secrets': '/settings/secrets', '/people': '/settings/people', '/agents': '/settings/agents' }
+
 /** Follows links inside the admin without loading it again. */
 function usePath() {
-  const [{ path, search }, set] = useState({ path: location.pathname, search: location.search })
+  const [{ path, search }, set] = useState(() => { const to = MOVED[location.pathname]; if (to) history.replaceState(null, '', to + location.search); return { path: location.pathname, search: location.search } })
   useEffect(() => {
     const moved = () => set({ path: location.pathname, search: location.search })
     addEventListener('popstate', moved)
@@ -89,45 +93,15 @@ function Admin({ session, changed, signOut }: { session: Session & { me: NonNull
   const dashboard = /^\/dashboards\/([^/]+)$/.exec(path)?.[1]
   const [, pluginName, pluginPage] = /^\/plugins\/([^/]+)(?:\/([^/]+))?$/.exec(path) ?? []
   const plugin = site?.plugins.find((one) => one.name === pluginName && one.screens.includes('menu') && (!pluginPage || one.pages.some(({ name }) => name === pluginPage)))
-  const website = site?.website
-  const needsSecrets = path === '/secrets' || [...site?.settings ?? [], ...site?.plugins.flatMap((one) => one.settings) ?? []].length > 0
-  // On a narrow screen the menu slides, so this brings the current place into it.
-  const menu = useRef<HTMLElement>(null)
-  const places = `${path} ${!!site}`
-  useEffect(() => { menu.current?.querySelector('[aria-current]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }) }, [places])
+  /** Settings opens at its first screen. */
+  const setting = path === '/settings' ? settingsOf(session, site)[0]![1][0]![0] : /^\/settings\/(\w+)$/.exec(path)?.[1]
   return (
     <div className="app" onClick={follow}>
-      <aside>
-        <a className="brand" href="/"><img src="/mark.svg" alt="" width="26" height="26" /> <span>Wiblet{session.onlyHere && <small>On this computer</small>}</span></a>
-        <nav aria-label="Admin" ref={menu}>
-          <a href="/" aria-current={path === '/' || (editing && !collectionId) ? 'page' : undefined}><Icon name="pages" /> Pages</a>
-          {site?.collections.map((one) => <a key={one.id} href={`/collections/${one.id}`} aria-current={collectionId === one.id ? 'page' : undefined}><Icon name="entries" /> {one.title}</a>)}
-          <a href="/publish" aria-current={path === '/publish' ? 'page' : undefined}><Icon name="publish" /> Publish{!!site?.waiting && <span className="how-many" aria-label={`${site.waiting} waiting`}>{site.waiting}</span>}</a>
-          <a href="/media" aria-current={path === '/media' ? 'page' : undefined}><Icon name="media" /> Media</a>
-          <a href="/dashboards" aria-current={/^\/dashboards(\/|$)/.test(path) ? 'page' : undefined}><Icon name="dashboard" /> Dashboards</a>
-          <a href="/seo" aria-current={/^\/seo(\/|$)/.test(path) ? 'page' : undefined}><Icon name="search" /> SEO</a>
-          {site?.plugins.filter((one) => one.screens.includes('menu')).map((one) => <Fragment key={one.name}>
-            <a href={`/plugins/${one.name}`} aria-current={path === `/plugins/${one.name}` ? 'page' : undefined}><Icon name="plugin" /> {one.title}</a>
-            {one === plugin && one.pages.map(({ name, title }) => <a key={name} className="under" href={`/plugins/${one.name}/${name}`} aria-current={pluginPage === name ? 'page' : undefined}>{title}</a>)}
-          </Fragment>)}
-          {session.onServer && <a href="/deploy" aria-current={path === '/deploy' ? 'page' : undefined}><Icon name="deploy" /> Deploy{!!site?.newCommits && <span className="how-many" aria-label={`${site.newCommits} new`}>{site.newCommits}</span>}</a>}
-          {(session.onServer || needsSecrets) && <a href="/secrets" aria-current={path === '/secrets' ? 'page' : undefined}><Icon name="secret" /> Secrets</a>}
-          <a href="/agents" aria-current={path === '/agents' ? 'page' : undefined}><Icon name="agent" /> Agents</a>
-          <a href="/people" aria-current={path === '/people' ? 'page' : undefined}><Icon name="people" /> People</a>
-        </nav>
-        {website && (
-          <div className="website">
-            <strong>{website.name ?? 'Website'}</strong>
-            <span className="state" data-state={website.on && !website.notLive ? 'live' : 'off'}>{website.notLive ? 'Nothing is live yet' : website.on ? 'Website is on' : website.refused ? 'Website needs updating' : 'Website is off'}</span>
-            {!website.notLive && <a href={website.url} target="_blank" rel="noreferrer">Open the website <Icon name="external" /></a>}
-          </div>
-        )}
-        {session.signIn && <div className="me"><Initials name={session.me.name} /><span>{session.me.name}</span><button type="button" className="plain" onClick={signOut}>Sign out</button></div>}
-      </aside>
+      <Menu site={site} session={session} signOut={signOut} at={{ path: path === '/settings' ? `/settings/${setting}` : path, collection: collectionId, page: editing, plugin, pluginPage }} />
       <main>
         {/* A page that's open says what it means for the draft. */}
         {failure && !(editing && failure.code === 'database_off') && <Notice tone="stop" title="The admin has a problem"><p>{failure.message}</p></Notice>}
-        {path === '/deploy' && session.onServer ? <Deploy owner={session.me.owner} site={site} /> : path === '/publish' ? <Publish /> : path === '/secrets' ? <Secrets owner={session.me.owner} onServer={!!session.onServer} /> : path === '/agents' ? <Agents onServer={session.onServer} onlyHere={session.onlyHere} /> : /^\/seo(\/titles|\/redirects|\/plugins\/[\w-]+)?$/.test(path) ? <Seo path={path} search={search} go={go} owner={session.me.owner} plugins={site?.plugins.filter((one) => one.screens.includes('seo')) ?? []} /> : plugin ? <PluginScreen key={path} plugin={plugin} page={pluginPage} at={{ path, search, go }} /> : path === '/dashboards' ? <Dashboards go={go} /> : dashboard ? <DashboardScreen key={dashboard} id={dashboard} go={go} /> : path === '/media' ? <MediaScreen /> : path === '/people' ? <People session={session} changed={changed} signOut={signOut} /> : editing ? <Editor key={editing} id={editing} go={go} me={session.me} plugins={site?.plugins.filter((one) => one.screens.includes('page')).map((one) => one.name)} /> : collectionId ? <CollectionScreen key={collectionId} id={collectionId} go={go} /> : path === '/' ? <Pages site={site} retry={refresh} onServer={!!session.onServer} /> : (
+        {/^\/publish(\/commits)?$/.test(path) ? <Publish path={path} onServer={!!session.onServer} /> : setting === 'repository' && session.onServer ? <Repository owner={session.me.owner} site={site} /> : setting === 'plugins' && site ? <Plugins plugins={site.plugins} /> : setting === 'secrets' ? <Secrets owner={session.me.owner} onServer={!!session.onServer} /> : setting === 'agents' ? <Agents onServer={session.onServer} onlyHere={session.onlyHere} /> : /^\/seo(\/titles|\/redirects|\/plugins\/[\w-]+)?$/.test(path) ? <Seo path={path} search={search} go={go} owner={session.me.owner} plugins={site?.plugins.filter((one) => one.screens.includes('seo')) ?? []} /> : plugin ? <PluginScreen key={path} plugin={plugin} page={pluginPage} at={{ path, search, go }} /> : path === '/dashboards' ? <Dashboards go={go} /> : dashboard ? <DashboardScreen key={dashboard} id={dashboard} go={go} /> : path === '/media' ? <MediaScreen /> : setting === 'people' ? <People session={session} changed={changed} signOut={signOut} /> : editing ? <Editor key={editing} id={editing} go={go} me={session.me} plugins={site?.plugins.filter((one) => one.screens.includes('page')).map((one) => one.name)} /> : collectionId ? <CollectionScreen key={collectionId} id={collectionId} go={go} /> : path === '/' ? <Pages site={site} retry={refresh} onServer={!!session.onServer} /> : (
           <div className="screen"><h1>There’s nothing at this address</h1><p><a href="/">Go to your pages</a></p></div>
         )}
       </main>

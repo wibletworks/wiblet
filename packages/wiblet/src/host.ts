@@ -256,7 +256,7 @@ export async function startHost({ key, data: place, port, host, test, passes = (
       return false
     }
     if (opens(passes(), 'seen', request.headers.cookie?.split('; ').find((one) => one.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1))) return true
-    page(response, 403, 'This is a draft website', 'Open it from Wiblet’s admin, on the Deploy screen.')
+    page(response, 403, 'This is a draft website', 'Open it from Wiblet’s admin, on the Publish screen.')
     return false
   }
 

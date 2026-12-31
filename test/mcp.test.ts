@@ -49,7 +49,7 @@ test('an agent adds a post from the template and features it', async (t) => {
   const it = await install(t)
   const { client, use } = await connect(it.admin.url, keys.agent)
   const { collections } = (await use('list_pages')).body
-  assert.deepEqual(collections, [{ id: 'posts', title: 'Blog posts', item: 'post', path: '/blog', entries: 0 }])
+  assert.deepEqual(collections, [{ id: 'posts', title: 'Blog posts', item: 'post', path: '/blog', entries: 0, waiting: 0 }])
   let post = (await use('create_entry', { collection: 'posts', title: 'Written over MCP' })).body
   post = (await use('save_draft', { page: post.id, revision: post.revision, changes: { summary: 'Short', body: 'Long' } })).body
   await use('publish_page', { page: post.id, revision: post.revision })

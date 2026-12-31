@@ -6,7 +6,7 @@ Once you make an account, everybody signs in, and each change says who made it. 
 
 ## Turn on sign-in
 
-1. Open **People** in the admin.
+1. Open **Settings**, **People** in the admin.
 2. Fill in your name, your email address and a password of at least 10 characters.
 3. Press **Turn on sign-in**.
 
@@ -28,15 +28,24 @@ After 5 wrong passwords, that address has to wait 15 minutes. People stay signed
 
 ## Use accounts you already have
 
-Wiblet works with any OpenID Connect provider, such as Authentik, Keycloak, Google or Microsoft Entra. An owner sets it up under **How people sign in** on the People screen, where Wiblet tries it before saving it.
+Wiblet works with any OpenID Connect provider, such as Authentik, Keycloak, Google or Microsoft Entra. An owner sets it up under **How people sign in** under **Settings**, **People**, where Wiblet tries it before saving it.
 
-It needs four things: what people call it, its address, a client ID and a client secret. The provider needs one thing from Wiblet, the address to send people back to. The People screen shows it, and it ends in `/signed-in`.
+It needs four things: what people call it, its address, a client ID and a client secret. The provider asks for these in return. They’re on the same screen, with your own address filled in and a button to copy each one. If your admin is at `https://admin.example.com`:
+
+| The provider asks for | Give it |
+| --- | --- |
+| Redirect URI, also called callback URL | `https://admin.example.com/signed-in` |
+| Launch URL or home page, if it wants one | `https://admin.example.com/` |
+| Scopes | `openid`, `profile` and `email` |
+| Logout URI | Leave it empty. Wiblet has none |
+
+The redirect URI has to match to the letter: `https://` and not `http://`, with no `/` at the end. On your own computer it’s `http://localhost:4700/signed-in`.
 
 ### Authentik
 
 1. In Authentik’s admin interface, open **Applications**, then **Applications**, and make a new application with a provider. Remember the application’s **slug**, such as `wiblet`.
 2. Choose **OAuth2/OpenID** as the provider type, with a **Confidential** client.
-3. Under **Redirect URIs**, put the address from Wiblet’s People screen.
+3. Under **Redirect URIs**, choose **Strict** and put `https://admin.example.com/signed-in`, with your own admin’s address. Leave the logout one empty. Under **Launch URL** in the application’s settings, you can put `https://admin.example.com/`. The scopes that Authentik starts with are the right ones.
 4. Choose a **Signing Key**. Without one, Authentik signs in a way that Wiblet doesn’t accept.
 5. Copy the client ID and the client secret into Wiblet. The address is `https://auth.example.com/application/o/wiblet/`, with your own Authentik’s address and slug.
 6. In Wiblet, press **Connect Authentik** beside your own name, and sign in there once.

@@ -1,0 +1,71 @@
+// The menu beside every screen: what people do each day, then the website, and what's only set up once is in Settings.
+import { useEffect, useState } from 'react'
+import type { Answer, Session } from './api.ts'
+import { Icon, Initials } from './parts.tsx'
+
+type Site = Answer<'list_pages'>
+export interface At { path: string; /** The collection that the open screen is about. */ collection?: string | undefined; /** The page that's open. */ page?: string | undefined; plugin?: Site['plugins'][number] | undefined; pluginPage?: string | undefined }
+
+/** The screens in Settings, in groups. */
+export function settingsOf(session: Session, site: Site | undefined) {
+  const needsSecrets = [...site?.settings ?? [], ...site?.plugins.flatMap((one) => one.settings) ?? []].length > 0
+  const website = [...(session.onServer ? [['repository', 'Repository', 'deploy'] as const] : []), ...(site?.plugins.length ? [['plugins', 'Plugins', 'plugin'] as const] : []), ...(session.onServer || needsSecrets ? [['secrets', 'Secrets', 'secret'] as const] : [])]
+  return [...(website.length ? [['The website', website] as const] : []), ['Who gets in', [['people', 'People', 'people'], ['agents', 'Agents', 'agent']]] as const] as const
+}
+
+export function Menu({ site, session, at, signOut }: { site: Site | undefined; session: Session & { me: NonNullable<Session['me']> }; at: At; signOut: () => void }) {
+  const { path, collection, page, plugin, pluginPage } = at
+  const [shown, show] = useState(false)
+  /** Collections stay open or shut the way someone left them. */
+  const [open, setOpen] = useState(() => { try { return localStorage.getItem('collections') === 'open' } catch { return false } })
+  const press = () => { setOpen(!open); try { localStorage.setItem('collections', open ? 'shut' : 'open') } catch { /* It isn't kept. */ } }
+  useEffect(() => { show(false) }, [path])
+  const here = (on: boolean | undefined) => (on ? 'page' as const : undefined)
+  const website = site?.website
+  const waits = site?.collections.reduce((sum, one) => sum + one.waiting, 0) ?? 0
+  const settings = path.startsWith('/settings')
+  const state = website && (website.notLive ? ['off', 'Nothing is live yet'] : website.on ? ['live', 'Live'] : website.refused ? ['failed', 'Needs updating'] : ['failed', 'Not answering'])
+  return <>
+    <div className="phone-bar">
+      <button type="button" className="tool" aria-label="Menu" aria-expanded={shown} onClick={() => show(!shown)}><Icon name={shown ? 'close' : 'menu'} /></button>
+      <img src="/mark.svg" alt="" width="24" height="24" /><strong>{website?.name ?? 'Wiblet'}</strong>
+    </div>
+    <aside data-shown={shown || undefined}>
+      <a className="brand" href="/">
+        <img src="/mark.svg" alt="" width="26" height="26" />
+        <span><strong>{website?.name ?? 'Wiblet'}</strong>{session.onlyHere && (!website || website.on) ? <small>On this computer</small> : state && <small className="state" data-state={state[0]}>{state[1]}</small>}</span>
+      </a>
+      {settings ? (
+        <nav aria-label="Settings">
+          <a className="back" href="/"><Icon name="back" /> Settings</a>
+          {settingsOf(session, site).map(([title, places]) => <div key={title} role="group" aria-label={title}><h2>{title}</h2>{places.map(([name, words, icon]) => <a key={name} href={`/settings/${name}`} aria-current={here(path === `/settings/${name}`)}><Icon name={icon} /> {words}</a>)}</div>)}
+        </nav>
+      ) : (
+        <nav aria-label="Admin">
+          <a href="/" aria-current={here(path === '/' || (!!page && !collection))}><Icon name="pages" /> Pages</a>
+          {!!site?.collections.length && <>
+            <button type="button" aria-expanded={open} data-inside={!open && !!collection || undefined} onClick={press}><Icon name="entries" /> Collections{!open && waits > 0 && <span className="many" aria-label={`${waits} waiting`}>{waits}</span>}<Icon name={open ? 'up' : 'down'} /></button>
+            {open && site.collections.map((one) => <a key={one.id} className="under" href={`/collections/${one.id}`} aria-current={here(collection === one.id)}>{one.title}{one.waiting > 0 && <span className="many" aria-label={`${one.waiting} waiting`}>{one.waiting}</span>}</a>)}
+          </>}
+          <a href="/media" aria-current={here(path === '/media')}><Icon name="media" /> Media</a>
+          <div role="group" aria-label="The website">
+            <h2>The website</h2>
+            <a href="/publish" aria-current={here(/^\/publish(\/|$)/.test(path))}><Icon name="publish" /> Publish{!!site?.waiting && <span className="how-many" aria-label={`${site.waiting} waiting`}>{site.waiting}</span>}</a>
+            <a href="/seo" aria-current={here(/^\/seo(\/|$)/.test(path))}><Icon name="search" /> SEO</a>
+            {site?.plugins.filter((one) => one.screens.includes('menu')).map((one) => <div key={one.name}>
+              <a href={`/plugins/${one.name}`} aria-current={here(path === `/plugins/${one.name}`)}><Icon name="plugin" /> {one.title}</a>
+              {one === plugin && one.pages.map(({ name, title }) => <a key={name} className="under" href={`/plugins/${one.name}/${name}`} aria-current={here(pluginPage === name)}>{title}</a>)}
+            </div>)}
+            <a href="/dashboards" aria-current={here(/^\/dashboards(\/|$)/.test(path))}><Icon name="dashboard" /> Dashboards</a>
+          </div>
+        </nav>
+      )}
+      <div className="end">
+        {website && !website.notLive && <a href={website.url} target="_blank" rel="noreferrer"><Icon name="external" /> Open the website</a>}
+        {!settings && <a href="/settings"><Icon name="settings" /> Settings</a>}
+        {session.signIn && <div className="me"><Initials name={session.me.name} /><span>{session.me.name}</span><button type="button" className="plain" onClick={signOut}>Sign out</button></div>}
+      </div>
+    </aside>
+    {shown && <div className="behind" onClick={() => show(false)} />}
+  </>
+}

@@ -49,7 +49,6 @@ export function People({ session, changed, signOut }: { session: Session; change
             ) : (
               <div className="actions">
                 {id === session.me?.id && session.provider && !session.me.connected && <Elsewhere name={session.provider} why={{ connect: true }} plain>Connect {session.provider}</Elsewhere>}
-                {id === session.me?.id && <button type="button" className="button narrow" onClick={signOut}>Sign out</button>}
                 {owner && changing !== id && <button type="button" className="button" aria-label={`Change ${name}`} onClick={() => setChanging(id)}>Change…</button>}
                 {owner && changing === id && <>
                   {session.passwords && <button type="button" className="button" onClick={() => void call('new_password_link', { person: id }).then((made) => { setInviting(false); setFailure(undefined); setChanging(undefined); setLink({ said: `${id === session.me?.id ? 'Open this to choose a new password.' : `Send this to ${made.name} yourself, and to nobody else. It lets them choose a new password.`} It works once, for 7 days.`, link: made.link }) }, setFailure)}>New password</button>}
@@ -103,10 +102,16 @@ function HowTo({ connected }: { connected: boolean }) {
     <section className="howto">
       <h2>How people sign in</h2>
       {!typed && <p>{provider ? <>With <strong>{provider.name}</strong>{now.passwords ? ', or with an email address and password' : ''}. {provider.domains ? <>Anyone there with a verified address at {provider.domains} can make an account. Everyone else needs an invite.</> : 'Each person needs an invite.'}</> : 'With an email address and password. If your team already has accounts in Authentik or another OpenID Connect provider, they can use those.'}</p>}
+      <details className="uris" open={!!typed || !provider}>
+        <summary>What the provider asks for</summary>
+        <p className="help">Make an OpenID Connect application there with a confidential client, and give it these. Wiblet has no logout address to give.</p>
+        <dl>
+          {([['Redirect URI', now.back, 'It has to match exactly.'], ['Launch URL', new URL('/', now.back).href, 'Some providers call it the home page. It’s optional.'], ['Scopes', 'openid profile email']] as [string, string, string?][]).map(([name, value, help]) => <div key={name}><dt>{name}</dt><dd><code>{value}</code>{help && <span className="help">{help}</span>}</dd><Copy text={value} label={name === 'Scopes' ? 'Copy' : `Copy ${name}`} /></div>)}
+        </dl>
+      </details>
       {failure && <p className="trouble" role="alert">{failure.message}</p>}
       {typed ? (
         <form className="new" onSubmit={(event) => { event.preventDefault(); change(typed) }}>
-          <div><p>Make an OpenID Connect application there, and give it this address to send people back to:</p><div className="command"><code>{now.back}</code><Copy text={now.back} label="Copy the address" /></div></div>
           {box('name', 'What people call it', 'It goes on the button, such as Continue with Authentik.')}
           {box('issuer', 'Address', 'The provider calls this the issuer. In Authentik it’s https://, your Authentik address, then /application/o/ and the application’s slug.', { type: 'url', inputMode: 'url' })}
           {box('clientId', 'Client ID')}

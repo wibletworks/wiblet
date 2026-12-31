@@ -38,7 +38,7 @@ Each plugin only gets its own tables there. One that reads another’s says so i
 
 A plugin that needs a secret, such as a key for sending email, says so in its code, and the admin asks for it. The website’s own code [can do the same](building-a-website.md#ask-for-a-key-or-a-setting). **Never put one in the code or in the content.**
 
-An owner opens **Secrets** in the admin and pastes the value. That’s the same on a server and [on your own computer](#on-your-own-computer).
+An owner opens **Settings**, **Secrets** in the admin and pastes the value. That’s the same on a server and [on your own computer](#on-your-own-computer).
 
 On a server, the website starts again with it by itself, and draws every page first. If that breaks a page, nothing changes and the screen says why. Visitors notice nothing.
 
@@ -50,7 +50,7 @@ If you’d rather not use the admin, set it in the settings of the website’s o
 
 ### On your own computer
 
-Set them on the **Secrets** screen of the admin that `npm run dev` starts. The website’s code runs again with a new one at once. They’re only for this computer: nothing sends them to a server, and `npx wiblet pull` doesn’t bring the server’s here. Use test keys.
+Set them under **Settings**, **Secrets** in the admin that `npm run dev` starts. The website’s code runs again with a new one at once. They’re only for this computer: nothing sends them to a server, and `npx wiblet pull` doesn’t bring the server’s here. Use test keys.
 
 - **`npm start` has them too.** It gets them as it starts, so to change one, stop it and set it while `npm run dev` is running.
 - **A `.env` file still works,** in the website’s folder, with a line for each, such as `RESEND_API_KEY=…`. Only `npm run dev` reads it.
