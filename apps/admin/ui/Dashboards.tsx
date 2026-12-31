@@ -152,7 +152,7 @@ function Settings({ now, busy, save, remove }: { now: Dashboard; busy: boolean; 
   )
 }
 
-const CALLED = { number: 'A number', chart: 'A line chart', table: 'A table', bars: 'Bars', text: 'Text' }
+const CALLED = { number: 'A number', chart: 'A chart', table: 'A table', bars: 'Bars', text: 'Text' }
 function Adding({ busy, add, stop }: { busy: boolean; add: (block: { show: Shown['show']; title?: string; text?: string; data?: string; input?: Record<string, string | number | boolean> }) => void; stop: () => void }) {
   const [all, setAll] = useState<DataRow[]>()
   const [failure, setFailure] = useState<ApiError>()

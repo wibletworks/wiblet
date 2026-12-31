@@ -53,6 +53,8 @@ export interface CommitRow extends Commit {
   live?: true
   /** It was pushed after the one that's in Wiblet. */
   isNew?: true
+  /** How many commits of the branch are newer. */
+  behind?: number
   /** It isn't one of the branch's commits that Wiblet lists, because it's older, or isn't on the branch any more. */
   elsewhere?: true
 }
@@ -636,7 +638,8 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
         const its = every.filter(({ commit }) => commit === one.commit)
         const build = its.find(({ id, state }) => state === 'building' || id === testNow?.now) ?? its.find(({ id }) => id === live.now) ?? its[0]
         const { commit, message, author, committedAt } = one
-        return { commit, message, author, committedAt, ...(build && { build: build.id, state: build.state, ...(build.doing && { doing: build.doing }), ...(build.log && { log: build.log }), ...(build.problems && { problems: build.problems }) }), ...(its.some(({ id }) => id === testNow?.now) && { inWiblet: true as const }), ...(its.some(({ id }) => id === live.now) && { live: true as const }) }
+        const behind = commits.findIndex((each) => each.commit === one.commit)
+        return { commit, message, author, committedAt, ...(behind > -1 && { behind }), ...(build && { build: build.id, state: build.state, ...(build.doing && { doing: build.doing }), ...(build.log && { log: build.log }), ...(build.problems && { problems: build.problems }) }), ...(its.some(({ id }) => id === testNow?.now) && { inWiblet: true as const }), ...(its.some(({ id }) => id === live.now) && { live: true as const }) }
       }
       const shown = commits.slice(0, most)
       // What runs somewhere is always in the list, and so is one that's being built.

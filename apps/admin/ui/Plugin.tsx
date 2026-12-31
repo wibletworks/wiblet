@@ -19,11 +19,13 @@ export interface Place { path: string; search: string; go: (to: string) => void 
 export function PluginScreen({ plugin, page, at }: { plugin: Described; page: string | undefined; at: Place }) {
   const part = usePart({ plugin: plugin.name, place: 'menu', page, at })
   const { blocks, failure, back, lead, use, busy } = part
+  // Until the next page is here, what shows is still the last one.
+  const on = blocks ? part.page : page
   const head = blocks?.[0]?.kind === 'head' ? blocks[0] : undefined
   const rest = blocks?.slice(head ? 1 : 0) ?? []
   /** It takes the rest of the screen, and its two sides move by themselves. */
   const box = rest.findIndex(({ kind }) => kind === 'mailbox')
-  const title = head?.title ?? plugin.pages.find(({ name }) => name === page)?.title ?? plugin.title
+  const title = head?.title ?? plugin.pages.find(({ name }) => name === on)?.title ?? plugin.title
   return (
     <div className="list-screen">
       {head?.back && <p className="crumb"><Leading {...lead(head.back)}>{head.back.label}</Leading> <span aria-hidden="true">/</span> <span>{title}</span></p>}
@@ -76,22 +78,25 @@ function usePart({ plugin, place, page, at, params: always = NONE }: Asked) {
   const params = at ? Object.fromEntries(new URLSearchParams(at.search)) : inside
   const key = JSON.stringify([page, params])
   // What shows stays with where it's from, so a box never gets another part's words, or saves its own there.
-  const [shown, setShown] = useState<{ blocks: Block[]; key: string }>()
+  const [shown, setShown] = useState<{ blocks: Block[]; key: string; path?: string | undefined; page?: string | undefined }>()
   const blocks = shown?.blocks
   const [failure, setFailure] = useState<ApiError>()
   const [busy, setBusy] = useState(false)
   const asked = useRef(0)
   const missed = useRef(0)
-  const look = () => { const mine = ++asked.current; return call('plugin_screen', { plugin, place, ...(page && { page }), params: { ...always, ...params } }).then((answer) => { if (mine === asked.current) { missed.current = 0; setShown({ blocks: answer.blocks, key }); setFailure(undefined) } }, (error) => { if (mine === asked.current && (++missed.current > 1 || shown?.key !== key)) setFailure(error) }) }
+  const box = shown?.key === key ? shown.blocks.find((one) => one.kind === 'mailbox') : undefined
+  // Something new in the list doesn't take the place of what someone is reading.
+  const kept = box?.open && !box.open.picked ? { ...box.items.find(({ current }) => current)?.open, kept: 'yes' } : NONE
+  const look = () => { const mine = ++asked.current; return call('plugin_screen', { plugin, place, ...(page && { page }), params: { ...always, ...params, ...kept } }).then((answer) => { if (mine === asked.current) { missed.current = 0; setShown({ blocks: answer.blocks, key, path: at?.path, page }); setFailure(undefined) } }, (error) => { if (mine !== asked.current) return; if (latest.current.key !== latest.current.shown) setShown(undefined); if (++missed.current > 1 || latest.current.key !== latest.current.shown) setFailure(error) }) }
   // What's open may have changed by the time that something is done.
-  const latest = useRef(look)
-  latest.current = look
+  const latest = useRef({ look, key, shown: shown?.key })
+  latest.current = { look, key, shown: shown?.key }
   useRepeating(() => { if (!busy) void look() }, 20)
   const opened = useRef(key)
   useEffect(() => { if (opened.current !== key) { opened.current = key; void look() } }, [key])
   const lead: Lead = ({ open = NONE, to }) => {
     const search = new URLSearchParams(open).toString()
-    const path = to === undefined ? at?.path : `/plugins/${plugin}${to === 'menu' ? '' : `/${to}`}`
+    const path = to === undefined ? shown?.path ?? at?.path : `/plugins/${plugin}${to === 'menu' ? '' : `/${to}`}`
     return path ? { href: path + (search && `?${search}`) } : { onClick: () => setInside(open) }
   }
   const use = async (tool: string, input: Record<string, unknown> = {}) => {
@@ -101,12 +106,12 @@ function usePart({ plugin, place, page, at, params: always = NONE }: Asked) {
       const answer = await call('use_plugin', { plugin, tool, input }) as { file?: { name: string; text: string } }
       if (answer.file) save(answer.file)
       // What it was about may be gone now.
-      await latest.current()
+      await latest.current.look()
       return true
     } catch (error) { setFailure(error as ApiError); return false } finally { setBusy(false) }
   }
   const back = Object.keys(params).length > 0 && <Leading className="button" {...lead({})}>Go back</Leading>
-  return { blocks, key: shown?.key, failure, busy, lead, use, back }
+  return { blocks, page: shown?.page, key: shown?.key, failure, busy, lead, use, back }
 }
 export function PluginPart({ quiet, ...asked }: Asked & { /** Shows nothing until there's something to show. */ quiet?: boolean }) {
   const part = usePart(asked)
@@ -120,11 +125,13 @@ export function PluginPart({ quiet, ...asked }: Asked & { /** Shows nothing unti
     </div>
   )
 }
+/** Picking another one keeps the list, and where someone was in it. */
+const listOf = ({ label, list, filters }: Block & { kind: 'mailbox' }) => JSON.stringify([label, list ?? filters?.find((one) => one.current)?.open])
 /** Bars that follow each other sit side by side where there's room. */
 function Pieces({ blocks, part: { key, lead, use, busy } }: { blocks: Block[]; part: Pick<Part, 'key' | 'lead' | 'use' | 'busy'> }) {
   const groups: Block[][] = []
   for (const block of blocks) if (block.kind === 'bars' && groups.at(-1)?.[0]?.kind === 'bars') groups.at(-1)!.push(block); else groups.push([block])
-  return groups.map((group, index) => { const pieces = group.map((block, at) => <Piece key={`${key} ${index} ${at}`} block={block} lead={lead} use={use} busy={busy} />); return group.length > 1 ? <div key={`${key} ${index}`} className="side-by-side">{pieces}</div> : pieces })
+  return groups.map((group, index) => { const pieces = group.map((block, at) => <Piece key={block.kind === 'mailbox' ? listOf(block) : `${key} ${index} ${at}`} block={block} lead={lead} use={use} busy={busy} />); return group.length > 1 ? <div key={`${key} ${index}`} className="side-by-side">{pieces}</div> : pieces })
 }
 
 function save({ name, text }: { name: string; text: string }) {
@@ -190,7 +197,7 @@ const Facts = ({ items }: { items: { label: string; value: string }[] }) => <dl 
 /** A page of the website, as visitors have it. */
 function Shown({ page: { page, label, at }, named }: { page: ShownPage; /** Says what it is under it too. */ named?: true }) {
   const website = useContext(WebsiteAt)
-  return website ? <figure className="shown-page">{named && <figcaption className="help">{label}</figcaption>}<Picture page={page} live stamp="" url={website} to={`/pages/${encodeURIComponent(page)}`} label={label} tall={300} at={at} /></figure> : null
+  return website ? <figure className="shown-page"><Picture above={named && <figcaption className="help">{label}</figcaption>} page={page} live stamp="" url={website} to={`/pages/${encodeURIComponent(page)}`} label={label} tall={300} at={at} /></figure> : null
 }
 
 /** Nothing here yet, and what to do first. */
@@ -229,7 +236,7 @@ function Each({ block: { items, empty = 'Nothing yet.' }, lead, use, busy }: Pie
 }
 
 /** What people sent, as mail is read. On a phone it's the list, and then the one that someone picked. */
-function Mailbox({ block: { label, filters, items, empty, more, open }, lead, use, busy }: PieceProps & { block: Block & { kind: 'mailbox' } }) {
+function Mailbox({ block: { label, filters, items, empty, more, list, open }, lead, use, busy }: PieceProps & { block: Block & { kind: 'mailbox' } }) {
   const move = (event: KeyboardEvent<HTMLElement>) => {
     const by = { ArrowDown: 1, ArrowUp: -1 }[event.key]
     const all = [...event.currentTarget.querySelectorAll<HTMLElement>('li > :is(a, button)')]
@@ -243,8 +250,8 @@ function Mailbox({ block: { label, filters, items, empty, more, open }, lead, us
         {items.length ? <ul onKeyDown={move}>{items.map((one) => <li key={JSON.stringify(one.open)}><Leading current={!!one.current} {...lead(one)}><span className="its-top"><strong>{one.title}</strong><span className="when">{said(one.at, true)}</span></span>{one.text && <span className="its-words">{one.text}</span>}{one.warning && <span className="waits">{one.warning}</span>}</Leading></li>)}</ul> : <p className="help">{empty}</p>}
         {more && <Leading className="plain" {...lead(more)}>{more.label}</Leading>}
       </section>
-      {open && <article>
-        <p className="only-phone"><Leading className="button calm" {...lead(filters?.find((one) => one.current) ?? {})}><Icon name="back" /> {label}</Leading></p>
+      {open && <article key={JSON.stringify(items.find((one) => one.current)?.open)}>
+        <p className="only-phone"><Leading className="button calm" {...lead(list ?? filters?.find((one) => one.current) ?? {})}><Icon name="back" /> {label}</Leading></p>
         <p className="when">{said(open.at)}{open.from && <>, from <Inside cell={open.from} lead={lead} /></>}</p>
         {open.said && <p className="said">{open.said}</p>}
         <Facts items={open.details} />

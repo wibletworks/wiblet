@@ -13,7 +13,7 @@ export interface PluginHostOptions {
   env: NodeJS.ProcessEnv
   mode: PluginContext['mode']
   address: (site: Site) => string | undefined
-  pages: (site: Site) => { id: string; path: string; title: string }[]
+  pages: (site: Site, hiddenToo?: boolean) => { id: string; path: string; title: string }[]
   content: (site: Site) => PublishedContent[]
   /** Draws a page for a visitor, with what the plugins want shown there. */
   page: (site: Site, request: Request, path: string, state: Record<string, unknown>, status?: number) => Promise<Response>
@@ -64,7 +64,7 @@ export function openPlugins({ database, env, mode, address, pages, content, page
         return made.get(id) as Offer
       },
       emit(name, detail) { for (const one of site.plugins ?? []) { const hear = one.on?.[name] as ((detail: PluginEvents[typeof name], context: PluginContext) => void | Promise<void>) | undefined; if (hear) context.later(() => hear(detail, contextOf(site, one))) } },
-      site: { name: site.name, address: address(site), pages: () => pages(site) },
+      site: { name: site.name, address: address(site), pages: ({ hidden } = {}) => pages(site, hidden) },
       mode,
       addressOf: (route) => routeAddress(site.pluginAddresses, plugin.name, route),
       page: (request, path, state, status) => page(site, request, path, { [plugin.name]: state }, status),

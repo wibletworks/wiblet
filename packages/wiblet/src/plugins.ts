@@ -39,7 +39,7 @@ export type Block =
   /** A few things that each open a page of their own, or have something to press. */
   | { kind: 'rows'; items: (Target & { title: string; note?: string; /** Small columns, oldest first. */ days?: number[]; value?: string; valueNote?: string; /** A few words from inside it. */ said?: string; at?: string; acts?: Act[] })[]; empty?: string }
   /** What people sent: the list on the left, and the one that's open on the right. */
-  | { kind: 'mailbox'; label: string; filters?: (Target & { label: string; current?: boolean; note?: string })[]; items: (Target & { title: string; text: string; at: string; /** What went wrong with it. */ warning?: string; current?: boolean })[]; empty: string; more?: Target & { label: string }; open?: MailboxOpen }
+  | { kind: 'mailbox'; label: string; filters?: (Target & { label: string; current?: boolean; note?: string })[]; items: (Target & { title: string; text: string; at: string; /** What went wrong with it. */ warning?: string; current?: boolean })[]; empty: string; more?: Target & { label: string }; /** Where this list is, if it isn't where the current filter leads. */ list?: Target; open?: MailboxOpen }
   /** Two parts next to each other, or under each other where there's no room. */
   | { kind: 'beside'; left: Block[]; right: Block[]; /** The right one only has facts, so it's narrower. */ facts?: true }
   /** One of the website's pages as visitors see it, drawn small. It's the page's id. */
@@ -52,7 +52,13 @@ export type Block =
   /** How much there is of each, side by side. */
   | { kind: 'bars'; label: string; items: { label: string; value: number; note?: string }[]; empty?: string }
 
+/** What an admin from before there were more kinds can draw. */
+const FIRST_KINDS = new Set<Block['kind']>(['heading', 'text', 'notice', 'numbers', 'links', 'table', 'details', 'acts', 'form', 'chart', 'bars'])
+/** An older admin leaves out what it doesn't know without a word, so this says so. */
+export const forOlderAdmin = (blocks: Block[]): Block[] => (blocks.every(({ kind }) => FIRST_KINDS.has(kind)) ? blocks : [{ kind: 'notice', title: 'This admin is too old to show all of this', text: 'The website has a newer Wiblet than the admin. Update the admin to see it. Everything is still kept.' }, ...blocks.filter(({ kind }) => FIRST_KINDS.has(kind))])
+
 export interface ShownPage { page: string; label: string; /** The id of what to show of it, if it isn't at the top. */ at?: string }
+/** The admin asks again while it's open. If nobody picked one, it sends the open one's own params with kept: 'yes', so what someone is reading doesn't change when something new comes in. */
 export interface MailboxOpen { /** Someone picked it. Without this it's only the first one, and a phone shows the list. */ picked?: true; at: string; from?: Cell; /** What matters most in it, larger. */ said?: string; details: { label: string; value: string }[]; out?: Out[]; acts?: Act[] }
 
 /** Who a screen is for. Email addresses, and whatever only owners can change, are for owners. */
@@ -106,7 +112,7 @@ export interface PluginContext {
   use: <Offer>(service: Service<Offer>) => Offer | undefined
   emit: <Name extends keyof PluginEvents>(name: Name, detail: PluginEvents[Name]) => void
   /** The website's name, and where visitors open it if anyone has said. */
-  site: { name: string; address: string | undefined; /** The pages that visitors can open and search engines may show. */ pages: () => { id: string; path: string; title: string }[] }
+  site: { name: string; address: string | undefined; /** The pages that visitors can open and search engines may show, or with hidden, the ones kept out of search too. */ pages: (which?: { hidden?: boolean }) => { id: string; path: string; title: string }[] }
   /** Whether it's the draft website, or on someone's own computer. */
   mode: 'live' | 'test' | 'local'
   /** Draws a page of the website again, with something for the plugin's components to show. */

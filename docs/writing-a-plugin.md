@@ -168,7 +168,7 @@ Your code gets a `context` each time it runs:
 | `page(request, path, state, status)` | Draws a page of the website again as the answer. Components on it read `state` with `useVisit('<name>')`. The status is 200 unless you say. If there’s no such page, visitors see the website’s “not found” page with that same status |
 | `addressOf(route)` | Where visitors open one of the plugin’s routes, for a link or a redirect. [The website may have given it an address](plugins.md#give-a-plugins-page-a-tidy-address) of its own, so ask for it each time. In a component, `useVisit('<name>')` gives the same `addressOf` |
 | `later(work)` | Does something once the visitor has their answer, such as sending an email. If it fails, the website’s log says why |
-| `site` | The website’s `name`, its `address` if someone has set it, and `pages()`, with the `id`, `path` and `title` of the pages that visitors can open and search engines may show |
+| `site` | The website’s `name`, its `address` if someone has set it, and `pages()`, with the `id`, `path` and `title` of the pages that visitors can open and search engines may show. `pages({ hidden: true })` has the ones kept out of search too |
 | `mode` | `live`, `test` on [the draft website](deploying.md), or `local` on someone’s own computer |
 | `emit(name, detail)` | Tells other plugins that something happened |
 
@@ -339,7 +339,7 @@ These are the blocks:
 | `details` | `items`, each with a `label` and a `value` |
 | `table` | `columns`, `rows` and optionally `empty`, for when there are none. A row has `cells` and optionally `acts`, and a `share` from 0 to 1, which is drawn behind its first cell |
 | `rows` | `items` that each open a page of their own: a `title`, what to `open`, and optionally a `note`, small columns for some `days`, a `value`, what it `said`, the time it was `at`, and `acts` |
-| `mailbox` | What people sent, with a list on the left and the `open` one on the right. `items` each have a `title`, a `text`, `at` and what to `open`. [Forms](../packages/wiblet/src/forms.ts) shows how |
+| `mailbox` | What people sent, with a list on the left and the `open` one on the right. `items` each have a `title`, a `text`, `at` and what to `open`. Wiblet’s own Forms plugin shows how |
 | `links` | `label` and `items`, each with a `label`, what to `open`, and `current` if it’s the one that’s open |
 | `acts` | `items`, each a button |
 | `form` | `tool`, `label` for its button, and `fields`, each with a `name`, a `label` and optionally `help` and a `value`. `input` goes along with what’s typed, such as which one it’s about |

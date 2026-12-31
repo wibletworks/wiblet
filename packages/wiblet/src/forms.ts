@@ -28,15 +28,17 @@ export function defineForm<const Names extends string>(form: FormOptions<Names>)
 interface FormState { form: string; values: Record<string, string>; problems: Record<string, string>; trouble?: string }
 const MOST = { text: 300, email: 254, phone: 60, longText: 10_000 }
 
-/** The addresses that each form has been drawn at. Only the code knows which pages have one, so this finds out as it goes. */
+/** The addresses that each form was on when they were last drawn. Only the code knows which pages have one, so this finds out as it goes. */
 const drawnOn = new WeakMap<FormDefinition<any>, Set<string>>()
+/** The forms on the page that's being drawn. */
+let drawing = { path: '', forms: new Set<FormDefinition<any>>() }
 const THANKS = 'Thank you. We have it.'
 /** Everything a form needs, for drawing it your own way. <Form> uses this too. */
 export function useForm<Names extends string>(form: FormDefinition<Names>) {
   const { path, query, state, addressOf } = useVisit<FormState>('forms')
   if (!form.id) throw new Error(`The form “${form.title}” isn’t in the website’s plugins yet. Add it with plugins: [forms({ forms: { … } })] in src/site.tsx`)
-  const known = drawnOn.get(form) ?? new Set()
-  if (known.size < 1000) drawnOn.set(form, known.add(path))
+  if (drawing.path !== path) drawing = { path, forms: new Set() }
+  drawing.forms.add(form)
   const mine = state?.form === form.id ? state : undefined
   const at = `form-${form.id}`
   const away: ComponentProps<'div'>['style'] = { position: 'absolute', left: -9999, width: 1, height: 1, overflow: 'hidden' }
@@ -207,7 +209,7 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
   /** Every form in the website's code, and how it's doing. Spam isn't counted. */
   async function overview({ database, site }: PluginContext) {
     // Where it was sent from is what the visitor's browser said, so only pages that are there count.
-    const there = new Set(site.pages().map(({ path }) => path))
+    const there = new Set(site.pages({ hidden: true }).map(({ path }) => path))
     const rows = await database<{ form: string; answers: number; lately: number; last: Date; pages: string[] }>`SELECT form, count(*)::int AS answers, (count(*) FILTER (WHERE at >= ${firstDay()}))::int AS lately, max(at) AS last, array_agg(DISTINCT page) AS pages FROM answers WHERE NOT spam GROUP BY form`
     const byDay = new Map((await database<{ form: string; day: string; many: number }>`SELECT form, to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day, count(*)::int AS many FROM answers WHERE NOT spam AND at >= ${firstDay()} GROUP BY form, day`).map(({ form, day, many }) => [`${form} ${day}`, many]))
     return Object.entries(all).map(([form, { title }]) => { const one = rows.find((row) => row.form === form); return { form, title, answers: one?.answers ?? 0, last30Days: one?.lately ?? 0, days: lastDays().map((day) => byDay.get(`${form} ${day}`) ?? 0), ...(one && { last: one.last.toISOString() }), pages: one?.pages.filter((path) => there.has(path)) ?? [] } })
@@ -217,7 +219,7 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
     const [{ all: answers, lately }] = await database<{ all: number; lately: number }>`SELECT count(*)::int AS all, (count(*) FILTER (WHERE at >= ${firstDay()}))::int AS lately FROM answers WHERE form = ${form.id} AND NOT spam` as [{ all: number; lately: number }]
     const byDay = new Map((await database<{ day: string; many: number }>`SELECT to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day, count(*)::int AS many FROM answers WHERE form = ${form.id} AND NOT spam AND at >= ${firstDay()} GROUP BY day`).map(({ day, many }) => [day, many]))
     const picked = await database<{ field: string; value: string; many: number }>`SELECT field, value, count(*)::int AS many FROM answers, jsonb_each_text(answers.answers) AS one(field, value) WHERE form = ${form.id} AND NOT spam AND field = ANY(${Object.entries(form.fields).filter(([, { kind }]) => kind === 'choice' || kind === 'tick').map(([name]) => name)}) GROUP BY field, value ORDER BY many DESC`
-    const there = new Set(site.pages().map(({ path }) => path))
+    const there = new Set(site.pages({ hidden: true }).map(({ path }) => path))
     const from: { page: string; answers: number }[] = []
     for (const { page, many } of await database<{ page: string; many: number }>`SELECT page, count(*)::int AS many FROM answers WHERE form = ${form.id} AND NOT spam GROUP BY page ORDER BY many DESC, page`) {
       if (there.has(page) && from.length < 20) from.push({ page, answers: many })
@@ -239,10 +241,10 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
     }
   }
 
-  /** The pages that a form is on, as far as they've been drawn. Every page is drawn when the website starts. */
-  const shownOn = ({ site }: PluginContext, form: FormDefinition) => site.pages().filter(({ path }) => drawnOn.get(form)?.has(path))
+  /** The pages that a form is on. The website draws all of them before anyone sees this. */
+  const shownOn = ({ site }: PluginContext, form: FormDefinition) => site.pages({ hidden: true }).filter(({ path }) => drawnOn.get(form)?.has(path))
   /** Which page an address is, to open it in the admin. */
-  const pageAt = ({ site }: PluginContext, path: string): Cell => { const one = site.pages().find((one) => one.path === path); return one ? { text: one.title, page: one.id } : path }
+  const pageAt = ({ site }: PluginContext, path: string): Cell => { const one = site.pages({ hidden: true }).find((one) => one.path === path); return one ? { text: one.title, page: one.id } : path }
   const inAll = (places: { title: string }[]) => (places.length > 2 ? `${places[0]!.title} and ${places.length - 1} more pages` : places.map(({ title }) => title).join(' and '))
   const addressIn = (form: FormDefinition) => Object.entries(form.fields).find(([, { kind }]) => kind === 'email')?.[0]
 
@@ -306,7 +308,7 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
     ]
   }
 
-  const answersPage: Screen = async (context, { form: wanted, id, view, before }) => {
+  const answersPage: Screen = async (context, { form: wanted, id, view, before, kept }) => {
     if (!first) return nothing
     const answers = answersIn(context)
     tidy(context)
@@ -314,7 +316,8 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
     const form = find(picked?.form ?? wanted ?? first)
     const spam = view === 'spam'
     const from = before && !Number.isNaN(Date.parse(before)) ? before : undefined
-    const rows = await answers.list(form.id, spam, from)
+    const found = await answers.list(form.id, spam, from, 51)
+    const rows = found.slice(0, 50)
     const [good, bad] = [await answers.count(form.id, false), await answers.count(form.id, true)]
     const { to } = await hearing(context, form)
     const top = [...await headOf(context, form, 'answers'), ...await troubles(context, [form])]
@@ -326,12 +329,13 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
     const said = one && lead ? one.values[lead] : undefined
     const reply = one && !one.spam ? one.values[addressIn(form) ?? ''] : undefined
     return [...top, {
-      kind: 'mailbox', label: 'Answers', empty: spam ? 'No spam.' : 'Nothing but spam so far.',
+      kind: 'mailbox', label: 'Answers', empty: from ? 'Nothing older.' : spam ? 'No spam.' : 'Nothing but spam so far.',
       filters: [{ label: 'All', open: { form: form.id } as Params, current: !spam, note: good.toLocaleString('en') }, { label: 'Spam', open: { form: form.id, view: 'spam' }, current: spam, note: bad.toLocaleString('en') }],
       items: rows.map((row) => ({ ...gistOf(form, row), at: row.at, current: row.id === one?.id, open: { ...at, id: row.id, ...(from && { before: from }) }, ...(!row.spam && row.email && row.email !== EMAILED && !isOnItsWay(row) && { warning: 'Wasn’t emailed' }) })),
-      ...(rows.length === 50 && { more: { label: 'Older ones', open: { ...at, before: rows.at(-1)!.at } } }),
+      ...(found.length > 50 && { more: { label: 'Older ones', open: { ...at, before: rows.at(-1)!.at } } }),
+      ...(from && { list: { open: { ...at, before: from } } }),
       ...(one && { open: {
-        ...(one === picked && { picked: true as const }), at: one.at, from: pageAt(context, one.page), ...(said && { said }),
+        ...(one === picked && !kept && { picked: true as const }), at: one.at, from: pageAt(context, one.page), ...(said && { said }),
         details: [
           ...Object.entries(one.values).filter(([name]) => !said || name !== lead).map(([name, value]) => { const field = form.fields[name]; return { label: field?.label ?? name, value: field?.kind === 'tick' ? value ? 'Yes' : 'No' : value || 'Left empty' } }),
           ...(to.length || one.email ? [{ label: 'Email about it', value: one.spam ? 'None, because it’s spam' : one.email === EMAILED ? 'It went' : !one.email ? 'None' : isOnItsWay(one) ? 'On its way' : `It didn’t go. ${one.email}` }] : []),
@@ -340,7 +344,7 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
         acts: [
           ...(to.length && !one.spam && one.email !== EMAILED && !isOnItsWay(one) ? [{ label: 'Email it again', tool: 'send_again', input: { id: one.id } }] : []),
           { label: one.spam ? 'It isn’t spam' : 'It’s spam', tool: 'mark_spam', input: { id: one.id, spam: !one.spam } },
-          { label: 'Delete', tool: 'delete_answer', input: { id: one.id }, sure: 'This answer is gone for good once it’s deleted.' },
+          { label: 'Delete', tool: 'delete_answer', input: { id: one.id }, sure: `Delete the answer from ${gistOf(form, one).title}? It’s gone for good.` },
         ],
       } }),
     }]
@@ -430,7 +434,19 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
     tables: TABLES,
     screens: { menu, start: (context) => (context.mode === 'live' ? troubles(context) : []), page: besidePage },
     pages: { answers: { title: 'Answers', show: answersPage, inside: true }, results: { title: 'Results', show: resultsPage, inside: true }, emails: { title: 'Emails', show: emailsPage, inside: true }, form: { title: 'The form', show: formPage, inside: true } },
-    everyPage: (context) => { tidy(context); return {} },
+    everyPage(context, { path }) {
+      tidy(context)
+      const here = drawing.path === path ? drawing.forms : new Set()
+      drawing = { path: '', forms: new Set() }
+      let isPage: boolean | undefined
+      for (const form of Object.values(all)) {
+        const known = drawnOn.get(form) ?? new Set()
+        if (!here.has(form)) known.delete(path)
+        // Anyone can ask for an address that isn't there, and a form in the layout is on that answer too.
+        else if (!known.has(path) && (isPage ??= context.site.pages({ hidden: true }).some((one) => one.path === path))) drawnOn.set(form, known.add(path))
+      }
+      return {}
+    },
     routes: {
       async send(request, context) {
         if (request.method !== 'POST') return new Response('A form goes here.', { status: 405, headers: { allow: 'POST' } })

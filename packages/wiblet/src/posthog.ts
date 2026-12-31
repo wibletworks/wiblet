@@ -149,8 +149,8 @@ export function posthog({ region, cookies = 'never', question = QUESTION, clicks
         const what: Block[] = [{ kind: 'heading', text: 'What it collects' }, about]
         if (!canRead(context)) return [head, ...(context.settings.POSTHOG_PROJECT_KEY ? [{ kind: 'notice' as const, title: 'The numbers are only in PostHog for now', text: 'Visits are being counted. To see them here too, set POSTHOG_PERSONAL_KEY and POSTHOG_PROJECT_ID for the website.', secrets: true as const }] : []), ...what]
         const { views, visitors, days, pages, from, forms } = await numbers(context)
-        if (!views) return [head, { kind: 'empty', art: 'magnifier', title: 'PostHog has no visits yet', text: `The first ones take a few minutes to show. ${cookies === 'never' ? 'If people have been here in the last 30 days, turn on cookieless tracking in the PostHog project’s settings, under Web analytics. PostHog leaves these visits out until then.' : 'These are the last 30 days.'}` }, ...what]
-        const named = (path: string): Cell => { const one = context.site.pages().find((one) => one.path === path); return one ? { text: one.title, page: one.id } : path }
+        if (!views) return [head, { kind: 'empty', art: 'magnifier', title: 'No visits in the last 30 days', text: `New ones take a few minutes to show. ${cookies === 'never' ? 'If people have been here in the last 30 days, turn on cookieless tracking in the PostHog project’s settings, under Web analytics. PostHog leaves these visits out until then.' : ''}`.trim() }, ...what]
+        const named = (path: string): Cell => { const one = context.site.pages({ hidden: true }).find((one) => one.path === path); return one ? { text: one.title, page: one.id } : path }
         const most = Math.max(...pages.map((one) => one.views), 1)
         return [
           head,
