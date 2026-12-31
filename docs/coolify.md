@@ -13,7 +13,7 @@ A server with 4 GB of memory is comfortable for both.
 ## What you need
 
 - **Coolify with a server,** and three addresses that lead to it.
-- **A way for Coolify to read Wiblet’s repository.** For a private one, make a key in Coolify under **Keys & Tokens**, and add its public half on GitHub under **Settings**, **Deploy keys**. Leave **Allow write access** off.
+- **Wiblet’s repository,** `https://github.com/wibletworks/wiblet`. Anyone can read it, so Coolify needs no key. If you run a copy of your own that’s private, make a key in Coolify under **Keys & Tokens**, and add its public half on GitHub under **Settings**, **Deploy keys**. Leave **Allow write access** off.
 
 ## 1. The website
 

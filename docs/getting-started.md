@@ -39,7 +39,7 @@ You should see `added`, a number and `packages`.
 
 **If it says that Wiblet needs a newer Node,** install one and start this step again.
 
-**If your company would rather start from a repository,** someone with access to `wibletworks/wiblet-starter` can open that on GitHub, press **Use this template** and clone the result. It has the same files. Change the website’s `name` in `src/site.tsx` and in `package.json`.
+**If you’d rather start from a repository,** open [`wibletworks/wiblet-starter`](https://github.com/wibletworks/wiblet-starter) on GitHub, press **Use this template** and clone the result. It has the same files. Change the website’s `name` in `src/site.tsx` and in `package.json`.
 
 ## 3. Run it
 
