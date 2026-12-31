@@ -16,6 +16,7 @@ import { openDrawing, standIns } from './drawing.ts'
 import { openHistory, readyFolder, sayMerge, type Commit } from './history.ts'
 import { openByItself, type ByItself, type Stays } from './by-itself.ts'
 import { Problem } from './problem.ts'
+import { isPicture } from './code-pictures.ts'
 import { openSource } from './source.ts'
 import type { Store } from './store.ts'
 import { connectWebsite, type Website } from './website.ts'
@@ -583,6 +584,7 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
     changed()
   }
   const source = openSource({ code, env: clean })
+  let pictured: { commit: string; all: { file: string; bytes: number }[] } | undefined
   /** Commits that aren't here, such as one that's live from long ago, are got once. The repository takes one thing at a time, so that waits its turn. */
   const getting = new Map<string, Promise<boolean>>()
   function get(address: string, commit: string) {
@@ -649,6 +651,9 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
     /** The website's files, as they are in the commit that one of its websites runs. */
     async listSource(on: 'draft' | 'live', inside?: string) { const { commit, folder, about } = await codeOf(on); return { ...about, ...await source.list(commit, folder, inside) } },
     async readSource(on: 'draft' | 'live', path: string, from?: number) { const { commit, folder, about } = await codeOf(on); return { ...about, ...await source.read(commit, folder, path, from) } },
+    /** The pictures in the code that's in Wiblet. They're the same for as long as the commit is. */
+    async pictures() { const { commit, folder } = await codeOf('draft'); if (pictured?.commit !== commit) pictured = { commit, all: await source.pictures(commit, folder, isPicture) }; return [...pictured.all] },
+    async picture(file: string) { const { commit, folder } = await codeOf('draft'); return source.whole(commit, folder, file) },
     /** Draws drafts, and tries out what's about to go live, so the live website doesn't have to. */
     drawing,
     /** The draft website, while it's running. */

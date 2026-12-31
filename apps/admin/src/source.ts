@@ -43,6 +43,13 @@ export function openSource({ code, env }: { /** Where the repository is. */ code
       if (!found.length && !hidden.length) throw new Problem('not_found', `There’s no folder ${given} in the website’s code. Leave it out to list everything.`)
       return { files: found.slice(0, FILES).map(({ path, bytes }): SourceFile => ({ path, bytes })), ...(found.length > FILES && { more: `These are the first ${FILES} of ${found.length}. Name a folder to see the rest.` }), ...(hidden.length && { leftOut: hidden.slice(0, 50) }) }
     },
+    /** The pictures among them. */
+    pictures: async (commit: string, folder: string, isOne: (path: string) => boolean) => (await files(commit, folder)).files.flatMap(({ path, bytes }) => (isOne(path) ? [{ file: path, bytes }] : [])),
+    /** A whole file, for one of those. */
+    async whole(commit: string, folder: string, path: string) {
+      const file = (await files(commit, folder)).files.find((one) => one.path === path)
+      return file && file.bytes <= 20_000_000 ? git('cat-file', 'blob', file.id) : undefined
+    },
     async read(commit: string, folder: string, path: string, from = 1) {
       const { files: all, leftOut } = await files(commit, folder)
       const wanted = inside(path)

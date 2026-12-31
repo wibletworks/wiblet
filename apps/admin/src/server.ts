@@ -10,6 +10,7 @@ import type { Keys } from 'wiblet/keys'
 import { openMedia } from 'wiblet/media'
 import { isLevel, openAccess, type AgentRow } from './access.ts'
 import { describeApi, offeredTo } from './api.ts'
+import { CODE_FILES, codePicture } from './code-pictures.ts'
 import { openAdminDatabase, type DatabasePlace } from './database.ts'
 import { openKeeping } from './keeping.ts'
 import { openSeo } from './seo.ts'
@@ -319,6 +320,13 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
     // The link that lets a browser into the draft website only works for a few minutes, so it's made when someone presses it.
     if (path === '/open-draft' && request.method === 'GET') return void response.writeHead(303, { location: await who(request) && deploys?.draftLink() || '/publish', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' }).end()
     if (picture && request.method === 'GET') return await who(request) ? showPicture(request, response, picture) : response.writeHead(401).end()
+
+    if (path.startsWith(CODE_FILES) && request.method === 'GET') {
+      const found = await who(request) ? await codePicture(context, path.slice(CODE_FILES.length)) : undefined
+      if (!found) return response.writeHead(404).end()
+      // It's a file from the code, as it is there. If someone opens it by itself, it runs nothing.
+      return response.writeHead(200, { 'content-type': found.type, 'cache-control': 'private, max-age=60', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox", 'x-content-type-options': 'nosniff' }).end(found.body)
+    }
 
     if (path.startsWith(DRAFT_FILES) && request.method === 'GET') {
       const [, id, name] = /^([^/]+)(\/.+)$/.exec(path.slice(DRAFT_FILES.length)) ?? []

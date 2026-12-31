@@ -107,7 +107,7 @@ To put several changes live, or newer code with its pages, use `waiting_changes`
 | `restore_version` | Puts an earlier version in the draft | No |
 | `delete_entry` | Deletes an entry that isn’t live | No |
 | `undelete_entry` | Brings a deleted entry back as a draft | No |
-| `list_media` | Lists the pictures, and which pages use each one | No |
+| `list_media` | Lists the pictures, and which pages use each one, and the ones in the website’s code | No |
 | `add_media` | Adds a picture to the library | No |
 | `describe_media` | Says what a picture shows on one page, in its draft | No |
 | `rename_media` | Gives a picture another name in the library | No |
