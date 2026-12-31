@@ -1,6 +1,6 @@
 // The PostHog plugin. It counts visits with PostHog's own script, and shows the numbers in the admin. Unless the code says otherwise it uses no cookies, and collects only which pages people open.
 import { createElement as h, Fragment } from 'react'
-import { definePlugin, field, useWords, wordsId, type Block, type Cell, type Plugin, type PluginContext } from './index.ts'
+import { definePlugin, field, periodInput, periodOf, useWords, wordsId, type Block, type Cell, type Period, type Plugin, type PluginContext } from './index.ts'
 
 export interface PostHogOptions {
   /** Where the PostHog project is: its cloud in the EU or the US, or the address of one that you run yourself. */
@@ -38,8 +38,9 @@ d.readyState==='complete'?load():w.addEventListener('load',load)})(window,docume
 /** How far back the numbers go, unless someone asks for something else. */
 const DAYS = 30
 const PATH_INPUT = { type: 'text', description: 'Only this page, by its address on the website, such as /hire. Left out, it’s all of them', optional: true } as const
-const lastDays = (days: number) => (days === 1 ? 'last day' : `last ${days} days`)
-const DAYS_INPUT = { type: 'number', description: 'How many days back to look, from 1 to 365. Left out, it’s 30', optional: true } as const
+/** The last year, beside the one before. */
+const GOES_BACK = 730
+const PERIOD_INPUT = periodInput(DAYS)
 
 type Row = (string | number | null)[]
 
@@ -79,14 +80,15 @@ export function posthog({ region, cookies = 'never', question = QUESTION, clicks
     if (asked.size > 200) asked.delete(asked.keys().next().value!)
     return rows
   }
-  const since = (days: number) => `timestamp > now() - INTERVAL ${days} DAY`
-  const visitsOf = (days: number) => `event = '$pageview' AND ${since(days)}`
+  /** These end up in the question, and periodOf only gives whole numbers. */
+  const since = ({ days, before }: Period) => `timestamp > now() - INTERVAL ${days + before} DAY${before ? ` AND timestamp <= now() - INTERVAL ${before} DAY` : ''}`
+  const visitsOf = (over: Period) => `event = '$pageview' AND ${since(over)}`
   /** Only this website's, if its project counts others too. */
   const here = ({ site }: PluginContext): { and: string; values: Record<string, string> } => (site.address ? { and: ' AND properties.$host = {host}', values: { host: new URL(site.address).host } } : { and: '', values: {} })
   const canRead = ({ settings }: PluginContext) => !!settings.POSTHOG_PERSONAL_KEY && !!settings.POSTHOG_PROJECT_ID
   const many = (value: string | number | null | undefined) => Number(value ?? 0).toLocaleString('en')
 
-  async function numbers(context: PluginContext, over = DAYS) {
+  async function numbers(context: PluginContext, over = periodOf()) {
     const LATELY = visitsOf(over)
     const { and, values } = here(context)
     const [days, [all], pages, from, sent] = await Promise.all([
@@ -99,14 +101,14 @@ export function posthog({ region, cookies = 'never', question = QUESTION, clicks
     return { views: Number(all?.[0] ?? 0), visitors: Number(all?.[1] ?? 0), days: days.map(([day, views]) => ({ day: String(day).slice(0, 10), views: Number(views) })), pages: pages.map(([path, views, visitors]) => ({ path: String(path), views: Number(views), visitors: Number(visitors) })), from: from.map(([source, visitors]) => ({ source: String(source), visitors: Number(visitors) })), forms: sent.map(([form, times]) => ({ form: String(form), sent: Number(times) })) }
   }
   /** One page's path goes beside the question and never into it. */
-  const onPage = (context: PluginContext, over: number) => `${visitsOf(over)}${here(context).and} AND properties.$pathname = {path}`
-  async function countPage(context: PluginContext, path: string, over = DAYS) {
-    const [all] = await ask(context, `SELECT count(), uniq(person_id) FROM events WHERE ${onPage(context, over)}`, { ...here(context).values, path })
+  const onPage = (context: PluginContext, over: Period, path: string) => { if (!path.startsWith('/')) throw new Error('Start the path with /, such as /blog.'); return `${visitsOf(over)}${here(context).and} AND properties.$pathname = {path}` }
+  async function countPage(context: PluginContext, path: string, over = periodOf()) {
+    const [all] = await ask(context, `SELECT count(), uniq(person_id) FROM events WHERE ${onPage(context, over, path)}`, { ...here(context).values, path })
     return { views: Number(all?.[0] ?? 0), visitors: Number(all?.[1] ?? 0) }
   }
-  async function pageNumbers(context: PluginContext, path: string, over: number) {
+  async function pageNumbers(context: PluginContext, path: string, over = periodOf()) {
     const { values } = here(context)
-    const where = onPage(context, over)
+    const where = onPage(context, over, path)
     const [all, days, from] = await Promise.all([
       countPage(context, path, over),
       ask(context, `SELECT toDate(timestamp) AS day, count() FROM events WHERE ${where} GROUP BY day ORDER BY day LIMIT 400`, { ...values, path }),
@@ -114,11 +116,10 @@ export function posthog({ region, cookies = 'never', question = QUESTION, clicks
     ])
     return { path, ...all, days: days.map(([day, views]) => ({ day: String(day).slice(0, 10), views: Number(views) })), from: from.map(([source, visitors]) => ({ source: String(source), visitors: Number(visitors) })) }
   }
-  /** How many days someone asked for. It ends up in the question, so it can only be a whole number. */
-  const daysOf = (given: unknown) => { if (given === undefined) return DAYS; if (!Number.isInteger(given) || Number(given) < 1 || Number(given) > 365) throw new Error('days has to be a whole number from 1 to 365.'); return Number(given) }
+  const over = (given: { days?: unknown; before?: unknown }) => periodOf(given, { goesBack: GOES_BACK })
   const mustRead = (context: PluginContext) => { if (!canRead(context)) throw new Error('POSTHOG_PERSONAL_KEY and POSTHOG_PROJECT_ID aren’t set for the website, so the numbers can only be seen in PostHog.') }
-  /** Every one of the last days, so a quiet one shows as nothing and not as a shorter line. */
-  const everyDay = (days: { day: string; views: number }[], over = DAYS) => Array.from({ length: over }, (_, index) => { const day = new Date(Date.now() - (over - 1 - index) * 24 * 60 * 60_000).toISOString().slice(0, 10); return { at: day, value: days.find((one) => one.day === day)?.views ?? 0 } })
+  /** Every one of its days, so a quiet one shows as nothing and not as a shorter line. */
+  const everyDay = (days: { day: string; views: number }[], { each } = periodOf()) => each.map((day) => ({ at: day, value: days.find((one) => one.day === day)?.views ?? 0 }))
 
   const about: Block = { kind: 'details', items: [
     { label: 'Sends to', value: cloud ? `PostHog’s cloud in the ${region.toUpperCase()}` : region },
@@ -179,28 +180,28 @@ export function posthog({ region, cookies = 'never', question = QUESTION, clicks
       },
       async page(context, { path = '/' }) {
         if (!canRead(context)) return []
-        const { views, visitors, days } = await pageNumbers(context, path, DAYS)
+        const { views, visitors, days } = await pageNumbers(context, path)
         if (!views) return [{ kind: 'heading', text: 'Visitors' }, { kind: 'text', text: 'Nobody has opened it in the last 30 days.' }]
         return [{ kind: 'heading', text: 'Visitors' }, { kind: 'numbers', items: [{ label: 'times opened', value: many(views) }, { label: visitors === 1 ? 'visitor' : 'visitors', value: many(visitors) }] }, { kind: 'chart', label: 'Times opened each day, in the last 30', points: everyDay(days) }]
       },
     },
     data: {
-      visitors: { title: 'Visitors', description: 'How many people visited the website.', gives: 'number', input: { days: DAYS_INPUT }, run: async (context, { days }) => { mustRead(context); return { value: (await numbers(context, daysOf(days))).visitors, note: lastDays(daysOf(days)) } } },
-      pages_opened: { title: 'Pages opened', description: 'How many times people opened a page, on the whole website or only one page of it.', gives: 'number', input: { path: PATH_INPUT, days: DAYS_INPUT }, run: async (context, { path, days }) => { mustRead(context); return { value: (path ? await countPage(context, path, daysOf(days)) : await numbers(context, daysOf(days))).views, note: lastDays(daysOf(days)) } } },
-      opened_each_day: { title: 'Pages opened each day', description: 'How many times people opened a page on each day, on the whole website or only one page of it.', gives: 'days', input: { path: PATH_INPUT, days: DAYS_INPUT }, run: async (context, { path, days }) => { mustRead(context); return { points: everyDay((path ? await pageNumbers(context, path, daysOf(days)) : await numbers(context, daysOf(days))).days, daysOf(days)) } } },
-      top_pages: { title: 'Most opened pages', description: 'The pages that people opened most, with how often and by how many people.', gives: 'rows', input: { days: DAYS_INPUT }, run: async (context, { days }) => { mustRead(context); return { columns: ['Page', 'Opened', 'Visitors'], rows: (await numbers(context, daysOf(days))).pages.map((one) => [one.path, one.views, one.visitors]) } } },
-      came_from: { title: 'Where people come from', description: 'The websites that people came from, with how many each one brought.', gives: 'rows', input: { path: PATH_INPUT, days: DAYS_INPUT }, run: async (context, { path, days }) => { mustRead(context); return { columns: ['Website', 'Visitors'], rows: (path ? await pageNumbers(context, path, daysOf(days)) : await numbers(context, daysOf(days))).from.map((one) => [one.source, one.visitors]) } } },
+      visitors: { title: 'Visitors', description: 'How many people visited the website, or only one page of it. Someone who came on two days is one person, so shorter periods don’t add up to a longer one.', gives: 'number', goesBack: GOES_BACK, input: { path: PATH_INPUT, ...PERIOD_INPUT }, run: async (context, { path, ...given }) => { mustRead(context); return { value: (path ? await countPage(context, path, over(given)) : await numbers(context, over(given))).visitors, note: over(given).note } } },
+      pages_opened: { title: 'Pages opened', description: 'How many times people opened a page, on the whole website or only one page of it.', gives: 'number', goesBack: GOES_BACK, input: { path: PATH_INPUT, ...PERIOD_INPUT }, run: async (context, { path, ...given }) => { mustRead(context); return { value: (path ? await countPage(context, path, over(given)) : await numbers(context, over(given))).views, note: over(given).note } } },
+      opened_each_day: { title: 'Pages opened each day', description: 'How many times people opened a page on each day, on the whole website or only one page of it.', gives: 'days', goesBack: GOES_BACK, input: { path: PATH_INPUT, ...PERIOD_INPUT }, run: async (context, { path, ...given }) => { mustRead(context); return { points: everyDay((path ? await pageNumbers(context, path, over(given)) : await numbers(context, over(given))).days, over(given)) } } },
+      top_pages: { title: 'Most opened pages', description: 'The pages that people opened most, with how often and by how many people.', gives: 'rows', goesBack: GOES_BACK, input: PERIOD_INPUT, run: async (context, given) => { mustRead(context); return { columns: ['Page', 'Opened', 'Visitors'], rows: (await numbers(context, over(given))).pages.map((one) => [one.path, one.views, one.visitors]) } } },
+      came_from: { title: 'Where people come from', description: 'The websites that people came from, with how many each one brought.', gives: 'rows', goesBack: GOES_BACK, input: { path: PATH_INPUT, ...PERIOD_INPUT }, run: async (context, { path, ...given }) => { mustRead(context); return { columns: ['Website', 'Visitors'], rows: (path ? await pageNumbers(context, path, over(given)) : await numbers(context, over(given))).from.map((one) => [one.source, one.visitors]) } } },
     },
     tools: {
       visits: {
         title: 'Show how many people visit', description: 'Gives the live website’s visits from PostHog: how many, by day, the most opened pages, the websites people came from, and how often each form was sent. Days with no visits are left out. page_visits has one page.', level: 'read',
-        input: { days: DAYS_INPUT },
-        run(context, { days }: { days?: number }) { mustRead(context); return numbers(context, daysOf(days)) },
+        input: PERIOD_INPUT,
+        run(context, given) { mustRead(context); return numbers(context, over(given)) },
       },
       page_visits: {
         title: 'Show how many people visit one page', description: 'Gives one page’s visits from PostHog: how many, by day, and the websites people came from. Days with no visits are left out.', level: 'read',
-        input: { path: { type: 'text', description: 'The page’s address on the website, such as /blog/first-post. It’s the path in list_pages' }, days: DAYS_INPUT },
-        run(context, { path, days }: { path: string; days?: number }) { mustRead(context); if (!path.startsWith('/')) throw new Error('Start the path with /, such as /blog.'); return pageNumbers(context, path, daysOf(days)) },
+        input: { path: { type: 'text', description: 'The page’s address on the website, such as /blog/first-post. It’s the path in list_pages' }, ...PERIOD_INPUT },
+        run(context, { path, ...given }: { path: string; days?: number; before?: number }) { mustRead(context); return pageNumbers(context, path, over(given)) },
       },
     },
   })

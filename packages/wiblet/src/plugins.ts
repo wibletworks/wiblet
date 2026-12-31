@@ -95,10 +95,25 @@ export interface Gives {
   /** A list. Bars go by the first column's words and the first number in each row. */
   rows: { columns: string[]; rows: (string | number)[][] }
 }
-interface About { title: string; description: string; input?: Record<string, ToolInput> }
+interface About { title: string; description: string; input?: Record<string, ToolInput>; /** The most days back that it has anything from. A dashboard then says so in place of comparing with days that were never counted. */ goesBack?: number }
 /** Anyone who can look at the admin sees it, and so does every agent, so it never says what a visitor wrote or who they are. */
 export type Data = { [Kind in keyof Gives]: About & { gives: Kind; run: (context: PluginContext, input: any) => Gives[Kind] | Promise<Gives[Kind]> } }[keyof Gives]
 export type DataDescription = About & { gives: keyof Gives }
+/** What data takes to look at some days. With both of these in its input, a dashboard can change the days, and put the ones before beside them. Read them with periodOf. */
+export const periodInput = (standard = 30) => ({
+  days: { type: 'number', description: `How many days to count, from 1 to 365. Left out, it’s ${standard}`, optional: true },
+  before: { type: 'number', description: 'Leaves out this many of the newest days, so days 30 with before 30 is the 30 days before the last 30. Left out, it’s 0', optional: true },
+}) satisfies Record<string, ToolInput>
+export interface Period { days: number; before: number; /** Its days in UTC, oldest first, like 2026-12-31. */ each: string[]; /** What to call it, such as “last 30 days”. */ note: string }
+/** The days that someone asked for. until is the newest day there is, if that isn't today. */
+export function periodOf({ days, before }: { days?: unknown; before?: unknown } = {}, { standard = 30, goesBack, until = Date.now() }: { standard?: number; goesBack?: number; until?: number } = {}): Period {
+  if (days !== undefined && !(Number.isInteger(days) && Number(days) >= 1 && Number(days) <= 365)) throw new Error('days has to be a whole number from 1 to 365.')
+  if (before !== undefined && !(Number.isInteger(before) && Number(before) >= 0)) throw new Error('before has to be a whole number, 0 or more.')
+  const [many, skip] = [Number(days ?? standard), Number(before ?? 0)]
+  if (goesBack !== undefined && (days !== undefined || skip) && many + skip > goesBack) throw new Error(`This only goes back ${goesBack} days, and ${skip ? `${many} days with before ${skip}` : 'that'} needs ${many + skip}.`)
+  const last = many === 1 ? 'last day' : `last ${many} days`
+  return { days: many, before: skip, each: Array.from({ length: many }, (_, index) => new Date(until - (skip + many - 1 - index) * 24 * 60 * 60_000).toISOString().slice(0, 10)), note: !skip ? last : skip === many ? (many === 1 ? 'the day before that' : `the ${many} days before that`) : `${many === 1 ? '1 day' : `${many} days`}, up to ${skip} ${skip === 1 ? 'day' : 'days'} ago` }
+}
 export interface FileAnswer { file: { name: string; text: string } }
 
 /** A page or an entry that visitors can see. */

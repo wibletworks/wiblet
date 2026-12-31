@@ -1,6 +1,6 @@
 // The Forms plugin. Forms are written in the website's code, and work without JavaScript. What visitors send is kept beside the website, and the admin asks for it.
 import { createElement as h, type ComponentProps, type ReactNode } from 'react'
-import { definePlugin, field, sendsEmail, useVisit, useWords, wordsId, type Block, type Cell, type Content, type Fields, type Params, type Plugin, type PluginContext, type Screen } from './index.ts'
+import { definePlugin, field, periodInput, periodOf, sendsEmail, useVisit, useWords, wordsId, type Block, type Cell, type Content, type Fields, type Params, type Period, type Plugin, type PluginContext, type Screen } from './index.ts'
 
 interface Common { label: string; help?: string; optional?: true }
 export type FormField =
@@ -274,6 +274,9 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
   /** The first of the last 30 days, which are days in UTC. */
   const firstDay = () => new Date(Math.floor(Date.now() / DAY - 29) * DAY).toISOString()
   const lastDays = () => Array.from({ length: 30 }, (_, index) => new Date(Date.now() - (29 - index) * DAY).toISOString().slice(0, 10))
+  /** Answers that were deleted for their age can't be counted any more. */
+  const kept = keepDays ? { goesBack: keepDays } : {}
+  const PAGE_INPUT = { type: 'text', description: 'Only what was sent from this page, by its address on the website, such as /hire. Left out, it’s all of them', optional: true } as const
   const FORM_INPUT = { type: 'text', description: `The form’s name: ${Object.entries(all).map(([id, { title }]) => `${id} (${title})`).join(', ')}` } as const
   /** Every form in the website's code, and the ones that were, and how each is doing. Spam isn't counted. */
   async function overview(context: PluginContext) {
@@ -285,23 +288,39 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
     const every = [...everyForm(context).map((form) => ({ form: form.id, title: called(context, form) })), ...rows.filter(({ form }) => !isHere(form)).map(({ form }) => ({ form, title: readable(form), removed: true as const }))]
     return every.map((about) => { const { form } = about; const one = rows.find((row) => row.form === form); return { ...about, answers: one?.answers ?? 0, last30Days: one?.lately ?? 0, days: lastDays().map((day) => byDay.get(`${form} ${day}`) ?? 0), ...(one && { last: one.last.toISOString() }), pages: one?.pages.filter((path) => there.has(path)) ?? [] } })
   }
-  /** How often each choice was made, and how many came each day. */
-  async function results(context: PluginContext, form: FormDefinition) {
-    const { database, site } = context
-    const [{ all: answers, lately }] = await database<{ all: number; lately: number }>`SELECT count(*)::int AS all, (count(*) FILTER (WHERE at >= ${firstDay()}))::int AS lately FROM answers WHERE form = ${form.id} AND NOT spam` as [{ all: number; lately: number }]
-    const byDay = new Map((await database<{ day: string; many: number }>`SELECT to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day, count(*)::int AS many FROM answers WHERE form = ${form.id} AND NOT spam AND at >= ${firstDay()} GROUP BY day`).map(({ day, many }) => [day, many]))
-    const picked = await database<{ field: string; value: string; many: number }>`SELECT field, value, count(*)::int AS many FROM answers, jsonb_each_text(answers.answers) AS one(field, value) WHERE form = ${form.id} AND NOT spam AND field = ANY(${Object.entries(form.fields).filter(([, { kind }]) => kind === 'choice' || kind === 'tick').map(([name]) => name)}) GROUP BY field, value ORDER BY many DESC`
+  /** From the start of the first of some days to the end of the last. */
+  interface Between { from: string; to: string }
+  const ALWAYS: Between = { from: '-infinity', to: 'infinity' }
+  const between = ({ each }: Period): Between => ({ from: `${each[0]}T00:00:00Z`, to: new Date(Date.parse(each.at(-1)!) + DAY).toISOString() })
+  const over = (given: { days?: unknown; before?: unknown }) => periodOf(given, keepDays ? { goesBack: keepDays } : {})
+  /** Which of the website's pages people were on when they sent a form. That's what their browser said, so only pages that are there are named. */
+  async function sentFrom({ database, site }: PluginContext, form: string | null, { from, to } = ALWAYS) {
     const there = new Set(site.pages({ hidden: true }).map(({ path }) => path))
-    const from: { page: string; answers: number }[] = []
-    for (const { page, many } of await database<{ page: string; many: number }>`SELECT page, count(*)::int AS many FROM answers WHERE form = ${form.id} AND NOT spam GROUP BY page ORDER BY many DESC, page`) {
-      if (there.has(page) && from.length < 20) from.push({ page, answers: many })
-      else { const rest = from.find((one) => one.page === ELSEWHERE); if (rest) rest.answers += many; else from.push({ page: ELSEWHERE, answers: many }) }
+    const pages: { page: string; answers: number }[] = []
+    for (const { page, many } of await database<{ page: string; many: number }>`SELECT page, count(*)::int AS many FROM answers WHERE form = coalesce(${form}, form) AND NOT spam AND at >= ${from} AND at < ${to} GROUP BY page ORDER BY many DESC, page`) {
+      if (there.has(page) && pages.length < 20) pages.push({ page, answers: many })
+      else { const rest = pages.find((one) => one.page === ELSEWHERE); if (rest) rest.answers += many; else pages.push({ page: ELSEWHERE, answers: many }) }
     }
+    return pages
+  }
+  /** How many answers came on each of some days, from one form or page, or all of them. */
+  async function eachDay(context: PluginContext, period: Period, form?: unknown, page?: unknown) {
+    const { database, site } = context
+    if (page !== undefined && !site.pages({ hidden: true }).some(({ path }) => path === page)) throw new Error(`There’s no page at “${String(page)}” on the website. Give its address, such as /hire.`)
+    const { from, to } = between(period)
+    const found = new Map((await database<{ day: string; many: number }>`SELECT to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day, count(*)::int AS many FROM answers WHERE NOT spam AND form = coalesce(${form === undefined ? null : find(context, form).id}, form) AND page = coalesce(${page === undefined ? null : String(page)}, page) AND at >= ${from} AND at < ${to} GROUP BY day`).map(({ day, many }) => [day, many]))
+    return period.each.map((day) => ({ at: day, value: found.get(day) ?? 0 }))
+  }
+  /** How often each choice was made, and how many came each day. between only holds for the choices. */
+  async function results(context: PluginContext, form: FormDefinition, { from, to } = ALWAYS) {
+    const { database } = context
+    const [{ all: answers, lately }] = await database<{ all: number; lately: number }>`SELECT (count(*) FILTER (WHERE at >= ${from} AND at < ${to}))::int AS all, (count(*) FILTER (WHERE at >= ${firstDay()}))::int AS lately FROM answers WHERE form = ${form.id} AND NOT spam` as [{ all: number; lately: number }]
+    const byDay = new Map((await database<{ day: string; many: number }>`SELECT to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day, count(*)::int AS many FROM answers WHERE form = ${form.id} AND NOT spam AND at >= ${firstDay()} GROUP BY day`).map(({ day, many }) => [day, many]))
+    const picked = await database<{ field: string; value: string; many: number }>`SELECT field, value, count(*)::int AS many FROM answers, jsonb_each_text(answers.answers) AS one(field, value) WHERE form = ${form.id} AND NOT spam AND at >= ${from} AND at < ${to} AND field = ANY(${Object.entries(form.fields).filter(([, { kind }]) => kind === 'choice' || kind === 'tick').map(([name]) => name)}) GROUP BY field, value ORDER BY many DESC`
     return {
       form: form.id, title: called(context, form), ...(!isHere(form.id) && { removed: true as const }), answers, last30Days: lately,
       days: lastDays().map((day) => ({ day, answers: byDay.get(day) ?? 0 })),
-      /** Where it was sent from is what the visitor's browser said, so only pages that are there are named. */
-      pages: from,
+      pages: await sentFrom(context, form.id),
       choices: Object.entries(form.fields).flatMap(([field, { label, ...one }]) => {
         const many = (value: string) => picked.find((row) => row.field === field && row.value === value)?.many ?? 0
         if (one.kind === 'tick') return [{ field, label, picked: [{ choice: 'Ticked', answers: many('yes') }, { choice: 'Not ticked', answers: answers - many('yes') }] }]
@@ -595,18 +614,26 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
       },
     },
     data: {
-      answers: { title: 'Answers to a form', description: 'How many people sent a form in the last 30 days, or all of the forms together.', gives: 'number', input: { form: { ...FORM_INPUT, optional: true } },
-        run: async (context, { form }) => ({ value: (await overview(context)).filter((one) => !form || one.form === find(context, form).id).reduce((sum, one) => sum + one.last30Days, 0), note: 'last 30 days' }) },
-      each_day: { title: 'Answers each day', description: 'How many people sent a form on each of the last 30 days, in UTC, or all of the forms together.', gives: 'days', input: { form: { ...FORM_INPUT, optional: true } },
-        run: async (context, { form }) => { const some = (await overview(context)).filter((one) => !form || one.form === find(context, form).id); return { points: lastDays().map((day, index) => ({ at: day, value: some.reduce((sum, one) => sum + one.days[index]!, 0) })) } } },
-      choices: { title: 'What people chose', description: 'How often each choice of one question was picked. Only for questions with choices or a box to tick, which forms_results lists.', gives: 'rows', input: { form: FORM_INPUT, field: { type: 'text', description: 'The question’s name, which is field in forms_results' } },
-        run: async (context, { form, field }) => {
-          const { choices } = await results(context, find(context, form))
+      answers: { title: 'Answers to a form', description: 'How many times people sent a form, or all of the forms together.', gives: 'number', ...kept, input: { form: { ...FORM_INPUT, optional: true }, page: PAGE_INPUT, ...periodInput() },
+        run: async (context, { form, page, ...given }) => ({ value: (await eachDay(context, over(given), form, page)).reduce((sum, one) => sum + one.value, 0), note: over(given).note }) },
+      each_day: { title: 'Answers each day', description: 'How many times people sent a form on each day, in UTC, or all of the forms together.', gives: 'days', ...kept, input: { form: { ...FORM_INPUT, optional: true }, page: PAGE_INPUT, ...periodInput() },
+        run: async (context, { form, page, ...given }) => ({ points: await eachDay(context, over(given), form, page) }) },
+      choices: { title: 'What people chose', description: 'How often each choice of one question was picked. Only for questions with choices or a box to tick, which forms_results lists.', gives: 'rows', ...kept, input: { form: FORM_INPUT, field: { type: 'text', description: 'The question’s name, which is field in forms_results' }, ...periodInput(), days: { type: 'number', description: 'How many days to count, from 1 to 365. Left out, it’s every answer there is', optional: true } },
+        run: async (context, { form, field, ...given }) => {
+          if (given.before && given.days === undefined) throw new Error('Give days too, to say how many there are.')
+          const { choices } = await results(context, find(context, form), given.days === undefined ? ALWAYS : between(over(given)))
           const one = choices.find((one) => one.field === field)
           if (!one) throw new Error(`“${String(field)}” isn’t a question with choices in that form. ${choices.length ? `There’s: ${choices.map(({ field }) => field).join(', ')}.` : 'It has none.'}`)
           return { columns: [one.label, 'Answers'], rows: one.picked.map(({ choice, answers }) => [choice, answers]) }
         } },
-      forms: { title: 'Every form', description: 'Each form with how many people sent it, in all and in the last 30 days.', gives: 'rows', run: async (context) => ({ columns: ['Form', 'Last 30 days', 'In all'], rows: (await overview(context)).map((one) => [one.title, one.last30Days, one.answers]) }) },
+      forms: { title: 'Every form', description: 'Each form with how many times people sent it, in some days and in all.', gives: 'rows', ...kept, input: periodInput(), run: async (context, given) => {
+        const period = over(given)
+        const { from, to } = between(period)
+        const found = new Map((await context.database<{ form: string; many: number }>`SELECT form, count(*)::int AS many FROM answers WHERE NOT spam AND at >= ${from} AND at < ${to} GROUP BY form`).map(({ form, many }) => [form, many]))
+        return { columns: ['Form', period.note.replace(/^./, (first) => first.toUpperCase()), 'In all'], rows: (await overview(context)).map((one) => [one.title, found.get(one.form) ?? 0, one.answers]) }
+      } },
+      sent_from: { title: 'Pages that forms are sent from', description: 'The website’s pages that people were on when they sent a form, or any of the forms, with how many answers came from each.', gives: 'rows', ...kept, input: { form: { ...FORM_INPUT, optional: true }, ...periodInput() },
+        run: async (context, { form, ...given }) => ({ columns: ['Page', 'Answers'], rows: (await sentFrom(context, form === undefined ? null : find(context, form).id, between(over(given)))).map(({ page, answers }) => [page, answers]) }) },
     },
     tools: {
       list_forms: {

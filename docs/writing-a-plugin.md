@@ -443,7 +443,9 @@ data: {
 | `days` | `{ points: [{ at: '2026-12-31', value: 4 }] }`, oldest first | A line chart |
 | `rows` | `{ columns: ['Page', 'Visitors'], rows: [['/hire', 12]] }`, 100 rows at most | A table, or bars |
 
-- **`input`** works as it does for a tool, such as how many days to look back.
+- **`input`** works as it does for a tool.
+- **For numbers over some days,** write `input: { ...periodInput() }` and read it with `periodOf(input)`, both from `wiblet`. People and agents can then choose how many days, and look at the ones before. `periodOf` gives `each`, which has the days in UTC, and a `note` such as “last 30 days”. If someone asks for days that can’t be, it says so.
+- **`goesBack`** is how many days back there’s anything to count, such as `goesBack: 90`. Without it, it goes back as far as anyone asks. Give the same number to `periodOf(input, { goesBack: 90 })`, so that older days are an error and not a zero.
 - **Everyone who can look at the admin sees it,** and so does any agent. So give counts, and never what a visitor wrote or who they are.
 - **An open dashboard asks again every minute,** and when someone changes it, so keep what a slow service said for a while.
 
