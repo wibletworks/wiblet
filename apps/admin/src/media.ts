@@ -5,12 +5,13 @@ import sharp from 'sharp'
 import { mediaFiles, slugFrom } from 'wiblet/content'
 import { mediaCheck, type openMedia } from 'wiblet/media'
 import { Problem } from './problem.ts'
+import { cleanSvg, isSvg } from './svg.ts'
 import type { Website } from './website.ts'
 
 const LARGEST = 20_000_000
 const WIDEST = 2400
 const ENDINGS: Record<string, string> = { jpeg: 'jpg', png: 'png', webp: 'webp', gif: 'gif', avif: 'avif' }
-const TAKES = 'Use a JPEG, PNG, WebP, GIF or AVIF picture.'
+const TAKES = 'Use a JPEG, PNG, WebP, GIF, AVIF or SVG picture.'
 
 export function readPicture(path: string) {
   if (!isAbsolute(path)) throw new Problem('invalid', 'Give the whole path of the file, starting with /.')
@@ -32,16 +33,21 @@ function tooBig(size: number) {
 export async function preparePicture(given: string, file: Buffer) {
   tooBig(file.length)
   const name = basename(given.replaceAll('\\', '/'), extname(given)).trim() || 'Picture'
+  const called = (data: Buffer, width: number, height: number, ending: string) => ({ id: `${slugFrom(name).slice(0, 60).replace(/-+$/, '') || 'picture'}-${mediaCheck(data)}-${width}x${height}.${ending}`, name, file: data })
   try {
+    if (isSvg(file)) {
+      const { file: data, width, height } = cleanSvg(file)
+      // It has to read as a drawing still.
+      await sharp(data).metadata()
+      return called(data, width, height, 'svg')
+    }
     const { format, compression, pages = 1 } = await sharp(file).metadata()
-    if (format === 'svg') throw new Problem('invalid', `SVG drawings go in the website’s code. ${TAKES}`)
     const kind = format === 'heif' && compression === 'av1' ? 'avif' : format
     const ending = ENDINGS[kind ?? '']
     if (!ending) throw new Problem('invalid', `Wiblet can’t use that kind of file. ${TAKES}`)
     // sharp leaves out everything but the picture unless it's asked, and that includes the place a photo was taken.
     const { data, info } = await sharp(file, { animated: pages > 1 }).autoOrient().resize({ width: WIDEST, height: WIDEST, fit: 'inside', withoutEnlargement: true }).toFormat(kind as 'jpeg').toBuffer({ resolveWithObject: true })
-    const height = info.pageHeight ?? info.height
-    return { id: `${slugFrom(name).slice(0, 60).replace(/-+$/, '') || 'picture'}-${mediaCheck(data)}-${info.width}x${height}.${ending}`, name, file: data }
+    return called(data, info.width, info.pageHeight ?? info.height, ending)
   } catch (error) {
     if (error instanceof Problem) throw error
     throw new Problem('invalid', `Wiblet can’t read that picture. ${TAKES}`)

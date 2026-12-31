@@ -493,7 +493,7 @@ export interface CollectionDescription extends PageDescription { item: string; t
  * A live website keeps the version it was built with, so the admin checks this first and leaves the website alone if they don't match.
  */
 export const BRIDGE_VERSION = 1
-export interface SiteDescription { name: string; pages: PageDescription[]; collections: CollectionDescription[]; /** The pictures from the library that its code uses. */ media?: string[]; plugins?: PluginDescription[]; /** What its own code needs set. */ settings?: SettingDescription[]; /** What's set about the whole website, as _site, and about each collection, as _ and its id. */ parts?: PageDescription[] }
+export interface SiteDescription { name: string; pages: PageDescription[]; collections: CollectionDescription[]; /** It can show an SVG from the library. Websites from before that can't. */ svg?: true; /** The pictures from the library that its code uses. */ media?: string[]; plugins?: PluginDescription[]; /** What its own code needs set. */ settings?: SettingDescription[]; /** What's set about the whole website, as _site, and about each collection, as _ and its id. */ parts?: PageDescription[] }
 export interface Release { version: string; publishedAt: string; by: string; content: Content; /** The last part of an entry's address, once it isn't the one in its id. */ slug?: string }
 
 /** Someone in the admin, and where they are: which page, and in which field's words. What they've highlighted goes from one letter to the other. */
@@ -530,6 +530,7 @@ const described = (fields: Fields): Fields => Object.fromEntries(Object.entries(
 
 export const describeSite = (site: Site): SiteDescription => ({
   name: site.name,
+  svg: true,
   pages: Object.entries(site.pages).map(([id, { title, path, fields, start, source }]) => ({ id, title, path, fields: described(fields), start, ...(source && { source }) })),
   collections: Object.values(site.collections ?? {}).map(({ id, title, item, path, titledBy, nested, fields, start }) => ({ id, title, item, path, titledBy, ...(nested && { nested }), fields: described(fields), start })),
   parts: Object.entries(site.parts ?? {}).map(([id, { title, path, fields, start, plugin }]) => ({ id, title, path, fields: described(fields), start, ...(plugin && { plugin }) })),

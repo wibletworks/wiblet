@@ -24,7 +24,7 @@ const isMediaChoice = (value: unknown): value is MediaChoice => isObject(value) 
 export const isStartPicture = (value: unknown): value is StartPicture => isObject(value) && typeof value.src === 'string' && typeof value.alt === 'string'
 export const hasPicture = (value: unknown): boolean => isStartPicture(value) || typeof value === 'object' && value !== null && Object.values(value).some(hasPicture)
 
-const MEDIA_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*-[0-9a-f]{12}-([1-9]\d{0,4})x([1-9]\d{0,4})\.(jpg|png|webp|gif|avif)$/
+const MEDIA_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*-[0-9a-f]{12}-([1-9]\d{0,4})x([1-9]\d{0,4})\.(jpg|png|webp|gif|avif|svg)$/
 /** A picture's id is also its file name. It holds a name, a check on what's in the file, and its size, so nothing has to look those up. */
 export const isMediaId = (id: string) => id.length <= 120 && MEDIA_ID.test(id)
 export function mediaSize(id: string) {
@@ -33,7 +33,9 @@ export function mediaSize(id: string) {
 }
 // Narrower copies, so a phone doesn't download what a desktop needs. Which ones exist follows from the id alone.
 const WIDTHS = [480, 960, 1600]
-const narrower = (id: string) => (id.endsWith('.gif') ? [] : WIDTHS.filter((width) => width < mediaSize(id).width))
+/** A drawing, which is sharp at any size. Whoever makes a preview of a shared page can't show one. */
+export const isDrawing = (id: string) => id.endsWith('.svg')
+const narrower = (id: string) => (id.endsWith('.gif') || isDrawing(id) ? [] : WIDTHS.filter((width) => width < mediaSize(id).width))
 const copyName = (id: string, width: number) => id.replace(/\.([a-z]+)$/, `.${width}.$1`)
 /** The files that hold a picture: itself first, then its narrower copies. */
 export const mediaFiles = (id: string) => [id, ...narrower(id).map((width) => copyName(id, width))]

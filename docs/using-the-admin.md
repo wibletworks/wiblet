@@ -237,8 +237,9 @@ An entry can’t be taken down or deleted by itself while others are under it. T
 
 To put one on a page, open the page and find its picture field. **Choose from media** picks one you already have, and **Add a picture** takes one from your computer. Then fill in **What it shows**, for people who can’t see it and for search engines.
 
-- Use JPEG, PNG, WebP, GIF or AVIF files, up to 20 MB each. An iPhone’s HEIC photos have to be saved as JPEG first.
+- Use JPEG, PNG, WebP, GIF, AVIF or SVG files, up to 20 MB each, or 2 MB for an SVG. An iPhone’s HEIC photos have to be saved as JPEG first.
 - Wiblet keeps a copy that’s 2400 pixels at most, so keep your own originals. It removes details such as where a photo was taken.
+- An SVG, such as a logo, stays sharp at any size. It can also hold scripts, so Wiblet writes it again with only what draws. Scripts, animations, links, fonts and anything that it would load from elsewhere are gone. Apps that show a shared page can’t show one, so choose a JPEG or a PNG for that.
 - A page can start with a picture from the website’s code. Replace it, or publish it as it is.
 - Visitors can only see a picture once a page that uses it is published. Take the page down and the picture goes too.
 - You can delete a picture that nothing uses, unless the website’s code starts a page with it. It stays under **Deleted**, where you can bring it back.

@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { CollectionDescription, Content, Field, Fields, Local, PageDescription, Part, PluginDescription, Release, SiteDescription, Tool } from 'wiblet'
-import { aboutCollection, aboutPage, asKept, everyField, hasPicture, isContent, isMany, isSafeHref, isSeo, isSlug, isStartPicture, itemFields, mediaAt, mediaIn, mediaSize, publishProblems, readablePath, richIn, sameContent, shapeProblems, shorten, slugFrom, tidy, withStarts, type ContentProblem } from 'wiblet/content'
+import { aboutCollection, aboutPage, asKept, everyField, hasPicture, isContent, isDrawing, isMany, isSafeHref, isSeo, isSlug, isStartPicture, itemFields, mediaAt, mediaIn, mediaSize, publishProblems, readablePath, richIn, sameContent, shapeProblems, shorten, slugFrom, tidy, withStarts, type ContentProblem } from 'wiblet/content'
 import type { SecretState } from 'wiblet/secrets'
 import { mediaCheck, type openMedia } from 'wiblet/media'
 import { above, inReadingOrder, isNest, ORDER, UNDER, underOf } from 'wiblet/nest'
@@ -106,10 +106,10 @@ export interface VersionSummary { version: string; publishedAt: string; by: stri
 export type Item = PageDescription & { collection?: CollectionDescription; /** It's what's set about the website or a collection, or the words of a part of a plugin. */ part?: true; plugin?: Part['plugin'] }
 
 /** Puts each picture file that the code starts a slot with into the library, so from then on it's a picture like any other. */
-async function startFromLibrary(context: Context, website: Website, title: string, codeVersion: number, value: unknown): Promise<unknown> {
-  if (Array.isArray(value)) return Promise.all(value.map((one) => startFromLibrary(context, website, title, codeVersion, one)))
+async function startFromLibrary(context: Context, website: Website, title: string, codeVersion: number, value: unknown, svg: boolean): Promise<unknown> {
+  if (Array.isArray(value)) return Promise.all(value.map((one) => startFromLibrary(context, website, title, codeVersion, one, svg)))
   if (typeof value !== 'object' || !value) return value
-  if (!isStartPicture(value)) return Object.fromEntries(await Promise.all(Object.entries(value).map(async ([name, one]) => [name, await startFromLibrary(context, website, title, codeVersion, one)])))
+  if (!isStartPicture(value)) return Object.fromEntries(await Promise.all(Object.entries(value).map(async ([name, one]) => [name, await startFromLibrary(context, website, title, codeVersion, one, svg)])))
   const { store, media, startPictures } = context
   // One that's from the library already.
   const own = mediaAt(value.src)
@@ -126,6 +126,7 @@ async function startFromLibrary(context: Context, website: Website, title: strin
       // A build adds eight characters of its own to a file's name.
       const name = value.src.startsWith('data:') ? 'Picture' : decodeURIComponent(value.src.split('?')[0]!).replace(/^(\/assets\/.+)-[\w-]{8}(\.\w+)$/, '$1$2')
       const picture = await preparePicture(name, given)
+      if (isDrawing(picture.id) && !svg) throw new Problem('invalid', `The website ${TOO_OLD}`)
       if (!store.media(picture.id)) {
         media.write(picture.id, picture.file)
         await makeCopies(media, picture.id)
@@ -149,9 +150,9 @@ export async function look(context: Context) {
   const { store, media, website, deploys } = context
   let status: WebsiteStatus = { url: website.url, on: true }
   let here: Local | undefined
-  const start = async (from: Website, { pages, collections = [], parts = [] }: SiteDescription, codeVersion: number) => { for (const one of [...pages, ...collections, ...parts]) {
+  const start = async (from: Website, { pages, collections = [], parts = [], svg }: SiteDescription, codeVersion: number) => { for (const one of [...pages, ...collections, ...parts]) {
     const given = Object.entries(one.fields).map(([name, field]) => [name, isSetting(field) ? field.start : one.start[name]] as const).filter(([, says]) => hasPicture(says)).map(([name, says]) => [name, markOf(asKept(one.fields[name]!, says))])
-    one.start = { ...await startFromLibrary(context, from, one.title, codeVersion, one.start) as Content, ...(given.length && { [GIVEN]: JSON.stringify(Object.fromEntries(given)) }) }
+    one.start = { ...await startFromLibrary(context, from, one.title, codeVersion, one.start, !!svg) as Content, ...(given.length && { [GIVEN]: JSON.stringify(Object.fromEntries(given)) }) }
     for (const [name, field] of Object.entries(one.fields)) if (isSetting(field) && Object.hasOwn(one.start, name)) field.start = one.start[name]
   } }
   const draft = await deploys?.site()
@@ -492,6 +493,7 @@ const sameRevision = (mine: number, theirs: number) => {
 }
 export const toFix = ({ store }: Context, page: Pick<Item, 'id' | 'fields'>, draft: Content, /** One that isn't live, and may be soon. */ soon = (_: string) => false): ContentProblem[] => {
   const problems = publishProblems(page.fields, draft, { entry: (id) => !!store.live(id) || soon(id), media: (id) => { const found = store.media(id); return !!found && !found.deletedAt } })
+  for (const name of ['seo_picture', 'site_picture']) { const { id } = (draft[name] ?? {}) as { id?: string }; if (id && isDrawing(id) && page.fields[name]) problems.push({ field: name, message: 'Apps that show a shared page can’t show an SVG. Choose a JPEG or a PNG for this.' }) }
   if (page.id === SITE) {
     if (String(draft.site_titles ?? '').trim() && !String(draft.site_titles).includes('{page}')) problems.push({ field: 'site_titles', message: 'Put {page} in it, or every page gets the same title.' })
     for (const [index, { address }] of (draft.site_profiles as { address: string }[] ?? []).entries()) if (address.trim() && !/^https?:\/\/\S+$/i.test(address.trim())) problems.push({ field: `site_profiles.${index}.address`, message: 'Start the address with https://.' })
@@ -564,8 +566,11 @@ function mediaRow({ store }: Context, id: string) {
   return row
 }
 
-async function addPicture({ media, store, by }: Context, called: string, bytes: Buffer) {
+const TOO_OLD = 'was built with an older Wiblet that can’t show an SVG. Update Wiblet in its code first, or use a PNG.'
+async function addPicture(context: Context, called: string, bytes: Buffer) {
+  const { media, store, by } = context
   const { id, name, file } = await preparePicture(called, bytes)
+  if (isDrawing(id)) { const { site } = await look(context); if (site && !site.svg) throw new Problem('invalid', `The website ${TOO_OLD}`) }
   media.write(id, file)
   await makeCopies(media, id)
   store.addMedia(id, name, file.length, by)
@@ -679,6 +684,7 @@ async function goLive(context: Context, item: Item, content: Content, old: strin
 /** Tries it out, and then has the website show it. */
 async function release(context: Context, page: string, content: Content) {
   const one: Release = { version: randomUUID(), publishedAt: new Date().toISOString(), by: context.by, content, ...movedTo(context, page) }
+  if (!context.store.liveSite()?.svg && mediaIn(content).some(isDrawing)) throw new Problem('invalid', `The live website ${TOO_OLD} If the code in Wiblet is newer, put that live first.`)
   await context.deploys?.drawing.tryOut(page, content, one.slug)
   for (const id of new Set(mediaIn(content))) await sendMedia(context.website, context.media, id)
   context.store.addVersion(page, one)
@@ -829,6 +835,7 @@ export const publishEarly = (context: Context, page: string, revision: number, s
   const now = await open(context, page, true)
   if (!now.waits || store.live(page) || onLive(store, now.page) || now.revision !== revision || toFix(context, now.page, now.draft, soon).length) return
   const one: Release = { version: randomUUID(), publishedAt: new Date().toISOString(), by: context.by, content: toKeep(store, now.page, now.draft), ...movedTo(context, page) }
+  if (!store.liveSite()?.svg && mediaIn(one.content).some(isDrawing)) return
   for (const id of new Set(mediaIn(one.content))) await sendMedia(website, media, id)
   await website.publishEarly(page, one)
   return { arrived: () => { store.addVersion(page, one); store.setLive(page, one); wentLive(context, one.content.seo_hidden === true ? [] : [livePath(store, now.page)]) }, takeBack: () => website.takeDown(page) }
@@ -1483,7 +1490,7 @@ export const operations = {
   }),
   add_media: operation({
     title: 'Add a picture',
-    description: 'Adds a JPEG, PNG, WebP, GIF or AVIF picture to the library, from its bytes, or from a file if the admin runs on the same computer as you. Wiblet turns it the right way up, makes it 2400 pixels at most, and removes details such as where it was taken. To show it, put its id in a media field with save_draft.',
+    description: 'Adds a JPEG, PNG, WebP, GIF, AVIF or SVG picture to the library, from its bytes, or from a file if the admin runs on the same computer as you. Wiblet turns it the right way up, makes it 2400 pixels at most, and removes details such as where it was taken. From an SVG it keeps only what draws, so scripts, animations, links and anything that it loads from elsewhere are gone. To show it, put its id in a media field with save_draft.',
     input: {
       path: z.string().optional().describe('The whole path of the file on the computer that runs the admin. Use this when the admin’s address is localhost'),
       data: z.string().optional().describe('The file’s bytes in base64, when there is no path'),
