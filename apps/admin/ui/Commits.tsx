@@ -2,7 +2,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import type { Build, CommitRow, Deploys } from '../src/deploys.ts'
 import { call, type Answer, type ApiError } from './api.ts'
-import { ago, count, Copy, exactly, Fact, Icon, Initials, Notice, Who } from './parts.tsx'
+import { Addresses, ago, count, Copy, exactly, Fact, Icon, Initials, Notice, Who } from './parts.tsx'
 import { pagePath } from './PagesTable.tsx'
 import { Table, type Column } from './Table.tsx'
 
@@ -194,7 +194,9 @@ export function Commit({ commit, now, act, busy, failure }: { commit: string; no
 /** What a commit does to the admin and the draft website, before anyone brings it in. */
 function Effect({ about, row }: { about: Answer<'get_commit'> | undefined; row: CommitRow }) {
   const names = (all: { title: string }[]) => all.map(({ title }) => `“${title}”`).join(', ')
-  if (row.inWiblet) return <p>It’s in Wiblet now, so this admin and the draft website have its pages and fields.{!row.live && ' Look at the draft website first. Visitors still have the version before.'}</p>
+  const off = row.live ? [] : about?.would?.takesOff ?? []
+  const loses = off.length > 0 && <div className="takes-off"><strong><Icon name="warning" /> Takes {count(off.length, 'page')} off your live website once you publish it</strong><p>Visitors get “not found” there{off.some(({ back }) => back) ? ', unless you publish what’s waiting at those addresses along with it' : ''}.</p><Addresses all={off} /></div>
+  if (row.inWiblet) return <><p>It’s in Wiblet now, so this admin and the draft website have its pages and fields.{!row.live && ' Look at the draft website first. Visitors still have the version before.'}</p>{loses}</>
   if (!about) return <p aria-busy="true">Looking at what it changes…</p>
   const { would, fromHere } = about
   const back = !row.isNew
@@ -202,6 +204,7 @@ function Effect({ about, row }: { about: Answer<'get_commit'> | undefined; row: 
   const changed = fromHere?.pages.filter(({ id }) => !would?.adds.some((one) => one.id === id)) ?? []
   const some = changed.length > 4 ? `${changed.slice(0, 3).map(({ title }) => title).join(', ')} and ${changed.length - 3} more` : changed.map(({ title }) => title).join(', ')
   return <>
+    {loses}
     <ul className="does">
       {!!would?.takesAway.length && line('takes', 'warning', <>{names(would.takesAway)} {would.takesAway.length === 1 ? 'leaves' : 'leave'} the admin until you bring in a commit that has {would.takesAway.length === 1 ? 'it' : 'them'}</>)}
       {would?.hides.map(({ id, title, fields }) => line(`hides ${id}`, 'warning', <>“{title}” won’t show {fields.join(', ')}</>))}

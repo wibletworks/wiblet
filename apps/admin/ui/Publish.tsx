@@ -8,7 +8,7 @@ import { editPath, pagePath } from './PagesTable.tsx'
 import { FIELD, pathsOf } from './page-typing.ts'
 import { Picture } from './Picture.tsx'
 import { ready } from './Preview.tsx'
-import { ago, Art, count, exactly, Fact, Icon, Notice, Opens, OutOfDate, useLook, websiteTrouble, Who } from './parts.tsx'
+import { Addresses, ago, Art, count, exactly, Fact, Icon, Notice, Opens, OutOfDate, useLook, websiteTrouble, Who } from './parts.tsx'
 
 type Waiting = Answer<'waiting_changes'>
 type Site = Answer<'list_pages'> | undefined
@@ -58,6 +58,8 @@ function WaitingChanges({ deploys, onServer, seeing, go, site }: { deploys: Depl
   const [failure, setFailure] = useState<ApiError>()
   const [busy, setBusy] = useState<'publish' | 'undo' | 'toss'>()
   const [asking, setAsking] = useState(false)
+  /** The addresses that someone was shown, and pressed Publish. */
+  const [sure, setSure] = useState<string>()
   /** The list as it was when someone pressed Publish, so that each row can say where it's got to. */
   const [held, hold] = useState<Waiting>()
   /** The publish that someone just did here. */
@@ -103,8 +105,11 @@ function WaitingChanges({ deploys, onServer, seeing, go, site }: { deploys: Depl
   const going = changes.filter((one) => goes(one))
   const toFix = changes.filter((one) => one.problems.length)
   const all = going.length + (takesCode ? 1 : 0)
+  /** What visitors can open now and couldn't after this. What goes along may have some of the addresses. */
+  const lost = takesCode ? code.takesOff.filter(({ back }) => !going.some(({ id }) => id === back)) : []
+  const keepable = lost.filter(({ back }) => back && byId.has(back))
   const act = (what: 'publish' | 'undo' | 'toss', work: Promise<Waiting>) => { setBusy(what); setFailure(undefined); work.then((answer) => { if (what !== 'toss') { first.current.clear(); everything(); ticks = { chosen: {}, only: undefined, tossed: [] }; setDid(what === 'publish' ? (answer.publishing ?? answer.last)?.id : undefined) } take(answer) }, setFailure).finally(() => { setBusy(undefined); setAsking(false); hold(undefined) }) }
-  const publish = (withCode = takesCode) => { hold(now); send(withCode); act('publish', call('publish_changes', { ...(withCode && { build: code!.build }), pages: going.map(({ id, revision }) => ({ page: id, revision })) })) }
+  const publish = (withCode = takesCode) => { hold(now); send(withCode); act('publish', call('publish_changes', { ...(withCode && { build: code!.build }), pages: going.map(({ id, revision }) => ({ page: id, revision })), ...(withCode && lost.length > 0 && { takes_off: lost.length }) })) }
   /** Where a row has got to, while it all goes live. The code goes first, because the pages need it. */
   const got = (id: string, on: boolean): ReactNode => {
     if (busy !== 'publish') return undefined
@@ -118,7 +123,9 @@ function WaitingChanges({ deploys, onServer, seeing, go, site }: { deploys: Depl
   const firstTime = !!code?.first
   const nothing = !code && !changes.length
 
-  const button = <button type="button" className="button main" disabled={!all || !!busy || !!publishing || !website.on} onClick={() => publish()}>{busy === 'publish' || publishing ? 'Publishing…' : firstTime && takesCode ? 'Put the website live' : all ? `Publish ${count(all, 'change')}` : 'Nothing ticked'}</button>
+  const cannot = !all || !!busy || !!publishing || !website.on
+  const button = lost.length > 0 && !busy && !publishing && sure === which(lost) ? <div className="sure" role="alertdialog" aria-label={`Take ${count(lost.length, 'page')} off the live website`}><button type="button" className="button stop" autoFocus disabled={cannot} onClick={() => publish()}>Take {lost.length === 1 ? 'it' : `all ${lost.length}`} off and publish</button><button type="button" className="button" onClick={() => setSure(undefined)}>Cancel</button></div>
+    : <button type="button" className="button main" disabled={cannot} onClick={() => (lost.length ? setSure(which(lost)) : publish())}>{busy === 'publish' || publishing ? 'Publishing…' : firstTime && takesCode ? 'Put the website live' : all ? `Publish ${count(all, 'change')}` : 'Nothing ticked'}</button>
 
   const tick = (id: string, on: boolean) => choose({ ...chosen, [id]: on })
   const flip = (id: string) => setOpen((was) => { const next = new Set(was); if (!next.delete(id)) next.add(id); return next })
@@ -197,7 +204,8 @@ function WaitingChanges({ deploys, onServer, seeing, go, site }: { deploys: Depl
           warns={<>
             {codeStuck && <p className="trouble">{list(code.problems!.map(({ path }) => path))} {code.problems!.length === 1 ? 'fails' : 'fail'} on the draft website with this code. {code.problems![0]!.message} The live website tries every page itself first, and stays as it is if one fails there too.</p>}
             {code.goesBack && <p className="trouble">This is older than what’s live. Visitors lose {count(code.goesBack.length, 'commit')}: {list(code.goesBack.slice(0, 3).map(({ message }) => `“${message}”`))}{code.goesBack.length > 3 && ' and more'}.</p>}
-            {code.takesAway.length > 0 && <p className="trouble">It doesn’t have {list(code.takesAway.map(({ title }) => `“${title}”`))}. Visitors get “not found” there. What {code.takesAway.length === 1 ? 'it says' : 'they say'} is kept, and comes back with the code.</p>}
+            {lost.length > 0 && <p className="trouble">It takes {count(lost.length, 'page')} off the live website.</p>}
+            {!lost.length && code.takesAway.length > 0 && <p className="trouble">It doesn’t have {list(code.takesAway.map(({ title }) => `“${title}”`))}. Visitors get “not found” there. What {code.takesAway.length === 1 ? 'it says' : 'they say'} is kept, and comes back with the code.</p>}
             {code.hides.map(({ id, title, fields }) => <p key={id} className="trouble">“{title}” no longer shows {list(fields)}. The words are kept.</p>)}
           </>}>
           {code.adds.length > 0 && <p>Adds {list(code.adds.map(({ title }) => `“${title}”`))}.</p>}
@@ -217,6 +225,11 @@ function WaitingChanges({ deploys, onServer, seeing, go, site }: { deploys: Depl
          {toFix.length > 0 && <li data-bad><Icon name="warning" /> {toFix.length === 1 ? '1 page needs' : `${toFix.length} pages need`} fixing first</li>}
          {kept > 0 && <li><Icon name="history" /> {count(kept, 'page')} {kept === 1 ? 'keeps' : 'keep'} waiting</li>}
        </ul>
+       {lost.length > 0 && busy !== 'publish' && <div className="takes-off">
+         <strong><Icon name="warning" /> Takes {count(lost.length, 'page')} off your live website</strong>
+         <p>Visitors get “not found” there{keepable.length > 0 ? keepable.length === lost.length ? '. They’re waiting here too, so tick them to keep them' : `. ${keepable.length} of them ${keepable.length === 1 ? 'is' : 'are'} waiting here too, so tick ${keepable.length === 1 ? 'it' : 'them'} to keep ${keepable.length === 1 ? 'it' : 'them'}` : ''}.</p>
+         <Addresses all={lost} />
+       </div>}
        {busy === 'publish' ? <div role="status" tabIndex={-1} ref={grab}><strong>{sending && !publishing?.pages.length ? 'Putting the code live…' : 'Publishing the pages…'}</strong><div className="bar"><span style={{ width: `${Math.max(5, (publishing ? publishing.pages.length + (publishing.code && publishing.pages.length ? 1 : 0) : 0) / (going.length + (sending ? 1 : 0)) * 100)}%` }} /></div></div> : button}
        <p className="help">{busy === 'publish' ? 'Each one is tried out first. Visitors see the old version until it’s ready.' : firstTime ? 'You can change anything afterwards.' : 'You can undo it in one go.'}</p>
        {last?.canUndo && !busy && <p className="help">{last.by} published {goneLive(last)}, {ago(last.at)}.</p>}
@@ -227,6 +240,8 @@ function WaitingChanges({ deploys, onServer, seeing, go, site }: { deploys: Depl
   </>
 }
 
+/** Which addresses someone said yes to. Another list asks again. */
+const which = (all: { path: string }[]) => all.map(({ path }) => path).join(' ')
 /** What's different, in a few words. */
 const what = ({ kind, fields }: ChangeWaiting) => (kind === 'new' ? 'New' : kind === 'back' ? 'Taken down before' : fields.length < 4 ? `${list(fields.map(({ label }) => label))} changed` : `${fields.length} things changed`)
 

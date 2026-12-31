@@ -806,6 +806,13 @@ tr:is(:hover, :focus-within, [data-ticked]) .to-edit .button { opacity: 1; }
 .rest .actions { flex-wrap: wrap; }
 .rest .picture-of { display: block; }
 .shown-now { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.takes-off { display: grid; gap: 6px; padding: 12px 14px; border-radius: var(--radius-panel); background: var(--stop-wash); }
+.takes-off strong { display: flex; gap: 8px; font-weight: 600; }
+.takes-off strong .icon { flex: none; width: 16px; height: 16px; margin-top: 3px; color: var(--stop); }
+.takes-off .plain { justify-self: start; }
+.gone { display: grid; gap: 2px; }
+.gone li, .sum .gone li { display: flex; flex-wrap: wrap; gap: 0 8px; min-width: 0; overflow-wrap: anywhere; }
+.does + .takes-off, p + .takes-off, .takes-off + .does { margin-top: 14px; }
 .sum .bar { height: 5px; margin-top: 10px; border-radius: 3px; background: color-mix(in srgb, var(--ink) 10%, transparent); overflow: hidden; }
 .sum .bar span { display: block; height: 100%; background: var(--action); transition: width .5s ease-out; }
 

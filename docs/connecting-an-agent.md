@@ -69,7 +69,7 @@ To change a page, call these in order:
 3. `save_draft` with that `revision`, and only the fields to change.
 4. `publish_page` with the `revision` that `save_draft` gave back.
 
-To put several changes live, or newer code with its pages, use `waiting_changes` and then `publish_changes`.
+To put several changes live, or newer code with its pages, use `waiting_changes` and then `publish_changes`. If the code would take addresses off the live website, it goes live only once the agent says how many with `takes_off`, and `code.takesOff` lists them. Have it ask you first.
 
 | Tool | What it does | Visitors see it |
 | --- | --- | --- |

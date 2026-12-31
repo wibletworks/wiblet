@@ -18,7 +18,7 @@ import { overview } from './overview.ts'
 import type { People } from './people.ts'
 import { reaches, type Level } from './access.ts'
 import { Problem } from './problem.ts'
-import { compareCode, countWaiting, pagesWaiting, publishChanges, undoPublish, waiting, wasTakenDown, wentLive as listPublishes } from './publishing.ts'
+import { compareCode, countWaiting, sayTakesOff, takesOff, pagesWaiting, publishChanges, undoPublish, waiting, wasTakenDown, wentLive as listPublishes } from './publishing.ts'
 import { recall } from './shared.ts'
 import type { SeoCheck, SeoItem } from './seo.ts'
 import type { MediaRow, Store } from './store.ts'
@@ -203,6 +203,15 @@ export function livePath(store: Store, item: Item, /** What visitors are about t
   const there = onLive(store, item)
   if (!there || !item.collection) return there?.path ?? item.path
   return pathOf(store, there as CollectionDescription, item.id, (id) => { const one = id === item.id ? content : store.live(id)?.content; const under = underOf(one); return under !== undefined && store.live(under) ? under : undefined })
+}
+/** Every address that visitors would find with this code, with what's published now. */
+export function openAddresses(store: Store, site: SiteDescription): { id: string; title: string; path: string }[] {
+  const under = (id: string) => { const one = underOf(store.live(id)?.content); return one !== undefined && store.live(one) ? one : undefined }
+  return [
+    // A page that's only code is always there, and the others once they're published.
+    ...site.pages.filter((one) => !Object.keys(one.fields).length || store.live(one.id)).map(({ id, title, path }) => ({ id, title, path })),
+    ...(site.collections ?? []).flatMap((one) => store.entries(one.id).filter(({ id }) => store.live(id)).map(({ id }) => ({ id, title: String(store.live(id)!.content[one.titledBy] ?? '').trim() || id, path: pathOf(store, one, id, under) }))),
+  ]
 }
 /** What a list says that the code in Wiblet has no place for: whole sections, and fields inside its items. */
 function unseen(there: Field, here: Field | undefined, value: unknown) {
@@ -717,6 +726,7 @@ const collection = z.string().describe('The id of a collection, from list_pages'
 const entry = z.string().describe('The id of an entry, such as "posts/first-post"')
 const media = z.string().describe('The id of a picture, from list_media')
 const dashboard = z.string().describe('The id of a dashboard from list_dashboards')
+const takesOffInput = z.number().int().optional().describe('How many addresses it takes off the live website, once whoever you work for knows which ones and wants that. Left out, it goes live only if there are none')
 const revision = z.number().int().describe('The revision you last read. If the draft has changed since, you may be told to read it again')
 
 export const operations = {
@@ -921,15 +931,15 @@ export const operations = {
   }),
   waiting_changes: operation({
     title: 'Show what’s waiting to go live',
-    description: 'Gives everything that visitors don’t see yet, code and content together. changes lists each page and entry with what differs in a few words, what has to be fixed first, and needs, the entries that have to go live with it. code is there on a server when the code in Wiblet isn’t live: its commits, the pages it adds, the ones it takesAway, and hides, the words on live pages that it has no place for. goesBack lists commits that visitors would lose, because the code in Wiblet is older. needsCode on a change says that it can only go live with that code. last is the last time that someone published. Redirects, taking a page down and deleting an entry work at once, so they’re never in here.',
+    description: 'Gives everything that visitors don’t see yet, code and content together. changes lists each page and entry with what differs in a few words, what has to be fixed first, and needs, the entries that have to go live with it. code is there on a server when the code in Wiblet isn’t live: its commits, the pages it adds, the ones it takesAway, and hides, the words on live pages that it has no place for. takesOff lists every address that visitors can open now and would get “not found” at: back is the change in changes that has the same address, so publishing it along keeps it there, and now is where the same page would be. goesBack lists commits that visitors would lose, because the code in Wiblet is older. needsCode on a change says that it can only go live with that code. last is the last time that someone published. Redirects, taking a page down and deleting an entry work at once, so they’re never in here.',
     input: {},
     reads: true,
     run: (context) => waiting(context),
   }),
   publish_changes: operation({
     title: 'Put several changes live at once',
-    description: 'Publishes the pages that you give, and the code in Wiblet if you give its build, both from waiting_changes. The code goes first, and if it can’t go live, nothing does. The first time a website goes live, give the build and every page. Each page is tried out before it’s published. One that can’t go live stays as it was, without stopping the others, and left says why. If publishing is still there in the answer, it’s going on by itself, so look at waiting_changes again. undo_publish takes all of it back.',
-    input: { build: z.string().optional().describe('code.build from waiting_changes, to put that code live too'), pages: z.array(z.object({ page, revision })).max(1000).describe('The id and revision of each change, from waiting_changes') },
+    description: 'Publishes the pages that you give, and the code in Wiblet if you give its build, both from waiting_changes. The code goes first, and if it can’t go live, nothing does. The first time a website goes live, give the build and every page. If the code takes off addresses that visitors can open now, and no page that goes along has them, nothing goes live until you say so with takes_off. Tell whoever you work for which ones, and ask before you do. Each page is tried out before it’s published. One that can’t go live stays as it was, without stopping the others, and left says why. If publishing is still there in the answer, it’s going on by itself, so look at waiting_changes again. undo_publish takes all of it back.',
+    input: { build: z.string().optional().describe('code.build from waiting_changes, to put that code live too'), pages: z.array(z.object({ page, revision })).max(1000).describe('The id and revision of each change, from waiting_changes'), takes_off: takesOffInput },
     goesLive: true,
     run: (context, input) => publishChanges(context, input),
   }),
@@ -1306,7 +1316,7 @@ export const operations = {
   get_commit: operation({
     onServer: true,
     title: 'Show what one commit changes',
-    description: 'Gives the files that a commit changed in the website’s folder, with howMany there are and how many it changed outside, and pages, the ones whose own file is among them. Other pages may change too, through files that they share. would says which pages and fields Wiblet would gain and lose by bringing it in, compared with the code that’s in Wiblet now. It’s left out for a commit that hasn’t been built. fromHere has everything between the commit in Wiblet and this one: ahead is how many commits come with it, behind is how many it takes back, and pages are the ones whose own file is different. files is left out for one that’s too old to know.',
+    description: 'Gives the files that a commit changed in the website’s folder, with howMany there are and how many it changed outside, and pages, the ones whose own file is among them. Other pages may change too, through files that they share. would says which pages and fields Wiblet would gain and lose by bringing it in, compared with the code that’s in Wiblet now, and its takesOff has the addresses that visitors can open now and couldn’t once this code is live. It’s left out for a commit that hasn’t been built. fromHere has everything between the commit in Wiblet and this one: ahead is how many commits come with it, behind is how many it takes back, and pages are the ones whose own file is different. files is left out for one that’s too old to know.',
     input: { commit: z.string().describe('From commits in deploys, at least its first 7 letters, or "newest"') },
     reads: true,
     run: async (context, input) => {
@@ -1318,14 +1328,14 @@ export const operations = {
       const { commit, message, author, committedAt } = found
       const inside = files?.filter(({ path }) => !folder || path.startsWith(`${folder}/`))
       const pagesIn = (paths: string[] = []) => { const touched = new Set(paths); return ((its ?? site)?.pages ?? []).filter(({ source }) => source && (touched.has(source) || touched.has(`${folder}/${source}`))).map(({ id, title, path }) => ({ id, title, path })) }
-      return { commit, message, author, committedAt, ...(files && inside && { files: inside.slice(0, 200), howMany: inside.length, outside: files.length - inside.length }), pages: pagesIn(files?.map(({ path }) => path)), ...(apart && { fromHere: { ahead: apart.ahead, behind: apart.behind, pages: pagesIn(apart.files) } }), ...(its && site && { would: compareCode(context.store, site, its, true) }) }
+      return { commit, message, author, committedAt, ...(files && inside && { files: inside.slice(0, 200), howMany: inside.length, outside: files.length - inside.length }), pages: pagesIn(files?.map(({ path }) => path)), ...(apart && { fromHere: { ahead: apart.ahead, behind: apart.behind, pages: pagesIn(apart.files) } }), ...(its && site && { would: { ...compareCode(context.store, site, its, true), takesOff: await takesOff(context, its, site) } }) }
     },
   }),
   bring_in_commit: operation({
     onServer: true,
     title: 'Bring a commit into Wiblet',
     description: 'Has the admin and the draft website go to another commit of the branch together, newer or older. From then on, the pages and fields here are the ones in that code. If it was built before, that takes seconds, and otherwise it’s built first, so look at deploys to see how it went. If it doesn’t build, everything stays as it was. Nothing changes for visitors until publish_changes, and nothing that people wrote is lost: what the code has no place for is kept for when it does.',
-    input: { commit: z.string().describe('From commits in deploys, at least its first 7 letters, or "newest"'), check: z.boolean().optional().describe('Changes nothing, and says in would which pages and fields Wiblet would gain and lose. It can only tell for a commit that has been built') },
+    input: { commit: z.string().describe('From commits in deploys, at least its first 7 letters, or "newest"'), check: z.boolean().optional().describe('Changes nothing, and says in would which pages and fields Wiblet would gain and lose, and in its takesOff which addresses visitors would lose once it’s live. It can only tell for a commit that has been built') },
     run: async (context, input) => {
       const deploys = deploysOf(context)
       const { site } = await look(context)
@@ -1333,7 +1343,7 @@ export const operations = {
       if (!found) throw new Problem('not_found', 'The branch has no commit like that. deploys lists the ones it has.')
       const next = deploys.siteOf(found.commit)
       if (!input.check) deploys.bringIn(found.commit, context.by)
-      return { ...await deploys.state(!!context.owner), ...(next && site && { would: compareCode(context.store, site, next, true) }) }
+      return { ...await deploys.state(!!context.owner), ...(next && site && { would: { ...compareCode(context.store, site, next, true), takesOff: await takesOff(context, next, site) } }) }
     },
   }),
   connect_repository: operation({
@@ -1360,10 +1370,10 @@ export const operations = {
   put_live: operation({
     onServer: true,
     title: 'Put a build live',
-    description: 'To put the code in Wiblet live, use publish_changes, which takes its pages with it. This is for another build. Puts a build in front of visitors, exactly as it is on the draft website. It has to draw every published page first, or the live website stays as it was. An older build goes back to how the code was then. The content stays as it is either way.',
-    input: { build: z.string().describe('The id of a build, from deploys') },
+    description: 'To put the code in Wiblet live, use publish_changes, which takes its pages with it. This is for another build. Puts a build in front of visitors, exactly as it is on the draft website. If it takes off addresses that visitors can open now, it doesn’t go live until you say so with takes_off. It has to draw every published page first, or the live website stays as it was. An older build goes back to how the code was then. The content stays as it is either way.',
+    input: { build: z.string().describe('The id of a build, from deploys'), takes_off: takesOffInput },
     goesLive: true,
-    run: async (context, input) => { const deploys = deploysOf(context); await deploys.putLive(input.build, context.by); context.seo.soon(); return deploys.state(!!context.owner) },
+    run: async (context, input) => { const deploys = deploysOf(context); const its = deploys.siteOfBuild(input.build); if (its) sayTakesOff(await takesOff(context, its), input.takes_off); await deploys.putLive(input.build, context.by); context.seo.soon(); return deploys.state(!!context.owner) },
   }),
   list_secrets: operation({
     title: 'List the website’s secrets',

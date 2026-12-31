@@ -39,6 +39,17 @@ test('pages in the code become entries, and visitors never miss one', async (t) 
   await it.admin.deploys!.idle()
   await ask('save_entries', { collection: 'guides', entries: [{ slug: 'start', content: { title: 'Start' } }, { slug: 'first', under: 'start', content: { title: 'First, in Wiblet' } }, { slug: 'second', under: 'start', content: { title: 'Second' } }] })
 
+  // Without the entry that has the same address, the code would take it off the live website. So that takes saying it.
+  const waits = await ask('waiting_changes')
+  assert.deepEqual(waits.code.takesOff, [{ id: 'first', title: 'First', path: '/guides/first', back: 'guides/first' }])
+  assert.deepEqual((await ask('get_commit', { commit: 'newest' })).would.takesOff, waits.code.takesOff)
+  for (const input of [{ build: waits.code.build, pages: [] }, { build: waits.code.build, pages: [], takes_off: 2 }]) {
+    const { status, body } = await me.post('publish_changes', input)
+    assert.deepEqual([status, /takes 1 page off the live website.*\/guides\/first\. Nothing has gone live/.test(body.message)], [422, true])
+  }
+  assert.match((await me.post('put_live', { build: waits.code.build })).body.message, /takes 1 page off/)
+  assert.match(await (await fetch(`${live.url}/guides/first`)).text(), /From the code/)
+
   const answers = new Set<string>()
   let looking = true
   const visitor = (async () => { while (looking) { const response = await fetch(`${live.url}/guides/first`); const html = await response.text(); answers.add(response.status !== 200 ? `${response.status}` : html.includes('From the code') ? 'old' : /<p>.*<\/p>/.exec(html)![0]) } })()
