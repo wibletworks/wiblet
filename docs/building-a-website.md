@@ -296,7 +296,7 @@ export default definePage({
 - **`title` and `help`** are what people see when they choose one, and `start` is what a new one says.
 - **A section can hold a list,** but not sections of its own. No field in one can be called `section`.
 - **To draw something around each one,** go through them yourself: `content.sections.map(({ section, content, component: Component }, index) => <Component key={index} content={content} />)`.
-- **The name in `of` ties what people wrote to its kind,** so keep it. If you take a kind out of the code, the sections of that kind go: visitors stop seeing them at once, and the next change to the page drops them from its draft. **History** still has each version that was live, for when the kind is back.
+- **The name in `of` ties what people wrote to its kind,** so keep it. If you take a kind out of the code, the sections of that kind go: visitors and the admin stop showing them. The page’s draft keeps what they say, in its place, for when the kind is back.
 
 ## Editing on the page
 
@@ -463,7 +463,7 @@ export const Latest = () => <PostList all={useEntries(posts).slice(0, 3)} />
 
 ## Change the fields later
 
-You can change them at any time. A new field gets its value from `start`. A removed field disappears from the draft the next time someone saves it, and what it held is still in the versions published before.
+You can change them at any time. A new field gets its value from `start`. A removed field disappears from the admin and the website, but the draft keeps what it held. If the field comes back under the same name, or you go back to code that has it, so do its words.
 
 A field can also become another kind. A text field that holds `2026-12-30` can become a date, and one that holds `25` can become a number. Anything that doesn’t fit starts again from `start`. If you take away an option that someone had chosen, the choice goes back to `start`, or to the first option.
 

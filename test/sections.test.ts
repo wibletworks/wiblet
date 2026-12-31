@@ -6,7 +6,8 @@ import { createElement } from 'react'
 import { definePage, defineSection, defineSite, describeSite, field, Sections, type Fields } from 'wiblet'
 import { fit, publishProblems, richIn, shapeProblems, tidy } from 'wiblet/content'
 import * as Y from 'yjs'
-import { begin, contentOf, moveItem, read, write } from '../apps/admin/src/shared.ts'
+import { begin, contentOf, everythingIn, moveItem, read, write } from '../apps/admin/src/shared.ts'
+import { openTogether } from '../apps/admin/src/together.ts'
 import { install } from './install.ts'
 
 const photo = field.media({ label: 'Photo', optional: true })
@@ -61,6 +62,42 @@ test('people and agents change sections at the same time, and one never turns in
   const fewer = { parts: field.sections({ label: 'Parts', of: { hero } }) }
   const order = (from: number, to: number) => { moveItem(read(contentOf(hidden), fewer).lists.get('parts')!, from, to); return (read(contentOf(hidden), fewer).content.parts as any[]).map(({ heading }) => heading).join('') }
   assert.deepEqual([order(0, 1), order(1, 0), order(0, 2), order(2, 1), order(1, 2)], ['BAC', 'ABC', 'BCA', 'BAC', 'BCA'])
+})
+
+test('what the code has no place for stays in the draft until another version of the code has it', () => {
+  const link = field.link({ label: 'Link' })
+  const newer: Fields = {
+    title: field.text({ label: 'Title' }), intro: field.richText({ label: 'Intro' }), size: field.choice({ label: 'Size', options: { s: 'Small', l: 'Large' } }), many: field.number({ label: 'Many' }), link, photo,
+    rows: field.list({ label: 'Rows', item: 'row', fields: { name: field.text({ label: 'Name' }), link } }), parts: field.sections({ label: 'Parts', of: { hero, quote } }),
+  }
+  const older: Fields = { title: newer.title!, rows: field.list({ label: 'Rows', item: 'row', fields: { name: field.text({ label: 'Name' }) } }), parts: field.sections({ label: 'Parts', of: { hero } }) }
+  const says = {
+    title: 'One', intro: 'Some **bold** words\n\n- and a list', size: 'l', many: 4.5, link: { label: 'Go', href: '/go' }, photo: { id: 'boat-0123456789ab-10x10.png', alt: 'A boat' },
+    rows: [{ name: 'A', link: { label: 'a', href: '/a' } }, { name: 'B', link: { label: 'b', href: '/b' } }],
+    parts: [{ section: 'quote', words: 'First *words*' }, { section: 'hero', heading: 'A', photo: NONE }, { section: 'quote', words: 'Last' }],
+  }
+  for (const start of ['a draft', 'only what’s live', 'a draft that nobody opened'] as const) {
+    let [draft, document]: [any, Uint8Array | undefined] = [start === 'only what’s live' ? undefined : { content: says, revision: 1 }, undefined]
+    const store = { draft: () => draft, live: () => ({ content: says }), document: () => document, saveDraft: (_: string, one: any) => { draft = JSON.parse(JSON.stringify(one)) }, saveDocument: (_: string, state: Uint8Array) => { document = state } } as never
+    const now = (fields: Fields) => tidy(fields, (draft ?? { content: says }).content, {})
+    let together = openTogether(store, () => {})
+    if (start === 'a draft') together.change('page', newer, () => now(newer), 1, { title: 'One' }, 'Jo')
+    // An older version of the code, where someone goes on working. The admin starts again in between.
+    together.change('page', older, () => now(older), draft?.revision ?? 0, { title: 'Two' }, 'Jo')
+    together.stop()
+    together = openTogether(store, () => {})
+    together.change('page', older, () => now(older), draft.revision, { rows: [{ name: 'B' }, { name: 'A' }, { name: 'C' }], parts: [{ section: 'hero', heading: 'Z', photo: NONE }] }, 'Jo')
+    assert.deepEqual(now(older), { title: 'Two', rows: [{ name: 'B' }, { name: 'A' }, { name: 'C' }], parts: [{ section: 'hero', heading: 'Z', photo: NONE }] })
+    // And back.
+    const back = { ...says, title: 'Two', rows: [says.rows[1], says.rows[0], { name: 'C', link: { label: '', href: '' } }], parts: [says.parts[0], { section: 'hero', heading: 'Z', photo: NONE }, says.parts[2]] }
+    assert.deepEqual(now(newer), back, start)
+    together.remember('page', newer, () => now(newer))
+    const doc = new Y.Doc()
+    Y.applyUpdate(doc, document!)
+    assert.deepEqual(read(contentOf(doc), newer).content, back, start)
+    assert.deepEqual(everythingIn(contentOf(doc), {}), back, 'it can be read without any fields')
+    together.stop()
+  }
 })
 
 test('the code is told what a section can’t be', () => {
