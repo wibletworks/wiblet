@@ -22,6 +22,7 @@ const ICONS = {
   menu: ['M4 7h16M4 12h16M4 17h16'],
   close: ['M6 6l12 12M18 6L6 18'],
   check: ['M5 12.5l4.5 4.5L19 7.5'],
+  circle: ['M5 12a7 7 0 1 0 14 0a7 7 0 1 0-14 0'],
   settings: ['M4 7h9M19 7h1M4 17h1M11 17h9', 'M16 4.5a2.5 2.5 0 1 0 .01 0zM8 14.5a2.5 2.5 0 1 0 .01 0z'],
   next: ['M5 12h13M13 6.5l5.500 5.500-5.500 5.500'],
   up: ['M5 15l7-7 7 7'],
@@ -84,7 +85,7 @@ export const exactly = (time: string) => new Date(time).toLocaleString('en-AU', 
 /** Wiblet's own, day and ink. The drawings are only for a screen with nothing on it yet, and never beside trouble, a permission or a secret. */
 const Pair = ({ name, alt }: { name: (look: 'day' | 'night') => string; alt: string }) => <><img className="for-day" src={name('day')} alt={alt} /><img className="for-ink" src={name('night')} alt={alt} /></>
 export const Lockup = () => <Pair name={(look) => `/brand/lockup-product${look === 'night' ? '-night' : ''}.svg`} alt="Wiblet" />
-export const Art = ({ name }: { name: 'compositor' | 'runner' | 'pages' | 'tray' | 'chest' | 'spanner' | 'ink-pot' }) => <span className="art" data-wide={['compositor', 'runner'].includes(name) || undefined}><Pair name={(look) => `/brand/${name}-${look}.svg`} alt="" /></span>
+export const Art = ({ name }: { name: 'compositor' | 'runner' | 'pages' | 'tray' | 'chest' | 'spanner' | 'ink-pot' | 'magnifier' }) => <span className="art" data-wide={['compositor', 'runner'].includes(name) || undefined}><Pair name={(look) => `/brand/${name}-${look}.svg`} alt="" /></span>
 export const LOOKS = [['', 'Auto'], ['day', 'Day'], ['ink', 'Ink']] as const
 /** The look that someone picked in this browser. Without one, it's the device's. */
 export const lookNow = () => { try { return localStorage.getItem('look') ?? '' } catch { return '' } }

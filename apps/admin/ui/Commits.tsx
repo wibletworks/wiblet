@@ -65,15 +65,14 @@ export function Commits({ now, more, go, act, busy, failure }: { now: Deploys; m
   const rows: Row[] = now.commits.filter((one) => one !== latest).map((one) => ({ ...one, id: one.commit }))
   const at = (one: Row) => now.commits.find(({ commit }) => commit === one.commit)!
   const columns: Column<Row>[] = [
-    { key: 'title', label: 'Earlier commits', show: (one) => <div className="names"><div><a href={commitPath(one)} tabIndex={-1}>{words(one)}</a><small>{one.commit.slice(0, 7)}, {one.author}, {ago(one.committedAt)}</small></div></div> },
+    { key: 'title', label: latest ? 'Earlier commits' : 'Commits that Wiblet knows', show: (one) => <div className="names"><div><a href={commitPath(one)} tabIndex={-1}>{words(one)}</a><small>{one.commit.slice(0, 7)}, {one.author}, {ago(one.committedAt)}</small></div></div> },
     { key: 'where', label: 'Where it is', show: (one) => where(at(one), now) },
     { key: 'commit', label: 'Commit', leaves: 'early', show: (one) => <Sha of={one.commit} /> },
     { key: 'at', label: 'Who and when', leaves: 'phone', show: (one) => <Who name={one.author} at={one.committedAt} /> },
   ]
-  if (!latest) return <><div className="over-table"><Troubles now={now} /></div>{!now.trouble && <div className="rows"><div className="empty"><strong>No commits to show</strong><p>Push one to {now.repository?.branch ?? 'the branch'}, and it leads this page. Wiblet builds it when you bring it in.</p></div></div>}</>
   return <>
-    <div className="over-table"><Troubles now={now} latest={latest.commit} />{failure && <Notice tone="stop" title="That didn’t work"><p className="said-by">{failure.message}</p></Notice>}</div>
-    <Latest one={latest} now={now} act={act} busy={busy} />
+    <div className="over-table"><Troubles now={now} {...(latest && { latest: latest.commit })} />{failure && <Notice tone="stop" title="That didn’t work"><p className="said-by">{failure.message}</p></Notice>}</div>
+    {latest ? <Latest one={latest} now={now} act={act} busy={busy} /> : <div className="latest"><section aria-busy={!now.trouble}><h2>{now.trouble ? 'The newest commit isn’t known' : 'Looking for the newest commit'}</h2><p>{now.trouble ? 'These are the ones Wiblet has built.' : `It’s the last one on ${now.repository?.branch ?? 'the branch'}, and it shows up here in a moment.`}</p></section><Places now={now} latest={undefined} /></div>}
     {rows.length > 0 && <Table id="commits" one="commit" many="commits" rows={rows} columns={columns} views={[{ key: 'all', label: 'All', has: () => true }]} plain={rows.length < 8} name={words} words={(one) => `${words(one)} ${one.commit} ${one.author}`} open={commitPath} go={go}
       keyed={false}
       edit={(one) => { const label = move(one); return label && !isComing(now) ? { path: commitPath(one), label: one.isNew && label === 'Bring it in' ? 'Bring in only up to here' : label } : undefined }}
@@ -115,17 +114,17 @@ function Latest({ one, now, act, busy }: { one: CommitRow; now: Deploys; act: Ac
 }
 
 /** Which commit git, Wiblet and live each have, in small print. */
-export function Places({ now, latest }: { now: Deploys; latest: CommitRow }) {
+export function Places({ now, latest }: { now: Deploys; latest: CommitRow | undefined }) {
   const find = (id: string | undefined) => now.builds.find((one) => one.id === id)
   const [here, live] = [find(now.test?.now), find(now.live.now)]
   const coming = isComing(now)
-  const behind = (one: Said) => { const at = now.commits.findIndex(({ commit }) => commit === one.commit); return at < 0 || now.commits[at]!.elsewhere ? 'Not among the newest' : at ? `${at} behind` : 'Up to date' }
+  const behind = (one: Said) => { const by = now.commits.find(({ commit }) => commit === one.commit)?.behind; return !latest ? ago(one.committedAt) : by === undefined ? 'Not among the newest' : by ? `${by} behind` : 'Up to date' }
   const line = (name: string, one: Said | undefined, says: string) => <li><span>{name}</span>{one?.commit ? <a href={commitPath(one)} title={words(one)}><Sha of={one.commit} /></a> : <span />}<span className="help">{says}</span></li>
   return (
     <aside aria-label="Where things are">
       <h3>Where things are</h3>
       <ul className="places">
-        {line('Git', latest, now.trouble ? 'Can’t be read now' : ago(latest.committedAt))}
+        {line('Git', latest, now.trouble ? 'Can’t be read now' : latest ? ago(latest.committedAt) : 'Looking')}
         {line('Wiblet and draft', here, coming ? 'Until the next one is ready' : now.test?.trouble ? 'The draft website is off' : here ? behind(here) : 'Nothing yet')}
         {line('Live', live, now.live.trouble ? 'Needs a look' : live ? behind(live) : 'Nothing is live yet')}
       </ul>
@@ -153,7 +152,7 @@ export function Commit({ commit, now, act, busy, failure }: { commit: string; no
   const files = mine?.files ?? []
   return (
     <div className="details">
-      <p className="crumb"><a href="/publish/commits">Commits</a> <span aria-hidden="true">/</span> <span>{said.commit.slice(0, 7)}</span>{at > -1 && <span className="neighbours">{at + 1} of {now.commits.length} {beside(now.commits[at - 1], 'The newer one', 'up')}{beside(now.commits[at + 1], 'The older one', 'down')}</span>}</p>
+      <p className="crumb"><a href="/publish/commits">Commits</a> <span aria-hidden="true">/</span> <span>{said.commit.slice(0, 7)}</span>{at > -1 && row.behind === at && <span className="neighbours">{at ? `${at} behind the newest` : 'The newest'} {beside(now.commits[at - 1], 'The newer one', 'up')}{beside(now.commits[at + 1]?.behind === at + 1 ? now.commits[at + 1] : undefined, 'The older one', 'down')}</span>}</p>
       <header>
         <h1>{words(said)}</h1>{where(row, now)}
         <div className="actions">

@@ -54,8 +54,8 @@ export function Menu({ site, session, at, signOut }: { site: Site | undefined; s
             <a href="/publish" aria-current={here(/^\/publish(\/|$)/.test(path))}><Icon name="publish" /> Publish{!!site?.waiting && <span className="how-many" aria-label={`${site.waiting} waiting`}>{site.waiting}</span>}</a>
             <a href="/seo" aria-current={here(/^\/seo(\/|$)/.test(path))}><Icon name="search" /> SEO</a>
             {site?.plugins.filter((one) => one.screens.includes('menu')).map((one) => <div key={one.name}>
-              <a href={`/plugins/${one.name}`} aria-current={here(path === `/plugins/${one.name}`)}><Icon name="plugin" /> {one.title}</a>
-              {one === plugin && one.pages.map(({ name, title }) => <a key={name} className="under" href={`/plugins/${one.name}/${name}`} aria-current={here(pluginPage === name)}>{title}</a>)}
+              <a href={`/plugins/${one.name}`} aria-current={here(path === `/plugins/${one.name}` || one === plugin && one.pages.some(({ name, inside }) => inside && name === pluginPage))}><Icon name="plugin" /> {one.title}</a>
+              {one === plugin && one.pages.filter(({ inside }) => !inside).map(({ name, title }) => <a key={name} className="under" href={`/plugins/${one.name}/${name}`} aria-current={here(pluginPage === name)}>{title}</a>)}
             </div>)}
             <a href="/dashboards" aria-current={here(/^\/dashboards(\/|$)/.test(path))}><Icon name="dashboard" /> Dashboards</a>
           </div>
