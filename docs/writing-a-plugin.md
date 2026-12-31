@@ -403,7 +403,7 @@ These are the blocks:
 | `notice` | `title`, and optionally `text`, `tone`, which is `warning` or `stop`, a `link` with a `label` and what to `open`, and `secrets: true` for a button to the page of the plugin that waits for a key |
 | `empty` | For a screen with nothing on it yet: `title`, `text`, and optionally `steps` for what to do first, each with a `title`, a `text`, `done`, and a `link` or something that leads `out` |
 | `numbers` | `items`, each with a `label`, a `value` and optionally a `note` |
-| `details` | `items`, each with a `label` and a `value` |
+| `details` | `items`, each with a `label` and a `value`. With `copy: true`, a button copies the value, such as an address that goes into another website |
 | `table` | `columns`, `rows` and optionally `empty`, for when there are none. A row has `cells` and optionally `acts`, and a `share` from 0 to 1, which is drawn behind its first cell |
 | `rows` | `items` that each open a page of their own: a `title`, what to `open`, and optionally a `note`, small columns for some `days`, a `value`, what it `said`, the time it was `at`, and `acts` |
 | `list` | Things that each have a page of their own, in the same table as **Pages**, with sorting, and search once there are 8. It has `one` and `many`, which say what they are, `columns` each with a `label`, and `rows` each with a `title`, what to `open` and its `cells`. It fills the rest of the screen, so put it last |

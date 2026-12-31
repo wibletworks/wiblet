@@ -48,7 +48,21 @@ test('it asks Google which pages it has, and keeps the answers', async (t) => {
 
 test('what’s wrong comes in words that say what to do', async (t) => {
   const wrong = async (site: Awaited<ReturnType<typeof open>>, says: RegExp) => { const { status, body } = await site.screen('google-search', 'seo'); assert.notEqual(status, 200); assert.match(body.message, says) }
-  await wrong(await open(t, { sites: [] }), /doesn’t show this key a property for harbour\.example.*add wiblet@made-up\.iam/)
+  // The address to add can be copied as it is, wherever it's said.
+  const address = 'wiblet@made-up.iam.gserviceaccount.com'
+  const added: string[] = []
+  const fresh = await open(t, { sites: added })
+  for (const place of ['seo', 'page'] as const) {
+    const { blocks: [notice, details] } = (await fresh.screen('google-search', place, { path: '/' })).body as { blocks: Block[] }
+    assert.match(JSON.stringify(notice), /doesn’t show this key a property for harbour\.example.*Users and permissions.*some hours.*isn’t valid/)
+    assert.deepEqual(details, { kind: 'details', items: [{ label: 'Address to add', value: address, copy: true }] })
+  }
+  assert.ok((await fresh.tool('google-search', 'overview')).body.message.endsWith(` ${address}`))
+  added.push('sc-domain:harbour.example')
+  assert.match(JSON.stringify((await fresh.screen('google-search', 'seo')).body), /Clicks/, 'and it works as soon as Google lets the key in')
+  const shut = await open(t)
+  shut.says.refuse = { status: 403, message: 'User does not have sufficient permission' }
+  assert.match(JSON.stringify((await shut.screen('google-search', 'seo')).body), /won’t let this key see that.*change it to Full/)
   await wrong(await open(t, { key: 'nonsense' }), /isn’t a service account’s key/)
   const off = await open(t)
   off.says.refuse = { status: 403, message: 'Google Search Console API has not been used in project 1 before or it is disabled.' }

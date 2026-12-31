@@ -47,7 +47,7 @@ export type Block =
   | { kind: 'beside'; left: Block[]; right: Block[]; /** The right one only has facts, so it's narrower. */ facts?: true }
   /** One of the website's pages as visitors see it, drawn small. It's the page's id. */
   | { kind: 'page' } & ShownPage
-  | { kind: 'details'; items: { label: string; value: string }[] }
+  | { kind: 'details'; items: { label: string; value: string; /** A button copies it, for something that goes into another website. */ copy?: true }[] }
   | { kind: 'acts'; items: Act[] }
   | { kind: 'form'; tool: string; /** Goes along with what's typed. */ input?: Record<string, unknown>; label: string; fields: { name: string; label: string; help?: string; value?: string }[] }
   /** A number for each day. A month or less is drawn as columns, and more as a line. */

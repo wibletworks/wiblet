@@ -900,6 +900,7 @@ dl.says > div:last-child { border-bottom: 1px solid var(--line); }
 .facts dt { color: var(--soft); }
 .facts dd { overflow-wrap: anywhere; }
 .facts dd > a { display: block; }
+.facts .to-copy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .facts .path { font-size: 12.5px; }
 .picture-of { display: block; height: 200px; margin-bottom: 14px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: #fff; overflow: hidden; }
 .picture-of:hover { border-color: var(--edge); }

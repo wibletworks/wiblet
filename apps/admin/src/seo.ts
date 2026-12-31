@@ -192,7 +192,7 @@ export function openSeo({ store, website, siteKey, everything, changed, indexNow
     let trouble: string | undefined
     try {
       const { status } = await fetch(indexNow, { method: 'POST', headers: { 'content-type': 'application/json; charset=utf-8' }, body: JSON.stringify({ host, key, keyLocation: `${origin}/${key}.txt`, urlList: paths.map((path) => origin + encodeURI(path)) }), signal: AbortSignal.timeout(20_000) })
-      if (status === 403) trouble = `They couldn’t read ${origin}/${key}.txt, which shows that the website is yours.`
+      if (status === 403) trouble = `They couldn’t read the file that shows the website is yours: ${origin}/${key}.txt`
       else if (status >= 400) trouble = `They answered with an error (${status}).`
     } catch { trouble = 'They didn’t answer.' }
     store.keep('seo_telling', { on: !!telling()?.on, last: { at: new Date().toISOString(), pages: paths.length, ...(trouble && { trouble }) } } satisfies Saved)
