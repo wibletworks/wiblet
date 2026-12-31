@@ -45,7 +45,10 @@ It comes with an admin of its own for your computer, so from then on you don’t
 - [The website and the admin on two servers](docs/two-servers.md)
 - [Backups](docs/backups.md)
 
-The website in `sites/docs` shows the same guides, with a search. It’s deployed like any other website: connect this repository, with `sites/docs` as the folder.
+The website in `sites/docs` shows the same guides, with a search. It’s deployed like any other website: connect this repository, with `sites/docs` as the folder. Its guides are entries in Wiblet, in a [nested collection](docs/building-a-website.md#put-entries-under-each-other), so people and agents edit and arrange them there.
+
+- **To bring in the guides from `docs`,** run `npm run guides` in `sites/docs`, then `npx wiblet import guides.json` there. They come in as drafts. Guides that someone has changed in Wiblet stay as they are, and you hear which ones. Add `--replace` to change those too.
+- **To write what’s published back to `docs`,** run `npm run guides -- --from` with the docs website’s address, and look at what `git diff` shows.
 
 ## What’s where
 

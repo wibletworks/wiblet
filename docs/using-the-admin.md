@@ -83,7 +83,6 @@ Press one to open it in place, with what each field said and says now. From ther
 - **Edit** opens the page.
 - **Discard these changes** puts the draft back to what’s live. **Undo** gives them back until you publish or leave the screen.
 
-
 - **Everything is ticked** unless it still needs fixing, or someone took it down before. Untick what should wait, and press the button beside the list.
 - **On a server, the code is in the list too,** if what’s in Wiblet isn’t live yet, with its commits, the pages it adds, and what visitors would no longer see. A page that needs that code can only go live with it.
 - **A page that shows another one,** such as a featured post, needs that one live too.

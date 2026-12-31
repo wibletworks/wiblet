@@ -610,7 +610,7 @@ The terminal lists those pages when the website starts. Open each one in the adm
 
 ## Go live
 
-**To have Wiblet build your commits, with a draft website first, read [Deploying a website](deploying.md).** This is the way to do it by hand. The admin then has no copy of the code, so the website draws the drafts itself, and nothing tries them out before they’re published.
+> **To have Wiblet build your commits, with a draft website first, read [Deploying a website](deploying.md).** This is the way to do it by hand. The admin then has no copy of the code, so the website draws the drafts itself, and nothing tries them out before they’re published.
 
 `npm run dev` runs the website from its source, for working on it. A live website runs from a build.
 

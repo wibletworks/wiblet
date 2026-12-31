@@ -6,12 +6,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { slugFrom } from 'wiblet/content'
+import { richOf } from 'wiblet/rich'
 import { operations } from '../apps/admin/src/operations.ts'
 import { JSDOM } from 'jsdom'
 import { entries, toFiles } from '../sites/docs/guides.ts'
 import { addPackages, guides, install, startAlone } from './install.ts'
 
 const root = join(import.meta.dirname, '..')
+/** A guide as Wiblet writes it: only where the marks go is different. */
+const richTidy = (guide: string) => { const cut = guide.indexOf('\n\n') + 2; return guide.slice(0, cut) + richOf(guide.slice(cut)).tidy }
 const read = (name: string) => readFileSync(join(root, 'docs', name), 'utf8')
 
 test('the plugin in the guide works when someone copies it into a new website', async (t) => {
@@ -66,7 +69,7 @@ test('the guides go into Wiblet with every word, and come back as they were', as
   assert.deepEqual(pages.filter((one: any) => !one.published), [])
   const answer = await (await fetch(`${it.site.url}/api/guides?limit=100`)).json() as any
   assert.deepEqual(answer.entries.map((one: any) => one.slug), given.map((one) => one.slug), 'in the order to read them')
-  for (const { slug, content } of answer.entries) if (content.body) assert.equal(`# ${content.title}\n\n${toFiles(content.body)}\n`, read(`${slug}.md`), slug)
+  for (const { slug, content } of answer.entries) if (content.body) assert.equal(`# ${content.title}\n\n${toFiles(content.body)}`, richTidy(read(`${slug}.md`)), slug)
   // Again, and nothing changes.
   assert.ok((await it.call('save_entries', { collection: 'guides', entries: given })).body.entries.every((one: any) => one.does === 'same'))
 })
