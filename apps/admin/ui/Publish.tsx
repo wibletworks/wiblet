@@ -268,7 +268,7 @@ function Asks({ all, busy, settle }: { all: WordsAsked[]; busy: boolean; settle:
   return <>
     <h2 id="asks">New words in the code <small>{count(all.length, 'field')}</small></h2>
     <p className="help">Someone wrote their own words in Wiblet here, and the code has new ones since. Yours stay until you choose, and publishing doesn’t wait for it.</p>
-    <ul className="changes asks" aria-labelledby="asks">{all.map((one) => (
+    <ul className="changes both-words" aria-labelledby="asks">{all.map((one) => (
       <li key={`${one.id} ${one.field}`}>
         <p><strong>{one.title}</strong>, <a href={editPath(one.id, one.field)}>{one.label}</a></p>
         <dl><div><dt>Ours</dt><dd>{one.ours || <span className="when">Nothing</span>}</dd></div><div><dt>In the code</dt><dd>{one.code || <span className="when">Nothing</span>}</dd></div></dl>

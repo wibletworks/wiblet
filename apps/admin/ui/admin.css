@@ -162,11 +162,11 @@ a.button { color: inherit; text-decoration: none; }
 .changes .in { display: grid; grid-column: 2; justify-items: start; gap: 6px; padding: 0 0 14px; overflow-wrap: anywhere; }
 .changes .in .actions { flex-wrap: wrap; margin-top: 8px; }
 .changes p { max-width: 76ch; }
-.changes.asks > li { grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 12px 0 14px; }
-.asks dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 8px 24px; margin: 0; overflow-wrap: anywhere; }
-.asks dt { color: var(--soft); font-size: 13px; }
-.asks dd { margin: 0; }
-.asks .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.changes.both-words > li { grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 12px 0 14px; }
+.both-words dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 8px 24px; margin: 0; overflow-wrap: anywhere; }
+.both-words dt { color: var(--soft); font-size: 13px; }
+.both-words dd { margin: 0; }
+.both-words .actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .changes :is(.path, .when) { color: var(--soft); font-size: 13px; }
 .inside { display: grid; gap: 4px; padding-left: 1.1em; list-style: disc; }
 .with-sum h2 small { margin-left: 6px; color: var(--soft); font-size: 13px; font-weight: 400; }

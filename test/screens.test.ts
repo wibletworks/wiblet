@@ -889,14 +889,14 @@ test('the code has new words where someone wrote their own, and they choose in t
 
   const { document, press, sees, until, follow } = await openScreens(t, it.admin.url, '/publish')
   await sees('Nothing is waiting')
-  const row = await until('the choice', () => document.querySelector('.asks li'))
+  const row = await until('the choice', () => document.querySelector('.both-words li'))
   assert.deepEqual([...row.querySelectorAll('dd')].map((one) => one.textContent), ['Ours', 'Come in'])
   await press('Keep ours: Heading on Home')
-  await until('no choice', () => !document.querySelector('.asks'))
+  await until('no choice', () => !document.querySelector('.both-words'))
   await sees('Nothing is waiting')
   // Another change of the code asks once more, and leads to the field.
   await code("heading: 'Come in'", "heading: 'Come on in'")
-  await until('the choice', () => document.querySelector('.asks dd + dd, .asks div + div dd')?.textContent === 'Come on in')
+  await until('the choice', () => document.querySelector('.both-words dd + dd, .both-words div + div dd')?.textContent === 'Come on in')
   await follow('Heading')
   const note = () => document.querySelector('.in:not([hidden]) .says-now')
   await until('the note at the field', () => note()?.querySelector('.said')?.textContent === 'Come on in')
