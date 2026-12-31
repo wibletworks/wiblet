@@ -92,7 +92,7 @@ export default defineSite({
 
 ## Forms
 
-Write a form in the code, and put it on a page:
+[A new website](building-a-website.md#what-a-new-website-has) has one, in `src/contact.tsx`. To make another, write it in the code and put it on a page:
 
 ```tsx
 // src/contact.ts
@@ -256,4 +256,4 @@ Agents get the same with `google_search_overview`, `google_search_page`, `google
 
 ## Write your own
 
-[Writing a plugin](writing-a-plugin.md) has a whole one to copy, everything that a plugin can do, and how to share it with others.
+[A new website](building-a-website.md#what-a-new-website-has) comes with a small one to start from. [Writing a plugin](writing-a-plugin.md) explains it, everything that a plugin can do, and how to share it with others.

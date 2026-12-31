@@ -20,6 +20,16 @@ That starts two things, and both are only for you:
 
 **Ctrl+C** stops both. The website is a project of its own, so give it its own git repository.
 
+### What a new website has
+
+It’s small, and it already works: a home page, a page of rich text, a blog with two posts, a contact form, and [a plugin](writing-a-plugin.md#a-whole-plugin) that keeps a list of subscribers. Build yours from those. Each one is a file or a folder of its own, and the website’s `README.md` says where, and how to take one out.
+
+The two posts are in `posts.json`. The first time you run `npm run dev`, its admin brings them in, only on your computer. That’s because `package.json` has `"wiblet": { "examples": "posts.json" }`, and you can name [a file of your own](moving-a-website.md#bring-many-entries-at-once) there. A website that’s [connected to its Wiblet](#run-the-whole-site-with-its-real-content) gets its real content instead.
+
+### Or clone it
+
+If you have access to the repository `wibletworks/wiblet-starter`, you don’t need Wiblet’s folder. It has the same files. On GitHub, press **Use this template** to make a repository of your own from it, clone that, then run `npm install` and `npm run dev` as above. Change the name in `package.json`.
+
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Runs the website and its admin on this computer |
@@ -30,7 +40,7 @@ That starts two things, and both are only for you:
 | `npx wiblet pull` | Copies what’s live again |
 | `npx wiblet media` | Lists the media library, and [adds to it](#use-a-picture-by-name) |
 
-- **`wiblet.tgz` and `wiblet-admin.tgz`** are the website’s own copy of Wiblet and of its admin, because Wiblet isn’t on npm yet. Commit them with the code. Changing Wiblet doesn’t change your website. To give it newer ones, run `npx wiblet update ~/Developer/my-website` in Wiblet’s folder.
+- **`wiblet.tgz` and `wiblet-admin.tgz`** are the website’s own copy of Wiblet and of its admin, because Wiblet isn’t on npm yet. Commit them with the code. Changing Wiblet doesn’t change your website. To give it newer ones, run `npx wiblet update ~/Developer/my-website` in Wiblet’s folder. Without that folder, replace both files with newer ones, such as those in the starter’s repository, and run `npm install ./wiblet.tgz ./wiblet-admin.tgz`.
 - **`AGENTS.md`** tells a coding agent how the website works. This guide comes with Wiblet’s package, so an agent can read it there.
 
 ### What stays on your computer
@@ -110,12 +120,12 @@ To try changes to the content as well, use [your own admin](#edit-it-in-wiblet).
 ## Make a page
 
 ```tsx
-// src/pages/about.tsx
+// src/pages/team.tsx
 import { definePage, field } from 'wiblet'
 
 export default definePage({
-  title: 'About',
-  path: '/about',
+  title: 'Team',
+  path: '/team',
   fields: {
     heading: field.text({ label: 'Heading', max: 60 }),
     people: field.list({
@@ -140,12 +150,11 @@ export default definePage({
 Then add it to `pages` in `src/site.tsx`:
 
 ```tsx
-import about from './pages/about.tsx'
+import team from './pages/team.tsx'
 
 export default defineSite({
-  name: 'My website',
-  layout: Layout,
-  pages: { home, about },
+  // …
+  pages: { home, team },
 })
 ```
 
@@ -154,7 +163,7 @@ It’s in the admin the next time you look. **Visitors can’t see it until some
 TypeScript knows what `content` holds from the fields.
 
 - `start` is what the draft says before anyone edits it.
-- The name in `pages`, such as `about`, ties the page to its content. Keep it when you change the title or the path. The live website then sees that the page moved, and its old address leads to the new one.
+- The name in `pages`, such as `team`, ties the page to its content. Keep it when you change the title or the path. The live website then sees that the page moved, and its old address leads to the new one.
 - `title` and `path` are what the page starts with. People can give it another name and address in the admin, under **Settings** beside its form, and then theirs stay. [What goes where](#what-goes-in-the-code-and-what-in-the-admin) says how that works.
 - A page with no `fields` works too. Its words are in the code, so it’s public as soon as its code is, and its [settings](#options) are in the admin like any other page’s. The admin lists it under **Words in the code**. Give it a `source`, such as `source: 'src/pages/terms.tsx'`, and the admin and agents say which file has the words. Write it from the top of the repository.
 - By default no other website can show yours inside a frame, which stops click-through tricks. To let one, add `embed` to `defineSite` with the origins that may, such as `embed: ['https://partner.example']`.
@@ -468,9 +477,7 @@ Add it to the site, next to the pages:
 
 ```tsx
 export default defineSite({
-  name: 'My website',
-  layout: Layout,
-  pages: { home, about },
+  // …
   collections: { posts },
 })
 ```
@@ -565,7 +572,7 @@ function PostList({ all }: { all: EntryOf<typeof posts>[] }) {
 export const Latest = () => <PostList all={useEntries(posts).slice(0, 3)} />
 ```
 
-`sites/docs/src/posts.tsx` is a whole blog made this way.
+`src/blog.tsx` in a new website is a whole blog made this way.
 
 ## Change the fields later
 

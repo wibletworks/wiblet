@@ -17,7 +17,7 @@ export const subscribers = () => definePlugin({
   title: 'Subscribers',
   about: 'Keeps the email addresses of people who want to hear from you',
   // An owner fills this in, in the admin. It never goes in the code.
-  settings: { SUBSCRIBERS_HOOK: { label: 'the address that hears about each new subscriber, such as an incoming webhook from Slack', optional: true } },
+  settings: { SUBSCRIBERS_HOOK: { title: 'Webhook', label: 'an address that hears about each new subscriber', find: 'Slack calls it an incoming webhook. Whoever has it can post there, so it’s a secret.', optional: true, onlyLive: true } },
   // Never change one that’s been live. Add the next change to the end.
   tables: ['CREATE TABLE subscribers (id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY, email text NOT NULL UNIQUE, page text NOT NULL, at timestamptz NOT NULL DEFAULT now())'],
 
