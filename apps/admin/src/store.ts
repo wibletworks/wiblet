@@ -122,6 +122,13 @@ export async function openStore(keeping: Keeping) {
       save(`reached ${one.version}`, 'UPDATE versions SET reached_website = true WHERE version = $1', [one.version])
       save(`live ${page}`, 'INSERT INTO live VALUES ($1, $2) ON CONFLICT (page) DO UPDATE SET version = excluded.version', [page, one.version])
     },
+    /** Says more about what's live, with nothing that visitors would notice. It's still the same version. */
+    amend(page: string, content: Content) {
+      const one = live.get(page)
+      if (!one) return
+      live.set(page, copy({ ...one, content }))
+      save(`amend ${one.version}`, 'UPDATE versions SET content = $2 WHERE version = $1', [one.version, JSON.stringify(content)])
+    },
     /** The id and version of everything live, as the website last said. */
     liveVersions: (): Record<string, string> => Object.fromEntries([...live].map(([page, { version }]) => [page, version])),
     knows: (version: string) => versions.has(version),

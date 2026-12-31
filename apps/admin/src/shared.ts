@@ -2,8 +2,8 @@
 // Words are shared letter by letter. A list keeps each item by an id of its own with a number for its place, so moving one doesn't lose what someone is typing in it.
 import { diff } from 'lib0/diff/patience'
 import type { Content, Field, Fields, ListField, SectionsField } from 'wiblet'
-import { fit, fitsIn, isMany, isPicked, itemFields, sameContent, tidy, type MediaChoice } from 'wiblet/content'
-import { asSaved, STARTS, startsOf } from 'wiblet/settings'
+import { asKept, fit, fitsIn, isMany, isPicked, itemFields, sameContent, tidy, type MediaChoice } from 'wiblet/content'
+import { asksAbout, asSaved, settle, STARTS, startsOf } from 'wiblet/settings'
 import * as Y from 'yjs'
 import { lettersBefore, markdownIn, rewriteRich, richAround } from './rich.ts'
 
@@ -133,13 +133,23 @@ export function remember(map: Shared, fields: Fields, saved: Content, content: C
   if (words ? !(now instanceof Y.Text) || now.toString() !== words : now !== undefined) { if (words) map.set(WAS, new Y.Text(words)); else map.delete(WAS) }
 }
 
-/** Notes in the draft what each setting starts with now, so it's known later which ones someone changed. */
-export function rememberStarts(map: Shared, fields: Fields, content: Content, saved: Content) {
-  const starts = startsOf(fields, content, saved)
+/** Notes in the draft what the code says in each field now, so it's known later which ones someone changed. */
+export function rememberStarts(map: Shared, fields: Fields, content: Content, saved: Content, /** What a page starts with. An entry has nothing in the code. */ start?: Content) {
+  noteStarts(map, startsOf(fields, content, saved, start, asKept))
+}
+export function noteStarts(map: Shared, starts: string | undefined) {
   const now = map.get(STARTS)
   if (starts === undefined || now instanceof Y.Text && now.toString() === starts) return
   map.set(STARTS, new Y.Text(starts))
 }
+/** Has a field say what the code says, and go along with it from then on. Or, without that, leaves it as it is and says that whoever's words those are has seen the code's. */
+export function choose(map: Shared, fields: Fields, name: string, says: unknown, take: boolean) {
+  const words = asKept(fields[name]!, says)
+  if (take) writeField(map, name, fields[name]!, words, true)
+  noteStarts(map, settle(String(map.get(STARTS) ?? '{}'), name, words, take))
+}
+/** Whether a draft still has to be told whose words a field keeps. */
+export const isAsked = (map: Shared, content: Content, name: string, says: unknown) => asksAbout({ [name]: content[name], [STARTS]: String(map.get(STARTS) ?? '{}') }, name, says)
 
 function part<Kind extends Y.Text | Y.XmlFragment | Shared>(map: Shared, name: string, kind: new () => Kind): Kind {
   const now = map.get(name)

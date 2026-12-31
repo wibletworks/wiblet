@@ -1,7 +1,7 @@
 // The rules for content. The admin and the website both use these, so they always agree.
 import type { Content, Field, Fields, Link, ListField, Media, RichContent, Section, SectionsField, StartPicture } from './index.ts'
 import { isNest, UNDER } from './nest.ts'
-import { ADDRESS, addressTrouble, asSaved, changedIn, isAbout, isSetting, STARTS, TITLE } from './settings.ts'
+import { ADDRESS, addressTrouble, asSaved, changedIn, isAbout, isSetting, STARTS, startsOf, TITLE } from './settings.ts'
 import { everyBlock, linksOf, picturesOf, richOf, wordsOf, type Block } from './rich.ts'
 
 export interface ContentProblem {
@@ -117,14 +117,18 @@ export function aboutPage({ title, path, fields }: { title: string; path: string
   return { title: name || title, path: address || path }
 }
 
-/** Fits saved content to the fields the code has now: new fields get their starting value, removed ones go. */
+/** Fits saved content to the fields the code has now: new fields get their starting value, removed ones go. What nobody changed says what the code says now. */
 export function tidy(fields: Fields, content: Content, start: Content = {}, /** Leaves rich text as it's written. A page reads it the same either way, and there may be hundreds of posts. */ asIs = false): Content {
-  // A setting that nobody has changed says what the code says now.
   const isChanged = changedIn(content)
-  return Object.fromEntries(Object.entries(fields).map(([name, field]) => [
-    name, (isSetting(field) ? (isChanged(name) ? tidyValue(field, content[name], asIs) : undefined) ?? tidyValue(field, field.start, asIs) : tidyValue(field, content[name], asIs) ?? tidyValue(field, start[name], asIs)) ?? empty(field),
-  ]))
+  return Object.fromEntries(Object.entries(fields).map(([name, field]) => {
+    const [saved, code] = [() => tidyValue(field, content[name], asIs), () => tidyValue(field, isSetting(field) ? field.start : start[name], asIs)]
+    return [name, (isChanged(name) ? saved() ?? code() : code() ?? (isSetting(field) ? undefined : saved())) ?? empty(field)]
+  }))
 }
+/** A value as it's saved in a field. */
+export const asKept = (field: Field, value: unknown) => tidyValue(field, value, false) ?? empty(field)
+/** Content as it's kept and sent, with what says which fields someone changed. For a page that has what its code starts with, and for an entry only its settings count. */
+export const withStarts = (fields: Fields, content: Content, saved: Content, start?: Content): Content => { const starts = startsOf(fields, content, saved, start, asKept); return starts === undefined ? content : { ...content, [STARTS]: starts } }
 
 /** What an <img> takes for a picture from the library. */
 export function mediaSource(id: string, alt: string): Media {

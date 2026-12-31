@@ -2,10 +2,10 @@
 import type { Content, Field, Fields, SiteDescription } from 'wiblet'
 import { isMany, isOwn, itemFields, itemName, sameContent, shorten, tidy, type ContentProblem } from 'wiblet/content'
 import { ORDER } from 'wiblet/nest'
-import { asSaved, isOnlyCode, isSetting } from 'wiblet/settings'
+import { asSaved, changedIn, isOnlyCode, isSetting } from 'wiblet/settings'
 import { richOf, wordsOf } from 'wiblet/rich'
 import type { CodeWaiting } from './deploys.ts'
-import { asVisitorsHave, backTo, describe, entryItems, hereIs, knownSite, look, openAddresses, publish, publishEarly, takeDown, toFix, type Context, type Item, type WebsiteStatus } from './operations.ts'
+import { asVisitorsHave, backTo, describe, entryItems, hereIs, holdWords, knownSite, look, openAddresses, publish, publishEarly, startMarks, takeDown, toFix, type Context, type Item, type WebsiteStatus } from './operations.ts'
 import { Problem } from './problem.ts'
 import type { Store } from './store.ts'
 
@@ -39,7 +39,11 @@ export interface CodeChanges {
   hides: (Place & { fields: string[] })[]
   /** Fields that this code has and the other doesn't, by page. */
   gains: (Place & { fields: string[] })[]
+  /** Fields that say what the code says, where this code says something else, by page. */
+  says: (Place & { fields: string[] })[]
 }
+/** Somewhere that Wiblet keeps someone's own words, while the code has new ones since they wrote them. */
+export interface WordsAsked { id: string; title: string; path: string; revision: number; field: string; label: string; ours: string; code: string }
 /** One time that someone pressed Publish. */
 export interface Publishing {
   id: string
@@ -118,6 +122,15 @@ export function compareCode(store: Store, before: SiteDescription | undefined, a
       return lost.size ? [{ ...place(next), fields: [...lost].map((name) => one.fields[name]!.label) }] : []
     }),
     gains: shared.flatMap(([one, next]) => { const fields = named(next).filter((name) => !Object.hasOwn(one.fields, name)).map((name) => next.fields[name]!.label); return fields.length ? [{ ...place(next), fields }] : [] }),
+    says: (before?.pages ?? []).flatMap((one) => {
+      const next = after.pages.find(({ id }) => id === one.id)
+      const saved = here ? store.draft(one.id) ?? store.live(one.id) : store.live(one.id)
+      if (!next || !saved && !here && !isOnlyCode(one.fields)) return []
+      const [was, now, isTheirs] = [startMarks(one), startMarks(next), changedIn(asSaved(saved?.content ?? {}))]
+      const fields = Object.keys(now).filter((name) => was[name] !== undefined && was[name] !== now[name] && !isTheirs(name)).map((name) => next.fields[name]!.label)
+      const its = to.pages.find(({ id }) => id === one.id)!
+      return fields.length ? [{ ...place(its), fields }] : []
+    }),
   }
 }
 
@@ -148,6 +161,8 @@ export interface Waiting {
   /** A commit that's being brought in, so it isn't in here yet. */
   building?: { commit: string; message: string }
   changes: ChangeWaiting[]
+  /** Where the code has new words, and Wiblet keeps the ones that someone wrote here. It's in the way of nothing. */
+  asks: WordsAsked[]
   /** Someone's publishing now. */
   publishing?: Publishing
   /** The last time. */
@@ -181,7 +196,7 @@ export async function waiting(context: Context): Promise<Waiting> {
   }
   const { status, site } = await look(context)
   const building = deploys?.building()
-  if (!site) return { ...(building && { building }), changes: [], website: status }
+  if (!site) return { ...(building && { building }), changes: [], asks: [], website: status }
   const code = await deploys?.waiting()
   const all = itemsWaiting(context, site)
   const byId = new Map(all.map((one) => [one.summary.id, one.summary]))
@@ -197,13 +212,17 @@ export async function waiting(context: Context): Promise<Waiting> {
       needs: [...needs].map((id) => ({ id, title: titleOf(id) })),
     }
   })
+  const asks = site.pages.flatMap((page): WordsAsked[] => {
+    const { summary: { id, title, path }, draft, revision, asks } = describe(context, page)
+    return asks.map(({ field, label, words }) => { const [ours, code] = aroundChange(inWords(page.fields[field]!, draft[field], titleOf), inWords(page.fields[field]!, words, titleOf)); return { id, title, path, revision, field, label, ours, code: ours === code ? `${code}${code ? ', changed' : 'Changed'}` : code } })
+  })
   const [last] = records(store)
   const [newest] = await store.releases(1)
   const alone = newest && !last?.running && newest.at > (last?.undone?.at ?? last?.at ?? '') && !records(store).some((one) => [...one.pages.map(({ version }) => version), ...one.undone?.versions ?? []].includes(newest.version))
   const itsPage = alone ? [...site.pages, ...entryItems(store, site)].find(({ id }) => id === newest.page) : undefined
   return {
     ...(alone && { since: { id: newest.page, title: itsPage ? describe(context, itsPage).summary.title : newest.page, by: newest.by, at: newest.at } }),
-    ...(code && { code: { ...code, ...compareCode(store, store.liveSite(), site), takesOff: code.first ? [] : await takesOff(context, site) } }), ...(building && { building }), changes, website: status,
+    ...(code && { code: { ...code, ...compareCode(store, store.liveSite(), site), takesOff: code.first ? [] : await takesOff(context, site) } }), ...(building && { building }), changes, asks, website: status,
     ...(last && (last.running ? { publishing: last } : { last: { ...last, canUndo: canUndo(last) } })),
   }
 }
@@ -258,12 +277,12 @@ export async function publishChanges(context: Context, { build, pages, takes_off
     if (build && !code?.first && site) sayTakesOff((await takesOff(context, site)).filter(({ back }) => !pages.some(({ page }) => page === back)), takes_off)
     const titles = new Map(itemsWaiting(context, site).map(({ summary }) => [summary.id, summary.title]))
     keep({})
-    const work = run(titles).catch((error: unknown) => { if (!(error instanceof Problem)) console.error(error); keep({ failed: error instanceof Problem ? error.message : 'Wiblet hit a fault of its own. The admin’s log shows more.' }) }).finally(() => { keep({ running: undefined }); busy.delete(store) })
+    const work = run(titles, site).catch((error: unknown) => { if (!(error instanceof Problem)) console.error(error); keep({ failed: error instanceof Problem ? error.message : 'Wiblet hit a fault of its own. The admin’s log shows more.' }) }).finally(() => { keep({ running: undefined }); busy.delete(store) })
     await Promise.race([work, new Promise((done) => setTimeout(done, ANSWERS).unref())])
   } catch (error) { busy.delete(store); throw error }
   return waiting(context)
 
-  async function run(titles: Map<string, string>) {
+  async function run(titles: Map<string, string>, site: SiteDescription | undefined) {
     if (build && code) {
       const before = await deploys!.onLive()
       // What's new with this code goes ahead of it, and shows once the code does. So there's never a moment with one and not the other.
@@ -281,7 +300,8 @@ export async function publishChanges(context: Context, { build, pages, takes_off
             if (sent) { early.set(page, sent); went = true }
           }
         }
-        await deploys!.putLive(build, context.by)
+        const letGo = site && await holdWords(context, site)
+        try { await deploys!.putLive(build, context.by) } catch (error) { await letGo?.(); throw error }
       } catch (error) { await takeBack(); keep({ code: undefined }); throw error }
       for (const [id, { arrived }] of early) { arrived(); one.pages.push({ id, title: titles.get(id) ?? id, version: store.live(id)!.version }) }
       await store.saved()

@@ -1,5 +1,5 @@
 // What people set about a page in the admin, beside its words: its name, its address, whether search engines may have it, and the options that its code offers.
-// The code says what each one starts with, and follows from then on, until someone changes it here. After that a new version of the code leaves it alone. No files and no network.
+// It also has the one rule for where the code's words and Wiblet's meet, which is the same for a page's words as for its settings: a field says what the code says until someone changes it here, and after that a new version of the code leaves it alone. No files and no network.
 import type { Content, Field, Fields } from './index.ts'
 
 /** What a page is called, and where it is. */
@@ -11,7 +11,9 @@ export const isSetting = (field: Field | undefined): field is Field & { start: u
 /** Whether a page's code has nothing in it for people to write. Its settings are still theirs. */
 export const isOnlyCode = (fields: Fields) => Object.entries(fields).every(([name, field]) => isSetting(field) || /^(seo|nest)_/.test(name))
 
-/** What each setting started with when the content was saved, beside the content. One that still says that was never changed, so it goes along with the code. */
+/** Beside a page's content: for each field, what the code said when it was saved, as a few letters. A field that still says just that was never changed, so it goes along with the code.
+ * With a ! in front, someone changed it, and that's what the code said when they did. If the code says something else since, that comes after a dot, so it's known who came to say the same as the other: someone who puts the code's words back hands the field back to the code.
+ * With a = it's theirs although the code says the same. */
 export const STARTS = '~starts'
 
 /** The same for the same value, however a database put its parts in order. */
@@ -22,30 +24,58 @@ export function markOf(value: unknown) {
   for (const letter of JSON.stringify(inOrder(value)) ?? '') { const code = letter.codePointAt(0)!; a = Math.imul(a ^ code, 16777619); b = Math.imul(b ^ code, 2654435761) ^ b >>> 13 }
   return (a >>> 0).toString(36) + (b >>> 0).toString(36)
 }
-const marksIn = (content: Content): Record<string, unknown> => { try { return JSON.parse(String(content[STARTS] ?? '{}')) as Record<string, unknown> } catch { return {} } }
+export const marksIn = (content: Content): Record<string, unknown> => { try { return JSON.parse(String(content[STARTS] ?? '{}')) as Record<string, unknown> } catch { return {} } }
 
 /** Content as someone saved it once, before settings were kept like this. A box that nobody had ticked said the same as one that someone left empty on purpose, so it says nothing. */
 export const asSaved = (content: Content): Content => { if (Object.hasOwn(content, STARTS) || content.seo_hidden !== false) return content; const { seo_hidden: _, ...rest } = content; return rest }
 
-/** Which settings of some content someone changed. */
-export function changedIn(content: Content) {
-  const marks = marksIn(content)
-  return (name: string) => content[name] !== undefined && marks[name] !== markOf(content[name])
+/** Whose a field's words are: the code's, or those of whoever changed them here. And then what the code said when they did, if that's known. */
+export interface Whose { theirs: boolean; against?: string }
+function whoseIn(content: Content, marks: Record<string, unknown>, name: string): Whose {
+  const value = content[name]
+  const mark = marks[name]
+  if (value === undefined) return { theirs: false }
+  if (typeof mark !== 'string') return { theirs: true }
+  // This is how it was written once for one that's theirs although the code says the same.
+  if (!mark) return { theirs: true, against: markOf(value) }
+  if (mark[0] === '=') return { theirs: true, against: mark.slice(1) }
+  const [against, now = against] = mark.replace(/^!/, '').split('.') as [string, string?]
+  return { theirs: now !== markOf(value), against }
 }
+export function whose(content: Content) { const marks = marksIn(content); return (name: string) => whoseIn(content, marks, name) }
+/** Which fields of some content someone changed. One that was saved before Wiblet kept this counts as changed. */
+export function changedIn(content: Content) { const its = whose(content); return (name: string) => its(name).theirs }
 
-/** What to keep beside some content, so that it can be told later which settings someone changed. Nothing if it has none. */
-export function startsOf(fields: Fields, content: Content, saved: Content = {}) {
-  const settings = Object.entries(fields).filter(([, field]) => isSetting(field))
-  if (!settings.length) return
-  const isChanged = changedIn(asSaved(saved))
-  return JSON.stringify(Object.fromEntries(settings.map(([name, field]) => {
-    const start = markOf((field as { start: unknown }).start)
-    // Someone chose what the code says now too, before the code did. It stays theirs, whatever the code says next.
-    return [name, isChanged(name) && markOf(content[name]) === start ? '' : start]
-  })))
+/** What the code says in a field now. Settings have it with them, and a page's words are in what the page starts with. Nothing for the words of an entry, because the code has none for it. */
+const codeSays = (name: string, field: Field, start: Content | undefined, fit: Fit): { says: unknown } | undefined => (isSetting(field) ? { says: field.start } : start && !/^nest_/.test(name) ? { says: fit(field, start[name]) } : undefined)
+/** Fits a value to a field, as it's saved. content.ts has it, and needs this file itself. */
+type Fit = (field: Field, value: unknown) => unknown
+
+/** What to keep beside some content, so that it can be told later which fields someone changed, and what the code said then. Nothing if it has none. */
+export function startsOf(fields: Fields, content: Content, saved: Content, start: Content | undefined, fit: Fit) {
+  const its = whose(asSaved(saved))
+  const marks = Object.entries(fields).flatMap(([name, field]): [string, string][] => {
+    const code = codeSays(name, field, start, fit)
+    if (!code) return []
+    const now = markOf(code.says)
+    const { theirs, against = now } = its(name)
+    if (!theirs) return [[name, now]]
+    // Here the code came to say what they do. One that was saved before Wiblet kept this is taken to be the code's.
+    if (markOf(content[name]) === now) return [[name, its(name).against === undefined ? now : `=${now}`]]
+    return [[name, `!${against}${against === now ? '' : `.${now}`}`]]
+  })
+  return marks.length ? JSON.stringify(Object.fromEntries(marks)) : undefined
 }
-/** Content as it's kept and sent, with that beside it. */
-export const withStarts = (fields: Fields, content: Content, saved?: Content): Content => { const starts = startsOf(fields, content, saved); return starts === undefined ? content : { ...content, [STARTS]: starts } }
+/** Has a field go along with the code from now on, or stay as it is although the code has other words now. */
+export const settle = (marks: string, name: string, says: unknown, take: boolean) => JSON.stringify({ ...marksIn({ [STARTS]: marks }), [name]: `${take ? '' : '!'}${markOf(says)}` })
+/** Content with something else kept beside some of its fields, or nothing. */
+export const withMarks = (content: Content, marks: Record<string, unknown>): Content => ({ ...content, [STARTS]: JSON.stringify({ ...marksIn(content), ...marks }) })
+/** Whether the code has other words for a field than when someone changed it here, and than what it says here. */
+export function asksAbout(content: Content, name: string, says: unknown) {
+  const { theirs, against } = whose(content)(name)
+  const now = markOf(says)
+  return theirs && against !== undefined && against !== now && markOf(content[name]) !== now
+}
 
 /** Addresses that the website itself needs. */
 const TAKEN = /^\/(_wiblet|_plugins|media|api)(\/|$)|^\/(robots\.txt|sitemap\.xml)$/
