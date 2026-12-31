@@ -36,9 +36,9 @@ export async function openAccess(ask: Database, firstKey?: string, needsPerson =
     ...(row.person && { person: { id: row.person, name: row.whose! } }), ...(row.last_used && { lastUsed: row.last_used.toISOString() }),
   })
   const one = async (where: 'agents.id' | 'agents.token', value: string) => { const [row] = await ask.query<Row>(`${SELECT} WHERE ${where} = $1`, [value]); return row && (row.person || !needsPerson) ? read(row) : undefined }
+  const nameFor = (name: string) => { const called = name.trim(); if (!called || called.length > 60) throw new Problem('invalid', 'Give it a name, up to 60 letters.'); return called }
   async function add(name: string, level: Level, person: string | null, token: string | null) {
-    const called = name.trim()
-    if (!called || called.length > 60) throw new Problem('invalid', 'Give it a name, up to 60 letters.')
+    const called = nameFor(name)
     const id = randomUUID()
     await ask`INSERT INTO agents VALUES (${id}, ${person}, ${called}, ${level}, ${token}, now(), NULL)`
     return id
@@ -69,6 +69,16 @@ export async function openAccess(ask: Database, firstKey?: string, needsPerson =
       return token
     },
     async used({ id, lastUsed }: AgentRow) { if (!lastUsed || Date.now() - Date.parse(lastUsed) > 60_000) await ask`UPDATE agents SET last_used = now() WHERE id = ${id}` },
+    /** Another name for it, or how far it can go, from its next request on. */
+    async change(id: string, name: string, level: Level, me: Me) {
+      const before = await one('agents.id', id)
+      if (!before || !(me.owner || before.person?.id === me.id)) throw new Problem('not_found', 'That agent has been removed.')
+      // It never does more than the person it works for lets it.
+      if (before.person && before.person.id !== me.id && !reaches(before.level, level)) throw new Problem('not_allowed', `Only ${before.person.name} can let it do more. You can let it do less.`)
+      const called = nameFor(name)
+      await ask`UPDATE agents SET name = ${called}, level = ${level} WHERE id = ${id}`
+      return { before, now: { ...before, name: called, level } }
+    },
     async remove(id: string, me: Me) {
       const found = await one('agents.id', id)
       if (!found || !(me.owner || found.person?.id === me.id)) throw new Problem('not_found', 'That agent has already been removed.')

@@ -694,6 +694,8 @@ td .plain { text-align: left; }
 .choice [aria-pressed=true] { background: var(--chosen); color: var(--ink); font-weight: 600; }
 .list-screen > header h1 + .pops { margin-left: -10px; }
 .list-screen > .help { margin: 12px 20px 0; }
+.list-screen > .done-line { margin: 12px 20px 0; }
+.done-line .button { margin-left: 8px; }
 .list-screen > header > .when { margin-right: auto; }
 .drop a { display: flex; align-items: center; min-height: 32px; padding: 0 8px; border-radius: var(--radius); color: inherit; text-decoration: none; }
 .drop a:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }

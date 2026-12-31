@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { CollectionDescription, Content, Field, Fields, Local, PageDescription, Part, PluginDescription, Release, SiteDescription, Tool } from 'wiblet'
-import { aboutCollection, aboutPage, asKept, everyField, hasPicture, isContent, isMany, isSafeHref, isSeo, isSlug, isStartPicture, itemFields, mediaAt, mediaIn, mediaSize, publishProblems, richIn, sameContent, shapeProblems, shorten, slugFrom, tidy, withStarts, type ContentProblem } from 'wiblet/content'
+import { aboutCollection, aboutPage, asKept, everyField, hasPicture, isContent, isMany, isSafeHref, isSeo, isSlug, isStartPicture, itemFields, mediaAt, mediaIn, mediaSize, publishProblems, readablePath, richIn, sameContent, shapeProblems, shorten, slugFrom, tidy, withStarts, type ContentProblem } from 'wiblet/content'
 import type { SecretState } from 'wiblet/secrets'
 import { mediaCheck, type openMedia } from 'wiblet/media'
 import { above, inReadingOrder, isNest, ORDER, UNDER, underOf } from 'wiblet/nest'
@@ -12,7 +12,7 @@ import { readHead, seoAdvice } from 'wiblet/seo'
 import { ADDRESS, asksAbout, asSaved, changedIn, GIVEN, isOnlyCode, isPart, isSetting, markOf, marksIn, partId, SITE, STARTS, whose, withMarks, withWords } from 'wiblet/settings'
 import { z } from 'zod'
 import { makeCopies, preparePicture, readPicture, sendMedia } from './media.ts'
-import { listChanges } from './activity.ts'
+import { listChanges, renamed } from './activity.ts'
 import { blocksInput, changeDashboard, changesInput, deleteDashboard, filtersInput, getData, listDashboards, listData, restoreDashboard, saveDashboard, showDashboard } from './dashboards.ts'
 import type { Deployments } from './deploys.ts'
 import { KNOWN } from './known-plugins.ts'
@@ -942,6 +942,9 @@ const onlyOwner = ({ owner }: Context) => { if (!owner) throw new Problem('not_a
 /** Makes the whole draft say something else. The check and the save happen together, with nothing able to come between them. */
 const write = (context: Context, page: Item, content: Content, /** What says whose words those are, if they aren't the draft's own. */ from?: Content) => context.together.replace(page.id, page.fields, () => describe(context, page).draft, content, context.by, from)
 
+/** An old address, however someone typed or pasted it. */
+const oldAddress = (given: string) => { const path = readablePath(given.trim().replace(/^https?:\/\/[^/]+/, '').replace(/(.)\/+$/, '$1')); return path.startsWith('/') ? path : `/${path}` }
+
 function operation<Shape extends z.ZodRawShape, Result>(parts: {
   title: string
   description: string
@@ -1354,10 +1357,34 @@ export const operations = {
     input: { from: z.string().describe('The old address, such as /old-page'), to: z.string().optional().describe('Where to send them, such as /blog or https://…. Leave it out to say that the page is gone for good') },
     goesLive: true,
     run: async (context, input) => {
-      const from = input.from.trim().replace(/^https?:\/\/[^/]+/, '').replace(/(.)\/+$/, '$1')
-      const answer = await context.website.redirect({ from: from.startsWith('/') ? from : `/${from}`, to: input.to?.trim() || null, by: context.by })
+      const answer = await context.website.redirect({ from: oldAddress(input.from), to: input.to?.trim() || null, by: context.by })
       wentLive(context, [], true)
       return answer
+    },
+  }),
+  change_redirect: operation({
+    title: 'Change a redirect',
+    description: 'Changes where a redirect leads, the old address that it’s for, or both. What you leave out stays. Like a new one, it works on the live website at once. changed is the old address that it’s for now, and before says what it was, so sending that puts it back. One that Wiblet added when a page moved can be changed too, and then stays as you set it.',
+    input: { from: z.string().describe('The old address that it’s for now, from list_redirects'), new_from: z.string().optional().describe('Another old address for it. The one it had goes back to “not found”'), to: z.string().optional().describe('Where to send them instead, such as /blog or https://…'), gone: z.literal(true).optional().describe('Say that the page is gone for good, in place of to') },
+    goesLive: true,
+    run: async (context, input) => {
+      const { redirects } = await context.website.addresses()
+      const old = oldAddress(input.from)
+      const before = redirects.find((one) => one.from === old)
+      if (!before) throw new Problem('not_found', `There’s no redirect from ${old} any more. list_redirects lists them all.`)
+      const from = input.new_from === undefined ? old : oldAddress(input.new_from)
+      const to = input.gone ? null : input.to === undefined ? before.to : input.to.trim()
+      if (input.gone && input.to !== undefined) throw new Problem('invalid', 'Give either where it leads, or that it’s gone for good.')
+      if (to === '') throw new Problem('invalid', 'Say where to send visitors, or that the page is gone for good.')
+      if (from !== old && redirects.some((one) => one.from === from)) throw new Problem('invalid', `${from} has a redirect already. Change that one, or remove it first.`)
+      const leads = to?.split(/[?#]/)[0]
+      if (leads === from) throw new Problem('invalid', 'That would send visitors round in a circle.')
+      if (from !== old && leads === old) throw new Problem('invalid', `Nothing would be at ${old} any more, so it can’t lead there.`)
+      // The website checks the new one before the old one goes, so a mistake loses nothing.
+      let now = from === old && to === before.to ? await context.website.addresses() : await context.website.redirect({ from, to, by: context.by })
+      if (from !== old) now = await context.website.redirect({ from: old, remove: true })
+      wentLive(context, [], true)
+      return { ...now, changed: from, before: { from: before.from, to: before.to } }
     },
   }),
   remove_redirect: operation({
@@ -1488,6 +1515,16 @@ export const operations = {
       return library(context, hereIs(context.store), [mediaRow(context, input.media)])[0]!
     },
   }),
+  rename_media: operation({
+    title: 'Rename a picture',
+    description: 'Gives a picture in the library another name, for whoever looks for it there. Its address stays, so nothing changes for visitors. What it shows is set on each page, with describe_media.',
+    input: { media, name: z.string().trim().min(1).max(100).describe('Its new name, such as Harbour at night') },
+    run: async (context, input) => {
+      const { id } = mediaRow(context, input.media)
+      context.store.renameMedia(id, input.name.replaceAll(/\s+/g, ' '))
+      return library(context, hereIs(context.store), [mediaRow(context, id)])[0]!
+    },
+  }),
   delete_media: operation({
     title: 'Delete a picture',
     description: 'Takes a picture out of the library. It has to be out of every page and draft first. undelete_media brings it back.',
@@ -1534,6 +1571,13 @@ export const operations = {
     input: { name: z.string().describe('Who it’s for') },
     run: async (context, input) => { return { name: input.name.trim(), link: `${context.address}/join#${await context.people.invite(input.name, context.by)}` } },
   }),
+  change_invite: operation({
+    onlyOwners: true,
+    title: 'Change an invite',
+    description: 'Changes who an invite is for, while nobody has used it. The link stays the same, and works for as long as it did.',
+    input: { invite: z.string().describe('The id of the invite, from list_people'), name: z.string().describe('Who it’s for') },
+    run: async (context, input) => { await context.people.changeInvite(input.invite, input.name); return { invites: await context.people.invites() } },
+  }),
   cancel_invite: operation({
     onlyOwners: true,
     title: 'Cancel an invite',
@@ -1547,6 +1591,19 @@ export const operations = {
     description: 'Makes a link that lets someone choose a new password, such as when they’ve forgotten theirs. It works once, for 7 days, and signs them out everywhere else when they use it. Whoever has it can sign in as them, so give it only to them.',
     input: { person: z.string().describe('The id of the person, from list_people') },
     run: async (context, input) => { const { name, token } = await context.people.passwordLink(input.person, context.by); return { name, link: `${context.address}/join#${token}` } },
+  }),
+  change_person: operation({
+    // Everyone can put their own name right. An agent has neither someone's self nor an owner's say.
+    screens: true,
+    title: 'Change someone’s name or email address',
+    description: 'Changes the name that someone’s work shows under, or the email address that they sign in with. Everyone can change their own name, and an owner can change the rest.',
+    input: { person: z.string().describe('The id of the person, from list_people'), name: z.string().optional(), email: z.string().optional().describe('What they sign in with, if they have a password here') },
+    run: async (context, input) => {
+      if (!isOwner(context) && (context.level || !context.self || input.person !== context.self || input.email !== undefined)) throw new Problem('not_allowed', input.person === context.self ? 'Only an owner can change an email address.' : 'Only an owner can change someone else’s account.')
+      const { before, now } = await context.people.change(input.person, { name: input.name, email: input.email })
+      if (before.name !== now.name) renamed(context.store, before.name, now.name)
+      return now
+    },
   }),
   remove_person: operation({
     onlyOwners: true,

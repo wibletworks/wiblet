@@ -115,11 +115,29 @@ test('people are invited, show by name, and can be removed', async (t) => {
   // A cancelled invite stops working.
   const other = (await sam.post('invite_person', { name: 'Lou' })).body
   const [pending] = (await sam.post('list_people')).body.invites
+  assert.deepEqual((await sam.post('change_invite', { invite: pending.id, name: 'Lou Reyes' })).body.invites.map(({ name }: any) => name), ['Lou Reyes'])
+  assert.equal((await browser(it).post('link', { token: tokenOf(other.link) })).body.name, 'Lou Reyes', 'the link still works')
+  assert.equal((await kim.post('change_invite', { invite: pending.id, name: 'Eve' })).status, 403)
   await sam.post('cancel_invite', { invite: pending.id })
+  assert.equal((await sam.post('change_invite', { invite: pending.id, name: 'Lou' })).status, 404)
   assert.equal((await browser(it).post('link', { token: tokenOf(other.link) })).status, 404)
 
-  // A new password signs them out everywhere else.
+  // Everyone puts their own name right. The rest is for an owner, and an agent can do neither.
   const { id } = (await kim.me()).me
+  const kims = async (who: ReturnType<typeof browser>, more: object) => { const { status, body } = await who.post('change_person', { person: id, ...more }); return [status, body.name ?? body.message] }
+  assert.deepEqual(await kims(kim, { name: ' Kim Lee ' }), [200, 'Kim Lee'])
+  assert.deepEqual(await kims(kim, { email: 'eve@example.com' }), [403, 'Only an owner can change an email address.'])
+  assert.equal((await kim.post('change_person', { person: (await sam.me()).me.id, name: 'Eve' })).status, 403)
+  assert.equal((await it.call('change_person', { person: id, name: 'Eve' }, { authorization: 'Bearer agent-key-for-tests' })).status, 403)
+  assert.equal((await kims(sam, { email: 'sam@example.com' }))[0], 422, 'an address that’s taken')
+  assert.equal((await kims(sam, { name: 'Agent' }))[0], 422)
+  assert.deepEqual((await kim.post('list_changes', { by: 'Kim Lee' })).body.changes.map(({ by, id }: any) => [by, id]), [['Kim Lee', 'home']], 'what they did under the old name')
+  assert.deepEqual(await kims(sam, { name: 'Kim Park', email: 'Kim@New.example' }), [200, 'Kim Park'])
+  assert.equal((await browser(it).post('sign_in', { email: 'kim@example.com', password: PASSWORD })).status, 401)
+  assert.equal((await browser(it).post('sign_in', { email: 'kim@new.example', password: PASSWORD })).status, 200)
+  await kims(sam, { email: 'kim@example.com' })
+
+  // A new password signs them out everywhere else.
   const link = (await sam.post('new_password_link', { person: id })).body.link
   const phone = browser(it)
   assert.equal((await phone.post('join', { token: tokenOf(link), password: 'another long password' })).status, 200)
