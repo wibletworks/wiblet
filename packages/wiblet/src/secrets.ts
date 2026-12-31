@@ -10,6 +10,8 @@ interface File { format: 1; salt: string; secrets: Record<string, Kept> }
 export interface SecretState {
   /** Where it was set. The server's own environment always wins. Without this, it isn't set. */
   from?: 'admin' | 'server'
+  /** On someone's own computer, which of the two places that decide before the admin does. */
+  in?: 'terminal' | '.env'
   at?: string
   by?: string
   /** It was sealed with another key, so it has to be set again. */
@@ -20,6 +22,15 @@ export interface SecretState {
 export const LONGEST = 64_000
 /** What may be set from the admin. Some names change how Node, Postgres or Wiblet itself runs, so those are only for whoever runs the server. */
 export const isSecretName = (name: string) => /^[A-Z][A-Z0-9_]{1,99}$/.test(name) && !/^(WIBLET|NODE|LD|DYLD|SSL|OPENSSL|UV|LC|GLIBC|MALLOC)_|^PG[A-Z0-9]+$|^(PATH|HOME|HOST|HOSTNAME|PORT|PWD|SHELL|USER|LOGNAME|LANG|LANGUAGE|TZ|TERM|TMPDIR|TEMP|TMP|CI|DEBUG|GCONV_PATH|RES_OPTIONS|LOCALDOMAIN|HOSTALIASES|(HTTPS?|ALL|NO)_PROXY)$/.test(name)
+
+/** Takes what the admin sent for one, where nothing takes it away. If it can't be kept, it says why. */
+export function takeSecret(name: string, given: unknown): { value: string | undefined } | { wrong: string } {
+  if (!isSecretName(name)) return { wrong: `${name} can’t be set from the admin. A name has capital letters, numbers and underscores, and the ones that Wiblet, Node and Postgres use for themselves are only for the server’s own settings.` }
+  if (given === null) return { value: undefined }
+  const value = typeof given === 'string' ? given.trim() : ''
+  if (!value || Buffer.byteLength(value) > LONGEST || value.includes('\0') || !value.isWellFormed()) return { wrong: `That can’t be kept as a secret. It has to be words, up to ${LONGEST / 1000} KB.` }
+  return { value }
+}
 
 /** The ways that one shows up in a message, a page or a log. A long one can be split at its lines. */
 const waysToWrite = (value: string) => [value, ...(/\n/.test(value) ? value.split('\n').map((line) => line.trim()).filter((line) => line.length >= 20) : [])].flatMap((one) => [
@@ -38,6 +49,12 @@ export const showsOne = (html: string, secrets: Record<string, string | undefine
 /** The website's own code can write in the same folder, so nothing in the file is taken for granted. */
 const isKept = (one: unknown): one is Kept => { const { at, by, sealed } = (one ?? {}) as Partial<Kept>; return typeof at === 'string' && typeof by === 'string' && Array.isArray(sealed) && sealed.length === 3 && sealed.every((part) => typeof part === 'string') }
 const LARGEST_FILE = 20_000_000
+
+/** Says which ones it can't open any more. */
+export function sayLost({ about }: Pick<ReturnType<typeof openSecrets>, 'about'>) {
+  const lost = Object.entries(about([])).filter(([, one]) => one.lost).map(([name]) => name)
+  if (lost.length) console.error(`These secrets were kept with another WIBLET_SITE_KEY, so the website runs without them: ${lost.join(', ')}. Set them again in the admin.`)
+}
 
 export function openSecrets({ data, key, env }: { data: string; /** What the website was started with. */ key: string; /** The server's own settings. */ env: NodeJS.ProcessEnv }) {
   const place = join(data, 'secrets.json')

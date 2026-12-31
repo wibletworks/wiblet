@@ -77,10 +77,10 @@ export function connectWebsite(at: string, key: string, url = at) {
     sendBuild: async (id: string, file: ReadableStream, size: number) => read<Tried>(await ask(`build/${id}`, { method: 'PUT', body: file, headers: { 'content-length': String(size) }, duplex: 'half' } as RequestInit, 600)),
     useBuild: async (id: string) => read<Tried>(await ask(`build/${id}`, { method: 'POST' }, 600)),
     /** Where its secrets stand, or nothing if they can't be set from here. */
-    async secrets(names: string[]): Promise<Record<string, SecretState> | undefined> {
+    async secrets(names: string[]): Promise<{ secrets: Record<string, SecretState>; /** The website's folder, if it runs from its code on someone's own computer. */ folder?: string } | undefined> {
       const response = await ask(`secrets?names=${names.join(',')}`)
       // An older one doesn't know what this is, and says so with either of these.
-      return [404, 503].includes(response.status) ? undefined : (await read<{ secrets: Record<string, SecretState> }>(response)).secrets
+      return [404, 503].includes(response.status) ? undefined : read<{ secrets: Record<string, SecretState>; folder?: string }>(response)
     },
     /** Sets one, or takes it away. Its code starts again with it, and draws every page, before visitors get it. It gives the pages that are still broken, if any were before. */
     async setSecret(name: string, value: string | null, by: string) {

@@ -333,27 +333,29 @@ export interface SecretRow { name: string; label: string; /** What needs it, by 
 async function secrets({ store, website, deploys }: Context) {
   const rows = new Map<string, SecretRow>()
   // It can keep some before any code is live there, and while its code won't start, which may be because one is missing.
-  const live = await website.describe().catch((error: unknown) => { if (error instanceof Problem && error.code === 'website_refused') return; throw error })
+  let trouble: string | undefined
+  const live = await website.describe().catch((error: unknown) => { if (error instanceof Problem && error.code === 'website_refused') { trouble = error.message; return } throw error })
   const testing = deploys?.test()
   const test = await testing?.describe().catch(() => undefined)
   const all = [live?.site ?? store.website(), test?.site].map((site) => (site ? [{ title: 'The website’s code', settings: site.settings ?? [] }, ...site.plugins ?? []] : []))
   const wanted = all.flat().flatMap(({ title, settings }) => settings.map((one) => ({ title, ...one })))
   const names = [...new Set(wanted.map(({ name }) => name))]
-  const [onLive, onTest] = await Promise.all([website.secrets(names), test && testing!.secrets(names)])
+  const [its, tests] = await Promise.all([website.secrets(names), test && testing!.secrets(names)])
+  const [onLive, onTest, folder] = [its?.secrets, tests?.secrets, live?.local?.folder ?? its?.folder]
   for (const { name, title, label, optional } of wanted) {
     const row = rows.get(name) ?? rows.set(name, { name, label, for: [], live: {}, ...(optional && { optional }) }).get(name)!
     if (!row.for.includes(title)) row.for.push(title)
     // It's only optional if everything that uses it can do without.
     if (!optional) delete row.optional
   }
-  for (const name of [...Object.keys(onLive ?? {}), ...Object.keys(onTest ?? {})]) if (!rows.has(name)) rows.set(name, { name, label: 'Nothing uses this any more', for: [], live: {} })
+  for (const name of [...Object.keys(onLive ?? {}), ...Object.keys(onTest ?? {})]) if (!rows.has(name)) rows.set(name, { name, label: trouble ? 'Its code doesn’t run, so Wiblet can’t tell what this is for' : 'Nothing uses this any more', for: [], live: {} })
   const isSet = (name: string) => !!live && all[0]!.some(({ settings }) => settings.some((one) => one.name === name && one.set))
   for (const row of rows.values()) {
     // A website that can't be sent any still says which it found.
     row.live = onLive?.[row.name] ?? (isSet(row.name) ? { from: 'server' } : {})
     if (onTest) row.test = onTest[row.name] ?? {}
   }
-  return { canSet: !!onLive, hasTest: !!onTest, ...(live?.local && { folder: live.local.folder }), secrets: [...rows.values()] }
+  return { canSet: !!onLive, hasTest: !!onTest, ...(folder && { folder }), ...(trouble && { trouble }), secrets: [...rows.values()] }
 }
 async function changeSecret(context: Context, { name, where }: { name: string; where: 'test' | 'live' }, value: string | null) {
   if (!context.owner) throw new Problem('not_allowed', 'Only an owner can do that, on the admin’s Secrets screen.')

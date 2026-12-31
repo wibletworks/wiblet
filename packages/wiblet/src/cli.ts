@@ -9,6 +9,7 @@ import { importEntries } from './import.ts'
 import { adminIn, init, update } from './init.ts'
 import { addMedia, listMedia, mediaInCode, useMedia } from './library.ts'
 import { localKeys } from './keys.ts'
+import { openSecrets, sayLost } from './secrets.ts'
 import { needPort, runTogether, startOrExplain, type Part } from './terminal.ts'
 
 const HELP = `Usage: wiblet <command>
@@ -166,12 +167,19 @@ if (command === 'init') {
   sayDatabase(process.env.WIBLET_DATABASE_URL)
   // Only npm run dev reads it, because a server has no such file. Its names are said and never its values. In a file that's written wrong, part of a key can look like a name.
   const file = join(root, '.env')
-  const unread = existsSync(file) ? Object.keys(parseEnv(readFileSync(file, 'utf8'))).filter((name) => process.env[name] === undefined) : []
+  // Those from the admin do count, as they would there.
+  const kept = openSecrets({ data, key: localKeys(data).site, env: process.env })
+  sayLost(kept)
+  const secrets = kept.values()
+  const inFile = existsSync(file) ? Object.keys(parseEnv(readFileSync(file, 'utf8'))).filter((name) => process.env[name] === undefined) : []
+  const both = inFile.filter((name) => Object.hasOwn(secrets, name))
+  if (both.length) console.log(`${both.join(', ')} ${both.length > 1 ? 'are' : 'is'} set in the admin and in .env. npm start uses the admin’s, and npm run dev the one in .env.\n`)
+  const unread = inFile.filter((name) => !both.includes(name))
   const names = unread.filter((name) => /^[A-Z][A-Z0-9]*_[A-Z0-9_]+$/.test(name) && name.length < 60)
-  if (unread.length) console.log(`There’s a .env file here, and npm start doesn’t read it${names.length ? `, so ${names.length > 1 ? 'these aren’t' : 'this isn’t'} set: ${names.join(', ')}` : ''}.\nTo start the website with it:  node --env-file=.env ${relative(root, process.argv[1]!)} start\n`)
+  if (unread.length) console.log(`There’s a .env file here, and npm start doesn’t read it${names.length ? `, so ${names.length > 1 ? 'these aren’t' : 'this isn’t'} set: ${names.join(', ')}` : ''}.\nTo have them here too, take them out of there and set them in the admin, under Secrets, while npm run dev is running.\nOr start the website with the file:  node --env-file=.env ${relative(root, process.argv[1]!)} start\n`)
   const { startLocalDatabase } = await import('./local-database.ts')
   const local = process.env.WIBLET_DATABASE_URL ? undefined : await startLocalDatabase(join(data, 'database'))
-  const [website] = runTogether([{ args: [join(await buildSite({ root }), 'server.js')], env: { PORT: port, WIBLET_SITE_KEY: localKeys(data).site, WIBLET_DATA: data, WIBLET_LOCAL: '1', WIBLET_CODE: root, ...(local && { WIBLET_DATABASE_URL: local.url }) } }, ...(admin ? [admin] : [])])
+  const [website] = runTogether([{ args: [join(await buildSite({ root }), 'server.js')], env: { ...secrets, PORT: port, WIBLET_SITE_KEY: localKeys(data).site, WIBLET_DATA: data, WIBLET_LOCAL: '1', WIBLET_CODE: root, ...(local && { WIBLET_DATABASE_URL: local.url }) } }, ...(admin ? [admin] : [])])
   website!.on('exit', (code) => void Promise.resolve(local?.stop()).finally(() => process.exit(code ?? 0)))
 } else {
   console.log(HELP)

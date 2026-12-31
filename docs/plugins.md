@@ -38,25 +38,30 @@ Each plugin only gets its own tables there. One that reads another’s says so i
 
 A plugin that needs a secret, such as a key for sending email, says so in its code, and the admin asks for it. The website’s own code [can do the same](building-a-website.md#ask-for-a-key-or-a-setting). **Never put one in the code or in the content.**
 
-On a server, an owner opens **Secrets** in the admin and pastes the value. The website starts again with it by itself, and draws every page first. If that breaks a page, nothing changes and the screen says why. Visitors notice nothing.
+An owner opens **Secrets** in the admin and pastes the value. That’s the same on a server and [on your own computer](#on-your-own-computer).
+
+On a server, the website starts again with it by itself, and draws every page first. If that breaks a page, nothing changes and the screen says why. Visitors notice nothing.
 
 - **The draft website and the live one each have their own.** Use a test key or a made-up value for the draft one, because code that nobody has looked at yet runs there. Drafts are drawn with the test value too.
 - **Nobody can read it again.** The admin only shows whether it’s set, who set it and when, and it keeps no copy. An agent can see which ones are missing, and can’t set one.
 - **To change or stop one,** press **Replace** or **Remove**. It works at once, with no deploy. [Going back to an older build](deploying.md#push-look-put-it-live) keeps what’s set now.
 
-Everywhere else, you set it where the website runs, on a line of its own such as `RESEND_API_KEY=…`, and start the website again:
+If you’d rather not use the admin, set it in the settings of the website’s own server, not the admin’s, and start the website again. With Wiblet’s `compose.yaml`, that’s a file called `website.env` beside it, which git leaves out. What’s set there always wins. The admin then says **Set on the server**, and can’t change it.
 
-| Where the website runs | Where it goes |
-| --- | --- |
-| On your computer, with `npm run dev` | A file called `.env` in the website’s folder, which git leaves out |
-| On your computer, with `npm start` | The terminal that you start it from, such as `RESEND_API_KEY=… npm start`. This doesn’t read `.env` by itself, and says so if there is one. To use it: `node --env-file=.env node_modules/.bin/wiblet start` |
-| On a server, if you’d rather not use the admin | The settings of the website’s own server, not the admin’s. With Wiblet’s `compose.yaml`, that’s a file called `website.env` beside it, which git leaves out too |
+### On your own computer
 
-What’s set on the server always wins. The admin then says **Set on the server**, and can’t change it.
+Set them on the **Secrets** screen of the admin that `npm run dev` starts. The website’s code runs again with a new one at once. They’re only for this computer: nothing sends them to a server, and `npx wiblet pull` doesn’t bring the server’s here. Use test keys.
+
+- **`npm start` has them too.** It gets them as it starts, so to change one, stop it and set it while `npm run dev` is running.
+- **A `.env` file still works,** in the website’s folder, with a line for each, such as `RESEND_API_KEY=…`. Only `npm run dev` reads it.
+- **`.env` wins over the admin, and the terminal wins over both.** The Secrets screen says **Set in .env** or **Set in the terminal**. To move one into the admin, take its line out of `.env`, then set it there.
+- **If a package that you installed reads one by itself** as it starts, start the website again after you change it.
 
 ### Where secrets are kept
 
 They’re in a file called `secrets.json` in the website’s data folder, encrypted. The key for them is worked out from `WIBLET_SITE_KEY`, which is only in the server’s settings.
+
+On your own computer, that folder is `.wiblet` in the website’s folder, which git leaves out. The key is in there too, in `keys.json`. So a value doesn’t show by accident when you or an agent open a file, but anyone who can read the whole folder could work it out.
 
 - **A stolen copy of that folder or of a database** gives nothing away, as long as `WIBLET_SITE_KEY` isn’t stored with it. The database has none of them in it.
 - **If you change `WIBLET_SITE_KEY`,** each one has to be set again. The website runs without them until then, and the Secrets screen says so.
@@ -166,7 +171,7 @@ plugins: [forms({ forms: { contact } }), email({ from: 'The Harbour <hello@examp
 
 **Email** in the admin’s menu can send a test. An owner can change the address that emails come from there, and its domain has to be verified in Resend too. It also lists what was sent in the last 90 days and why something didn’t go. It doesn’t keep what an email said.
 
-- **Nothing is sent from the draft website.** On your own computer, it’s only sent if you put a key in `.env`. To see your emails without a Resend account, use [a stand-in](writing-a-plugin.md#try-it-without-the-real-service).
+- **Nothing is sent from the draft website.** On your own computer, it’s only sent if you set a key there. To see your emails without a Resend account, use [a stand-in](writing-a-plugin.md#try-it-without-the-real-service).
 - **It isn’t for newsletters.** It sends one plain email at a time, when something on the website asks for it.
 
 ## PostHog
@@ -220,7 +225,7 @@ Search Console is free. Wiblet’s other SEO tools work the same without it. It 
 4. In Search Console, open the website’s property, then **Settings** and **Users and permissions**. Add the service account’s address, which ends in `iam.gserviceaccount.com`, as a **Restricted** user. If **In Google** later says that the key isn’t allowed, change it to **Full**.
 5. Set `GOOGLE_SEARCH_KEY` [under Secrets](#settings-and-secrets) to everything that’s in the file. Then delete the file, because anyone who has it can read your numbers.
 
-For `.env`, which takes one line for each setting, this gives the same as one line:
+If you use `.env`, which takes one line for each setting, this gives the same as one line:
 
 ```sh
 base64 < the-key-file.json | tr -d '\n'

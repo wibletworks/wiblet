@@ -22,7 +22,8 @@ import { hasOldRows, oldRows } from './sqlite.ts'
 import type { Params, ScreenPlace } from './plugins.ts'
 import { publishedMark, readDrafts, readPublished, writeDrafts, writePublished } from './published.ts'
 import { draw as drawPage, isWrittenInCode, placeById, placeByPath, type Place, type Published } from './render.ts'
-import { hide, showsOne } from './secrets.ts'
+import { hide, showsOne, takeSecret } from './secrets.ts'
+import type { LocalSecrets } from './local-secrets.ts'
 import { settings, unset } from './unset.ts'
 
 /** An address the way a header can carry it. */
@@ -54,12 +55,14 @@ export interface WebsiteOptions {
   preview?: boolean
   /** Whether its code has changed since it was built, if this is a build that someone is trying beside its code. */
   older?: (() => boolean) | undefined
+  /** Where an owner's secrets are kept, if the website runs from its code. On a server that's up to host.ts. */
+  secrets?: LocalSecrets | undefined
   /** On your own computer only. */
   dev?: {
     /** Finishes each page, with where it stands. */
     page: (path: string, html: string, info: PageInfo) => Promise<string>
     /** Says what broke. */
-    error: (path: string, error: unknown) => Promise<string>
+    error: (path: string, error: unknown, clean: (words: string) => string) => Promise<string>
     /** Takes in what people and agents are doing in the admin. */
     hear: (work: Work, site: Site) => Promise<Shown | object>
     /** Where the website's code is. */
@@ -77,7 +80,7 @@ function withLabel(html: string, words: string) {
   return at < 0 ? html : html.slice(0, at) + label + html.slice(at)
 }
 
-export function createWebsite({ load, key, data, changes = () => 0, address, env = settings, database: databaseUrl, throwaway, test, dev, local, older, styles = () => [], preview = true }: WebsiteOptions) {
+export function createWebsite({ load, key, data, changes = () => 0, address, env = settings, database: databaseUrl, throwaway, test, dev, local, older, secrets, styles = () => [], preview = true }: WebsiteOptions) {
   // Different whenever the code might be, so the admin knows to draw its preview again.
   const started = Date.now()
   let published = readPublished(data)
@@ -111,13 +114,16 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
 
   /** What's set for the website that visitors mustn't see, as the code that ran last names it. */
   let hidden: Record<string, string | undefined> = {}
-  const learn = (site: Site) => { hidden = Object.fromEntries([site, ...site.plugins ?? []].flatMap(({ settings = {} }) => Object.entries(settings)).filter(([, one]) => !one.public).map(([name]) => [name, env[name]?.trim()])); return site }
+  let open = new Set<string>()
+  const learn = (site: Site) => { open = new Set([site, ...site.plugins ?? []].flatMap(({ settings = {} }) => Object.entries(settings)).filter(([, one]) => one.public).map(([name]) => name)); hidden = Object.fromEntries([site, ...site.plugins ?? []].flatMap(({ settings = {} }) => Object.entries(settings)).filter(([, one]) => !one.public).map(([name]) => [name, env[name]?.trim()])); return site }
   const known = async () => learn(await load())
+  /** With those that were just set too, because the code may not have run since, or not at all. */
+  const masks = () => ({ ...hidden, ...Object.fromEntries(Object.entries(secrets?.values() ?? {}).filter(([name]) => !open.has(name))) })
   /** What an error said, without any of those in it. */
-  const said = (error: unknown) => hide(error instanceof Error ? error.message : String(error), hidden)
-  const report = (error: unknown, before = '') => console.error(...(before ? [before] : []), hide(inspect(error), hidden))
+  const said = (error: unknown) => hide(error instanceof Error ? error.message : String(error), masks())
+  const report = (error: unknown, before = '') => console.error(...(before ? [before] : []), hide(inspect(error), masks()))
   /** The same for everything in an answer. */
-  const clean = (answer: object) => JSON.parse(JSON.stringify(answer), (_, one: unknown) => (typeof one === 'string' ? hide(one, hidden) : one)) as object
+  const clean = (answer: object) => { const all = masks(); return JSON.parse(JSON.stringify(answer), (_, one: unknown) => (typeof one === 'string' ? hide(one, all) : one)) as object }
 
   /** What has gone wrong for visitors since it started, by page, so the admin can say so. */
   const faults = new Map<string, Fault>()
@@ -181,6 +187,26 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
   function linkedFrom({ headers }: IncomingMessage) {
     const from = headers.referer && URL.canParse(headers.referer) ? new URL(headers.referer) : undefined
     return from?.host === headers.host ? from?.pathname : undefined
+  }
+
+  /** Says which secrets are set, and takes in a new one. It never gives one back. The code may not even run without one, so this doesn't wait for it. */
+  async function bridgeSecrets(request: IncomingMessage, response: ServerResponse, { about, folder, onServer, set }: LocalSecrets) {
+    if (!sameKey(request.headers.authorization, key)) return send(response, 401, { message: 'The admin’s key doesn’t match this website’s key.' })
+    const url = new URL(request.url!, 'http://website')
+    const name = url.pathname.split('/')[3]
+    if (!name && request.method === 'GET') return send(response, 200, { secrets: about((url.searchParams.get('names') ?? '').split(',')), folder })
+    if (!name || request.method !== 'POST') return send(response, 404, { message: 'This website doesn’t know that request.' })
+    const { value: given, by = 'Someone' } = await readJson(request, 1_000_000).catch(() => ({})) as { value?: unknown; by?: string }
+    const one = takeSecret(name, given)
+    if ('wrong' in one) return send(response, 422, { message: one.wrong })
+    if (one.value !== undefined && onServer(name)) return send(response, 422, { message: `${name} is set in ${about([name])[name]?.in === '.env' ? 'the website’s .env' : 'the terminal that the website was started from'}, and that wins. Take it out there first.` })
+    try { set(name, one.value, String(by).slice(0, 200)) } catch (error) {
+      report(error)
+      return send(response, 500, { message: 'Nothing was changed, because secrets.json in the website’s .wiblet folder can’t be read or saved. The terminal shows more.' })
+    }
+    // Someone who's building the website may want to see what's wrong, so this one stays either way.
+    const problems = await known().then((site) => check(site, seen, true), (error: unknown) => [{ path: '', message: said(error) }])
+    send(response, 200, { secrets: about([name]), problems: problems.map(({ path, message }) => ({ path, message: hide(message, { [name]: one.value }) })) })
   }
 
   async function bridge(request: IncomingMessage, response: ServerResponse, action: string) {
@@ -405,6 +431,8 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
       const [, own, picture] = /^\/(_wiblet\/)?media\/([^/?]+)/.exec(request.url ?? '') ?? []
       try {
         lookAgain()
+        secrets?.look()
+        if (secrets && /^\/_wiblet\/secrets(?=[/?]|$)/.test(request.url ?? '')) return await bridgeSecrets(request, response, secrets)
         if (own) return await bridgeMedia(request, response, picture!)
         if (action) return await bridge(request, response, action)
         if (request.url?.startsWith('/_plugins/')) { const site = await known(); return await plugins.answer(site, request, response, originFor(site, request) ?? requestOrigin(request)) }
@@ -420,7 +448,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
       } catch (error) {
         // The preview says it in fewer words, with the place in the code, and only once.
         if (!dev && !action && !own) note((request.url ?? '/').split('?')[0]!.slice(0, 200), error)
-        const fault = dev ? await dev.error(request.url ?? '/', error) : void report(error)
+        const fault = dev ? await dev.error(request.url ?? '/', error, (words) => hide(words, masks())) : void report(error)
         if (response.headersSent) return void response.end()
         if (action) return send(response, 500, { message: `The website’s code has an error: ${said(error)}` })
         response.writeHead(500, { 'content-type': `text/${dev ? 'html' : 'plain'}; charset=utf-8`, 'cache-control': 'no-store' })

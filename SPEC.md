@@ -39,6 +39,7 @@ The website’s code and its plugins say which keys and settings they need, by n
 - **It’s kept where it’s used:** on that website’s own server, encrypted with a key worked out from the one the Bridge uses. The admin keeps no copy of a live one, and nothing can ask for one back.
 - **It works without a deploy.** The website’s code starts again with it and draws every page before it takes over.
 - **Agents see what’s missing,** and can’t set one. What’s set on the server itself always wins.
+- **It’s the same on a developer’s own computer,** in the admin there. Those stay in the website’s `.wiblet` folder, out of git, and never go to a server. A `.env` still works, and wins.
 
 ## Build order
 

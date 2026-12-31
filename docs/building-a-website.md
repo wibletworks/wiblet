@@ -526,13 +526,13 @@ export default defineSite({
 const stock = await fetch('https://shop.example/stock', { headers: { authorization: `Bearer ${process.env.SHOP_KEY}` } })
 ```
 
-The admin then asks an owner for each one, and [the website gets it from there](plugins.md#settings-and-secrets). On your own computer, it goes in `.env`, which only `npm run dev` reads.
+The admin then asks an owner for each one, and [the website gets it from there](plugins.md#settings-and-secrets). That goes for [the admin on your own computer](plugins.md#on-your-own-computer) too.
 
 - **`label`** says what it is, for whoever has to find it.
 - **`optional`** means that the website works without it, so nobody is told that it’s missing.
 - **`public`** means that visitors may see it. A page that shows any other one can’t go live, if it has 8 letters or more, so a key doesn’t end up there by mistake.
 
-Read it where it’s used, not at the top of a file. Otherwise the whole website stops when it’s missing.
+Read it where it’s used, not at the top of a file. Otherwise the whole website stops when it’s missing, and the admin can’t tell what it needs. Don’t start its name with `VITE_`, because those end up in the code that visitors’ browsers get.
 
 ## The layout
 
