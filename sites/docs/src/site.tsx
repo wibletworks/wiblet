@@ -1,5 +1,8 @@
 import { defineSite, useAddress, useShared, useTree, type LayoutProps } from 'wiblet'
+import { email } from 'wiblet/email'
 import { forms } from 'wiblet/forms'
+import { posthog } from 'wiblet/posthog'
+import { searchConsole } from 'wiblet/search-console'
 import { feedback } from './feedback.tsx'
 import { guides } from './guides.tsx'
 import { Lockup, LOOK } from './look.tsx'
@@ -55,7 +58,13 @@ export default defineSite({
   collections: { guides, posts },
   // Published guides are for everyone, so agents can read them as data too.
   api: { guides: 'anyone' },
-  plugins: [forms({ forms: { feedback } })],
+  // Each one's keys go on its own page in the admin. Without them, the website works the same, and nothing is sent or counted.
+  plugins: [
+    forms({ forms: { feedback } }),
+    email({ from: 'Wiblet docs <docs@wibletworks.com>' }),
+    posthog({ region: 'us' }),
+    searchConsole(),
+  ],
   notFound: function NotFound() {
     const { missing, missing_words: words, missing_link: link } = useShared(shared)
     return <div className="missing"><h1>{missing}</h1><p>{words && <span>{words}</span>} {link.href && <><a href={link.href}>{link.label}</a>.</>}</p></div>
