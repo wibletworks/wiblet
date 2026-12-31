@@ -26,7 +26,9 @@ export function Seo({ path, search, go, owner, plugins }: Place & { owner: boole
   const { off: lost } = useLook(() => call('list_redirects', {}), setRedirects, 10)
   /** The address that a redirect is being written for, which is empty for a new one. */
   const [from, setFrom] = useState<string>()
-  useEffect(() => { setFailure(undefined); setFrom(undefined) }, [path])
+  const tab = useRef<HTMLElement>(null)
+  // On a phone the tabs are wider than the screen.
+  useEffect(() => { setFailure(undefined); setFrom(undefined); tab.current?.querySelector('[aria-current]')?.scrollIntoView?.({ block: 'nearest', inline: 'center' }) }, [path])
 
   // Titles and descriptions save one after the other, without holding up anything else. What was typed stays until it's saved.
   const [typed, setTyped] = useState<Typed>({})
@@ -89,7 +91,7 @@ export function Seo({ path, search, go, owner, plugins }: Place & { owner: boole
         {path === '/seo/redirects' ? redirects && <button type="button" className="button main" onClick={() => setFrom('')}><Icon name="add" /> New redirect</button>
           : report && !plugin && <button type="button" className="button" disabled={busy || checking} onClick={() => act('check', call('check_site', {}))}>{checking ? 'Checking…' : 'Check now'}</button>}
       </header>
-      <nav className="views" aria-label="SEO">{tabs.map(([to, name, many]) => <a key={to} href={to} aria-current={path === to ? 'page' : undefined}>{name}{many !== undefined && <span className="many">{many}</span>}</a>)}</nav>
+      <nav className="views" aria-label="SEO" ref={tab}>{tabs.map(([to, name, many]) => <a key={to} href={to} aria-current={path === to ? 'page' : undefined}>{name}{many !== undefined && <span className="many">{many}</span>}</a>)}</nav>
       {(path === '/seo/redirects' ? redirects : report) && <OutOfDate off={path === '/seo/redirects' ? lost : off} />}
       {failure && <Notice tone="stop" title="That didn’t work"><p>{failure.message}</p></Notice>}
       {report?.trouble && report.checkedAt && !plugin && path !== '/seo/redirects' && <Notice title="The last check didn’t finish"><p>{report.trouble} What’s below is from {ago(report.checkedAt)}.</p></Notice>}

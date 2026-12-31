@@ -667,8 +667,8 @@ tr:is(:hover, :focus-within, [data-ticked]) .to-edit .button { opacity: 1; }
 .fill b { display: block; height: 100%; border-radius: 2px; background: var(--live); }
 .fill[data-over] { color: var(--wait); }
 .fill[data-over] b { background: var(--wait); }
-.looks { display: grid; justify-items: start; gap: 10px; min-width: 0; }
-.looks .seg { margin: 0; }
+.looks { display: grid; align-content: start; justify-items: start; gap: 10px; min-width: 0; }
+.looks .seg { margin: 0; white-space: nowrap; }
 .serp, .share { width: 100%; max-width: 560px; border: 1px solid var(--line); border-radius: 9px; background: var(--raise); overflow: hidden; overflow-wrap: anywhere; }
 .serp { display: grid; gap: 3px; padding: 14px 16px; }
 .serp span { color: var(--soft); font-size: 12.5px; }
@@ -685,7 +685,7 @@ tr:is(:hover, :focus-within, [data-ticked]) .to-edit .button { opacity: 1; }
 .writing [data-on] { padding: 16px 20px 20px; background: color-mix(in srgb, var(--ink) 3%, transparent); }
 .writing li > button { display: grid; gap: 1px; width: 100%; padding: 11px 20px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .writing li > button:hover { background: color-mix(in srgb, var(--ink) 3%, transparent); }
-.on-phone { display: none; }
+.beside-words.on-phone { display: none; }
 .writing li > button strong { font-weight: 550; }
 .writing li > button span { color: var(--soft); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .writing li > button .waits { color: var(--wait); }
@@ -743,9 +743,9 @@ tr:is(:hover, :focus-within, [data-ticked]) .to-edit .button { opacity: 1; }
   .tasks .in { padding-left: 0; }
   .writing { display: block; overflow-y: auto; }
   .beside-words { padding: 0; border: 0; }
-  .on-phone { display: grid; }
+  .beside-words.on-phone { display: grid; }
   .on-the-side { display: none; }
-  li:not(:has(.field)) > .on-phone { padding: 0 20px 16px; }
+  li:not(:has(.field)) > .beside-words.on-phone { padding: 0 20px 16px; }
   .button.small, .rows td .button { min-width: 44px; min-height: 44px; }
   .chips button { min-height: 40px; }
   .changes .opens { flex-wrap: wrap; gap: 2px 12px; }
