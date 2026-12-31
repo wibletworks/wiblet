@@ -542,7 +542,7 @@ Then set `SUBSCRIBERS_TO` to `you@example.com` on the plugin’s page, under **S
 
 For another service, let your plugin take its address as an option, such as `shop({ api: 'http://localhost:9000' })`, and run a small server there that answers like the real one. Do nothing that others can see when `context.mode` is `test`.
 
-**`npm run check` only looks at types.** Run `npm run build` as well, because that’s what finds a plugin that’s missing something, or two that offer the same thing.
+**`npm run check` doesn’t run your code.** Run `npm run build` as well, because that’s what finds a plugin that’s missing something, or two that offer the same thing.
 
 ## Share it as a package
 

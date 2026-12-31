@@ -10,7 +10,7 @@
     "dev": "wiblet dev",
     "build": "tsc && wiblet build",
     "start": "wiblet start",
-    "check": "tsc"
+    "check": "tsc && wiblet check"
   },
   "wiblet": {
     "examples": "posts.json"

@@ -33,7 +33,7 @@ If you have access to the repository `wibletworks/wiblet-starter`, you don’t n
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Runs the website and its admin on this computer |
-| `npm run check` | Finds mistakes in the code, such as a field that doesn’t exist |
+| `npm run check` | Finds mistakes in the code, such as a field that doesn’t exist, and says what [people or agents can’t use well](build-it-for-wiblet.md#what-wiblet-tells-you) |
 | `npm run build` | Checks it, then makes the live website in `dist` |
 | `npm start` | Builds it and runs that build, the way a server would, with its admin |
 | `npx wiblet connect` | Says which Wiblet it belongs to, and [copies what’s live](#run-the-whole-site-with-its-real-content) |

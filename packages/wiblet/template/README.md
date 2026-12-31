@@ -39,7 +39,7 @@ Both are only on this computer. Code goes up when you push it, and content only 
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Runs the website and its admin on this computer |
-| `npm run check` | Finds mistakes in the code |
+| `npm run check` | Finds mistakes in the code, and what people or agents can’t use well |
 | `npm run build` | Checks it, then makes the live website in `dist` |
 | `npm start` | Builds it and runs that build, the way a server would |
 

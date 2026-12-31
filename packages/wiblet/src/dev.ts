@@ -1,8 +1,8 @@
 // What the local preview adds to a website: which part of the code made each element, what was just changed, and what's wrong. site.ts uses it, and a live website never has it.
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
-import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
+import { extname, isAbsolute, join, resolve, sep } from 'node:path'
 import type { Plugin } from 'vite'
-import { findComponent, findPlaces, whatChanged, type CodeChange } from './code.ts'
+import { codeIn, findComponent, findPlaces, isCode, nameIn, whatChanged, type CodeChange } from './code.ts'
 import { mediaIn } from './content.ts'
 import type { Content, Local, Person, Shown, Site, Work } from './index.ts'
 import { placeById, type Published } from './render.ts'
@@ -15,7 +15,6 @@ export interface Doing { /** A higher number is newer. */ at: number; people: (P
 export interface Fault { message: string; stack: string; id?: string; frame?: string; plugin?: string; loc?: { file: string; line: number; column: number } }
 
 const CLIENT = '/@wiblet/preview'
-const isCode = (file: string) => /\.[jt]sx?$/.test(file)
 
 export const previewPlugin = (): Plugin => ({
   name: 'wiblet-preview',
@@ -23,8 +22,6 @@ export const previewPlugin = (): Plugin => ({
   transformIndexHtml: () => [{ tag: 'script', attrs: { type: 'module', src: CLIENT }, injectTo: 'head' }],
 })
 
-const codeIn = (root: string) => (existsSync(join(root, 'src')) ? readdirSync(join(root, 'src'), { recursive: true, withFileTypes: true }).filter((one) => one.isFile() && isCode(one.name)).map((one) => join(one.parentPath, one.name)) : [])
-const nameIn = (root: string, file: string) => relative(root, file).replaceAll('\\', '/')
 
 /** Remembers the website's code, so a change can be told apart from what was there. */
 export function watchCode(root: string) {

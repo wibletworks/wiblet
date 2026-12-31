@@ -1,11 +1,12 @@
-// Reads a website's code well enough to say which component a change is in, and which elements on the page came from there.
-import { basename } from 'node:path'
+// Reads a website's code well enough to say which component a change is in, and which elements on the page came from there. slips.ts looks for mistakes with it.
+import { existsSync, readdirSync } from 'node:fs'
+import { basename, join, relative } from 'node:path'
 import { parseAst } from 'vite'
 
 /** What was changed: its name, for people, and where each of its elements starts in the code, as the elements on the page have it. */
 export interface CodeChange { file: string; name?: string; elements: string[] }
 
-interface Node { type: string; start: number; end: number; [name: string]: any }
+export interface Node { type: string; start: number; end: number; [name: string]: any }
 const isNode = (value: any): value is Node => typeof value?.type === 'string'
 const isFunction = ({ type }: Node) => type === 'ArrowFunctionExpression' || type === 'FunctionExpression' || type === 'FunctionDeclaration'
 /** An element that ends up on the page, such as an h1. A component of the website's own only says what goes there. */
@@ -16,6 +17,18 @@ function visit(node: Node, look: (node: Node, above: Node[]) => boolean | void, 
   const inside = [...above, node]
   for (const value of Object.values(node)) for (const one of Array.isArray(value) ? value : [value]) if (isNode(one)) visit(one, look, inside)
 }
+
+/** The files of a website's code, and what each is called from its folder. */
+export const isCode = (file: string) => /\.[jt]sx?$/.test(file)
+export const codeIn = (root: string) => (existsSync(join(root, 'src')) ? readdirSync(join(root, 'src'), { recursive: true, withFileTypes: true }).filter((one) => one.isFile() && isCode(one.name)).map((one) => join(one.parentPath, one.name)) : [])
+export const nameIn = (root: string, file: string) => relative(root, file).replaceAll('\\', '/')
+
+/** Some code as a tree, or nothing while it can't be read, such as when it's half written. */
+export function parse(code: string): Node | undefined { try { return parseAst(code, { lang: 'tsx' }) as unknown as Node } catch { return undefined } }
+/** Everything of one type in some code. */
+export function findAll(tree: Node, type: string) { const found: Node[] = []; visit(tree, (node) => { if (node.type === type) found.push(node) }); return found }
+/** The line and column where something starts, from 1. */
+export function placeIn(code: string, { start }: Node) { const line = code.lastIndexOf('\n', start - 1) + 1; return { line: code.slice(0, line).split('\n').length, column: start - line + 1 } }
 
 /** What a function is called, if it's a component. The one in a page or a collection goes by its title. */
 function nameOf(one: Node, above: Node[], file: string): string | undefined {
@@ -43,8 +56,8 @@ function different(before: string, after: string) {
 export function whatIsAt(file: string, code: string, { start, end }: { start: number; end: number }): CodeChange {
   let element: Node | undefined
   let component: { node: Node; name: string } | undefined
-  let tree: Node
-  try { tree = parseAst(code, { lang: 'tsx' }) as unknown as Node } catch { return { file, elements: [] } }
+  const tree = parse(code)
+  if (!tree) return { file, elements: [] }
   visit(tree, (node, above) => {
     if (node.start > start || node.end < end) return false
     if (isElement(node)) element = node
@@ -54,7 +67,7 @@ export function whatIsAt(file: string, code: string, { start, end }: { start: nu
   if (!component) return { file, elements: [] }
   const found: Node[] = element ? [element] : []
   if (!element) visit(component.node, (node) => { if (isElement(node)) { found.push(node); return false } })
-  const place = ({ start: at }: Node) => { const line = code.lastIndexOf('\n', at - 1) + 1; return `${file}:${code.slice(0, line).split('\n').length}:${at - line + 1}` }
+  const place = (node: Node) => { const { line, column } = placeIn(code, node); return `${file}:${line}:${column}` }
   return { file, name: component.name, elements: found.map(place) }
 }
 
@@ -63,8 +76,8 @@ export const whatChanged = (file: string, before: string | undefined, after: str
 /** Finds a component by its name, or the whole file's if there's no name. */
 export function findComponent(file: string, code: string, wanted?: string): CodeChange {
   let found: CodeChange = { file, elements: [] }
-  let tree: Node
-  try { tree = parseAst(code, { lang: 'tsx' }) as unknown as Node } catch { return found }
+  const tree = parse(code)
+  if (!tree) return found
   visit(tree, (node, above) => {
     if (found.name || !isFunction(node)) return
     const name = nameOf(node, above, file)
@@ -76,8 +89,8 @@ export function findComponent(file: string, code: string, wanted?: string): Code
 /** Finds the pages and collections that a file defines: their addresses, and what their components are called. */
 export function findPlaces(file: string, code: string): { path: string; component?: string }[] {
   const found: { path: string; component?: string }[] = []
-  let tree: Node
-  try { tree = parseAst(code, { lang: 'tsx' }) as unknown as Node } catch { return found }
+  const tree = parse(code)
+  if (!tree) return found
   visit(tree, (node, above) => {
     if (node.type !== 'CallExpression' || !/^define(Page|Collection)$/.test(node.callee.name) || node.arguments[0]?.type !== 'ObjectExpression') return
     const [given] = node.arguments as Node[]
