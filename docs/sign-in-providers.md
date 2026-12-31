@@ -141,7 +141,7 @@ Wiblet has to reach the provider over `https://`, with a certificate that it tru
 5. **Choose who gets in.** Under the application’s **Policy / Group / User Bindings**, add the group or the people that may use Wiblet. With nothing there, everyone in Authentik can join.
 6. Copy the client ID and the client secret into Wiblet. The address is `https://auth.example.com/application/o/wiblet/`, with your own slug.
 
-It also works without a signing key. But if you add or change one after Wiblet has used Authentik, nobody can sign in until you restart the admin.
+It also works without a signing key. But if you add one later, or change to another kind, such as from RSA to an elliptic curve one, nobody can sign in until you restart the admin. Another key of the same kind is fine.
 
 ### Keycloak
 
