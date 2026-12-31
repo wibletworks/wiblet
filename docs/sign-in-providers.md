@@ -34,7 +34,7 @@ Something different for you? [Tell us](https://github.com/wibletworks/wiblet/iss
 - **The scopes** are `openid`, `profile` and `email`. Nobody can join without an email address.
 - **Wiblet sends the secret in the body of the request.** If the provider asks for an authentication method, it’s `client_secret_post`, often just called **POST**.
 - **Everyone that the provider lets in can join, edit and publish.** So each example says how to choose who that is. Do that part before you save it in Wiblet.
-- **Saving only checks the address.** A wrong client ID or secret shows when someone signs in, so try it in a private window. Keep passwords on until it works, and connect your own account first: press your name at the bottom of the menu, then **Connect**.
+- **Saving checks the address, and the client ID and secret if the provider says whether they’re right.** Microsoft doesn’t. So sign in once in a private window, to be sure. Keep passwords on until it works, and connect your own account first: press your name at the bottom of the menu, then **Connect**.
 
 ## Hosted
 
@@ -52,7 +52,7 @@ For Microsoft 365 work accounts. In the [Entra admin center](https://entra.micro
 
 What to know:
 
-- **Use your tenant ID, never `common` or `organizations`.** Wiblet saves those, but then nobody can sign in. Keep the `/v2.0` too.
+- **Use your tenant ID, never `common` or `organizations`.** Those are for every organization at Microsoft, so Wiblet doesn’t take them. Keep the `/v2.0` too.
 - **Global Administrators always get in,** assigned or not. So don’t test step 6 with one.
 - **Adding a whole group** needs Entra ID P1 or P2, and people in a group inside that group don’t count.
 - **“Need admin approval”** means that step 5 isn’t done. With assignment on, people can’t agree to it themselves.
@@ -141,7 +141,7 @@ Wiblet has to reach the provider over `https://`, with a certificate that it tru
 5. **Choose who gets in.** Under the application’s **Policy / Group / User Bindings**, add the group or the people that may use Wiblet. With nothing there, everyone in Authentik can join.
 6. Copy the client ID and the client secret into Wiblet. The address is `https://auth.example.com/application/o/wiblet/`, with your own slug.
 
-It also works without a signing key. But if you add one later, or change to another kind, such as from RSA to an elliptic curve one, nobody can sign in until you restart the admin. Another key of the same kind is fine.
+It also works without a signing key. If you add one later, or change to another kind, the next person who signs in is asked to try once more, and then it works.
 
 ### Keycloak
 
@@ -149,7 +149,7 @@ It also works without a signing key. But if you add one later, or change to anot
 2. Turn on **Client authentication**, and leave **Standard flow** on.
 3. Under **Valid redirect URIs**, put `https://admin.example.com/signed-in`.
 4. Copy the **Client Secret** from the **Credentials** tab.
-5. In Wiblet, the address is `https://auth.example.com/realms/`, then the realm’s name. It can’t have a `/` at the end. An old Keycloak has `/auth` before `/realms`.
+5. In Wiblet, the address is `https://auth.example.com/realms/`, then the realm’s name. An old Keycloak has `/auth` before `/realms`.
 
 **Choose who gets in.** Everyone in the realm can join, so check that **User registration** is off in the realm’s settings. If only some of them may use Wiblet, give those a realm of their own.
 
@@ -179,7 +179,7 @@ clients:
 
 - **The secret:** `authelia crypto hash generate pbkdf2 --variant sha512 --random` makes one. The digest goes in this file, and the password itself in Wiblet.
 - **Choose who gets in** with the policy. This one lets in the group `wiblet`, with a second factor.
-- **Don’t leave out the last line.** Without it, Authelia expects the secret in another place, and signing in fails after the password.
+- **Don’t leave out the last line.** Without it, Authelia expects the secret in another place, and Wiblet can’t save it.
 - **In Wiblet,** the address is Authelia’s own, such as `https://auth.example.com`.
 
 ### Pocket ID
@@ -204,7 +204,7 @@ kanidm system oauth2 show-basic-secret wiblet
 ```
 
 - **Choose who gets in** with the group. Only its members get the scopes, so everyone else is turned away.
-- **In Wiblet,** the client ID is `wiblet`, the secret is what the last command shows, and the address is `https://idm.example.com/oauth2/openid/wiblet`, with no `/` at the end.
+- **In Wiblet,** the client ID is `wiblet`, the secret is what the last command shows, and the address is `https://idm.example.com/oauth2/openid/wiblet`.
 - **Each person needs an email address:** `kanidm person update sam --mail sam@example.com`.
 
 ### Zitadel
@@ -244,10 +244,10 @@ To use one of these anyway, put a provider from this page in between. [Cloudflar
 
 | What you see | What to look at |
 | --- | --- |
-| “Wiblet couldn’t read the provider’s settings” | The address. Open the one that the message ends with: it should show a page of settings that starts with `{`. Check the `/` at the end, too |
+| “Wiblet couldn’t read the provider’s settings” | The address. Open the one that the message ends with: it should show a page of settings that starts with `{` |
+| “… doesn’t take that client ID with that client secret” | Copy both again. If they’re right, the provider expects the secret another way: choose `client_secret_post` |
 | The provider says that the redirect URI is wrong | It has to match to the letter, with `https://` and no `/` at the end |
-| “Signing in with … didn’t work” | Wiblet’s log says why. `invalid_client` or `unauthorized_client` is the client ID, the secret, or a provider that expects the secret another way: choose `client_secret_post` |
-| The same, after you changed something at the provider | Restart the admin. It remembers the provider’s settings from the first time |
+| “Signing in with … didn’t work” | Try once more, because something may have changed at the provider. After that, Wiblet’s log says why. `invalid_client` or `unauthorized_client` is the client ID or the secret, such as one that has run out |
 | “… didn’t give Wiblet your email address” | The account has no email address, or the scope `email` is missing |
 | “… didn’t let you in” | The provider said no. Give the person access there |
 | Nobody can sign in at all | [Turn passwords back on](signing-in.md#turn-passwords-off) |
