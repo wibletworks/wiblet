@@ -56,6 +56,8 @@ export interface CommitRow extends Commit {
   /** The one that the admin and the draft website have now. */
   inWiblet?: true
   live?: true
+  /** It's in Wiblet, and only changed what no website is made of, such as a readme. So there's no code to put live. */
+  sameAsLive?: true
   /** It was pushed after the one that's in Wiblet. */
   isNew?: true
   /** How many commits of the branch are newer. */
@@ -613,6 +615,8 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
   void look()
   again()
 
+  /** Whether two builds make the same website, because what changed between them is something like a readme. */
+  const isSame = (one: string | undefined, other: string | undefined) => { const [its, theirs] = [one, other].map((id) => builds().find((build) => build.id === id)?.same); return !!its && its === theirs }
   const about = async (one: Website | undefined): Promise<HostState & { trouble?: string }> => { try { return await one!.builds() } catch (error) { return { builds: [], trouble: error instanceof Problem ? error.message : 'It isn’t running.' } } }
   return {
     connect,
@@ -625,9 +629,7 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
       const live = await website.builds().catch(() => undefined)
       const now = live?.builds.find((one) => one.id === live.now)
       if (!live || live.now === id || now?.commit === build.commit) return
-      // It only changed what no website is made of, such as a readme.
-      const its = builds().find((one) => one.id === live.now)
-      if (build.same && its?.same === build.same) return
+      if (isSame(build.id, live.now)) return
       const stays = itself.stays()
       const between = now?.commit && now.from === whichCode(from) ? await history.between(now.commit, build.commit).catch(() => undefined) : undefined
       const { commit, message, author, committedAt } = build
@@ -713,7 +715,7 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
         const build = its.find(({ id, state }) => state === 'building' || id === testNow?.now) ?? its.find(({ id }) => id === live.now) ?? its[0]
         const { commit, message, author, committedAt } = one
         const behind = commits.findIndex((each) => each.commit === one.commit)
-        return { commit, message, author, committedAt, ...(behind > -1 && { behind }), ...(build && { build: build.id, state: build.state, ...(build.doing && { doing: build.doing }), ...(build.log && { log: build.log }), ...(build.problems && { problems: build.problems }) }), ...(its.some(({ id }) => id === testNow?.now) && { inWiblet: true as const }), ...(its.some(({ id }) => id === live.now) && { live: true as const }) }
+        return { commit, message, author, committedAt, ...(behind > -1 && { behind }), ...(build && { build: build.id, state: build.state, ...(build.doing && { doing: build.doing }), ...(build.log && { log: build.log }), ...(build.problems && { problems: build.problems }) }), ...(its.some(({ id }) => id === testNow?.now) && { inWiblet: true as const, ...(!its.some(({ id }) => id === live.now) && isSame(testNow?.now, live.now) && { sameAsLive: true as const }) }), ...(its.some(({ id }) => id === live.now) && { live: true as const }) }
       }
       const shown = commits.slice(0, most)
       // What runs somewhere is always in the list, and so is one that's being built.

@@ -2050,6 +2050,15 @@ test('an owner connects a repository, puts the whole website live, and goes back
   await page.follow('Commits')
   // Git, Wiblet and live have the same one, and each commit has a page that says what it does.
   await page.sees('Wiblet has the newest commit, and so do visitors')
+  // One that only changes a readme makes the same website, so there's nothing to publish once it's in Wiblet.
+  writeFileSync(join(repo.folder, 'README.md'), 'Read this')
+  repo.commit('Write a readme', (code) => code.replace('<h1>', '<h1 id="more">'))
+  await it.admin.deploys!.look()
+  await page.press('Bring it in')
+  await page.sees('makes the same website as the one that’s live')
+  await page.sees('In Wiblet, same as live')
+  await page.sees('Same website as in Wiblet')
+  assert.ok(!/Review and publish|not live/.test(page.document.querySelector('main')!.textContent!))
   await page.follow('Begin')
   await page.sees('Wiblet builds it first')
   await page.sees('src/pages/home.tsx')

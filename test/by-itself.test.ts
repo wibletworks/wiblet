@@ -94,6 +94,7 @@ test('a push comes in by itself and goes live by itself, once an owner says so, 
   await look()
   now = await ask('deploys')
   assert.deepEqual([now.newCommits, await waits(), (await ask('waiting_changes')).last.code.message], [0, undefined, 'Three'])
+  assert.deepEqual(now.commits.slice(0, 2).map(({ message, inWiblet, live, sameAsLive }: any) => [message, inWiblet, live, sameAsLive]), [['Write a readme', true, undefined, true], ['Three', undefined, true, undefined]], 'and the commits say so too')
 
   // Two pushes, and the first one is still being built. Only the last one goes live.
   push('Four', site('four'))
