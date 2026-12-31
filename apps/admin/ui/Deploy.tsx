@@ -99,7 +99,8 @@ export function Deploy({ owner, site }: { owner: boolean; site: Answer<'list_pag
                 {one.inWiblet && !one.live && <a className="button" href="/publish">Publish</a>}
               </div>
               {asking === one.commit && <Switch one={one} busy={!!busy} put={() => put(one.commit)} cancel={() => setAsking(undefined)} />}
-              {one.elsewhere && <p className="help">This one isn’t in the list of the branch’s commits. It may be older, not on the branch any more, or change nothing in the website’s folder.</p>}
+              {one.outside && <p className="help">It only changed files outside {repository.folder}. That still matters if the website uses files from there.</p>}
+              {one.elsewhere && <p className="help">This one isn’t in the list of the branch’s commits. It may be older, or not on the branch any more.</p>}
               {one.log && <details open={index === 0}><summary>What it said</summary><pre tabIndex={0}>{one.log}</pre></details>}
             </li>
           ))}
@@ -109,7 +110,7 @@ export function Deploy({ owner, site }: { owner: boolean; site: Answer<'list_pag
 
       <h2>Repository</h2>
       <p><code>{repository.address}</code></p>
-      <p>Wiblet follows the branch <strong>{repository.branch}</strong>{repository.folder && <>, in the folder <strong>{repository.folder}</strong></>}. It looks for new commits every minute{repository.folder && ', and leaves out the ones that change nothing there'}. A push changes nothing in here by itself.</p>
+      <p>Wiblet follows the branch <strong>{repository.branch}</strong>{repository.folder && <>, in the folder <strong>{repository.folder}</strong></>}. It looks for new commits every minute. A push changes nothing in here by itself.</p>
       <div className="actions after">
         <button type="button" className="button" disabled={!!busy || building} onClick={() => act('build', call('build_now', {}))}>Build the newest commit again</button>
         {owner && (asking === 'disconnect'

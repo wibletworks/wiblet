@@ -74,7 +74,7 @@ Bring it in like any other. The **Publish** screen then says what visitors would
 - **Nothing that people wrote is lost,** whichever way you go. [What the code has no place for](#the-admin-has-the-pages-of-the-commit-in-wiblet) is kept.
 - **A commit that doesn’t build** changes nothing, and neither does one whose Wiblet is too old or too new for this admin.
 - **Pull requests are one step each,** under their own titles. The list has the branch as it was after each one.
-- **In a bigger repository,** only commits that change the website’s folder are listed, or the `package.json` and `package-lock.json` at the top. If something else there matters to the website, press **Build the newest commit again**.
+- **In a bigger repository,** every commit is listed, and the ones that only changed files outside the website’s folder say so. They still matter if the website uses files from there.
 - **The list goes back 300 commits.**
 
 ## The admin has the pages of the commit in Wiblet

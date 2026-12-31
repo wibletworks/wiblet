@@ -58,7 +58,7 @@ export interface CommitRow extends Commit {
 }
 /** A commit that someone brought into Wiblet, or asked to. Pushing changes nothing here by itself. */
 export interface BroughtIn { commit: string; by: string; at: string }
-export interface Deploys { /** The branch's commits that can change the website, newest first. */ commits: CommitRow[]; /** There are more than these. */ moreCommits?: true; /** How many commits are newer than the one in Wiblet. */ newCommits: number; /** Who brought in the one that's in Wiblet. */ broughtIn?: BroughtIn; /** Why the last one that someone asked for isn't in Wiblet. */ notBroughtIn?: string; repository?: Repository; /** The repository that was asked for, while Wiblet waits to be let in. It carries on by itself once its key is there. */ asked?: Asked; /** For a private repository: what lets Wiblet read it. */ key?: string; /** Why the repository can't be read. */ trouble?: string; test?: Place & { /** Lets a browser in, for five minutes. */ link: string }; live: Place; builds: Build[] }
+export interface Deploys { /** The branch's commits, newest first. */ commits: CommitRow[]; /** There are more than these. */ moreCommits?: true; /** How many commits are newer than the one in Wiblet. */ newCommits: number; /** Who brought in the one that's in Wiblet. */ broughtIn?: BroughtIn; /** Why the last one that someone asked for isn't in Wiblet. */ notBroughtIn?: string; repository?: Repository; /** The repository that was asked for, while Wiblet waits to be let in. It carries on by itself once its key is there. */ asked?: Asked; /** For a private repository: what lets Wiblet read it. */ key?: string; /** Why the repository can't be read. */ trouble?: string; test?: Place & { /** Lets a browser in, for five minutes. */ link: string }; live: Place; builds: Build[] }
 
 /** Code that's in Wiblet and not live. */
 export interface CodeWaiting extends Commit {
@@ -498,7 +498,6 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
           const now = onDraft()
           // A backup of the admin leaves out the builds, so there may be none to run any more.
           const lost = !!now && !existsSync(packed(now)) && !!testing && !(await testing.builds()).now
-          // A commit that changes nothing here, such as in another folder, doesn't matter.
           const newest = commits[0]?.commit ?? found.commit
           if (rebuild) { await build(from, found.commit); if (onDraft() !== now) store.keep('brought_in', { ...rebuild, at: new Date().toISOString(), commit: found.commit } satisfies BroughtIn) }
           else if (lost) await build(from, builds().find((one) => one.id === now)?.commit ?? newest)
@@ -559,7 +558,7 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
       const live = await website.builds().catch(() => undefined)
       const now = live?.builds.find((one) => one.id === live.now)
       if (!live || live.now === id || now?.commit === build.commit) return
-      const between = now?.commit && now.from === whichCode(from) ? await history.between(from.folder, now.commit, build.commit).catch(() => undefined) : undefined
+      const between = now?.commit && now.from === whichCode(from) ? await history.between(now.commit, build.commit).catch(() => undefined) : undefined
       const { commit, message, author, committedAt } = build
       return { build: build.id, commit, message, author, committedAt, ...(!live.now && { first: true as const }), commits: between?.adds ?? [], ...(between?.drops.length && { goesBack: between.drops }), ...(build.problems && { problems: build.problems }) }
     },
@@ -634,7 +633,7 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
       const missing = every.filter((one, index) => one.commit && !shown.some(({ commit }) => commit === one.commit) && (one.id === testNow?.now || one.id === live.now || index === 0 && one.state !== 'ready')).filter((one, index, all) => all.findIndex(({ commit }) => commit === one.commit) === index)
       return {
         newCommits: newCommits(),
-        commits: from ? [...shown.map((one, index) => ({ ...row(one), ...(index < newCommits() && { isNew: true as const }) })), ...missing.map((one) => ({ ...row(one), ...(!commits.some(({ commit }) => commit === one.commit) && { elsewhere: true as const }) }))] : [],
+        commits: from ? [...shown.map((one, index) => ({ ...row(one), ...(index < newCommits() && { isNew: true as const }), ...(one.outside && { outside: true as const }) })), ...missing.map((one) => ({ ...row(one), ...(!commits.some(({ commit }) => commit === one.commit) && { elsewhere: true as const }) }))] : [],
         ...(from && commits.length > most && { moreCommits: true as const }), ...(from && broughtIn && builds().find(({ id }) => id === onDraft())?.commit === broughtIn.commit && { broughtIn }),
         ...(from ? { repository: from } : waits && { asked: waits }), ...(key && { key }), ...(trouble.repository && { trouble: trouble.repository }), ...(bringTrouble && { notBroughtIn: bringTrouble }),
         ...(from && test && { test: { url: test.address, link: testLink(test.address, passes()), ...(testNow?.now && { now: testNow.now }), ...((trouble.test ?? testNow?.trouble) && { trouble: trouble.test ?? testNow!.trouble! }) } }),

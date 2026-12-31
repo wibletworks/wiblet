@@ -442,8 +442,8 @@ test('the admin and the draft website have the commit that someone brought in, a
   const code = readFileSync(home, 'utf8')
   const commit = (message: string, id?: string, more = (code: string) => code) => { if (id) writeFileSync(home, more(code.replace('<h1>', `<h1 id="${id}">`))); else writeFileSync(join(top, 'other', `${message}.txt`), message); git('add', '-A'); git('commit', '-q', '-m', message); return git('rev-parse', 'HEAD') }
   const one = commit('One', 'one')
-  const two = commit('Two', 'two', (code) => code.replace('fields: {', "fields: { extra: field.text({ label: 'Extra' }),").replace('start: {', "start: { extra: 'More',"))
   commit('Elsewhere')
+  const two = commit('Two', 'two', (code) => code.replace('fields: {', "fields: { extra: field.text({ label: 'Extra' }),").replace('start: {', "start: { extra: 'More',"))
   const live = await startHost({ key, data: join(repo.place, 'live'), port: 0 })
   t.after(() => live.stop())
   const [port, testPort] = [await freePort(), await freePort()]
@@ -456,11 +456,11 @@ test('the admin and the draft website have the commit that someone brought in, a
   const settled = async () => { await it.admin.deploys!.idle(); return ask('deploys') }
   const pushed = async () => { await it.admin.deploys!.look(); return settled() }
   const all = ({ code, changes }: any) => ({ ...(code && { build: code.build }), pages: changes.map(({ id, revision }: any) => ({ page: id, revision })) })
-  const where = ({ commits }: any) => commits.map((one: any) => [one.message, one.inWiblet ? 'here' : '', one.live ? 'live' : '', one.isNew ? 'new' : ''].filter(Boolean).join(' '))
+  const where = ({ commits }: any) => commits.map((one: any) => [one.message, one.inWiblet ? 'here' : '', one.live ? 'live' : '', one.isNew ? 'new' : '', one.outside ? 'outside' : ''].filter(Boolean).join(' '))
   await ask('connect_repository', { address: top, folder: 'site' })
   let now = await settled()
   // The first one comes in by itself.
-  assert.deepEqual([where(now), now.builds[0].commit, now.newCommits, now.broughtIn], [['Two here', 'One'], two, 0, undefined])
+  assert.deepEqual([where(now), now.builds[0].commit, now.newCommits, now.broughtIn], [['Two here', 'Elsewhere outside', 'One'], two, 0, undefined])
   await ask('publish_changes', all(await ask('waiting_changes')))
   const page = await ask('get_page', { page: 'home' })
   await ask('save_draft', { page: 'home', revision: page.revision, changes: { extra: 'Written for two' } })
@@ -470,7 +470,7 @@ test('the admin and the draft website have the commit that someone brought in, a
   assert.equal(await drawn(), 'two')
   const three = commit('Three', 'three')
   now = await pushed()
-  assert.deepEqual([where(now), now.newCommits, now.builds.length, await drawn()], [['Three new', 'Two here live', 'One'], 1, 1, 'two'])
+  assert.deepEqual([where(now), now.newCommits, now.builds.length, await drawn()], [['Three new', 'Two here live', 'Elsewhere outside', 'One'], 1, 1, 'two'])
   assert.equal((await ask('list_pages')).newCommits, 1)
   const waits = await ask('waiting_changes')
   assert.deepEqual([waits.code, waits.changes.length], [undefined, 1], 'nobody brought it in, so it isn’t waiting to be published')
@@ -479,12 +479,12 @@ test('the admin and the draft website have the commit that someone brought in, a
   assert.equal((await ask('bring_in_commit', { commit: one.slice(0, 8), check: true })).would, undefined)
   await ask('bring_in_commit', { commit: one.slice(0, 8) })
   now = await settled()
-  assert.deepEqual([where(now), now.newCommits, now.broughtIn.by, now.broughtIn.commit], [['Three new', 'Two live new', 'One here'], 2, 'Jo', one])
+  assert.deepEqual([where(now), now.newCommits, now.broughtIn.by, now.broughtIn.commit], [['Three new', 'Two live new', 'Elsewhere new outside', 'One here'], 3, 'Jo', one])
   assert.equal((await ask('get_page', { page: 'home' })).draft.extra, undefined, 'the admin goes along')
   assert.equal(await drawn(), 'one')
   // It says what visitors would lose. What it hides is only what they have.
   const back = await ask('waiting_changes')
-  assert.deepEqual([back.code.goesBack.map(({ message }: any) => message), back.code.commits, back.code.hides.map(({ fields }: any) => fields)], [['Two'], [], [['Extra']]])
+  assert.deepEqual([back.code.goesBack.map(({ message }: any) => message), back.code.commits, back.code.hides.map(({ fields }: any) => fields)], [['Two', 'Elsewhere'], [], [['Extra']]])
   // One that was built already says what would change.
   const { would } = await ask('bring_in_commit', { commit: two, check: true })
   assert.deepEqual(would, { adds: [], takesAway: [], hides: [], gains: [{ id: 'home', title: 'Home', path: '/', fields: ['Extra'] }] })
@@ -493,12 +493,12 @@ test('the admin and the draft website have the commit that someone brought in, a
   // A restart changes nothing either.
   await it.admin.stop()
   it.admin = await start()
-  assert.deepEqual(where(await pushed()), ['Three new', 'Two live new', 'One here'])
+  assert.deepEqual(where(await pushed()), ['Three new', 'Two live new', 'Elsewhere new outside', 'One here'])
 
   // Back to one that was built before, which needs no new build, with its words still there.
   await ask('bring_in_commit', { commit: two })
   now = await settled()
-  assert.deepEqual([where(now), now.builds.length], [['Three new', 'Two here live', 'One'], 2])
+  assert.deepEqual([where(now), now.builds.length], [['Three new', 'Two here live', 'Elsewhere outside', 'One'], 2])
   assert.equal((await ask('get_page', { page: 'home' })).draft.extra, 'Written for two')
   assert.deepEqual((await ask('bring_in_commit', { commit: one, check: true })).would.hides.map(({ fields }: any) => fields), [['Extra']])
 
@@ -507,7 +507,7 @@ test('the admin and the draft website have the commit that someone brought in, a
   await pushed()
   await ask('bring_in_commit', { commit: broken })
   now = await settled()
-  assert.deepEqual([where(now), now.commits[0].state, now.broughtIn.commit, await drawn()], [['Broken new', 'Three new', 'Two here live', 'One'], 'failed', two, 'two'])
+  assert.deepEqual([where(now), now.commits[0].state, now.broughtIn.commit, await drawn()], [['Broken new', 'Three new', 'Two here live', 'Elsewhere outside', 'One'], 'failed', two, 'two'])
   // It isn't tried again by itself.
   assert.equal((await pushed()).builds.length, now.builds.length)
   git('checkout', '-q', '-b', 'side', three)

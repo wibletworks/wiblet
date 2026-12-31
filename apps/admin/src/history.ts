@@ -2,7 +2,7 @@
 import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 
-export interface Commit { commit: string; message: string; author: string; committedAt: string }
+export interface Commit { /** It only changed files outside the website's folder. Those may still matter to it. */ outside?: true; commit: string; message: string; author: string; committedAt: string }
 
 /** How many commits of the branch it knows. */
 export const KNOWN = 300
@@ -19,13 +19,13 @@ type Command = (name: string, args: string[], cwd?: string, lasts?: number) => P
 
 export function openHistory({ folder, command }: { folder: string; command: Command }) {
   const git = (...args: string[]) => command('git', args, folder, 60_000)
-  /** What can change the website: its folder, and the packages for the whole repository. */
+  /** What changes the website for sure: its folder, and the packages for the whole repository. Its code may use files from elsewhere too. */
   const paths = (inside: string) => (inside ? [`:/${inside}`, ':/package.json', ':/package-lock.json'] : [])
   const has = (commit: string) => git('cat-file', '-e', `${commit}^{commit}`).then(() => true, () => false)
-  async function log(inside: string, ...which: string[]): Promise<Commit[]> {
+  async function log(...which: string[]): Promise<Commit[]> {
     // Only the states that the branch itself was in. What happened on another branch arrives with its merge.
     // Nothing in a commit can have the character between these, whoever wrote it.
-    const parts = (await git('log', '-z', '--first-parent', '--format=%H%x00%s%x00%an%x00%cI%x00%b', ...which, '--', ...paths(inside))).split('\0')
+    const parts = (await git('log', '-z', '--first-parent', '--format=%H%x00%s%x00%an%x00%cI%x00%b', ...which, '--')).split('\0')
     return Array.from({ length: Math.floor(parts.length / 5) }, (_, index) => parts.slice(index * 5, index * 5 + 5) as [string, string, string, string, string])
       .map(([commit, message, author, committedAt, more]) => ({ commit, message: sayMerge(message, more), author: oneLine(author), committedAt }))
       .filter(({ commit }) => /^[0-9a-f]{40,64}$/.test(commit))
@@ -41,16 +41,21 @@ export function openHistory({ folder, command }: { folder: string; command: Comm
       await get('--filter=blob:none').catch(() => get())
       asked = undefined
     },
-    /** The newest commits that can change the website, newest first. */
-    list: (inside: string) => log(inside, 'now'),
+    /** The branch's commits, newest first. All of them are here, and the ones that only changed other folders say so. */
+    async list(inside: string) {
+      const all = await log('now')
+      if (!inside) return all
+      const touch = new Set((await git('log', '--first-parent', '--format=%H', 'now', '--', ...paths(inside))).split('\n'))
+      return all.map((one) => (touch.has(one.commit) ? one : { ...one, outside: true as const }))
+    },
     /** What one commit has and another hasn't, and the other way round. Nothing if either is too long ago to know. */
-    between(inside: string, from: string, to: string): Promise<{ adds: Commit[]; drops: Commit[] } | undefined> {
+    between(from: string, to: string): Promise<{ adds: Commit[]; drops: Commit[] } | undefined> {
       // Every open screen asks every few seconds, and what lies between two commits doesn't change.
-      const what = [inside, from, to].join(' ')
+      const what = [from, to].join(' ')
       if (asked?.what !== what) {
         const answer = (async () => {
           if (!await has(from) || !await has(to)) return
-          const [adds, drops] = await Promise.all([log(inside, `${from}..${to}`), log(inside, `${to}..${from}`)])
+          const [adds, drops] = await Promise.all([log(`${from}..${to}`), log(`${to}..${from}`)])
           return { adds, drops }
         })()
         asked = { what, answer }

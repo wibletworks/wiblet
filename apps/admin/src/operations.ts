@@ -1071,7 +1071,7 @@ export const operations = {
   deploys: operation({
     onServer: true,
     title: 'Show the website’s commits and where each one is',
-    description: 'Shows how the website’s code gets from its git repository to visitors. commits lists the branch’s commits that can change the website, newest first: inWiblet is the one that the admin and the draft website have, live is the one that visitors have, and isNew marks the ones that nobody has brought in yet. A push changes nothing by itself, apart from being listed within about a minute. bring_in_commit brings one in, and then publish_changes puts it live. state is building, failed (log has the end of what it said) or ready. problems lists the pages that the code can’t draw with what’s live. builds lists the builds that are still here. live.faults lists the pages that failed for visitors since the live website started.',
+    description: 'Shows how the website’s code gets from its git repository to visitors. commits lists the branch’s commits, newest first: inWiblet is the one that the admin and the draft website have, live is the one that visitors have, isNew marks the ones that nobody has brought in yet, and outside marks the ones that only changed files outside the website’s folder, which it may use all the same. A push changes nothing by itself, apart from being listed within about a minute. bring_in_commit brings one in, and then publish_changes puts it live. state is building, failed (log has the end of what it said) or ready. problems lists the pages that the code can’t draw with what’s live. builds lists the builds that are still here. live.faults lists the pages that failed for visitors since the live website started.',
     input: { commits: z.number().int().min(1).max(300).optional().describe('How many commits to list. Left out, it’s 30') },
     reads: true,
     run: (context, input) => deploysOf(context).state(!!context.owner, input.commits),
@@ -1108,7 +1108,7 @@ export const operations = {
   build_now: operation({
     onServer: true,
     title: 'Build the newest commit again',
-    description: 'Looks at the repository now, builds its newest commit and brings it into Wiblet, even if that one was built before, or changes nothing in the website’s folder. Look at deploys to see how it went.',
+    description: 'Looks at the repository now, builds its newest commit and brings it into Wiblet, even if that one was built before. Look at deploys to see how it went.',
     input: {},
     run: async (context) => { const deploys = deploysOf(context); deploys.rebuild(context.by); return deploys.state(!!context.owner) },
   }),
