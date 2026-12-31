@@ -15,7 +15,7 @@ import type { Deployments } from './deploys.ts'
 import type { People } from './people.ts'
 import { reaches, type Level } from './access.ts'
 import { Problem } from './problem.ts'
-import { compareCode, countWaiting, publishChanges, undoPublish, waiting } from './publishing.ts'
+import { compareCode, countWaiting, pagesWaiting, publishChanges, undoPublish, waiting } from './publishing.ts'
 import { recall } from './shared.ts'
 import type { SeoCheck, SeoItem } from './seo.ts'
 import type { MediaRow, Store } from './store.ts'
@@ -265,7 +265,7 @@ export const openDrafted = (context: Pick<Context, 'store' | 'website'>) => cont
 
 export async function knownSite(context: Context) {
   const { status, site, code } = await look(context)
-  if (!site) throw new Problem(status.refused ? 'website_refused' : 'website_off', status.notLive ? 'Wiblet doesn’t have the website’s code yet. An owner connects its repository on the Deploy screen, and its pages are here once the first build is done.' : status.message!)
+  if (!site) throw new Problem(status.refused ? 'website_refused' : 'website_off', status.notLive ? 'Wiblet doesn’t have the website’s code yet. An owner connects its repository in the admin’s settings, and its pages are here once the first build is done.' : status.message!)
   return { status, site, code }
 }
 
@@ -588,7 +588,7 @@ export const operations = {
       return {
         website: { ...status, name: site?.name },
         pages: site?.pages.map((one) => describe(context, one).summary) ?? [],
-        collections: site?.collections?.map((one) => ({ id: one.id, title: one.title, item: one.item, path: one.path, entries: entriesOf(context, one).length })) ?? [],
+        collections: site?.collections?.map((one) => ({ id: one.id, title: one.title, item: one.item, path: one.path, entries: entriesOf(context, one).length, waiting: pagesWaiting(context, { ...site, pages: [], collections: [one] }) })) ?? [],
         settings: site?.settings ?? [],
         leaving: leaving(context, site),
         waiting: site ? await countWaiting(context, site) : 0,

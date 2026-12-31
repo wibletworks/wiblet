@@ -138,10 +138,8 @@ function itemsWaiting(context: Context, site: SiteDescription) {
 /** Whether visitors saw it once and someone took it down since. Undoing the publish that brought it doesn't count. */
 const wasTakenDown = (store: Store, id: string) => { const [last] = records(store); return store.everLive(id) && !(last?.undone && last.pages.some((one) => one.id === id && !one.before)) }
 /** How much is waiting, for the menu. What someone took down on purpose doesn't count. */
-export async function countWaiting(context: Context, site: SiteDescription) {
-  const code = await context.deploys?.waiting()
-  return itemsWaiting(context, site).filter(({ summary }) => summary.state === 'changed' || !wasTakenDown(context.store, summary.id)).length + (code ? 1 : 0)
-}
+export const pagesWaiting = (context: Context, site: SiteDescription) => itemsWaiting(context, site).filter(({ summary }) => summary.state === 'changed' || !wasTakenDown(context.store, summary.id)).length
+export const countWaiting = async (context: Context, site: SiteDescription) => pagesWaiting(context, site) + (await context.deploys?.waiting() ? 1 : 0)
 
 export async function waiting(context: Context): Promise<Waiting> {
   const { store, deploys } = context

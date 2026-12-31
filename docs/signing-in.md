@@ -6,7 +6,7 @@ Once you make an account, everybody signs in, and each change says who made it. 
 
 ## Turn on sign-in
 
-1. Open **People** in the admin.
+1. Open **Settings**, **People** in the admin.
 2. Fill in your name, your email address and a password of at least 10 characters.
 3. Press **Turn on sign-in**.
 
@@ -28,7 +28,7 @@ After 5 wrong passwords, that address has to wait 15 minutes. People stay signed
 
 ## Use accounts you already have
 
-Wiblet works with any OpenID Connect provider, such as Authentik, Keycloak, Google or Microsoft Entra. An owner sets it up under **How people sign in** on the People screen, where Wiblet tries it before saving it.
+Wiblet works with any OpenID Connect provider, such as Authentik, Keycloak, Google or Microsoft Entra. An owner sets it up under **How people sign in** under **Settings**, **People**, where Wiblet tries it before saving it.
 
 It needs four things: what people call it, its address, a client ID and a client secret. The provider needs one thing from Wiblet, the address to send people back to. The People screen shows it, and it ends in `/signed-in`.
 

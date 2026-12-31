@@ -85,7 +85,7 @@ draft.example.com {
 
 - **Leave `/_wiblet` reachable on the website.** That’s where the admin calls it. Every call needs the key.
 - **Let large files through,** up to 30 MB for a picture, and more for a build with many files in it. Caddy and Traefik do unless you change them. Nginx stops at 1 MB until you set `client_max_body_size`. Cloudflare stops at 100 MB on its free plan.
-- **Give it time.** Going live can take a minute on a website with a lot of pages, because each one is drawn first. If what’s in front stops waiting, the website carries on, and the admin waits up to a minute more for it. After that it says so: look at the Deploy screen again a moment later.
+- **Give it time.** Going live can take a minute on a website with a lot of pages, because each one is drawn first. If what’s in front stops waiting, the website carries on, and the admin waits up to a minute more for it. After that it says so: look at the Publish screen again a moment later.
 
 The admin refuses to start with an `http://` address for a website on another server, because the key would travel in the open.
 

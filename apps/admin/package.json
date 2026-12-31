@@ -18,6 +18,7 @@
     "zod": "^4.6.0"
   },
   "devDependencies": {
+    "@fontsource-variable/geist": "^6.0.2",
     "prosemirror-commands": "^1.7.3",
     "prosemirror-inputrules": "^1.7.0",
     "prosemirror-keymap": "^1.2.3",

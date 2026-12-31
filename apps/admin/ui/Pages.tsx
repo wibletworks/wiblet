@@ -17,7 +17,7 @@ export function Pages({ site, retry, onServer }: { site: Answer<'list_pages'> | 
       {website.older && <Notice title="The website is running older code"><p>{website.older}</p></Notice>}
       {website.notLive && !pages.length && <>
         <p>Your pages are in your website’s code. Connect its repository, and they show up here by themselves.</p>
-        {onServer && <div className="actions after"><a className="button main" href="/deploy">Connect the repository</a></div>}
+        {onServer && <div className="actions after"><a className="button main" href="/settings/repository">Connect the repository</a></div>}
       </>}
       {website.on && !website.notLive && !pages.length && <p>This website’s code has no pages yet. <a href={`${website.url}/guides/building-a-website`} target="_blank" rel="noreferrer">See how to add one</a>.</p>}
       {site.plugins.filter((one) => one.screens.includes('start')).map((one) => <PluginPart key={one.name} plugin={one.name} place="start" quiet />)}

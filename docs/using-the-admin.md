@@ -63,7 +63,7 @@ Each page says where it stands:
 
 ## Publish everything at once
 
-**Publish** in the menu lists everything that visitors don’t see yet, with a number beside it for how much there is. Each page says who changed it and when. Open one to see what each field said and says now.
+**Publish** in the menu lists everything that visitors don’t see yet, with a number beside it for how much there is. What you’ve ticked is added up beside the list, with what still needs fixing. Each page says who changed it and when. Open one to see what each field said and says now.
 
 - **Everything is ticked** unless it still needs fixing, or someone took it down before. Untick what should wait, and press the button at the top.
 - **On a server, the code is in the list too,** if what’s in Wiblet isn’t live yet, with its commits, the pages it adds, and what visitors would no longer see. A page that needs that code can only go live with it.
@@ -114,7 +114,7 @@ It appears under **Dashboards**, and you see each change as the agent makes it. 
 
 ## Add a post
 
-The website’s code can have collections, such as blog posts. Each one has its own place in the menu.
+The website’s code can have collections, such as blog posts. They’re all under **Collections** in the menu.
 
 1. Open the collection and press **New post**. The button is named after what’s in it.
 2. Give it a title. Its address comes from the title, and you can change it.

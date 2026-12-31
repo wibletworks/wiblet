@@ -1,16 +1,35 @@
 // Everything that visitors don't see yet, code and content together. A short overview first, and one button that puts it live.
 import { useRef, useState } from 'react'
+import type { Deploys } from '../src/deploys.ts'
 import type { ChangeWaiting, Publishing } from '../src/publishing.ts'
 import { call, type Answer, type ApiError } from './api.ts'
-import { ago, exactly, Icon, Notice, useRepeating, websiteTrouble } from './parts.tsx'
+import { Commits, words } from './Commits.tsx'
+import { ago, count, exactly, Icon, Notice, useRepeating, websiteTrouble } from './parts.tsx'
 
 type Waiting = Answer<'waiting_changes'>
 const CODE = 'code'
-export const count = (many: number, what: string) => `${many} ${what}${many === 1 ? '' : 's'}`
 const list = (all: string[]) => (all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`)
 const KINDS = { new: ['not_published', 'New'], back: ['not_published', 'Taken down before'], changed: ['changed', 'Changed'] } as const
 
-export function Publish() {
+export function Publish({ path, onServer }: { path: string; onServer: boolean }) {
+  const [now, setNow] = useState<Deploys>()
+  const [failure, setFailure] = useState<ApiError>()
+  const [busy, setBusy] = useState<string>()
+  const [most, setMost] = useState(30)
+  const act = (what: string, work: Promise<Deploys>) => { setBusy(what); setFailure(undefined); work.then(setNow, setFailure).finally(() => setBusy(undefined)) }
+  // Only a server has commits. On someone's own computer, the website follows its code.
+  useRepeating(() => { if (onServer && !busy) call('deploys', { commits: most }).then(setNow, setFailure) }, 3)
+  const tab = path === '/publish/commits' && onServer ? 'commits' : 'waiting'
+  return (
+    <div className="screen publish">
+      <div className="top"><h1>Publish</h1>{now?.test?.now && <a className="button" href={now.test.link} target="_blank" rel="noreferrer">Open the draft website <Icon name="external" /></a>}</div>
+      {onServer && <nav className="tabs" aria-label="Publish"><a href="/publish" aria-current={tab === 'waiting' ? 'page' : undefined}>Waiting</a><a href="/publish/commits" aria-current={tab === 'commits' ? 'page' : undefined}>Commits{!!now?.newCommits && <> <span className="many">{now.newCommits} new</span></>}</a></nav>}
+      {tab === 'waiting' ? <WaitingChanges deploys={now} /> : now ? <Commits now={now} act={act} busy={busy} failure={failure} more={() => setMost(most + 60)} /> : failure ? <Notice tone="stop" title="This didn’t load"><p>{failure.message}</p></Notice> : <div className="waiting" />}
+    </div>
+  )
+}
+
+function WaitingChanges({ deploys }: { deploys: Deploys | undefined }) {
   const [now, setNow] = useState<Waiting>()
   const [failure, setFailure] = useState<ApiError>()
   const [busy, setBusy] = useState<'publish' | 'undo'>()
@@ -21,7 +40,7 @@ export function Publish() {
   const first = useRef(new Map<string, number>())
   const take = (answer: Waiting) => { for (const { id, revision } of answer.changes) if (!first.current.has(id)) first.current.set(id, revision); setNow(answer) }
   useRepeating(() => { if (!busy) call('waiting_changes', {}).then((answer) => { take(answer); setFailure((was) => (was?.code === 'admin_off' ? undefined : was)) }, setFailure) }, 3)
-  if (!now) return <div className="screen reading" aria-busy={!failure}><h1>Publish</h1>{failure ? <Notice tone="stop" title="This didn’t load"><p>{failure.message}</p></Notice> : <div className="waiting" />}</div>
+  if (!now) return failure ? <Notice tone="stop" title="This didn’t load"><p>{failure.message}</p></Notice> : <div className="waiting" aria-busy="true" />
 
   const { code, building, changes, publishing, last, website } = now
   const byId = new Map(changes.map((one) => [one.id, one]))
@@ -46,26 +65,24 @@ export function Publish() {
   const firstTime = !!code?.first
   const nothing = !code && !changes.length
 
-  return (
-    <div className="screen publish">
-      <header>
-        <h1>Publish</h1>
-        {!nothing && <button type="button" className="button main" disabled={!all || !!busy || !!publishing || !website.on} onClick={publish}>{busy === 'publish' || publishing ? 'Publishing…' : firstTime && takesCode ? 'Put the website live' : all ? `Publish ${count(all, 'change')}` : 'Nothing ticked'}</button>}
-      </header>
-      <p>{nothing ? website.notLive ? 'Nothing is live yet, and there’s nothing to publish either.' : 'Nothing is waiting. Visitors see everything that’s in here.'
-        : firstTime ? <>Your website isn’t live yet. This puts all of it up at once: its code and {count(going.length, 'page')}.</>
-        : <>{list([...(code ? [code.commits.length ? count(code.commits.length, 'commit') : 'newer code'] : []), ...(changes.length ? [count(changes.length, 'page')] : [])])} {(code?.commits.length ?? 0) + changes.length === 1 ? 'is' : 'are'} waiting to go live.</>}
-        {toFix.length > 0 && <> {toFix.length === 1 ? '1 needs' : `${toFix.length} need`} fixing first.</>}</p>
-      {website.notLive && nothing && <div className="actions after"><a className="button main" href="/deploy">Connect the repository</a></div>}
+  const button = <button type="button" className="button main" disabled={!all || !!busy || !!publishing || !website.on} onClick={publish}>{busy === 'publish' || publishing ? 'Publishing…' : firstTime && takesCode ? 'Put the website live' : all ? `Publish ${count(all, 'change')}` : 'Nothing ticked'}</button>
+  const newest = deploys?.newCommits ? deploys.commits.find((one) => one.isNew) : undefined
 
-      {failure && <Notice tone="stop" title={busy === 'undo' ? 'Not undone' : 'That didn’t work'}><p className="said-by">{failure.message}</p></Notice>}
-      {!website.on && <Notice title={websiteTrouble(website)}><p>{website.message}</p></Notice>}
-      {publishing && <p className="note" role="status">{publishing.by} is publishing: {publishing.pages.length + (publishing.code ? 1 : 0)} of {publishing.of} done.</p>}
-      {last && <Last last={last} url={website.url} asking={asking} busy={!!busy} ask={setAsking} undo={() => act('undo', call('undo_publish', { publish: last.id }))} />}
-      {building && <p className="help after">A commit is being brought in, “{building.message || building.commit.slice(0, 7)}”. This list changes once it’s there.</p>}
-
+  return <>
+    {failure && <Notice tone="stop" title={busy === 'undo' ? 'Not undone' : 'That didn’t work'}><p className="said-by">{failure.message}</p></Notice>}
+    {!website.on && <Notice title={websiteTrouble(website)}><p>{website.message}</p></Notice>}
+    {publishing && <p className="note" role="status">{publishing.by} is publishing: {publishing.pages.length + (publishing.code ? 1 : 0)} of {publishing.of} done.</p>}
+    {last && <Last last={last} url={website.url} asking={asking} busy={!!busy} ask={setAsking} undo={() => act('undo', call('undo_publish', { publish: last.id }))} />}
+    {building && <p className="help after">A commit is being brought in, “{building.message || building.commit.slice(0, 7)}”. This list changes once it’s there.</p>}
+    {!building && newest && <div className="new-in-git"><Icon name="deploy" /><p><strong>{deploys!.newCommits === 1 ? '1 new commit' : `${deploys!.newCommits} new commits`} in git.</strong> {words(newest)}. Nothing changes here until you bring it in.</p><a className="button" href="/publish/commits">See {deploys!.newCommits === 1 ? 'it' : 'them'}</a></div>}
+    {nothing ? <div className="empty">
+      <strong>Nothing is waiting</strong>
+      <p>{website.notLive ? 'Nothing is live yet, and there’s nothing to publish either.' : 'Visitors see everything that’s in here. When someone edits a page or brings in a commit, it waits here until you publish it.'}</p>
+      {website.notLive && <a className="button main" href="/settings/repository">Connect the repository</a>}
+    </div> : <div className="with-sum">
+     <div>
       {code && <>
-        <h2>Code</h2>
+        <h2 className="first">Code</h2>
         <ul className="changes">
           <li>
             <input type="checkbox" id="tick-code" checked={takesCode} disabled={!!busy} onChange={({ target }) => choose({ ...chosen, [CODE]: target.checked })} />
@@ -85,7 +102,7 @@ export function Publish() {
       </>}
 
       {changes.length > 0 && <>
-        <h2>Pages</h2>
+        <h2 className={code ? undefined : 'first'}>Pages</h2>
         {goesBack && <p className="help">These aren’t ticked, because the code goes back.</p>}
         <ul className="changes">{changes.map((one) => {
           const why = stuck(one)
@@ -108,8 +125,21 @@ export function Publish() {
           )
         })}</ul>
       </>}
-    </div>
-  )
+     </div>
+     <section className="sum" aria-label="What goes live">
+       <h2>{firstTime && takesCode ? 'All of it goes live at once' : all ? `${count(all, 'change')} ${all === 1 ? 'goes' : 'go'} live${all === 1 ? '' : ' together'}` : 'Pick what goes live'}</h2>
+       {firstTime && <p>Your website isn’t live yet. This puts all of it up at once: its code and {count(going.length, 'page')}.</p>}
+       <ul>
+         {code && !codeStuck && <li><Icon name="check" /> Every page draws with this code</li>}
+         {codeStuck && <li data-bad><Icon name="warning" /> The code has a page that fails</li>}
+         {toFix.length > 0 && <li data-bad><Icon name="warning" /> {toFix.length === 1 ? '1 page needs' : `${toFix.length} pages need`} fixing first</li>}
+         {changes.length > going.length + toFix.length && <li><Icon name="history" /> {count(changes.length - going.length - toFix.length, 'page')} {changes.length - going.length - toFix.length === 1 ? 'keeps' : 'keep'} waiting</li>}
+       </ul>
+       {button}
+       <p className="help">{firstTime ? 'You can change anything afterwards.' : 'You can undo it in one go.'}</p>
+     </section>
+    </div>}
+  </>
 }
 
 /** What a page said and says, field by field. */

@@ -48,7 +48,7 @@ To try it on your own computer first, run `npm run server` in Wiblet’s folder.
 
 ## Connect the repository
 
-An owner opens **Deploy** in the admin and gives the repository’s address. That’s the only step. Wiblet gets the newest commit, builds it, starts the draft website, and fills the admin with the website’s pages, collections and starting words. The screen shows how far it is. Visitors see nothing until you put it live.
+An owner opens **Settings**, **Repository** in the admin and gives the repository’s address. That’s the only step. Wiblet gets the newest commit, builds it, starts the draft website, and fills the admin with the website’s pages, collections and starting words. The screen shows how far it is. Visitors see nothing until you put it live.
 
 - **A private repository** needs Wiblet’s key. The screen shows it, with a link to where GitHub takes it. Leave **Allow write access** off. The key can only read that one repository. Wiblet keeps checking for an hour, and carries on by itself once the key is there.
 - **The branch** is the repository’s main one unless you say.
@@ -60,9 +60,9 @@ Commit `package-lock.json`, because Wiblet installs exactly what’s in it.
 
 ## Push, bring it in, publish it
 
-1. **Push to the branch.** Wiblet looks for new commits every minute, and **Deploy** lists them, marked **New**. Nothing else changes. Only the very first commit comes in by itself, when you connect the repository.
+1. **Push to the branch.** Wiblet looks for new commits every minute, and **Commits**, under **Publish**, lists them, marked **New**. Nothing else changes. Only the very first commit comes in by itself, when you connect the repository.
 2. **Bring one in.** Press **Bring in** beside a commit. If Wiblet has built it before, it says first which pages and fields the admin would gain or lose, and it’s there in seconds. Otherwise it’s built first: Wiblet installs the packages and runs `npm run build`. If that fails, the screen shows what it said, and everything stays as it was.
-3. **Open the draft website** from the Deploy screen. It always shows exactly what’s in the admin: the same commit, what’s published, and each draft as if it were published too, a second or two after someone changes it. A label in the corner says **Draft website**, and whether the page itself has a draft. It’s private: the button lets your browser in for a week, and search engines are told to stay out. When someone is removed from Wiblet, everybody’s browser has to be let in again. If the code fails on something that’s live, the screen says which page. It doesn’t say so for a draft.
+3. **Open the draft website** from the Publish screen. It always shows exactly what’s in the admin: the same commit, what’s published, and each draft as if it were published too, a second or two after someone changes it. A label in the corner says **Draft website**, and whether the page itself has a draft. It’s private: the button lets your browser in for a week, and search engines are told to stay out. When someone is removed from Wiblet, everybody’s browser has to be let in again. If the code fails on something that’s live, the screen says which page. It doesn’t say so for a draft.
 4. **Publish.** The **Publish** screen compares what’s in Wiblet with what’s live: the code, with its commits and what it does to the pages, and every page that has changes. One button puts all of it live, and one undo takes all of it back. The first time, that’s the whole website at once. The code isn’t built again, so what you looked at is what visitors get. [More about publishing](using-the-admin.md#publish-everything-at-once).
 
 An agent can do all of this too, except connect a repository, and so can your own programs over [the API](using-the-api.md). It can also read the website’s code there, as can anyone who’s signed in to Wiblet, so keep passwords out of the repository. Publishing needs an agent that may publish.
@@ -107,7 +107,7 @@ Wiblet needs its own copy of both for this, which it keeps from when it built th
 
 ## When something goes wrong
 
-- **Pages that failed for visitors** are at the top of the Deploy screen, as the live website counted them since it last started.
+- **Pages that failed for visitors** are at the top of **Commits**, under **Publish**, as the live website counted them since it last started.
 - **If the live website stops by itself,** it starts again within a second or so. Its own log says why it stopped.
 - **If the repository can’t be read,** nothing new is built and everything else carries on.
 

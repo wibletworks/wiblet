@@ -6,7 +6,7 @@ This is the admin’s API, for the people who look after the website. To let an 
 
 ## Send a request
 
-1. In the admin, open **Agents** and press **Make a token**. Say what it’s for and what it can do, and copy it.
+1. In the admin, open **Settings**, **Agents** and press **Make a token**. Say what it’s for and what it can do, and copy it.
 2. Put it in `WIBLET_TOKEN` in your terminal.
 3. Ask for something:
 
@@ -135,7 +135,7 @@ export default defineSite({
 
 Each name is `pages`, one of your [collections](building-a-website.md#collections), or a plugin’s name, a `/` and one of its [tools](writing-a-plugin.md#tools). `'anyone'` is for everyone, and other websites can ask for it in a visitor’s browser. `'key'` needs the website’s key.
 
-**To set the key,** make up a long one, of 24 characters or more, such as with `openssl rand -hex 32`. An owner puts it in `WEBSITE_API_KEY` under **Secrets** in the admin. Never put it in a web page: a page’s own code can only use what’s for `'anyone'`.
+**To set the key,** make up a long one, of 24 characters or more, such as with `openssl rand -hex 32`. An owner puts it in `WEBSITE_API_KEY` under **Settings**, **Secrets** in the admin. Never put it in a web page: a page’s own code can only use what’s for `'anyone'`.
 
 | Ask for | And you get |
 | --- | --- |

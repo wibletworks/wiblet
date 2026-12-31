@@ -49,7 +49,6 @@ export function People({ session, changed, signOut }: { session: Session; change
             ) : (
               <div className="actions">
                 {id === session.me?.id && session.provider && !session.me.connected && <Elsewhere name={session.provider} why={{ connect: true }} plain>Connect {session.provider}</Elsewhere>}
-                {id === session.me?.id && <button type="button" className="button narrow" onClick={signOut}>Sign out</button>}
                 {owner && changing !== id && <button type="button" className="button" aria-label={`Change ${name}`} onClick={() => setChanging(id)}>Change…</button>}
                 {owner && changing === id && <>
                   {session.passwords && <button type="button" className="button" onClick={() => void call('new_password_link', { person: id }).then((made) => { setInviting(false); setFailure(undefined); setChanging(undefined); setLink({ said: `${id === session.me?.id ? 'Open this to choose a new password.' : `Send this to ${made.name} yourself, and to nobody else. It lets them choose a new password.`} It works once, for 7 days.`, link: made.link }) }, setFailure)}>New password</button>}

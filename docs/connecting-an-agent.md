@@ -4,7 +4,7 @@ An agent can do what a person can do in the admin, as far as you let it. Both us
 
 ## Connect one
 
-Keep Wiblet running, and run the agent’s command in a terminal on the same computer. If the admin is [on a server](on-a-server.md), any computer will do. The admin’s **Agents** screen has both commands, with your own address in them.
+Keep Wiblet running, and run the agent’s command in a terminal on the same computer. If the admin is [on a server](on-a-server.md), any computer will do. **Settings**, **Agents** in the admin has both commands, with your own address in them.
 
 Claude Code:
 
@@ -127,7 +127,7 @@ The website’s [plugins](plugins.md) add their own, with the plugin’s name in
 
 `deploys`, `bring_in_commit`, `build_now`, `put_live`, `list_source` and `read_source` are only there on a server. On your own computer, an agent has the website’s folder. Some things stay with an owner, in the admin, so an agent has no tool for them: who can sign in, the website’s repository, and telling search engines about changes. Ask the owner to do it on the **People**, **Deploy** or **SEO** screen.
 
-**An agent never handles a secret.** If one is missing, ask an owner to set it on the **Secrets** screen, and don’t ask for the value. Code that needs a new one [lists it in the site’s settings](building-a-website.md#ask-for-a-key-or-a-setting).
+**An agent never handles a secret.** If one is missing, ask an owner to set it under **Settings**, **Secrets**, and don’t ask for the value. Code that needs a new one [lists it in the site’s settings](building-a-website.md#ask-for-a-key-or-a-setting).
 
 - **A page with the state `code`** has nothing to edit here. If it has a `source`, that’s the file to change in the website’s repository. `preview_page` still works on it.
 - **Entries work like pages.** Give an entry’s id, such as `posts/first-post`, to any tool that takes a `page`. To add one, call `create_entry`, then `save_draft` and `publish_page` with what it gives back. For many, use `save_entries` and `publish_pages`, or [a JSON file](moving-a-website.md#bring-many-entries-at-once).

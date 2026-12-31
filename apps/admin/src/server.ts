@@ -29,7 +29,7 @@ import { connectWebsite } from './website.ts'
 /** A 20 MB picture, written as text. */
 const LARGEST_REQUEST = 28_000_000
 const STATUS: Record<ProblemCode, number> = { invalid: 422, not_found: 404, changed_since: 409, website_off: 502, website_refused: 502, signed_out: 401, not_allowed: 403, too_many: 429 }
-const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' }
+const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' }
 
 export interface AdminOptions {
   port: number

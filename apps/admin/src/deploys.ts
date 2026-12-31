@@ -526,7 +526,7 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
   /** Which commit a website runs, with its code at hand. */
   async function codeOf(on: 'draft' | 'live') {
     const from = repository()
-    if (!from) throw new Problem('invalid', 'The website’s repository isn’t connected, so Wiblet doesn’t have its code. An owner can connect it on the Deploy screen.')
+    if (!from) throw new Problem('invalid', 'The website’s repository isn’t connected, so Wiblet doesn’t have its code. An owner can connect it in the admin’s settings.')
     const known = builds()
     const [draft, live] = await Promise.all([about(testing), about(website)].map(async (asked) => {
       const { now, builds: its, trouble: why } = await asked
@@ -582,7 +582,7 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
     test: () => testing,
     /** Sets a secret there, or takes it away, and notes which pages fail with it. */
     async setTestSecret(name: string, value: string | null, by: string) {
-      if (!testing) throw new Problem('website_off', trouble.test ?? 'The draft website isn’t running. Connect the website’s repository on the Deploy screen first.')
+      if (!testing) throw new Problem('website_off', trouble.test ?? 'The draft website isn’t running. Connect the website’s repository in the admin’s settings first.')
       const problems = await testing.setSecret(name, value, by)
       const { now } = await testing.builds()
       if (now) store.keep('builds', builds().map(({ problems: _, ...one }) => ({ ...one, ...(one.id === now ? problems.length && { problems } : _ && { problems: _ }) })))

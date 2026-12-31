@@ -308,7 +308,7 @@ Wiblet then checks nothing about who sent it, so your code has to:
 - **Is it true?** For something that matters, such as an amount, ask the service for it instead of believing the message.
 - **Can it wait?** Answer at once, and do slow work in `context.later`.
 
-To try it, set `SHOP_SECRET` to `secret` under **Secrets** in the admin, and sign a request the same way. Change the address to your own plugin’s:
+To try it, set `SHOP_SECRET` to `secret` under **Settings**, **Secrets** in the admin, and sign a request the same way. Change the address to your own plugin’s:
 
 ```sh
 body='{"id":"1"}'
@@ -464,7 +464,7 @@ plugins: [
 ],
 ```
 
-Then set `WAITING_LIST_TO` to `you@example.com` under **Secrets** in the admin, and join the list. The email shows in the terminal.
+Then set `WAITING_LIST_TO` to `you@example.com` under **Settings**, **Secrets** in the admin, and join the list. The email shows in the terminal.
 
 For another service, let your plugin take its address as an option, such as `shop({ api: 'http://localhost:9000' })`, and run a small server there that answers like the real one. Do nothing that others can see when `context.mode` is `test`.
 
