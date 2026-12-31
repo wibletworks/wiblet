@@ -1484,7 +1484,7 @@ test('an owner connects a repository, puts the whole website live, and goes back
   // Git, Wiblet and live have the same one, and each commit has a page that says what it does.
   await page.sees('Wiblet has the newest commit, and so do visitors')
   await page.follow('Begin')
-  await page.sees('Wiblet has to build this one first')
+  await page.sees('Wiblet builds it first')
   await page.sees('src/pages/home.tsx')
   await page.press('Go back to this')
   await page.sees('It’s in Wiblet now')
