@@ -6,13 +6,13 @@ export default definePage({
   path: '/',
   // What people can change in the admin.
   fields: {
-    heading: field.text({ label: 'Heading', max: 70 }),
-    intro: field.longText({ label: 'Introduction', max: 320 }),
-    button: field.link({ label: 'Button', optional: true }),
+    heading: field.text({ label: 'Heading', help: 'The first thing people read.', max: 70 }),
+    intro: field.longText({ label: 'Introduction', help: 'Search engines show this too.', max: 320 }),
+    button: field.link({ label: 'Button', help: 'Where most people should go next. Leave it empty to hide it.', optional: true }),
     photo: field.media({ label: 'Photo', optional: true }),
-    steps: field.list({
-      label: 'Steps',
-      item: 'step',
+    offers: field.list({
+      label: 'What you do',
+      item: 'thing',
       optional: true,
       fields: {
         title: field.text({ label: 'Title', max: 50 }),
@@ -23,12 +23,12 @@ export default definePage({
   // What the page says until someone changes it.
   start: {
     heading: 'Your website is running',
-    intro: 'Its design is in the code. Its words, pictures and posts are in the admin, where people and agents change them.',
-    button: { label: 'How it fits together', href: '/about' },
-    steps: [
-      { title: 'Change some words', text: 'Open localhost:4700 and type on this page. Nobody else sees it until you publish.' },
-      { title: 'Change the design', text: 'The colours are at the top of src/site.css. Save it, and this page follows.' },
-      { title: 'Join the list below', text: 'It’s an example plugin. Your address shows under Subscribers in the admin.' },
+    intro: 'Say here what you do and who it’s for, in two or three sentences. Open this page in the admin and type right over these words.',
+    button: { label: 'Say hello', href: '/contact' },
+    offers: [
+      { title: 'One thing you do', text: 'A sentence about it. Visitors see nothing on this page until someone publishes it.' },
+      { title: 'Another one', text: 'Add as many of these as you need, or take them all out.' },
+      { title: 'And one more', text: 'People and agents can do that without changing the code.' },
     ],
   },
   component: ({ content }) => (
@@ -39,10 +39,10 @@ export default definePage({
         {content.button.href && <a className="button" href={content.button.href}>{content.button.label}</a>}
       </section>
       {content.photo && <img {...content.photo} />}
-      {content.steps.length > 0 && (
-        <ol className="steps">
-          {content.steps.map((step, index) => <li key={index}><h2>{step.title}</h2><p>{step.text}</p></li>)}
-        </ol>
+      {content.offers.length > 0 && (
+        <ul className="offers">
+          {content.offers.map((offer, index) => <li key={index}><h2>{offer.title}</h2><p>{offer.text}</p></li>)}
+        </ul>
       )}
       <LatestPosts />
     </>

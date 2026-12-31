@@ -15,7 +15,7 @@ body { display: flex; flex-direction: column; min-height: 100vh; margin: 0; back
 header, main, footer { width: 100%; max-width: 960px; margin-inline: auto; padding-inline: 24px; }
 main { flex: 1; padding-block: 48px 96px; }
 main > *, main > section > * { max-width: 40em; }
-main > section, main > ol, main > ul, main > img { max-width: none; }
+main > section, main > ul, main > img { max-width: none; }
 
 h1, h2, h3, p { margin: 0; }
 h1, h2, h3 { line-height: 1.15; letter-spacing: -0.02em; text-wrap: balance; }
@@ -44,10 +44,9 @@ header nav a:hover, header nav a[aria-current] { text-decoration: underline; tex
 .opening h1 { max-width: 12em; }
 .opening p { font-size: 21px; }
 .opening .button { margin-top: 28px; }
-.steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 32px; margin: 56px 0 80px; padding: 0; counter-reset: step; list-style: none; }
-.steps li { padding-top: 16px; border-top: 2px solid var(--ink); counter-increment: step; }
-.steps h2 { margin-bottom: 6px; font-size: 19px; }
-.steps h2::before { content: counter(step) '. '; color: var(--accent); }
+.offers { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 32px; margin: 56px 0 80px; padding: 0; list-style: none; }
+.offers li { padding-top: 16px; border-top: 2px solid var(--ink); }
+.offers h2 { margin-bottom: 6px; font-size: 19px; }
 
 /* The blog */
 .posts { margin: 24px 0 0; padding: 0; list-style: none; }

@@ -2,19 +2,19 @@
   "collection": "posts",
   "entries": [
     {
-      "slug": "writing-a-post",
+      "slug": "a-first-post",
       "content": {
-        "title": "Writing a post",
-        "summary": "Posts are written in the admin, on the page itself, and go live when you publish them.",
-        "body": "Open **Posts** in the admin and press **New post**. Type right on the page. The bar above the words has headings, links, lists and pictures.\n\n## What the code decides\n\nThe template in `src/blog.tsx` says which fields a post has and how it looks. Add a field there, such as an author, and every post gets it.\n\n## What you can put in one\n\n- Headings, **bold** and *italic* words, and [links](/about)\n- Lists, quotes and tables\n- Pictures from the media library, and code\n\n> A quote looks like this. Its style is under `.prose` in `src/site.css`."
+        "title": "A first post",
+        "summary": "Say in a sentence what the post is about. It’s shown wherever the post is listed.",
+        "body": "Posts are written in the admin, right on the page. Start with what the reader gets from it.\n\n## A heading for each part\n\nPeople look at the headings first, so make them say something. Link to [another page](/about) when it helps."
       }
     },
     {
-      "slug": "where-this-came-from",
+      "slug": "what-a-post-can-hold",
       "content": {
-        "title": "Where this post came from",
-        "summary": "The two example posts came from a file, which is also a way to bring in a whole blog.",
-        "body": "They’re in `posts.json`. The first `npm run dev` brought them in, only on this computer.\n\nTo start with none, delete both in the admin, then the file and the `examples` line in `package.json`.\n\n## Bring in your own\n\nWrite a file like it with your real posts, and run this while the website is running:\n\n```sh\nnpx wiblet import posts.json\n```\n\nThey come in as drafts, so you can read them before anyone else does."
+        "title": "What a post can hold",
+        "summary": "Headings, lists, quotes, tables and pictures, all from the bar above the words.",
+        "body": "This one has a bit of everything, so you can see how each part looks.\n\n- A list, with **bold** and *italic* words\n- `Code`, for a name that has to be exact\n\n> A quote stands apart from the rest.\n\n| Day | Open |\n| - | - |\n| Monday to Friday | 9 to 5 |\n| Saturday | 10 to 2 |"
       }
     }
   ]

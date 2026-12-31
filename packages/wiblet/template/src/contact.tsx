@@ -20,7 +20,7 @@ export const contact = definePage({
     heading: field.text({ label: 'Heading', max: 70 }),
     intro: field.longText({ label: 'Introduction', max: 320, optional: true }),
   },
-  start: { heading: 'Get in touch', intro: 'What you send is only kept on this computer while you’re building. You’ll find it under Forms in the admin.' },
+  start: { heading: 'Get in touch', intro: 'Ask us anything. We read everything that comes in.' },
   component: ({ content }) => (
     <>
       <h1>{content.heading}</h1>

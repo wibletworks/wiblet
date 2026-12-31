@@ -8,23 +8,15 @@ export default definePage({
     body: field.richText({ label: 'Words' }),
   },
   start: {
-    heading: 'How it fits together',
-    body: `Developers own the code and everyone else owns the content, so neither has to wait for the other.
+    heading: 'About us',
+    body: `Say who you are and how you started. Write it the way you’d tell someone at the door.
 
-## What lives in the code
+## Give each part a heading
 
-- What each page looks like, and which parts of it people can change
-- The template for a post
-- What the contact form asks
-- Plugins, which add things that a page can’t do by itself
+- Lists are good for things that go together
+- **Bold** is good for the one thing to remember
 
-## What lives in the admin
-
-- The words and pictures on every page
-- The posts
-- What visitors send
-
-This page is rich text. Change it in the admin, or start again from an empty one.`,
+> Something that someone said about you goes well in a quote.`,
   },
   component: ({ content }) => (
     <article>

@@ -30,6 +30,8 @@ const until = async <T>(look: () => Promise<T | undefined | false>, what: string
 test('it runs with its examples, and each of them works', async (t) => {
   const { folder, own, check, build } = starter(t, true)
   assert.equal(check(), '')
+  // A script that asks for /about gets the page, whatever else is called that.
+  writeFileSync(join(folder, 'about.json'), '{}')
   const heard: string[] = []
   const hook = await serve(t, (request, response) => { let body = ''; request.on('data', (part) => { body += part }).on('end', () => { heard.push(body); response.end() }) })
   const [site, admin] = [String(await freePort()), String(await freePort())]
@@ -51,7 +53,7 @@ test('it runs with its examples, and each of them works', async (t) => {
     assert.equal(document.querySelectorAll('h1').length, 1, path)
     for (const link of document.querySelectorAll('a[href^="/"]')) queue.push(link.getAttribute('href')!.split('#')[0]!)
   }
-  assert.deepEqual([...seen].sort(), ['/', '/about', '/blog', '/blog/where-this-came-from', '/blog/writing-a-post', '/contact'])
+  assert.deepEqual([...seen].sort(), ['/', '/about', '/blog', '/blog/a-first-post', '/blog/what-a-post-can-hold', '/contact'])
 
   // Everything on them can be published as it is.
   const { pages, plugins } = await call('list_pages')
@@ -59,13 +61,15 @@ test('it runs with its examples, and each of them works', async (t) => {
   const { pages: published } = await call('publish_pages', { pages: pages.map(({ id }: any) => ({ page: id, revision: 0 })) })
   assert.deepEqual(published.filter((one: any) => !one.published), [])
 
-  // The plugin: a visitor, its screen, and what an agent gets.
-  const join = async (email: string, page = '/blog') => { const response = await fetch(`${url}/_plugins/subscribers/join`, { method: 'POST', headers: { origin: url }, body: new URLSearchParams({ email, page }) }); const { document } = new JSDOM(await response.text()).window; return [response.status, document.querySelector('#subscribe[role=status], #subscribe [role=alert]')?.textContent, document.querySelector<HTMLInputElement>('#subscribe-email')?.value] }
-  assert.deepEqual(await join('nobody'), [422, 'Write an email address, such as ana@example.com.', 'nobody'])
-  assert.deepEqual(await join('=SUM(1)@example.com'), [422, 'Write an email address, such as ana@example.com.', '=sum(1)@example.com'])
-  for (const email of ['Ana@example.com', 'ana@example.com', 'bo@example.com']) assert.deepEqual(await join(email), [200, 'You’re on the list. Thank you.', undefined])
-  assert.equal((await join('cy@example.com', '//elsewhere.example'))[0], 400)
   const use = (tool: string, input = {}) => call('use_plugin', { plugin: 'subscribers', tool, input })
+  // The database only starts when something first uses it, and a busy computer takes a while over that.
+  await until(async () => (await use('list')).count === 0, 'the database')
+  // The plugin: a visitor, its screen, and what an agent gets.
+  const signUp = async (email: string, page = '/blog') => { const response = await fetch(`${url}/_plugins/subscribers/join`, { method: 'POST', headers: { origin: url }, body: new URLSearchParams({ email, page }) }); const { document } = new JSDOM(await response.text()).window; return [response.status, document.querySelector('#subscribe[role=status], #subscribe [role=alert]')?.textContent, document.querySelector<HTMLInputElement>('#subscribe-email')?.value] }
+  assert.deepEqual(await signUp('nobody'), [422, 'Write an email address, such as ana@example.com.', 'nobody'])
+  assert.deepEqual(await signUp('=SUM(1)@example.com'), [422, 'Write an email address, such as ana@example.com.', '=sum(1)@example.com'])
+  for (const email of ['Ana@example.com', 'ana@example.com', 'bo@example.com']) assert.deepEqual(await signUp(email), [200, 'You’re on the list. Thank you.', undefined], running.said())
+  assert.equal((await signUp('cy@example.com', '//elsewhere.example'))[0], 400)
   const { count, newest } = await use('list')
   assert.deepEqual([count, newest.map(({ email, page }: any) => [email, page])], [2, [['bo@example.com', '/blog'], ['ana@example.com', '/blog']]])
   assert.match((await use('download')).file.text, /^email,page,since\nbo@example\.com,\/blog,\d{4}-\S+Z\nana@/)

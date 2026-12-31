@@ -162,7 +162,7 @@ It’s in the admin the next time you look. **Visitors can’t see it until some
 
 TypeScript knows what `content` holds from the fields.
 
-- `start` is what the draft says before anyone edits it.
+- `start` is what the draft says before anyone edits it. Give it every field, with `''` or `[]` for an empty one, and every field in each item of a list. Only pictures, days, numbers and choices can be left out.
 - The name in `pages`, such as `team`, ties the page to its content. Keep it when you change the title or the path. The live website then sees that the page moved, and its old address leads to the new one.
 - `title` and `path` are what the page starts with. People can give it another name and address in the admin, under **Settings** beside its form, and then theirs stay. [What goes where](#what-goes-in-the-code-and-what-in-the-admin) says how that works.
 - A page with no `fields` works too. Its words are in the code, so it’s public as soon as its code is, and its [settings](#options) are in the admin like any other page’s. The admin lists it under **Words in the code**. Give it a `source`, such as `source: 'src/pages/terms.tsx'`, and the admin and agents say which file has the words. Write it from the top of the repository.

@@ -140,7 +140,7 @@ Only `name` and `title` are needed. The name has small letters, numbers and dash
 | `screens`, `pages` | Shows something in the admin. [More](#show-something-in-the-admin) |
 | `tools` | Does something for people and agents. [More](#tools) |
 | `data` | Gives numbers, charts and lists for people’s dashboards. [More](#data-for-dashboards) |
-| `settings` | Names the [keys and other settings](plugins.md#settings-and-secrets) that it needs, with a `label` that says what each one is. They show as fields on the plugin’s page under **Settings**, **Plugins**, and it says when one is missing unless it’s `optional`. Add a short `title`, such as “Shop API key”, and say in `find` where someone gets it, with a `link` to that page if there is one. If one isn’t a secret, such as an account’s number, add `plain: true`: the admin then shows what it says, and agents can read and change it. If the draft website never uses one, add `onlyLive: true`, and the admin only asks for the live one’s. If visitors may see one, such as a key for the browser, add `public: true`, or a page that shows it can’t go live. If you made a plugin like that before there was a `public`, add it before the next deploy |
+| `settings` | Names the [keys and other settings](plugins.md#settings-and-secrets) that it needs, with a `label` that says what each one is. They show as fields on the plugin’s page under **Settings**, **Plugins**, and it says when one is missing unless it’s `optional`. Add a short `title`, such as “Shop API key”, and say in `find` where someone gets it, with a `link` to that page if there is one. If one isn’t a secret, such as an account’s number, add `plain: true`: the admin then shows what it says, and agents can read and change it. Nobody checks what they write, so look at it where you use it. If the draft website never uses one, add `onlyLive: true`, and the admin only asks for the live one’s. If visitors may see one, such as a key for the browser, add `public: true`, or a page that shows it can’t go live. If you made a plugin like that before there was a `public`, add it before the next deploy |
 | `tables`, `reads` | Keeps things in [the website’s database](#the-database) |
 | `offers`, `uses`, `needs` | Lets plugins [work together](#work-with-other-plugins) |
 | `on` | Hears about something on the website: `on: { form_sent: ({ form, page }, context) => … }` |
@@ -216,7 +216,7 @@ const answers = await database<{ at: Date; answers: Record<string, string> }>`SE
 
 The name in front is the plugin’s, with `_` for each dash. You can read the table and join it with yours, and not change it. The admin shows people what each plugin reads. Another plugin’s tables can change with a new version of it, so if it `offers` what you need, use that instead.
 
-With `reads: ['content']`, `context.content()` gives every page and entry that visitors can see: its `id`, `path`, `title`, `content` and `publishedAt`. On the draft website, that’s every draft too. It comes from the website itself, not from the database, so SQL can’t reach it.
+With `reads: ['content']`, `context.content()` gives every page and entry that visitors can see: its `id`, `path`, `title`, `content` and `publishedAt`. On the draft website, that’s every draft too. On your own computer, it’s what you’ve published in your own admin. It comes from the website itself, not from the database, so SQL can’t reach it.
 
 > **This keeps mistakes in, not attackers out.** Plugins run in one process with the website, so add only ones that you’d trust with all of it.
 
@@ -235,6 +235,7 @@ If the database can’t be reached, the website’s pages still work, and `datab
 Each name in `routes` is an address: `join` is `/_plugins/subscribers/join`, unless the website gives it [a tidier one](plugins.md#give-a-plugins-page-a-tidy-address). It gets a standard [`Request`](https://developer.mozilla.org/en-US/docs/Web/API/Request) and gives back a `Response`. A request can hold up to 1 MB.
 
 - **Pages send no JavaScript,** so use a plain form with `method="post"`. Answer with `context.page` to show the same page again with a message on it.
+- **A page can’t show what a plugin keeps,** such as how many places are left, because everyone gets the same page. Show that from a route of your own, with `context.page` and what to show as its `state`, and link there. [It can have a tidy address](plugins.md#give-a-plugins-page-a-tidy-address).
 - **If sending something twice matters,** such as a vote, answer with a redirect in place of `context.page`. Otherwise it’s sent again when someone loads the page again. Use `new Response(null, { status: 303, headers: { location: `${page}?joined=1` } })`, and have the component read `query.get('joined')`, which `useVisit` gives as well. Check first that `page` starts with one `/` and not two, as above, or it could lead to another website.
 - **Check everything that comes.** Anyone can send anything to a public address, without using your form. Check each value and how long it is.
 - **Only change something on a POST.** A GET is for looking, because any website can link to it. A HEAD, which only asks whether something is there, comes to your code as a GET too.
@@ -350,8 +351,13 @@ These are the blocks:
 - **To have more than one part,** give a link or a cell what to `open`, such as `open: { id: '7' }`. Your function gets it as its second argument, and it’s all text: `menu: (context, { id }) => …`.
 - **What’s open is in the address,** so Back works, and people can send each other a link. So never put what’s private in `open`, only something like an id.
 - **A form** sends text, and every field has to be filled in. So its tool should only take inputs of the type `text`.
-- **Who’s looking** is the third argument: `menu: (context, params, { owner }) => …`. Show email addresses, and forms for what only owners may change, when `owner` is true.
+- **Who’s looking** is the third argument: `menu: (context, params, { owner }) => …`. Show who hears about something, and forms for what only owners may change, when `owner` is true. Everyone who can sign in to the admin sees the rest, what visitors sent included.
 - **The admin asks again every 20 seconds** while a screen is open, so keep it quick. Keep what a slow service said in your database.
+- **To check one without opening it,** ask your own admin for its blocks while `npm run dev` is running:
+
+  ```sh
+  curl http://localhost:4700/api/plugin_screen -H 'content-type: application/json' -d '{"plugin":"subscribers","place":"menu"}'
+  ```
 
 ### More than one page
 

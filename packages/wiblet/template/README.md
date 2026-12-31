@@ -24,7 +24,7 @@ Both are only on this computer. Code goes up when you push it, and content only 
 
 | Example | Where it is |
 | --- | --- |
-| A page with a list, a link and a picture | `src/pages/home.tsx` |
+| A page with a list, a button and a picture | `src/pages/home.tsx` |
 | A page of rich text | `src/pages/about.tsx` |
 | A blog: a collection, and the page that lists it | `src/blog.tsx`, with two posts in `posts.json` |
 | A form, with its answers in the admin | `src/contact.tsx` |
@@ -32,7 +32,7 @@ Both are only on this computer. Code goes up when you push it, and content only 
 
 `src/site.tsx` puts them together, and `src/layout.tsx` has the header, the menu and the footer.
 
-**To take one out,** delete its file or folder and run `npm run check`. It names each line that used it, so delete those too. For the blog, delete `posts.json` and its line in `package.json` as well, and the link in the menu.
+**To take one out,** delete its file or folder. Then run `npm run check` and delete what it names, until it names nothing. Its styles are under a comment in `src/site.css`. For the blog, also delete `posts.json`, the `wiblet` part of `package.json` and the link in the menu.
 
 ## Commands
 
@@ -42,15 +42,14 @@ Both are only on this computer. Code goes up when you push it, and content only 
 | `npm run check` | Finds mistakes in the code |
 | `npm run build` | Checks it, then makes the live website in `dist` |
 | `npm start` | Builds it and runs that build, the way a server would |
-| `npx wiblet connect https://admin.example.com` | Says which Wiblet it belongs to, and copies what’s live to this computer |
-| `npx wiblet pull` | Copies what’s live again |
-| `npx wiblet media add photo.jpg --alt "What it shows"` | Puts a picture in Wiblet’s media library, and names it in `src/media.ts` |
 
-To start again with new content, stop it and delete the `.wiblet` folder.
+Once your Wiblet runs on a server, `npx wiblet connect https://admin.example.com` says that this website belongs to it, and copies what’s live to this computer.
+
+To start again with new content on this computer, stop it and delete the `.wiblet` folder.
 
 ## Write a plugin
 
-Copy `src/plugins/subscribers`, change its `name` in both files, and add it to `plugins` in `src/site.tsx`. To use one in other websites, its folder is a package already:
+Copy `src/plugins/subscribers` before you take it out. Change the `name` in both of its files, and what it does, and add it to `plugins` in `src/site.tsx`. To use a plugin in other websites, its folder is a package already:
 
 ```sh
 npm pack ./src/plugins/subscribers
