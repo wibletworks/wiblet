@@ -20,6 +20,7 @@ import { openLocal } from './local.ts'
 import { answerMcp } from './mcp.ts'
 import { asVisitorsHave, everything, hereIs, look, openDrafted, openDrafts, run, type Context } from './operations.ts'
 import { openOAuth } from './oauth.ts'
+import { renamed } from './activity.ts'
 import { publishByItself } from './publishing.ts'
 import { openPeople, type Claims, type Details, type Me, type Provider } from './people.ts'
 import { Problem, type ProblemCode } from './problem.ts'
@@ -234,9 +235,10 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
     let token: string | undefined
     if (request.method === 'POST') {
       const given = await readJson(request, 10_000)
-      const { name, level, remove } = words(given, 'name', 'level', 'remove')
+      const { name, level, remove, change } = words(given, 'name', 'level', 'remove', 'change')
       if (remove) { await access.remove(remove, me); await oauth.forget(remove) }
       else if (!isLevel(level)) throw new Problem('invalid', 'Choose what it can do.')
+      else if (change) { const { before, now } = await access.change(change, name, level, me); renamed(store, nameOf(before), nameOf(now)); await store.saved() }
       else token = await access.makeToken(name, level, me)
       changed()
     }

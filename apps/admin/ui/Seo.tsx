@@ -73,7 +73,7 @@ export function Seo({ path, search, go, owner, plugins }: Place & { owner: boole
   const checking = doing === 'check' || !!report?.checking
   const inside = () => {
     if (plugin) return <div className="inside-tab"><Setup plugin={plugin} /><PluginPart key={plugin.name} plugin={plugin.name} place="seo" at={{ path, search, go }} /></div>
-    if (path === '/seo/redirects') return !redirects ? lost ? <Broken failure={lost} /> : <Loading /> : <Redirects now={redirects} went={setRedirects} from={from} write={setFrom} failed={setFailure} go={go} />
+    if (path === '/seo/redirects') return !redirects ? lost ? <Broken failure={lost} /> : <Loading /> : <Redirects now={redirects} went={setRedirects} from={from} write={setFrom} changing={new URLSearchParams(search).get('change') ?? undefined} failed={setFailure} go={go} />
     if (!report) return off ? <Broken failure={off} /> : <Loading />
     if (path === '/seo/titles') return <Titles pages={report.pages} writing={writing} publish={publish} publishing={doing === 'publish'} />
     if (!report.checkedAt && checking) return <div className="inside-tab"><div className="empty"><strong>It’s reading the live website</strong><p>What’s worth doing shows up here by itself.</p></div></div>
@@ -162,20 +162,37 @@ function PagesSeen({ report, go }: { report: SeoReport; go: (path: string) => vo
     empty={<div className="empty"><strong>No pages have been checked yet</strong><p>Each page is here once it’s live and Wiblet has read it.</p></div>} />
 }
 
-function Redirects({ now: { redirects, missing }, went, from, write, failed, go }: { now: Addresses; went: (now: Addresses) => void; from: string | undefined; write: (from: string | undefined) => void; failed: (failure: ApiError | undefined) => void; go: (path: string) => void }) {
+const REDIRECTS = '/seo/redirects'
+function Redirects({ now: { redirects, missing }, went, from, write, changing, failed, go }: { now: Addresses; went: (now: Addresses) => void; from: string | undefined; write: (from: string | undefined) => void; /** The old address of the one that someone opened. */ changing: string | undefined; failed: (failure: ApiError | undefined) => void; go: (path: string) => void }) {
   type Redirect = Addresses['redirects'][number] & { id: string }
   const [all, setAll] = useState(false)
-  const remove = (paths: string[]) => { failed(undefined); void (async () => { let last: Addresses | undefined; for (const path of paths) last = await call('remove_redirect', { from: path }); if (last) went(last) })().catch(failed) }
+  /** What was just done, for as long as nothing else is. */
+  const [undo, setUndo] = useState<{ said: string; run: () => Promise<Addresses | undefined> }>()
+  const act = (work: () => Promise<Addresses | undefined>, then?: { said: string; run: () => Promise<Addresses | undefined> }) => { failed(undefined); setUndo(undefined); void work().then((next) => { if (next) went(next); setUndo(then) }, failed) }
+  const each = async <One,>(all: One[], ask: (one: One) => Promise<Addresses>) => { let last: Addresses | undefined; for (const one of all) last = await ask(one); return last }
+  const remove = (paths: string[]) => {
+    const were = redirects.filter((one) => paths.includes(one.from))
+    act(() => each(paths, (path) => call('remove_redirect', { from: path })), were.length ? { said: were.length === 1 ? `The redirect from ${were[0]!.from} is gone.` : `${were.length} redirects are gone.`, run: () => each(were, ({ from, to }) => call('add_redirect', { from, ...(to !== null && { to }) })) } : undefined)
+  }
+  const pathOf = (one: Redirect) => `${REDIRECTS}?change=${encodeURIComponent(one.from)}`
+  const open = redirects.find((one) => one.from === changing)
   const moved = (one: Redirect) => one.by === 'Wiblet'
   const columns: Column<Redirect>[] = [
     { key: 'from', label: 'Old address', by: (one) => one.from, show: (one) => <div className="names"><div><strong className="path">{one.from}</strong><small>{one.to ? `To ${one.to}` : 'Gone for good'}. {moved(one) ? 'It moved' : `By ${one.by}`}, {ago(one.at)}</small></div></div> },
     { key: 'to', label: 'Leads to', leaves: 'phone', by: (one) => one.to ?? '', show: (one) => one.to === null ? 'Gone for good' : <span className="path">{one.to}</span> },
-    { key: 'why', label: 'Why', leaves: 'early', by: (one) => (moved(one) ? 0 : 1), show: (one) => moved(one) ? 'It moved' : 'Someone added it' },
+    { key: 'why', label: 'Why', leaves: 'early', by: (one) => (moved(one) ? 0 : 1), show: (one) => moved(one) ? 'It moved' : 'Someone set it' },
     { key: 'at', label: 'Who and when', leaves: 'phone', by: (one) => one.at, show: (one) => <Who name={one.by} at={one.at} /> },
     { key: 'remove', label: '', show: (one) => <button type="button" className="button calm small" aria-label={`Remove the redirect from ${one.from}`} title="Remove" onClick={() => remove([one.from])}><Icon name="remove" /></button> },
   ]
   return <>
-    {from !== undefined && <NewRedirect key={from} from={from} done={(next) => { if (next) went(next); write(undefined) }} />}
+    {from !== undefined && <RedirectPanel key={from} from={from} done={(next) => { if (next) went(next); setUndo(undefined); write(undefined) }} />}
+    {open && from === undefined && <RedirectPanel key={open.from} was={open} moved={moved({ ...open, id: open.from })} from={open.from} done={(next, now) => {
+      const { from: old, to } = open
+      if (next) went(next)
+      if (next && now) setUndo({ said: `The redirect from ${now} is changed.`, run: () => call('change_redirect', { from: now, new_from: old, ...(to === null ? { gone: true } : { to }) }) })
+      go(REDIRECTS)
+    }} />}
+    {undo && <p className="done-line" role="status">{undo.said} <button type="button" className="button small" onClick={() => act(undo.run)}>Undo</button></p>}
     {missing.length > 0 && <section className="lost">
       <h2>Visitors didn’t find</h2>
       <ul className="inner">{missing.slice(0, all ? undefined : 4).map((one) => (
@@ -185,30 +202,39 @@ function Redirects({ now: { redirects, missing }, went, from, write, failed, go 
       {missing.length > 4 && !all && <button type="button" className="plain" onClick={() => setAll(true)}>Show all {missing.length}</button>}
     </section>}
     <p className="help">Redirects work at once, on the live website. They don’t wait for Publish.</p>
-    <Table id="redirects" one="redirect" many="redirects" rows={redirects.map((one) => ({ ...one, id: one.from }))} columns={columns} go={go} open={() => undefined} name={(one) => one.from} words={(one) => `${one.from} ${one.to ?? ''} ${one.by}`}
-      views={[{ key: 'all', label: 'All', has: () => true }, { key: 'moved', label: 'Moved by themselves', has: moved }, { key: 'added', label: 'Added by someone', has: (one) => !moved(one) }]}
+    <Table id="redirects" one="redirect" many="redirects" rows={redirects.map((one) => ({ ...one, id: one.from }))} columns={columns} go={go} open={pathOf} edit={(one) => ({ path: pathOf(one), label: 'Change' })} name={(one) => one.from} words={(one) => `${one.from} ${one.to ?? ''} ${one.by}`}
+      views={[{ key: 'all', label: 'All', has: () => true }, { key: 'moved', label: 'Moved by themselves', has: moved }, { key: 'added', label: 'Set by someone', has: (one) => !moved(one) }]}
       chosen={(picked) => <button type="button" className="button" onClick={() => remove(picked.map((one) => one.from))}>Remove {count(picked.length, 'redirect')}</button>}
       empty={<div className="empty"><strong>No redirects yet</strong><p>When a page or a post moves, its old address leads to the new one by itself. Add one for anything else, such as an address from an older website.</p><button type="button" className="button main" onClick={() => write('')}><Icon name="add" /> New redirect</button></div>} />
   </>
 }
 
-function NewRedirect({ from, done }: { from: string; done: (now?: Addresses) => void }) {
+/** A new one, or one that's there already. */
+function RedirectPanel({ from, was, moved, done }: { from: string; was?: Addresses['redirects'][number]; /** Wiblet added it when a page moved. */ moved?: boolean; done: (next?: Addresses, now?: string) => void }) {
   const [old, setOld] = useState(from)
-  const [to, setTo] = useState('')
-  const [gone, setGone] = useState(false)
+  const [to, setTo] = useState(was?.to ?? '')
+  const [gone, setGone] = useState(was?.to === null)
   const [failure, setFailure] = useState<ApiError>()
-  const add = (event: FormEvent) => { event.preventDefault(); call('add_redirect', { from: old, ...(!gone && { to }) }).then(done, setFailure) }
+  const [busy, setBusy] = useState(false)
+  const send = (event: FormEvent) => {
+    event.preventDefault()
+    setBusy(true)
+    setFailure(undefined)
+    if (was) call('change_redirect', { from, ...(old !== from && { new_from: old }), ...(gone ? { gone: true } : { to }) }).then((next) => done(next, next.changed), setFailure).finally(() => setBusy(false))
+    else call('add_redirect', { from: old, ...(!gone && { to }) }).then((next) => done(next), setFailure).finally(() => setBusy(false))
+  }
   const box = { spellCheck: false, autoCapitalize: 'none', autoComplete: 'off' }
   return (
-    <Panel title="New redirect" shut={() => done()}>
-      <form onSubmit={add}>
+    <Panel title={was ? 'Change this redirect' : 'New redirect'} shut={() => done()}>
+      <form onSubmit={send}>
         <div>
-          {from ? <p>Visitors asked for <span className="path">{from}</span>, and there’s nothing there.</p> : <div className="field"><label htmlFor="old">Old address</label><input id="old" value={old} required placeholder="/old-page" {...box} onChange={({ target }) => setOld(target.value)} /></div>}
+          {moved && <p className="help">Wiblet added this when a page moved. What you set here stays, unless a page gets this address again.</p>}
+          {from && !was ? <p>Visitors asked for <span className="path">{from}</span>, and there’s nothing there.</p> : <div className="field"><label htmlFor="old">Old address</label><input id="old" value={old} required placeholder="/old-page" {...box} onChange={({ target }) => setOld(target.value)} /></div>}
           {!gone && <div className="field"><label htmlFor="to">Leads to</label><input id="to" value={to} required placeholder="/new-page or https://" {...box} onChange={({ target }) => setTo(target.value)} /></div>}
           <div className="field toggle"><input id="gone" type="checkbox" checked={gone} aria-describedby="gone-help" onChange={({ target }) => setGone(target.checked)} /><label htmlFor="gone">It’s gone for good</label><p className="help" id="gone-help">Search engines drop it sooner than one that’s only not found.</p></div>
           {failure && <p className="trouble" role="alert">{failure.message}</p>}
         </div>
-        <div className="actions"><button type="submit" className="button main">Add it</button><button type="button" className="button" onClick={() => done()}>Cancel</button></div>
+        <div className="actions"><button type="submit" className="button main" disabled={busy || !!was && old === from && (gone ? was.to === null : was.to === to)}>{was ? 'Save' : 'Add it'}</button><button type="button" className="button" onClick={() => done()}>Cancel</button></div>
       </form>
     </Panel>
   )

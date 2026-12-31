@@ -1,6 +1,7 @@
 // A page drawn small, as the website draws it.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { call } from './api.ts'
+import { unfold } from './parts.tsx'
 import { ready } from './Preview.tsx'
 
 const WIDE = 1280
@@ -16,8 +17,7 @@ export function Picture({ page, live, stamp, url, to, label, tall = 200, out, at
     const page = currentTarget.contentDocument
     const part = at && page?.getElementById(at)
     if (!part) return
-    // What's folded shut around it is opened first, or there'd be nothing to see.
-    for (let around: Element | null = part; around; around = around.parentElement) if (around.matches('details, dialog')) around.setAttribute('open', '')
+    unfold(part)
     page!.documentElement.scrollTop = part.getBoundingClientRect().top - 60
   }
   return <>{above}<a ref={box} className="picture-of" href={to} aria-label={label} {...(out && { target: '_blank', rel: 'noreferrer' })}><iframe title="" tabIndex={-1} aria-hidden="true" sandbox="allow-same-origin" srcDoc={ready(html, url)} onLoad={show} style={{ width: WIDE, height: tall / scale, transform: `scale(${scale})` }} /></a></>

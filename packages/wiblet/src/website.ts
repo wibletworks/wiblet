@@ -166,6 +166,21 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
       at.set(place.path, place)
     }
   }
+  /** The parts of plugins that no page had, for as long as the website stays the same. */
+  let nowhere: { site: Site; published: Published; parts: Set<string> } | undefined
+  /** A plugin only knows which page a part of it is on once that page was drawn, and whoever draws drafts may not have done that yet. */
+  function findPageOf(site: Site, part: string, around: Published) {
+    const own = site.parts![part]!.plugin!
+    const { on } = site.plugins!.find((one) => one.name === own.name)!.words![own.words]!
+    if (nowhere?.site !== site || nowhere.published !== published) nowhere = { site, published, parts: new Set() }
+    if (!on || on().length || nowhere.parts.has(part)) return
+    for (const one of visiblePlaces(site, false, around)) {
+      try { tryOut(site, one, around[one.id]?.content ?? {}, around) } catch { /* It says so where someone looks at that page. */ }
+      if (on().length) return
+    }
+    nowhere.parts.add(part)
+  }
+
   function tryOut(site: Site, place: Place, content: Content, around = published) {
     // Plugins are asked while the page is drawn, and they have to find what it's drawn with.
     const before = seen
@@ -301,6 +316,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     const around: Published = { ...published, [id]: { ...now!, ...(body.slug && { slug: body.slug }), content } }
     /** What's set about the website or a collection is drawn on a page that shows it. */
     const part = isPart(id) && Object.hasOwn(site.parts ?? {}, id) ? site.parts![id] : undefined
+    if (part?.plugin && action === 'preview') findPageOf(site, id, around)
     const shows = part && placeShowing(site, id, around)
     const place: Place | undefined = part ? { ...shows?.place ?? { path: part.path, component: () => null }, id, fields: part.fields, start: part.start, title: () => part.title } : placeById(site, id, around)
     // It's for code that's about to go live. Nobody sees it before that, and the new code is only let in if it can draw it.

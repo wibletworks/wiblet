@@ -1,7 +1,7 @@
 // From a push to visitors: each commit goes to the draft website by itself, and goes live when someone says so.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer, request } from 'node:http'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
@@ -697,6 +697,19 @@ export const team = definePage({ title: 'Team', path: '/team', fields: { names: 
   await settled()
   const now = await ask('deploys')
   assert.deepEqual([now.commits[0].message, now.commits[0].inWiblet, now.newCommits, now.broughtIn.by], ['On next', true, 0, 'Jo'])
+
+  // The same repository at another address: the draft website is built from there, and nothing that anyone wrote or sees is different.
+  const moved = join(repo.place, 'moved')
+  cpSync(repo.folder, moved, { recursive: true })
+  const { revision } = await ask('get_page', { page: 'home' })
+  await ask('save_draft', { page: 'home', revision, changes: { heading: 'Still here' } })
+  const visitors = await (await fetch(live.url)).text()
+  await ask('connect_repository', { address: moved, branch: 'next' })
+  await settled()
+  const there = await ask('deploys')
+  assert.deepEqual([there.repository.address, there.commits[0].message, there.commits[0].inWiblet], [moved, 'On next', true])
+  assert.equal((await ask('get_page', { page: 'home' })).draft.heading, 'Still here')
+  assert.equal(await (await fetch(live.url)).text(), visitors)
 })
 
 test('a commit’s message can’t pass for another commit', async (t) => {

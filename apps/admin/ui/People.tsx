@@ -98,14 +98,17 @@ const Roles = ({ shut }: { shut: () => void }) => (
 
 function Invited({ invite: { id, name, madeBy, expiresAt }, owner, shut, look }: { invite: Invite; owner: boolean; shut: () => void; look: () => Promise<void> }) {
   const [failure, setFailure] = useState<ApiError>()
+  const [typed, setTyped] = useState(name)
+  const act = (work: Promise<unknown>) => void work.then(() => { shut(); void look() }, setFailure)
   return (
     <Panel title={name} shut={shut}>
       <div className="in">
         {failed(failure)}
+        {owner && <form className="field" onSubmit={(event) => { event.preventDefault(); act(call('change_invite', { invite: id, name: typed })) }}><label htmlFor="invite-for">Who is it for?</label><input id="invite-for" value={typed} autoComplete="off" maxLength={60} onChange={({ target }) => setTyped(target.value)} /><div className="actions"><button type="submit" className="button" disabled={!typed.trim() || typed.trim() === name}>Save the name</button></div></form>}
         <p>{name} hasn’t used the link yet. For safety it’s only shown once, so if it got lost, cancel this one and make another.</p>
         <dl className="facts"><Fact name="Invited by">{madeBy}</Fact><Fact name="Works until">{exactly(expiresAt)}</Fact></dl>
       </div>
-      {owner && <div className="actions"><button type="button" className="button" onClick={() => void call('cancel_invite', { invite: id }).then(() => { shut(); void look() }, setFailure)}>Cancel the invite</button></div>}
+      {owner && <div className="actions"><button type="button" className="button" onClick={() => act(call('cancel_invite', { invite: id }))}>Cancel the invite</button></div>}
     </Panel>
   )
 }
@@ -115,6 +118,7 @@ function PersonPage({ person: { id, name, email, owner: owns, lastSeen, madeAt, 
   const [failure, setFailure] = useState<ApiError>()
   const [busy, setBusy] = useState(false)
   const [link, setLink] = useState<string>()
+  const [changing, setChanging] = useState(false)
   const isMe = id === session.me?.id
   const owner = !!session.me?.owner
   useLook(() => agents(), (list) => setIts(list.agents.filter((one) => one.person?.id === id)), 30)
@@ -122,6 +126,7 @@ function PersonPage({ person: { id, name, email, owner: owns, lastSeen, madeAt, 
   return (
     <OnePage up={HOME} title={name} beside={isMe && <span className="when">you</span>} notices={failed(failure)} actions={<>
       {isMe && <a className="button" href="/settings/account">Your account</a>}
+      {(owner || isMe) && <button type="button" className="button" onClick={() => setChanging(true)}>{owner ? 'Change name or email' : 'Change your name'}</button>}
       {owner && <button type="button" className="button" disabled={busy} onClick={() => act(call('set_owner', { person: id, owner: !owns }), () => { if (isMe) location.reload() })}>{owns ? 'Stop being an owner' : 'Make an owner'}</button>}
     </>} about={<>
       <dl className="facts">
@@ -136,7 +141,29 @@ function PersonPage({ person: { id, name, email, owner: owns, lastSeen, madeAt, 
       {owner && !isMe && <Remove title={`Remove ${name}`} about="They’re signed out at once and stay out, and so do their agents. What they wrote stays." sure={`Remove ${name}`} busy={busy} run={() => act(call('remove_person', { person: id }), () => go(HOME.path))} />}
     </>}>
       <h2>What {isMe ? 'you' : 'they'} changed</h2>
-      <Changed by={name} twice={twice} none="Nothing yet." />
+      <Changed key={name} by={name} twice={twice} none="Nothing yet." />
+      {changing && <ChangePerson id={id} name={name} email={owner ? email : undefined} isMe={isMe} shut={() => setChanging(false)} done={() => { if (isMe) location.reload(); else void look().then(() => setChanging(false)) }} />}
     </OnePage>
+  )
+}
+
+/** The name that someone's work shows under, and for an owner what they sign in with. */
+export function ChangePerson({ id, name: was, email: before, isMe, shut, done }: { id: string; name: string; /** Without it, only the name can change. */ email: string | undefined; isMe: boolean; shut: () => void; done: () => void }) {
+  const [name, setName] = useState(was)
+  const [email, setEmail] = useState(before ?? '')
+  const [failure, setFailure] = useState<ApiError>()
+  const [busy, setBusy] = useState(false)
+  const save = (event: FormEvent) => { event.preventDefault(); setBusy(true); setFailure(undefined); call('change_person', { person: id, ...(name.trim() !== was && { name }), ...(before !== undefined && email.trim() !== before && { email }) }).then(done, (error) => { setFailure(error); setBusy(false) }) }
+  return (
+    <Panel title={isMe ? 'Change your account' : `Change ${was}`} shut={shut}>
+      <form onSubmit={save}>
+        <div>
+          <div className="field"><label htmlFor="person-name">Name</label><p className="help" id="person-name-help">What {isMe ? 'you' : 'they'} change shows under it from now on. Older versions of a page keep the name that they have.</p><input id="person-name" value={name} autoComplete="off" maxLength={60} aria-describedby="person-name-help" onChange={({ target }) => setName(target.value)} /></div>
+          {before !== undefined && <div className="field"><label htmlFor="person-email">Email</label><p className="help" id="person-email-help">{isMe ? 'You' : 'They'} sign in with this and {isMe ? 'your' : 'their'} password. The password stays the same.</p><input id="person-email" type="email" value={email} autoComplete="off" aria-describedby="person-email-help" onChange={({ target }) => setEmail(target.value)} /></div>}
+          {failure && <p className="trouble" role="alert">{failure.message}</p>}
+        </div>
+        <div className="actions"><button type="submit" className="button main" disabled={busy || !name.trim() || name.trim() === was && (before === undefined || email.trim() === before)}>Save</button><button type="button" className="button" onClick={shut}>Cancel</button></div>
+      </form>
+    </Panel>
   )
 }

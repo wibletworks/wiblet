@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState, type CSSProperties, type DragEvent,
 import { mediaFiles, mediaSize, type MediaChoice } from 'wiblet/content'
 import { call, type Answer, type ApiError } from './api.ts'
 import { pagePath } from './PagesTable.tsx'
-import { ago, Art, Copy, exactly, Fact, Icon, Notice, OutOfDate, useLook } from './parts.tsx'
+import { ago, Art, Copy, exactly, Fact, Icon, Notice, OutOfDate, Panel, useLook } from './parts.tsx'
 
 type Library = Answer<'list_media'>
 const TAKES = '.jpg,.jpeg,.png,.webp,.gif,.avif'
@@ -187,7 +187,24 @@ function Description({ one, use, big, look, typed: told }: { one: Picture; use: 
   )
 }
 
+function Rename({ one, shut, done }: { one: Picture; shut: () => void; done: () => void }) {
+  const [name, setName] = useState(one.name)
+  const [failure, setFailure] = useState<ApiError>()
+  return (
+    <Panel title="Rename this picture" shut={shut}>
+      <form onSubmit={(event) => { event.preventDefault(); call('rename_media', { media: one.id, name }).then(done, setFailure) }}>
+        <div>
+          <div className="field"><label htmlFor="picture-name">Name</label><p className="help" id="picture-name-help">For finding it here. Its address stays as it is, so no page changes.</p><input id="picture-name" value={name} autoComplete="off" maxLength={100} aria-describedby="picture-name-help" onChange={({ target }) => setName(target.value)} /></div>
+          {failure && <p className="trouble" role="alert">{failure.message}</p>}
+        </div>
+        <div className="actions"><button type="submit" className="button main" disabled={!name.trim() || name.trim() === one.name}>Save</button><button type="button" className="button" onClick={shut}>Cancel</button></div>
+      </form>
+    </Panel>
+  )
+}
+
 function One({ one, all, failure, adding, failures, busy, remove, look, off }: { one: Picture; all: Picture[]; failure: ApiError | undefined; /** Pictures that were dropped here, and what went wrong with them. */ adding: number; failures: string[]; busy: boolean; remove: () => void; look: () => Promise<void>; off: ReactNode }) {
+  const [naming, setNaming] = useState(false)
   const at = all.indexOf(one)
   const copies = mediaFiles(one.id).slice(1).map((name) => /\.(\d+)\.\w+$/.exec(name)?.[1]).filter(Boolean)
   const beside = (to: Picture | undefined, label: string, icon: 'up' | 'down') => (to ? <a className="button calm small" href={pathOf(to.id)} aria-label={label} title={label}><Icon name={icon} /></a> : <span className="button calm small" aria-disabled="true"><Icon name={icon} /></span>)
@@ -196,7 +213,8 @@ function One({ one, all, failure, adding, failures, busy, remove, look, off }: {
   const others = one.usedOn.filter(({ shows, onlyLive }) => shows === undefined && !onlyLive)
   return <>
     <p className="crumb"><a href="/media">Media</a> <span aria-hidden="true">/</span> <span>{one.name}</span><span className="neighbours">{at + 1} of {all.length} {beside(all[at - 1], 'The one before', 'up')}{beside(all[at + 1], 'The next one', 'down')}</span></p>
-    <header><h1>{one.name}</h1><div className="actions"><a className="button" href={`/media/${one.id}`} download={one.id}>Download</a></div></header>
+    <header><h1>{one.name}</h1><div className="actions"><button type="button" className="button" onClick={() => setNaming(true)}>Rename</button><a className="button" href={`/media/${one.id}`} download={one.id}>Download</a></div></header>
+    {naming && <Rename one={one} shut={() => setNaming(false)} done={() => { void look().then(() => setNaming(false)) }} />}
     {off}
     {adding > 0 && <p className="when only-adding" role="status">Adding {adding} to the library…</p>}
     {failures.length > 0 && <Notice tone="stop" title="Not every picture was added">{failures.map((one) => <p key={one}>{one}</p>)}</Notice>}

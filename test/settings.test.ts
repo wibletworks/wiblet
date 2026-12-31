@@ -380,6 +380,13 @@ test('a collection’s entries go along with what’s set for all of them, unles
   assert.match((await it.save('_posts', { page_address: '/people' })).mustFixToPublish[0].message, /“About” is at \/people already/)
 })
 
+test('a form is shown on the page that has it, even if no page was drawn before', async (t) => {
+  const it = await install(t)
+  const { html } = (await it.call('preview_page', { page: '_forms.feedback' })).body
+  assert.match(html, /<title>Building a website \| .*<form[^>]*id="form-feedback"/s)
+  assert.match(html, /data-wiblet-field="button"/)
+})
+
 test('a form says what people wrote, on the page, in its answers and in its emails', async (t) => {
   const it = await open(t, true)
   assert.equal((await it.page('_forms.hire')).title, 'The form “Hire us”')

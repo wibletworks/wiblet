@@ -18,9 +18,10 @@ Each website has its own people, because it has its own admin data.
 
 ## Invite someone
 
-Press **Invite someone** at the top of **People**, say who it’s for, and send them the link yourself. Wiblet doesn’t send email. The link works once, for 7 days, and until then it’s a row in the list, where you can cancel it.
+Press **Invite someone** at the top of **People**, say who it’s for, and send them the link yourself. Wiblet doesn’t send email. The link works once, for 7 days, and until then it’s a row in the list, where you can change the name or cancel it.
 
 - **Someone forgot their password:** open their page, press **New password**, and send them that link. Using it signs them out everywhere else.
+- **Someone’s name or email address changed:** open their page and press **Change name or email**. Their password stays the same. Everyone can change their own name under **Your account**.
 - **Someone left:** open their page and press **Remove**, at the end. They’re signed out at once, and so are their agents. What they wrote stays, with their name. They can’t come back by themselves, with [an account elsewhere](#use-accounts-you-already-have) either, unless someone invites them.
 - **Nobody can sign in:** run `npx wiblet password` in the website’s folder, with the admin running. It gives you a link to choose a new password, and turns passwords back on if they were off. On a server it’s `node apps/admin/src/main.ts password`. If there’s more than one person, add the email address: `npx wiblet password sam@example.com`. For the docs website, it’s `npm run password` in Wiblet’s folder.
 

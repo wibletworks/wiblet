@@ -40,7 +40,7 @@ export async function openStore(keeping: Keeping) {
   }
   const saveMedia = (one: MediaRow) => {
     media.set(one.id, one)
-    save(`media ${one.id}`, 'INSERT INTO media (id, name, size, added_by, added_at, deleted_at) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (id) DO UPDATE SET deleted_at = excluded.deleted_at', [one.id, one.name, one.size, one.addedBy, one.addedAt, one.deletedAt ?? null])
+    save(`media ${one.id}`, 'INSERT INTO media (id, name, size, added_by, added_at, deleted_at) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (id) DO UPDATE SET name = excluded.name, deleted_at = excluded.deleted_at', [one.id, one.name, one.size, one.addedBy, one.addedAt, one.deletedAt ?? null])
   }
 
   const store = {
@@ -101,9 +101,9 @@ export async function openStore(keeping: Keeping) {
     },
 
     /** What went live last, of every page. `first` means that nobody could see the page before. */
-    async releases(most: number, by?: string): Promise<{ page: string; version: string; by: string; at: string; first: boolean }[]> {
+    async releases(most: number, by?: string[]): Promise<{ page: string; version: string; by: string; at: string; first: boolean }[]> {
       await keeping.saved()
-      return (await ask<VersionRow & { page: string; first: boolean }>`SELECT version, page, published_by, published_at, NOT EXISTS (SELECT FROM versions AS other WHERE other.page = versions.page AND other.reached_website AND other.number < versions.number) AS first FROM versions WHERE reached_website AND (${by ?? null}::text IS NULL OR published_by = ${by ?? null}) ORDER BY published_at DESC, number DESC LIMIT ${most}`).map((row) => { const { version, by, publishedAt } = release(row); return { page: row.page, version, by, at: publishedAt, first: row.first } })
+      return (await ask<VersionRow & { page: string; first: boolean }>`SELECT version, page, published_by, published_at, NOT EXISTS (SELECT FROM versions AS other WHERE other.page = versions.page AND other.reached_website AND other.number < versions.number) AS first FROM versions WHERE reached_website AND (${by ?? null}::text[] IS NULL OR published_by = ANY(${by ?? null}::text[])) ORDER BY published_at DESC, number DESC LIMIT ${most}`).map((row) => { const { version, by, publishedAt } = release(row); return { page: row.page, version, by, at: publishedAt, first: row.first } })
     },
 
     /** The last thing that each person or agent put live. */
@@ -155,6 +155,7 @@ export async function openStore(keeping: Keeping) {
     allMedia: (): MediaRow[] => [...media.values()].reverse(),
     /** Adding one that was deleted brings it back. */
     addMedia: (id: string, name: string, size: number, by: string) => { saveMedia({ ...media.get(id) ?? { id, name, size, addedBy: by, addedAt: now() }, deletedAt: undefined }) },
+    renameMedia(id: string, name: string) { const one = media.get(id); if (one) saveMedia({ ...one, name }) },
     setMediaDeleted(id: string, deleted: boolean) { const one = media.get(id); if (one) saveMedia({ ...one, deletedAt: deleted ? now() : undefined }) },
   }
   return store
