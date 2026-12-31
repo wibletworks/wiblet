@@ -14,7 +14,7 @@ import type { Website } from './website.ts'
 export interface SeoItem { publishedAt?: string | undefined; id: string; title: string; path: string; state: PageState; collection?: string | undefined; draft: Content; /** Its rich text, by field. */ rich?: Record<string, string>; /** Whether only what search engines get differs from what's live. */ onlySeo: boolean }
 
 /** What the live page says. */
-export interface Reading extends Head { id: string; status: number; headings: number; /** Pictures with no description at all. An empty one is fine, for a picture that adds nothing. */ undescribed: string[]; /** Every address on this website that it links to. */ links: string[]; /** The ones in the page's own part, and not in what every page has around it. */ own: string[]; text: string }
+export interface Reading extends Head { id: string; status: number; headings: number; /** Pictures with no description at all. An empty one is fine, for a picture that adds nothing. */ undescribed: string[]; /** Every address on this website that it links to. */ links: string[]; /** The ones in the page's own part, and not in what every page has around it. */ own: string[]; /** How many words its own part says. It's missing from a check by an older Wiblet. */ words?: number; text: string }
 
 const KINDS = ['failing', 'broken_link', 'no_title', 'same_title', 'no_description', 'same_description', 'redirected_link', 'undescribed_picture', 'no_heading', 'almost_the_same', 'no_links_to'] as const
 export interface SeoProblem {
@@ -33,7 +33,7 @@ export interface SeoProblem {
   ignored: boolean
 }
 export interface LinkIdea { page: string; /** The rich text field that says the words, where they can be made a link. */ field?: string; title: string; words: string; to: string; toTitle: string; toPath: string }
-export interface SeoPage { id: string; title: string; path: string; state: PageState; collection?: string; /** What someone wrote for search engines, in the draft. */ written?: { title: string; description: string; hidden: boolean }; /** What search engines get now, if it's live. */ live?: Pick<Head, 'title' | 'description' | 'picture' | 'hidden'>; /** Only its search words differ from what's live, so publishing changes nothing else. */ onlySeo: boolean; linksIn: number; linksOut: number; /** When its words last went live. */ publishedAt?: string }
+export interface SeoPage { id: string; title: string; path: string; state: PageState; collection?: string; /** What someone wrote for search engines, in the draft. */ written?: { title: string; description: string; hidden: boolean }; /** What search engines get now, if it's live. */ live?: Pick<Head, 'title' | 'description' | 'picture' | 'hidden'>; /** Only its search words differ from what's live, so publishing changes nothing else. */ onlySeo: boolean; linksIn: number; linksOut: number; /** How many words visitors read on it. Only of what's live. */ words?: number; /** When its words last went live. */ publishedAt?: string }
 export interface SeoReport { checkedAt?: string; checking: boolean; trouble?: string; pages: SeoPage[]; problems: SeoProblem[]; ideas: LinkIdea[]; /** Telling search engines about each change. It's missing where they couldn't open the website anyway. */ telling?: Telling }
 export interface Telling { on: boolean; /** The last time it told them. */ last?: { at: string; pages: number; trouble?: string } }
 
@@ -53,6 +53,7 @@ export function readPage(id: string, status: number, html: string, path: string,
     undescribed: [...body.matchAll(/<img\b[^>]*>/gi)].filter(([tag]) => !/\salt="/i.test(tag)).map(([tag]) => /\ssrc="([^"]*)"/i.exec(tag)?.[1] ?? ''),
     links: linksIn(body),
     own: linksIn(main),
+    words: readable(main).split(' ').filter((one) => /[\p{L}\p{N}]/u.test(one)).length,
     // Words that are already a link can't become another one.
     text: readable(main.replaceAll(/<(a|h1|button)\b[\s\S]*?<\/\1>/gi, ' · ')).slice(0, 50_000),
   }
@@ -221,7 +222,7 @@ export function openSeo({ store, website, siteKey, everything, changed, indexNow
             id: one.id, title: one.title, path: one.path, state: one.state, onlySeo: one.onlySeo, ...(one.collection && { collection: one.collection }),
             ...(title !== undefined && { written: { title: String(title), description: String(description), hidden: hidden === true } }),
             ...(live && { live: { title: live.title, description: live.description, picture: live.picture, hidden: live.hidden } }),
-            linksIn: linksIn(one.path, one.id), linksOut: live?.own.length ?? 0, ...(one.publishedAt && { publishedAt: one.publishedAt }),
+            linksIn: linksIn(one.path, one.id), linksOut: live?.own.length ?? 0, ...(live?.words !== undefined && { words: live.words }), ...(one.publishedAt && { publishedAt: one.publishedAt }),
           }
         }),
         problems: (checked?.problems ?? []).flatMap((one) => { const page = known.get(one.page); return page ? [{ ...one, title: page.title, path: page.path, isNew: checked!.fresh.includes(one.key), ignored: ignored.has(one.key) }] : [] }).sort((a, b) => Number(b.isNew) - Number(a.isNew)),

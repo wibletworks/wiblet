@@ -129,7 +129,7 @@ The website’s [plugins](plugins.md) add their own, with the plugin’s name in
 
 **An agent never handles a secret.** If one is missing, ask an owner to set it under **Settings**, **Secrets**, and don’t ask for the value. Code that needs a new one [lists it in the site’s settings](building-a-website.md#ask-for-a-key-or-a-setting).
 
-- **A page with the state `code`** has nothing to edit here. If it has a `source`, that’s the file to change in the website’s repository. `preview_page` still works on it.
+- **A page with `inCode`** has nothing to edit here. If it has a `source`, that’s the file to change in the website’s repository. `preview_page` still works on it.
 - **Entries work like pages.** Give an entry’s id, such as `posts/first-post`, to any tool that takes a `page`. To add one, call `create_entry`, then `save_draft` and `publish_page` with what it gives back. For many, use `save_entries` and `publish_pages`, or [a JSON file](moving-a-website.md#bring-many-entries-at-once).
 - **To point at an entry**, use an id from the `choices` that `get_page` gives. An empty value means none. An entry that isn’t published can’t be shown, and `mustFixToPublish` says so.
 - **`preview_page` draws one page’s draft.** Entries it shows from elsewhere are their published versions, so publish a post before you check a page that lists it.

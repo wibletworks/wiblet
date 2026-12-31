@@ -209,7 +209,7 @@ export class SharedDraft {
       if (this.failure === this.#unread || this.failure?.code === 'database_off' || (this.failure?.code === 'invalid' && !this.page.mustFixToPublish.length)) this.failure = undefined
       this.#unread = undefined
       this.#read()
-      if (this.connected && !this.#joined && this.page.state !== 'code') this.#open()
+      if (this.connected && !this.#joined && !this.page.inCode) this.#open()
     } catch (error) { this.failure = this.#unread = error as ApiError }
     this.#changed()
   }

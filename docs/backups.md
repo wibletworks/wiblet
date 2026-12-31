@@ -54,7 +54,7 @@ docker compose up -d
 
 - **It puts everything beside what’s there first,** so a file that’s damaged replaces nothing. That takes room for both on the disk. It refuses while the website or the admin still runs.
 - **To put back an old one,** run it soon after you copy the files there, because the ones from more than 14 days ago are deleted at the next backup.
-- **After the website’s,** anything published since then shows as **Unpublished changes** in the admin. Publish it again. What visitors sent since then is gone.
+- **After the website’s,** anything published since then shows as waiting to go live in the admin. Publish it again. What visitors sent since then is gone.
 - **After the admin’s,** the website stays as it is. The admin sees what’s live there, also what it has no memory of publishing. A page that was published after the backup shows as changed, and its draft here is the older one. Press **Discard changes** on it, unless you want the older words. People and agents that were removed since then are back, so check both lists.
 - **Try it once,** on a spare server or your own computer. A backup that nobody has put back is only a hope.
 

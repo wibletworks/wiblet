@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import type { PageState, PageSummary, WebsiteStatus } from '../src/operations.ts'
+import type { PageState, WebsiteStatus } from '../src/operations.ts'
 import { whenChanged } from './live.ts'
 
 // The Wiblet Works' icons: a line, then the one part that is solid.
@@ -16,6 +16,8 @@ const ICONS = {
   warning: ['M12 4l9 16H3z', 'M10.8 10h2.4l-.4 4.5h-1.6zM12 15.8a1.2 1.2 0 1 0 .01 0z'],
   entries: ['M11 7h9M11 17h9', 'M4 4.5h5v5H4zM4 14.5h5v5H4z'],
   back: ['M15 5l-7 7 7 7'],
+  filter: ['M4 6h16M7 12h10M10 18h4'],
+  columns: ['M4 5h16v14H4zM10 5v14M15 5v14'],
   menu: ['M4 7h16M4 12h16M4 17h16'],
   close: ['M6 6l12 12M18 6L6 18'],
   check: ['M5 12.5l4.5 4.5L19 7.5'],
@@ -47,8 +49,8 @@ export function Icon({ name }: { name: keyof typeof ICONS }) {
   )
 }
 
-const STATES: Record<PageState, string> = { live: 'Live', changed: 'Unpublished changes', not_published: 'Not published', code: 'In code' }
-export const State = ({ state }: { state: PageState }) => <span className="state" data-state={state}>{STATES[state]}</span>
+const STATES: Record<PageState, string> = { live: 'Live', changed: 'Live, with changes waiting', not_published: 'Not live yet' }
+export const State = ({ state, down }: { state: PageState; /** Visitors saw it once, and someone took it down. */ down?: boolean | undefined }) => <span className="state" data-state={down ? 'off' : state}>{down ? 'Taken down' : STATES[state]}</span>
 
 export function Notice({ tone = 'warning', title, children }: { tone?: 'warning' | 'stop'; title: string; children?: ReactNode }) {
   return (
@@ -63,28 +65,10 @@ export function Notice({ tone = 'warning', title, children }: { tone?: 'warning'
 export const initials = (name: string) => { const words = name.trim().split(/\s+/); return [...new Set([words[0], words.at(-1)])].map((one) => [...one ?? ''][0] ?? '').join('').toUpperCase() }
 export const Initials = ({ name }: { name: string }) => <span className="badge" data-who="more" aria-hidden="true">{initials(name)}</span>
 
-export const websiteTrouble = (website: WebsiteStatus) => (website.refused ? 'The website can’t work with this admin' : 'The website is off')
+/** Who did something, and when. */
+export const Who = ({ name, at }: { name: string; at: string }) => <span className="by-who" title={`${name}, ${exactly(at)}`}><Initials name={name} />{ago(at)}</span>
 
-export function PageList({ pages }: { pages: PageSummary[] }) {
-  return (
-    <ul className="pages">
-      {pages.map((page) => (
-        <li key={page.id}>
-          <a href={`/pages/${encodeURIComponent(page.id)}`}>
-            <strong>{page.title}</strong>
-            <span className="path">{page.path}</span>
-            <State state={page.state} />
-            <span className="when">
-              {page.state !== 'live' && page.editedAt ? <span title={exactly(page.editedAt)}>Edited by {page.editedBy}, {ago(page.editedAt)}</span>
-                : page.publishedAt ? <span title={exactly(page.publishedAt)}>Published by {page.publishedBy}, {ago(page.publishedAt)}</span>
-                : page.state === 'code' && !page.needsCode ? 'Visitors can see it' : 'Visitors can’t see it yet'}
-            </span>
-          </a>
-        </li>
-      ))}
-    </ul>
-  )
-}
+export const websiteTrouble = (website: WebsiteStatus) => (website.refused ? 'The website can’t work with this admin' : 'The website is off')
 
 export function ago(time: string, now = Date.now()) {
   const minutes = Math.floor((now - Date.parse(time)) / 60_000)

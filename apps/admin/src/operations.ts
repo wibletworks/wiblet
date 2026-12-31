@@ -15,7 +15,7 @@ import type { Deployments } from './deploys.ts'
 import type { People } from './people.ts'
 import { reaches, type Level } from './access.ts'
 import { Problem } from './problem.ts'
-import { compareCode, countWaiting, pagesWaiting, publishChanges, undoPublish, waiting } from './publishing.ts'
+import { compareCode, countWaiting, pagesWaiting, publishChanges, undoPublish, waiting, wasTakenDown } from './publishing.ts'
 import { recall } from './shared.ts'
 import type { SeoCheck, SeoItem } from './seo.ts'
 import type { MediaRow, Store } from './store.ts'
@@ -54,8 +54,8 @@ export interface Context {
   changed?: () => void
 }
 
-export type PageState = 'not_published' | 'changed' | 'live' | 'code'
-export interface PageSummary { id: string; collection?: string; title: string; path: string; url: string; state: PageState; source?: string; editedBy?: string; editedAt?: string; publishedBy?: string; publishedAt?: string; /** What waits to be published needs code that's in Wiblet and not live yet: all of it, or some of the fields. */ needsCode?: 'all' | 'some' }
+export type PageState = 'not_published' | 'changed' | 'live'
+export interface PageSummary { id: string; collection?: string; title: string; path: string; url: string; state: PageState; /** All of it is written in the website's code, so there's nothing to change here. */ inCode?: true; /** Visitors saw it once, and someone took it down. */ takenDown?: true; /** The file that it's written in. */ source?: string; /** What the fields are called whose words aren't live yet, for a page that's live. */ changed?: string[]; editedBy?: string; editedAt?: string; publishedBy?: string; publishedAt?: string; /** What waits to be published needs code that's in Wiblet and not live yet: all of it, or some of the fields. */ needsCode?: 'all' | 'some' }
 export interface Choice { id: string; title: string; published: boolean }
 export interface PageDetails extends PageSummary {
   fields: Fields
@@ -235,12 +235,17 @@ export function describe({ store, website }: Pick<Context, 'store' | 'website'>,
   const draft = saved ? recall(item.fields, saved.content, item.start) : start
   // A new entry has nothing to go back to but an empty template, which nobody would want.
   const before = item.collection && !live ? draft : start
-  const state: PageState = !item.collection && !Object.keys(item.fields).length ? 'code' : !live ? 'not_published' : sameContent(draft, liveContent) ? 'live' : 'changed'
-  const needsCode = state === 'live' ? undefined : waitsForCode(store, item, draft, liveContent)
+  const inCode = !item.collection && !Object.keys(item.fields).length
+  const saysTheSame = !!live && sameContent(draft, liveContent)
+  const needsCode = saysTheSame ? undefined : waitsForCode(store, item, draft, liveContent)
+  // One that's written in the code is live as soon as its code is.
+  const state: PageState = inCode ? needsCode ? 'not_published' : 'live' : !live ? 'not_published' : saysTheSame ? 'live' : 'changed'
   const summary: PageSummary = {
     id: item.id, title: item.collection ? String(draft[item.collection.titledBy]).trim() || `Untitled ${item.collection.item}` : item.title, path: item.path, url: website.url + (live ? livePath(store, item) : item.path), state, ...(needsCode && { needsCode }),
     ...(item.collection && { collection: item.collection.id }),
-    ...(state === 'code' && item.source && { source: item.source }),
+    ...(state === 'changed' && { changed: Object.keys(item.fields).filter((name) => !sameContent(draft[name], liveContent![name])).map((name) => item.fields[name]!.label) }),
+    ...(!live && !inCode && wasTakenDown(store, item.id) && { takenDown: true as const }),
+    ...(inCode && { inCode, ...(item.source && { source: item.source }) }),
     ...(saved && { editedBy: saved.editedBy, editedAt: saved.editedAt }),
     ...(live && { publishedBy: live.by, publishedAt: live.publishedAt }),
   }
@@ -257,7 +262,7 @@ const entriesOf = (context: Context, collection: CollectionDescription, deleted 
 export function openDrafts(context: Pick<Context, 'store' | 'website'>): Record<string, Content> {
   const site = context.store.website()
   const items: Item[] = [...site?.pages ?? [], ...(site?.collections ?? []).flatMap((one) => context.store.entries(one.id).filter((entry) => !entry.deletedAt).map((entry) => entryItem(one, entry.id, entry.slug)))]
-  return Object.fromEntries(items.flatMap((item) => { const { summary, draft, revision } = describe(context, item); return revision && summary.state !== 'live' && summary.state !== 'code' ? [[item.id, draft]] : [] }))
+  return Object.fromEntries(items.flatMap((item) => { const { summary, draft, revision } = describe(context, item); return revision && summary.state !== 'live' && !summary.inCode ? [[item.id, draft]] : [] }))
 }
 
 /** The same for the draft website, which shows them as if they were published. Nothing until the live website has said what it has. */
@@ -299,7 +304,7 @@ export const toFix = ({ store }: Context, page: Pick<Item, 'fields'>, draft: Con
 
 async function details(context: Context, id: string): Promise<PageDetails> {
   const { page, site, status, code, summary, draft, revision, before, liveContent } = await open(context, id)
-  if (summary.state !== 'code') context.together.remember(id, page.fields, () => describe(context, page).draft)
+  if (!summary.inCode) context.together.remember(id, page.fields, () => describe(context, page).draft)
   const picks = everyField(page.fields).flatMap(([, field]) => (field.kind === 'entry' ? [field.collection] : []))
   const choices = Object.fromEntries([...new Set(picks)].map((name) => [name, entriesOf(context, findCollection(site, name)).map(({ id, title, state }) => ({ id, title, published: state === 'live' || state === 'changed' }))]))
   return { ...summary, revision, fields: page.fields, draft, canDiscard: !sameContent(draft, before), mustFixToPublish: toFix(context, page, draft), ...(liveContent && { unpublished: Object.keys(page.fields).filter((field) => !sameContent(draft[field], liveContent[field])).map((field) => ({ field, live: liveContent[field], draft: draft[field] })) }), ...(code && { code }), choices, website: status }
@@ -353,9 +358,7 @@ export async function everything(context: Context): Promise<SeoItem[]> {
   const { site } = await knownSite(context)
   const items: Item[] = [...site.pages, ...(site.collections ?? []).flatMap((one) => context.store.entries(one.id).filter((entry) => !entry.deletedAt).map((entry) => entryItem(one, entry.id, entry.slug)))]
   return items.map((item) => {
-    const { summary: { id, title, state: given, publishedAt, needsCode }, draft, liveContent } = describe(context, item)
-    // A page that's only in the code in Wiblet has no visitors yet.
-    const state = given === 'code' && needsCode ? 'not_published' : given
+    const { summary: { id, title, state, publishedAt }, draft, liveContent } = describe(context, item)
     const path = livePath(context.store, item)
     return { publishedAt, id, title, path, state, collection: item.collection?.id, draft, rich: richIn(item.fields, draft), onlySeo: !!liveContent && Object.keys(draft).every((name) => isSeo(name) || sameContent(draft[name], liveContent[name])) }
   })
@@ -580,7 +583,7 @@ const revision = z.number().int().describe('The revision you last read. If the d
 export const operations = {
   list_pages: operation({
     title: 'List pages and collections',
-    description: 'Lists every page of the website, with where each one stands: not_published (visitors can’t see it), changed (the draft differs from what is live), live, or code (always public, and changed in the website’s repository, in the file that source names). On a server, the pages are the ones in the commit that was brought in. needsCode says that what waits to be published on a page needs that code live first, all of it or some of the fields, and leaving lists what visitors still see that the code in Wiblet doesn’t have. waiting is how many things are waiting to go live, which waiting_changes lists, and newCommits is how many commits nobody has brought in yet. Also lists the collections that entries can be added to and the website’s plugins, and says whether the website is on. If the website runs from its code on this computer, website.folder is where that code is. Check that it’s the copy you’re working in before you change any code.',
+    description: 'Lists every page of the website, with where each one stands: not_published (visitors can’t see it, and takenDown says that they could once), changed (the draft differs from what is live, in the fields that changed lists), or live. inCode marks a page whose words are all in the website’s code, in the file that source names, and it’s changed there. On a server, the pages are the ones in the commit that was brought in. needsCode says that what waits to be published on a page needs that code live first, all of it or some of the fields, and leaving lists what visitors still see that the code in Wiblet doesn’t have. waiting is how many things are waiting to go live, which waiting_changes lists, and newCommits is how many commits nobody has brought in yet. Also lists the collections that entries can be added to and the website’s plugins, and says whether the website is on. If the website runs from its code on this computer, website.folder is where that code is. Check that it’s the copy you’re working in before you change any code.',
     input: {},
     reads: true,
     run: async (context) => {

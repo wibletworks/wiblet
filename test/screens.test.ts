@@ -128,8 +128,8 @@ async function openScreens(t: TestContext, adminUrl: string, path = '/', cookies
 test('someone edits, publishes, works beside someone else, goes back a version and loses the website', async (t) => {
   const it = await install(t)
   const screen = await openScreens(t, it.admin.url)
-  await screen.sees('Not published')
-  ;(await screen.until('Home', () => screen.document.querySelector<HTMLAnchorElement>('.pages a'))).click()
+  await screen.sees('Not live yet')
+  ;(await screen.until('Home', () => screen.document.querySelector<HTMLAnchorElement>('.names a'))).click()
 
   await screen.type('Heading', 'Typed by a person')
   await screen.sees('Draft saved')
@@ -144,7 +144,7 @@ test('someone edits, publishes, works beside someone else, goes back a version a
     assert.equal((await it.call('save_draft', { page: 'home', revision, changes })).status, 200)
   }
   await screen.type('Heading', '')
-  await screen.sees('Unpublished changes')
+  await screen.sees('Live, with changes waiting')
   await screen.press('Publish')
   await screen.sees('Some fields need fixing')
   await screen.sees('Fill this in.')
@@ -641,12 +641,85 @@ test('someone sees what search engines would get, and changes it', async (t) => 
   assert.equal((await it.call('get_page', { page: 'home' })).body.draft.seo_hidden, true)
 })
 
+test('the table of pages is searched, filtered, sorted, ticked and used from the keyboard', async (t) => {
+  const it = await install(t)
+  await it.call('save_draft', { page: 'home', revision: 0, changes: { heading: 'Something new' } })
+  const { document, press, until, sees, button } = await openScreens(t, it.admin.url)
+  const titles = () => [...document.querySelectorAll('.names a')].map((one) => one.textContent!)
+  const { pages } = (await it.call('list_pages')).body
+  await until('every page', () => titles().length === pages.length)
+  await sees(`${pages.length} pages`)
+  const key = (name: string, on: Element = document.activeElement!) => on.dispatchEvent(new (document.defaultView as any).KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }))
+
+  // A slash goes to the search, and an arrow from there to the first row.
+  key('/', document.body)
+  const search = document.activeElement as HTMLInputElement
+  assert.equal(search.getAttribute('aria-label'), 'Find a page')
+  const type = (words: string) => { Object.getOwnPropertyDescriptor((document.defaultView as any).HTMLInputElement.prototype, 'value')!.set!.call(search, words); search.dispatchEvent(new (document.defaultView as any).Event('input', { bubbles: true })) }
+  type('deploy')
+  await until('fewer pages', () => titles().length < pages.length && titles().length > 0 && titles().every((title) => /deploy|coolify/i.test(title)))
+  type('nothing says this')
+  await sees('No page matches')
+  await press('Clear')
+  await until('every page again', () => titles().length === pages.length)
+
+  // What only the code can change is under its own tab.
+  await press(`Edit here ${pages.filter((one: any) => !one.inCode).length}`)
+  await until('only Home', () => titles().join() === 'Home')
+  await press(`All ${pages.length}`)
+  await press('Page')
+  await until('in order', () => titles().length === pages.length && titles().join() === [...titles()].sort((a, b) => a.localeCompare(b)).join())
+  const order = titles()
+  await press('Page')
+  await until('the other way', () => titles().join() === order.toReversed().join())
+  await press('Page')
+  await until('as they were', () => titles()[0] === 'Home')
+
+  // A column that starts out of sight.
+  assert.ok(![...document.querySelectorAll('th')].some((one) => one.textContent === 'Written in'))
+  await press('Columns')
+  const box = [...document.querySelectorAll<HTMLLabelElement>('.drop label')].find((one) => one.textContent === 'Written in')!
+  box.querySelector('input')!.click()
+  await sees('docs/using-the-admin.md')
+
+  // Home isn't live, and the guide has nothing to publish, so only one of the two goes.
+  const rows = document.querySelectorAll<HTMLElement>('.rows tbody tr')
+  rows[0]!.focus()
+  key('x')
+  key('ArrowDown')
+  await until('the next row', () => document.activeElement === rows[1])
+  key('x')
+  await sees('2 ticked')
+  assert.ok(button('Copy addresses'))
+  await press('Publish 1 of 2')
+  await sees('Only what you ticked in the list is ticked here.')
+  await press('Publish 1 change')
+  await until('Home is live', async () => (await it.call('get_page', { page: 'home' })).body.state === 'live')
+
+  // What someone took down doesn't wait for anyone, but ticking it is enough to bring it back.
+  assert.equal((await it.call('take_down_page', { page: 'home' })).status, 200)
+  document.querySelector<HTMLAnchorElement>('nav a[href="/"]')!.click()
+  await sees('Taken down')
+  await sees('Waiting to go live 0')
+  document.querySelector<HTMLInputElement>('[aria-label="Tick Home"]')!.click()
+  await press('Publish')
+  await press('Publish 1 change')
+  await until('Home is back', async () => (await it.call('get_page', { page: 'home' })).body.state === 'live')
+
+  // Coming back, a row opens with Enter.
+  document.querySelector<HTMLAnchorElement>('nav a[href="/"]')!.click()
+  await until('the list', () => titles().length === pages.length)
+  document.querySelector<HTMLElement>('.rows tbody tr')!.focus()
+  key('Enter')
+  await until('the page', () => document.defaultView!.location.pathname === '/pages/home')
+})
+
 test('every page is in one list, and one written in code opens as a preview that says where to change it', async (t) => {
   const it = await install(t)
   const screen = await openScreens(t, it.admin.url)
-  await screen.sees('In code')
+  await screen.sees('Edit in the code')
   const { pages } = (await it.call('list_pages')).body
-  assert.deepEqual([...screen.document.querySelectorAll('.pages a strong')].map((one) => one.textContent), pages.map((one: { title: string }) => one.title))
+  assert.deepEqual([...screen.document.querySelectorAll('.names a')].map((one) => one.textContent), pages.map((one: { title: string }) => one.title))
   assert.equal(pages.length, 16)
   ;(await screen.until('a guide', () => screen.document.querySelector<HTMLAnchorElement>('a[href="/pages/using-the-admin"]'))).click()
   await screen.sees('Change it in docs/using-the-admin.md.')
@@ -732,7 +805,7 @@ test('someone adds a post, features it, takes it down and deletes it', async (t)
   assert.match((await it.visit()).html, /What it’s about/)
 
   ;(await screen.until('Blog posts', () => screen.document.querySelector<HTMLAnchorElement>('a[href="/collections/posts"]'))).click()
-  ;(await screen.until('the post', () => screen.document.querySelector<HTMLAnchorElement>('.pages a'))).click()
+  ;(await screen.until('the post', () => screen.document.querySelector<HTMLAnchorElement>('.names a'))).click()
   await screen.press('Change its address')
   await screen.type('New address', 'the-first-one')
   await screen.press('Move it')
@@ -742,9 +815,10 @@ test('someone adds a post, features it, takes it down and deletes it', async (t)
   await screen.until('it is down', async () => (await it.visit('/blog/the-first-one')).status === 404)
   assert.ok(!(await it.visit()).html.includes('My first post'))
   await screen.press('Delete')
-  await screen.sees('Deleted (1)')
+  await screen.press('Deleted 1')
   await screen.press('Bring this back')
-  await screen.until('it is back', () => screen.document.querySelector('.pages a')?.textContent?.includes('My first post'))
+  await screen.press('All 1')
+  await screen.until('it is back', () => screen.document.querySelector('.names a')?.textContent?.includes('My first post'))
 })
 
 test('someone fixes what the check of the website finds, from one place', async (t) => {
@@ -879,7 +953,7 @@ test('someone turns on sign-in, invites someone, and sees them by name', async (
   await screen.sees('kim@example.com')
   const kim = await openTab(t, { ...it, call: (name: string, input: unknown) => it.call(name, input, { cookie: joined.cookie }) }, 'home', { me: joined.body.me, cookie: joined.cookie })
   ;(await screen.until('Pages', () => screen.document.querySelector<HTMLAnchorElement>('nav a[href="/"]'))).click()
-  ;(await screen.until('Home', () => screen.document.querySelector<HTMLAnchorElement>('.pages a'))).click()
+  ;(await screen.until('Home', () => screen.document.querySelector<HTMLAnchorElement>('.names a'))).click()
   await screen.until('Kim’s initials', () => screen.document.querySelector('.who .badge[aria-label="Kim Park is on this page"]')?.textContent === 'KP')
   kim.type('heading', 'From Kim. ')
   await screen.until('Kim’s words', async () => (await screen.box('Heading')).value.startsWith('From Kim. '))
@@ -1267,7 +1341,7 @@ test('an owner connects a repository, puts the whole website live, and goes back
   it.admin = await it.openAdmin(live.url, undefined, key, undefined, { port, address: `http://localhost:${port}`, deploys: { data: join(repo.place, 'server'), test: { address: `http://localhost:${testPort}`, port: testPort } } })
   const { cookie } = await it.call('join', { token: it.admin.firstLink!.split('#')[1], name: 'Jo Park', email: 'jo@example.com', password: 'correct horse battery' })
   const page = await openScreens(t, it.admin.url, '/', [cookie])
-  await page.sees('Your pages are in your website’s code')
+  await page.sees('Your pages appear here when Wiblet has read the code')
   await page.follow('Connect the repository')
   await page.type('Repository', repo.folder)
   await page.press('Connect')

@@ -36,6 +36,9 @@ function WaitingChanges({ deploys }: { deploys: Deploys | undefined }) {
   const [asking, setAsking] = useState(false)
   /** What someone ticked or unticked themselves. */
   const [chosen, choose] = useState<Record<string, boolean>>({})
+  /** What someone ticked in a list before they came here. The rest starts without a tick. */
+  const [only, setOnly] = useState(() => new URLSearchParams(location.search).get('only')?.split(',').map(decodeURIComponent))
+  const everything = () => { history.replaceState(null, '', '/publish'); setOnly(undefined); choose({}) }
   /** Each draft as it was when it was first on this screen. */
   const first = useRef(new Map<string, number>())
   const take = (answer: Waiting) => { for (const { id, revision } of answer.changes) if (!first.current.has(id)) first.current.set(id, revision); setNow(answer) }
@@ -47,7 +50,7 @@ function WaitingChanges({ deploys }: { deploys: Deploys | undefined }) {
   const codeStuck = !!code?.problems?.length
   /** Whoever goes back is in a hurry, and what's being written has nothing to do with it. */
   const goesBack = !!code?.goesBack
-  const wants = (id: string, otherwise: boolean) => chosen[id] ?? otherwise
+  const wants = (id: string, otherwise: boolean) => chosen[id] ?? (!only ? otherwise : id === CODE ? otherwise && changes.some((one) => only.includes(one.id) && one.needsCode === 'all') : only.includes(id))
   const takesCode = !!code && wants(CODE, !codeStuck)
   /** Why it can't go now, if it can't. */
   const stuck = (one: ChangeWaiting, on: string[] = []): string | undefined => {
@@ -60,7 +63,7 @@ function WaitingChanges({ deploys }: { deploys: Deploys | undefined }) {
   const going = changes.filter((one) => goes(one))
   const toFix = changes.filter((one) => one.problems.length)
   const all = going.length + (takesCode ? 1 : 0)
-  const act = (what: 'publish' | 'undo', work: Promise<Waiting>) => { setBusy(what); setFailure(undefined); work.then((answer) => { first.current.clear(); choose({}); take(answer) }, setFailure).finally(() => { setBusy(undefined); setAsking(false) }) }
+  const act = (what: 'publish' | 'undo', work: Promise<Waiting>) => { setBusy(what); setFailure(undefined); work.then((answer) => { first.current.clear(); everything(); take(answer) }, setFailure).finally(() => { setBusy(undefined); setAsking(false) }) }
   const publish = () => act('publish', call('publish_changes', { ...(takesCode && { build: code!.build }), pages: going.map(({ id, revision }) => ({ page: id, revision })) }))
   const firstTime = !!code?.first
   const nothing = !code && !changes.length
@@ -72,6 +75,7 @@ function WaitingChanges({ deploys }: { deploys: Deploys | undefined }) {
     {failure && <Notice tone="stop" title={busy === 'undo' ? 'Not undone' : 'That didn’t work'}><p className="said-by">{failure.message}</p></Notice>}
     {!website.on && <Notice title={websiteTrouble(website)}><p>{website.message}</p></Notice>}
     {publishing && <p className="note" role="status">{publishing.by} is publishing: {publishing.pages.length + (publishing.code ? 1 : 0)} of {publishing.of} done.</p>}
+    {only && <p className="note">Only what you ticked in the list is ticked here{takesCode && chosen[CODE] === undefined && ', and the code that it needs'}. <button type="button" className="plain" onClick={everything}>Tick everything</button></p>}
     {last && <Last last={last} url={website.url} asking={asking} busy={!!busy} ask={setAsking} undo={() => act('undo', call('undo_publish', { publish: last.id }))} />}
     {building && <p className="help after">A commit is being brought in, “{building.message || building.commit.slice(0, 7)}”. This list changes once it’s there.</p>}
     {!building && newest && <div className="new-in-git"><Icon name="deploy" /><p><strong>{deploys!.newCommits === 1 ? '1 new commit' : `${deploys!.newCommits} new commits`} in git.</strong> {words(newest)}. Nothing changes here until you bring it in.</p><a className="button" href="/publish/commits">See {deploys!.newCommits === 1 ? 'it' : 'them'}</a></div>}

@@ -45,7 +45,7 @@ export function Editor({ id, go, me, plugins = [] }: { id: string; go: (path: st
       {failure ? <Notice tone="stop" title="This page didn’t open"><p>{failure.message}</p><button type="button" className="button" onClick={() => void draft.refresh()}>Try again</button></Notice> : <><div className="waiting" /><div className="waiting" /></>}
     </div>
   )
-  if (page.state === 'code') return <CodePage page={page} />
+  if (page.inCode) return <CodePage page={page} />
   if (!draft.ready) return <div className="screen" aria-busy="true"><div className="waiting" /><div className="waiting" /></div>
 
   const problems = page.mustFixToPublish.filter((problem) => checked || !problem.blank)
@@ -196,7 +196,7 @@ function CodePage({ page }: { page: Answer<'get_page'> }) {
   return (
     <div className="editor">
       <header>
-        <div className="title"><h1>{page.title}</h1><State state="code" /></div>
+        <div className="title"><h1>{page.title}</h1><State state={page.state} /></div>
         <a className="button" href={page.url} target="_blank" rel="noreferrer">Open it <Icon name="external" /></a>
       </header>
       <div className="messages">

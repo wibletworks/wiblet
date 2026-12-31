@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import { slugFrom } from 'wiblet/content'
 import { call, type Answer, type ApiError } from './api.ts'
-import { Icon, Notice, PageList, useRepeating, websiteTrouble } from './parts.tsx'
+import { PagesTable, pagePath } from './PagesTable.tsx'
+import { Icon, Notice, useRepeating, websiteTrouble } from './parts.tsx'
 
 export function CollectionScreen({ id, go }: { id: string; go: (path: string) => void }) {
   const [list, setList] = useState<Answer<'list_entries'>>()
@@ -10,28 +11,18 @@ export function CollectionScreen({ id, go }: { id: string; go: (path: string) =>
   const refresh = () => call('list_entries', { collection: id }).then((answer) => { setList(answer); setFailure(undefined) }, setFailure)
   useRepeating(() => void refresh(), 5)
 
-  if (!list) return <div className="screen" aria-busy={!failure}>{failure ? <Notice tone="stop" title="This list didn’t open"><p>{failure.message}</p></Notice> : <><div className="waiting" /><div className="waiting" /></>}</div>
-  const { collection, entries, deleted, website } = list
+  if (failure && !list) return <div className="screen"><Notice tone="stop" title="This list didn’t open"><p>{failure.message}</p></Notice></div>
+  const { collection, entries, deleted, website } = list ?? {}
+  const add = collection && <button type="button" className="button main" onClick={() => setAdding(true)}><Icon name="add" /> New {collection.item}</button>
   return (
-    <div className="screen">
-      <div className="top">
-        <h1>{collection.title}</h1>
-        {!adding && <button type="button" className="button main" onClick={() => setAdding(true)}><Icon name="add" /> New {collection.item}</button>}
-      </div>
-      {!website.on && <Notice title={websiteTrouble(website)}><p>{website.message} You can still add and edit drafts.</p></Notice>}
+    <div className="list-screen">
+      <header><h1>{collection?.title ?? ' '}</h1>{!adding && !!(entries?.length || deleted?.length) && add}</header>
+      {website && !website.on && <Notice title={websiteTrouble(website)}><p>{website.message} You can still add and edit drafts.</p></Notice>}
       {failure && <Notice tone="stop" title="The list may be out of date"><p>{failure.message}</p></Notice>}
-      {adding && <NewEntry collection={collection} done={(made) => (made ? go(`/pages/${encodeURIComponent(made)}`) : setAdding(false))} />}
-      {entries.length > 0 ? <PageList pages={entries} /> : !adding && (
-        <div className="empty"><strong>No {collection.title.toLowerCase()} yet</strong><p>Each new {collection.item} starts from the template in the website’s code. Give it a title, fill it in, and publish it when it’s ready.</p></div>
-      )}
-      {deleted.length > 0 && (
-        <details className="deleted">
-          <summary>Deleted ({deleted.length})</summary>
-          <ul>{deleted.map((entry) => (
-            <li key={entry.id}><span>{entry.title}</span><button type="button" className="button" onClick={() => void call('undelete_entry', { entry: entry.id }).then(refresh, setFailure)}>Bring this back</button></li>
-          ))}</ul>
-        </details>
-      )}
+      {adding && <NewEntry collection={collection!} done={(made) => (made ? go(pagePath(made)) : setAdding(false))} />}
+      <PagesTable key={id} id={`collection-${id}`} one={collection?.item ?? 'entry'} many={collection?.title.toLowerCase() ?? 'entries'} pages={list && [...entries!, ...deleted!.map((entry) => ({ ...entry, deleted: true as const }))]} go={go}
+        bringBack={(entry) => void call('undelete_entry', { entry }).then(refresh, setFailure)}
+        empty={adding ? null : <div className="empty"><strong>No {collection?.title.toLowerCase()} yet</strong><p>Each new {collection?.item} starts from the template in the website’s code. Give it a title, fill it in, and publish it when it’s ready.</p>{!deleted?.length && add}</div>} />
     </div>
   )
 }
