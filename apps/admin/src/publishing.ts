@@ -133,7 +133,7 @@ export interface Waiting {
 function itemsWaiting(context: Context, site: SiteDescription) {
   const { store } = context
   const items: Item[] = [...site.pages, ...(site.collections ?? []).flatMap((one) => store.entries(one.id).filter((entry) => !entry.deletedAt).map((entry) => entryItem(one, entry.id, entry.slug)))]
-  return items.map((item) => ({ item, ...describe(context, item) })).filter(({ summary: { state } }) => state === 'changed' || state === 'not_published')
+  return items.map((item) => ({ item, ...describe(context, item) })).filter(({ summary: { state, inCode } }) => !inCode && state !== 'live')
 }
 /** Whether visitors saw it once and someone took it down since. Undoing the publish that brought it doesn't count. */
 const wasTakenDown = (store: Store, id: string) => { const [last] = records(store); return store.everLive(id) && !(last?.undone && last.pages.some((one) => one.id === id && !one.before)) }
