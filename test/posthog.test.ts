@@ -66,7 +66,8 @@ test('the numbers show in the admin, for the whole website and for a page', asyn
   const stand = await serve(t, async (request, response) => {
     let body = ''
     for await (const one of request) body += one
-    const { query, values } = JSON.parse(body).query
+    const { query: { query, values }, refresh } = JSON.parse(body)
+    assert.equal(refresh, 'force_blocking', 'or PostHog gives what it kept from before')
     asked.push({ url: request.url!, key: request.headers.authorization!, query, values })
     // Without a limit, PostHog gives the first hundred.
     if (query.includes('GROUP BY day')) assert.match(query, /LIMIT 400$/)
@@ -77,6 +78,9 @@ test('the numbers show in the admin, for the whole website and for a page', asyn
   const site = await openWebsite(t, [posthog({ region: stand })], env)
   const screen = JSON.stringify((await site.screen('posthog')).body)
   for (const says of ['"value":"340"', '"value":"1,200"', 'sent the form “contact”', '/hire', 'www.google.com', `{"at":"${today}","value":1200}`]) assert.ok(screen.includes(says), says)
+  const questions = asked.length
+  await site.screen('posthog')
+  assert.equal(asked.length, questions, 'the same again within ten minutes comes from here')
   assert.equal(asked[0]!.url, '/api/projects/42/query/')
   assert.equal(asked[0]!.key, 'Bearer phx_secret')
   assert.ok(asked.every(({ values }) => values.host === 'harbour.example'), 'only this website’s own')
