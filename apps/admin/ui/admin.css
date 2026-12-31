@@ -658,7 +658,7 @@ tr:is(:hover, :focus-within, [data-ticked]) .to-edit .button { opacity: 1; }
 .chips button:hover { border-color: var(--edge); }
 .chips [aria-pressed=true] { border-color: var(--ink); background: color-mix(in srgb, var(--ink) 7%, transparent); font-weight: 550; }
 .chips .many { color: var(--soft); font-weight: 400; }
-.lost { padding: 18px 20px 14px; border-bottom: 1px solid var(--line); }
+.lost { flex: none; max-height: 45%; overflow-y: auto; padding: 18px 20px 14px; border-bottom: 1px solid var(--line); }
 .lost h2 { margin: 0 0 2px; font-size: 15px; font-weight: 620; }
 
 /* The words in search results, and what they look like there. */
@@ -685,6 +685,7 @@ tr:is(:hover, :focus-within, [data-ticked]) .to-edit .button { opacity: 1; }
 .writing [data-on] { padding: 16px 20px 20px; background: color-mix(in srgb, var(--ink) 3%, transparent); }
 .writing li > button { display: grid; gap: 1px; width: 100%; padding: 11px 20px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .writing li > button:hover { background: color-mix(in srgb, var(--ink) 3%, transparent); }
+.on-phone { display: none; }
 .writing li > button strong { font-weight: 550; }
 .writing li > button span { color: var(--soft); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .writing li > button .waits { color: var(--wait); }
@@ -741,7 +742,11 @@ tr:is(:hover, :focus-within, [data-ticked]) .to-edit .button { opacity: 1; }
   .inner li > div:first-child { flex-basis: 100%; }
   .tasks .in { padding-left: 0; }
   .writing { display: block; overflow-y: auto; }
-  .beside-words { border: 0; }
+  .beside-words { padding: 0; border: 0; }
+  .on-phone { display: grid; }
+  .on-the-side { display: none; }
+  li:not(:has(.field)) > .on-phone { padding: 0 20px 16px; }
+  .button.small, .rows td .button { min-width: 44px; min-height: 44px; }
   .chips button { min-height: 40px; }
   .changes .opens { flex-wrap: wrap; gap: 2px 12px; }
   .changes .opens .by-who { order: 1; flex-basis: 100%; justify-items: start; }

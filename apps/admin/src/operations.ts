@@ -364,7 +364,7 @@ export function allOf(context: Context, site: SiteDescription): SeoItem[] {
   return items.map((item) => {
     const { summary: { id, title, state, publishedAt }, draft, liveContent } = describe(context, item)
     const path = livePath(context.store, item)
-    return { publishedAt, id, title, path, state, collection: item.collection?.id, draft, rich: richIn(item.fields, draft), onlySeo: !!liveContent && Object.keys(draft).every((name) => isSeo(name) || sameContent(draft[name], liveContent[name])) }
+    return { publishedAt, id, title, path, state, collection: item.collection?.id, draft, rich: richIn(item.fields, draft), onlySeo: !!liveContent && Object.keys(draft).every((name) => isSeo(name) || sameContent(draft[name], liveContent[name])), ...(liveContent && { liveWords: { title: !!liveContent.seo_title, description: !!liveContent.seo_description } }) }
   })
 }
 

@@ -1,12 +1,12 @@
 // What search engines see of the whole website: what to do next, every page, the words they get, and where old addresses lead.
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { SeoPage, SeoReport } from '../src/seo.ts'
 import { call, type Answer, type ApiError } from './api.ts'
 import { ago, Copy, count, Icon, Notice, OutOfDate, Panel, State, useLook, Who } from './parts.tsx'
 import { pagePath } from './PagesTable.tsx'
 import { PluginPart, Setup, type Place } from './Plugin.tsx'
-import { fineIn, Tasks, tasksIn, ToDo, type Fixes } from './SeoTasks.tsx'
-import { Fill, FITS, Titles, wordsOf } from './SeoWords.tsx'
+import { fineIn, NOTHING, Tasks, tasksIn, ToDo, type Fixes } from './SeoTasks.tsx'
+import { Fill, FITS, Titles, wordsOf, type Typed, type Words, type Writing } from './SeoWords.tsx'
 import { Table, type Column, type View } from './Table.tsx'
 
 type Addresses = Answer<'list_redirects'>
@@ -16,39 +16,69 @@ const ofPlugin = (name: string) => `/seo/plugins/${name}`
 export function Seo({ path, search, go, owner, plugins }: Place & { owner: boolean; /** The ones that add to this. */ plugins: Plugins }) {
   const [report, setReport] = useState<SeoReport>()
   const [failure, setFailure] = useState<ApiError>()
-  const [busy, setBusy] = useState(false)
-  const act = (work: Promise<SeoReport>) => { setBusy(true); setFailure(undefined); return work.then(setReport, setFailure).finally(() => setBusy(false)) }
-  const { off } = useLook(() => call('seo_report', {}), setReport, 10, busy)
+  /** What was pressed and isn't done yet. */
+  const [doing, setDoing] = useState<'check' | 'publish' | 'other'>()
+  const busy = !!doing
+  const act = (what: 'check' | 'publish' | 'other', work: Promise<SeoReport>) => { setDoing(what); setFailure(undefined); void work.then(setReport, setFailure).finally(() => setDoing(undefined)) }
+  const [saves, setSaves] = useState(0)
+  const { off } = useLook(() => call('seo_report', {}), setReport, 10, busy || saves > 0)
   const [redirects, setRedirects] = useState<Addresses>()
   const { off: lost } = useLook(() => call('list_redirects', {}), setRedirects, 10)
   /** The address that a redirect is being written for, which is empty for a new one. */
   const [from, setFrom] = useState<string>()
   useEffect(() => { setFailure(undefined); setFrom(undefined) }, [path])
 
+  // Titles and descriptions save one after the other, without holding up anything else. What was typed stays until it's saved.
+  const [typed, setTyped] = useState<Typed>({})
+  const saved = useRef(Promise.resolve<ApiError | undefined>(undefined))
+  const writing: Writing = {
+    typed, saving: saves > 0,
+    type: (page, words) => setTyped((all) => ({ ...all, [page]: { ...all[page], ...words } })),
+    save: (page) => {
+      const written = report?.pages.find((one) => one.id === page)?.written
+      const given = Object.fromEntries(Object.entries(typed[page] ?? {}).filter(([name, words]) => words !== written?.[name as keyof Words])) as Partial<Words>
+      const without = () => setTyped((all) => ({ ...all, [page]: Object.fromEntries(Object.entries(all[page] ?? {}).filter(([name, words]) => words !== ({ ...written, ...given })[name as keyof Words])) }))
+      if (!Object.keys(given).length) return without()
+      setFailure(undefined); setSaves((many) => many + 1)
+      saved.current = saved.current.then(() => call('save_seo', { pages: [{ page, ...given }] })).then((next) => { setReport(next); without(); return undefined }, (off: ApiError) => { setFailure(off); return off }).finally(() => setSaves((many) => many - 1))
+    },
+  }
+
   const plugin = plugins.find((one) => path === ofPlugin(one.name))
   const fixes: Fixes = {
-    busy,
-    ignore: (key, ignored) => void act(call('ignore_problem', { key, ignored })),
-    write: (page, words) => void act(call('save_seo', { pages: [{ page, ...words }] })),
-    link: (ideas) => void act((async () => { for (const one of ideas) await call('link_words', { page: one.page, field: one.field!, words: one.words, to: one.toPath }); return call('seo_report', {}) })()),
+    busy, writing,
+    ignore: (key, ignored) => act('other', call('ignore_problem', { key, ignored })),
+    link: (ideas) => act('other', (async () => {
+      const failed: ApiError[] = []
+      for (const one of ideas) await call('link_words', { page: one.page, field: one.field!, words: one.words, to: one.toPath }).catch((off: ApiError) => failed.push(off))
+      const next = await call('seo_report', {})
+      if (!failed.length) return next
+      // One can stand in the way of another, where two pages' names share words.
+      setReport(next)
+      throw ideas.length === 1 ? failed[0] : Object.assign(new Error(`${failed.length} of ${ideas.length} links weren’t added. ${failed[0]!.message}`), { code: failed[0]!.code })
+    })()),
   }
-  const publish = () => void act((async () => {
-    for (const { id } of report!.pages.filter((one) => one.state === 'changed' && one.onlySeo)) { const { revision } = await call('get_page', { page: id }); await call('publish_page', { page: id, revision }) }
+  const publish = () => act('publish', (async () => {
+    // Pressing the button leaves the box that someone was in, and that saves it first.
+    const off = await saved.current
+    if (off) { saved.current = Promise.resolve(undefined); throw off }
+    for (const { id } of (await call('seo_report', {})).pages.filter((one) => one.state === 'changed' && one.onlySeo)) { const { revision } = await call('get_page', { page: id }); await call('publish_page', { page: id, revision }) }
     return call('seo_report', {})
   })())
   const tabs: [string, string, number?][] = [['/seo', 'Overview'], ['/seo/to-do', 'To do', report?.checkedAt ? tasksIn(report).length : undefined], ['/seo/pages', 'Pages'], ...plugins.map((one): [string, string] => [ofPlugin(one.name), one.title]), ['/seo/titles', 'Titles and descriptions'], ['/seo/redirects', 'Redirects', redirects?.redirects.length]]
 
+  const checking = doing === 'check' || !!report?.checking
   const inside = () => {
     if (plugin) return <div className="inside-tab"><Setup plugin={plugin} /><PluginPart key={plugin.name} plugin={plugin.name} place="seo" at={{ path, search, go }} /></div>
     if (path === '/seo/redirects') return !redirects ? lost ? <Broken failure={lost} /> : <Loading /> : <Redirects now={redirects} went={setRedirects} from={from} write={setFrom} failed={setFailure} go={go} />
     if (!report) return off ? <Broken failure={off} /> : <Loading />
-    if (path === '/seo/pages') return <PagesSeen report={report} go={go} />
-    if (path === '/seo/titles') return <Titles pages={report.pages} busy={busy} save={(page, given) => void act(call('save_seo', { pages: [{ page, ...given }] }))} publish={publish} />
+    if (path === '/seo/titles') return <Titles pages={report.pages} writing={writing} publish={publish} publishing={doing === 'publish'} />
+    if (!report.checkedAt && checking) return <div className="inside-tab"><div className="empty"><strong>It’s reading the live website</strong><p>What’s worth doing shows up here by itself.</p></div></div>
     if (!report.checkedAt) return <div className="inside-tab"><div className="empty"><strong>{report.trouble ? 'The first check didn’t finish' : 'Nothing has been checked yet'}</strong><p>{report.trouble ?? 'Wiblet reads the live website after anything is published, and lists what’s worth doing here.'}</p></div></div>
+    if (path === '/seo/pages') return <PagesSeen report={report} go={go} />
     return (
       <div className="inside-tab">
-        {report.trouble && <Notice title="The last check didn’t finish"><p>{report.trouble} What’s below is from {ago(report.checkedAt)}.</p></Notice>}
-        {path === '/seo/to-do' ? <ToDo report={report} fixes={fixes} /> : <Overview report={report} fixes={fixes} owner={owner} plugins={plugins} tell={(on) => void act(call('tell_search_engines', { on }))} />}
+        {path === '/seo/to-do' ? <ToDo report={report} fixes={fixes} /> : <Overview report={report} fixes={fixes} owner={owner} plugins={plugins} tell={(on) => act('other', call('tell_search_engines', { on }))} />}
       </div>
     )
   }
@@ -56,12 +86,13 @@ export function Seo({ path, search, go, owner, plugins }: Place & { owner: boole
     <div className="list-screen seo">
       <header>
         <div className="beside-title"><h1>SEO</h1>{report?.checkedAt && <span className="help">Checked {ago(report.checkedAt)}</span>}</div>
-        {path === '/seo/redirects' ? <button type="button" className="button main" onClick={() => setFrom('')}><Icon name="add" /> New redirect</button>
-          : report && !plugin && <button type="button" className="button" disabled={busy || report.checking} onClick={() => void act(call('check_site', {}))}>{report.checking ? 'Checking…' : 'Check now'}</button>}
+        {path === '/seo/redirects' ? redirects && <button type="button" className="button main" onClick={() => setFrom('')}><Icon name="add" /> New redirect</button>
+          : report && !plugin && <button type="button" className="button" disabled={busy || checking} onClick={() => act('check', call('check_site', {}))}>{checking ? 'Checking…' : 'Check now'}</button>}
       </header>
       <nav className="views" aria-label="SEO">{tabs.map(([to, name, many]) => <a key={to} href={to} aria-current={path === to ? 'page' : undefined}>{name}{many !== undefined && <span className="many">{many}</span>}</a>)}</nav>
-      {(report || redirects) && <OutOfDate off={path === '/seo/redirects' ? lost : off} />}
+      {(path === '/seo/redirects' ? redirects : report) && <OutOfDate off={path === '/seo/redirects' ? lost : off} />}
       {failure && <Notice tone="stop" title="That didn’t work"><p>{failure.message}</p></Notice>}
+      {report?.trouble && report.checkedAt && !plugin && path !== '/seo/redirects' && <Notice title="The last check didn’t finish"><p>{report.trouble} What’s below is from {ago(report.checkedAt)}.</p></Notice>}
       {inside()}
     </div>
   )
@@ -75,12 +106,13 @@ function Overview({ report, fixes, owner, plugins, tell }: { report: SeoReport; 
   const live = report.pages.filter((one) => one.live)
   const hidden = live.filter((one) => one.live!.hidden)
   const { telling } = report
+  const fine = fineIn(report)
   const fact = (name: string, said: ReactNode) => <div><dt>{name}</dt><dd>{said}</dd></div>
   return (
     <div className="two">
       <section>
         <h2>Do next{tasks.length > 6 && <a href="/seo/to-do">All {tasks.length}</a>}</h2>
-        {tasks.length ? <Tasks tasks={tasks.slice(0, 6)} report={report} fixes={fixes} /> : <p>Nothing needs doing. Wiblet read every live page and found nothing worth your time.</p>}
+        {tasks.length ? <Tasks tasks={tasks.slice(0, 6)} report={report} fixes={fixes} /> : <p>{live.length ? NOTHING : 'Nothing is live yet. Wiblet reads each page once visitors can open it.'}</p>}
         {!plugins.length && <div className="join"><Icon name="search" /><div><strong>See what people search for</strong><p>Wiblet’s Google Search Console plugin adds clicks, searches and positions. It’s free, and goes in the website’s code.</p></div><Copy label="Copy words for an agent" text="Please turn on Wiblet’s own Google Search Console plugin on our website, and tell me which settings it needs. Wiblet’s guide to plugins says how." /></div>}
       </section>
       <div>
@@ -95,8 +127,7 @@ function Overview({ report, fixes, owner, plugins, tell }: { report: SeoReport; 
           <label htmlFor="telling">Tell Bing when something changes</label>
           <p className="help" id="telling-help">The others that use IndexNow hear too. Google isn’t one of them. {!owner && 'Only an owner can change this. '}{telling.last && (telling.last.trouble ? `The last time didn’t work, ${ago(telling.last.at)}. ${telling.last.trouble}` : `Last sent ${ago(telling.last.at)}.`)}</p>
         </div>}
-        <h2>Checked, and fine</h2>
-        <ul className="fine">{fineIn(report).map((one) => <li key={one}><Icon name="check" /> {one}</li>)}</ul>
+        {fine.length > 0 && <><h2>Checked, and fine</h2><ul className="fine">{fine.map((one) => <li key={one}><Icon name="check" /> {one}</li>)}</ul></>}
       </div>
     </div>
   )
@@ -133,17 +164,17 @@ function Redirects({ now: { redirects, missing }, went, from, write, failed, go 
   const remove = (paths: string[]) => { failed(undefined); void (async () => { let last: Addresses | undefined; for (const path of paths) last = await call('remove_redirect', { from: path }); if (last) went(last) })().catch(failed) }
   const moved = (one: Redirect) => one.by === 'Wiblet'
   const columns: Column<Redirect>[] = [
-    { key: 'from', label: 'Old address', by: (one) => one.from, show: (one) => <div className="names"><div><strong className="path">{one.from}</strong><small>{one.to ?? 'Gone for good'}</small></div></div> },
+    { key: 'from', label: 'Old address', by: (one) => one.from, show: (one) => <div className="names"><div><strong className="path">{one.from}</strong><small>{one.to ? `To ${one.to}` : 'Gone for good'}. {moved(one) ? 'It moved' : `By ${one.by}`}, {ago(one.at)}</small></div></div> },
     { key: 'to', label: 'Leads to', leaves: 'phone', by: (one) => one.to ?? '', show: (one) => one.to === null ? 'Gone for good' : <span className="path">{one.to}</span> },
     { key: 'why', label: 'Why', leaves: 'early', by: (one) => (moved(one) ? 0 : 1), show: (one) => moved(one) ? 'It moved' : 'Someone added it' },
     { key: 'at', label: 'Who and when', leaves: 'phone', by: (one) => one.at, show: (one) => <Who name={one.by} at={one.at} /> },
-    { key: 'remove', label: ' ', show: (one) => <button type="button" className="button calm small" aria-label={`Remove the redirect from ${one.from}`} title="Remove" onClick={() => remove([one.from])}><Icon name="remove" /></button> },
+    { key: 'remove', label: '', show: (one) => <button type="button" className="button calm small" aria-label={`Remove the redirect from ${one.from}`} title="Remove" onClick={() => remove([one.from])}><Icon name="remove" /></button> },
   ]
   return <>
     {from !== undefined && <NewRedirect key={from} from={from} done={(next) => { if (next) went(next); write(undefined) }} />}
     {missing.length > 0 && <section className="lost">
       <h2>Visitors didn’t find</h2>
-      <ul className="inner">{missing.slice(0, all ? 100 : 4).map((one) => (
+      <ul className="inner">{missing.slice(0, all ? undefined : 4).map((one) => (
         <li key={one.path}><div><strong className="path">{one.path}</strong><span>{one.count === 1 ? 'Once' : `${one.count} times`}, last {ago(one.last)}{one.from && <>. Linked from <span className="path">{one.from}</span></>}</span></div>
           <div className="actions"><button type="button" className="button" aria-label={`Send visitors of ${one.path} somewhere`} onClick={() => write(one.path)}>Send them somewhere</button><button type="button" className="button calm small" aria-label={`Leave ${one.path} out`} title="Leave it out" onClick={() => remove([one.path])}><Icon name="close" /></button></div></li>
       ))}</ul>
