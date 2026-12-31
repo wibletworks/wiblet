@@ -172,6 +172,8 @@ test('a backup that’s put back while the website runs needs no restart', async
 
 test('the pages work while the database is off, and its plugins do again once it’s back', async (t) => {
   const real = new URL(await openDatabaseFor(t))
+  // It's behind an address here, so nobody waits for its first start.
+  await askDatabase(real.href, 'SELECT 1')
   const socket = real.searchParams.get('host')
   let off = true
   const open = new Set<Socket>()
