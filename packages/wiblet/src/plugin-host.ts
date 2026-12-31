@@ -81,7 +81,7 @@ export function openPlugins({ database, env, mode, address, pages, content, page
 
   return {
     describe: (site: Site): PluginDescription[] => (site.plugins ?? []).map((one) => ({
-      name: one.name, title: one.title, screens: Object.keys(one.screens ?? {}) as ScreenPlace[], ...(one.pages && { pages: Object.entries(one.pages).map(([name, { title, inside }]) => ({ name, title, ...(inside && { inside }) })) }),
+      name: one.name, title: one.title, ...(one.about && { about: one.about }), screens: Object.keys(one.screens ?? {}) as ScreenPlace[], ...(one.pages && { pages: Object.entries(one.pages).map(([name, { title, inside }]) => ({ name, title, ...(inside && { inside }) })) }),
       tools: Object.fromEntries(Object.entries(one.tools ?? {}).map(([name, { run: _, ...tool }]) => [name, tool])),
       ...(one.data && { data: Object.fromEntries(Object.entries(one.data).map(([name, { run: _, ...data }]) => [name, data])) }),
       settings: describeSettings(one.settings, env),

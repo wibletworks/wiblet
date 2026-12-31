@@ -26,6 +26,7 @@ const people = ({ database }: PluginContext) => ({
 export const waitingList = () => definePlugin({
   name: 'waiting-list',
   title: 'Waiting list',
+  about: 'Keeps the names of people who want a place',
   settings: { WAITING_LIST_TO: { label: 'the address that hears about each new person', optional: true } },
   uses: [sendsEmail],
   tables: ['CREATE TABLE people (id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY, email text NOT NULL UNIQUE, at timestamptz NOT NULL DEFAULT now())'],
@@ -318,11 +319,12 @@ curl -i http://localhost:4800/_plugins/shop/paid -H "x-shop-signature: $signatur
 
 ## Show something in the admin
 
-A screen is a function that gives a list of blocks. It’s only data, and the admin draws it. None of your plugin’s code runs in the admin. There are four places for one:
+A screen is a function that gives a list of blocks. It’s only data, and the admin draws it. None of your plugin’s code runs in the admin. There are five places for one:
 
 | Place | Where it shows |
 | --- | --- |
 | `menu` | A screen of its own in the admin’s menu |
+| `settings` | On the plugin’s own page under **Settings**, **Plugins**. It’s for what someone sets up once |
 | `start` | On top of the screen that the admin opens with. It’s for what someone has to know, such as that something failed. It shows nothing when the list is empty |
 | `seo` | A tab under **SEO** |
 | `page` | Beside each page in the editor. It gets that page’s `{ page, path }`, and shows nothing when the list is empty |

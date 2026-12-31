@@ -103,7 +103,7 @@ Your browser opens and asks you to let this computer in, the same way as [an age
 - **To copy it again,** run `npx wiblet pull`. A website that’s running shows it at once.
 - **What you publish on this computer stays on this computer.** Another copy leaves those pages alone and says which they are. `npx wiblet pull --all` replaces them too.
 - **Drafts aren’t copied,** only what’s live.
-- **Where there’s no browser,** such as in CI, make a token that can only look under **Settings**, **Agents** in the admin, and set it as `WIBLET_TOKEN`.
+- **Where there’s no browser,** such as in CI, make a token that can only look, under **Settings**, **Agents**, **Connect an agent**, **A script** in the admin, and set it as `WIBLET_TOKEN`.
 
 To try changes to the content as well, use [your own admin](#edit-it-in-wiblet). It starts from the copy.
 

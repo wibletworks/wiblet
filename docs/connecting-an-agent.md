@@ -4,7 +4,7 @@ An agent can do what a person can do in the admin, as far as you let it. Both us
 
 ## Connect one
 
-Keep Wiblet running, and run the agent’s command in a terminal on the same computer. If the admin is [on a server](on-a-server.md), any computer will do. **Settings**, **Agents** in the admin has both commands, with your own address in them.
+Keep Wiblet running, and run the agent’s command in a terminal on the same computer. If the admin is [on a server](on-a-server.md), any computer will do. **Settings**, **Agents**, **Connect an agent** in the admin has both commands, with your own address in them.
 
 Claude Code:
 
@@ -29,7 +29,7 @@ The agent opens Wiblet in your browser. If people [sign in](signing-in.md) here,
 
 Then ask it for something, such as “Change the heading on the home page to Hello, and publish it”.
 
-Any other agent that supports MCP over HTTP works the same way, and needs the address on the Agents screen, such as `https://admin.example.com/mcp`. An agent on the web can only reach an admin on a server.
+Any other agent that supports MCP over HTTP works the same way, and needs the address that’s there under **Another agent**, such as `https://admin.example.com/mcp`. An agent on the web can only reach an admin on a server.
 
 **Run the command yourself, in a terminal of your own.** Signing in needs one that you can type in, so it can stop with an error if an agent runs it for you. An agent that has to do it alone needs [a token](#use-a-token-instead).
 
@@ -37,7 +37,7 @@ If it says that it isn’t signed in, sign in again with `claude mcp login wible
 
 ## Use a token instead
 
-A script, or a tool that can’t open a browser, can send an access token. Press **Make a token** on the Agents screen, say what it’s for and what it can do, and copy it. Wiblet only shows it once. Send it with each request, as `Authorization: Bearer` and then the token. [Using the API](using-the-api.md) shows how a script does that.
+A script, or a tool that can’t open a browser, can send an access token. Under **Settings**, **Agents**, press **Connect an agent**, choose **A script** and press **Make a token**. Say what it’s for and what it can do, and copy it. Wiblet only shows it once. Send it with each request, as `Authorization: Bearer` and then the token. [Using the API](using-the-api.md) shows how a script does that.
 
 For Claude Code, put the token in `WIBLET_TOKEN` in your terminal, then run this. If Wiblet is in there already, run `claude mcp remove wiblet` first.
 
@@ -49,7 +49,7 @@ Claude Code keeps it in its settings file, as plain text. Treat a token like a p
 
 ## See and remove them
 
-The Agents screen lists every agent and token, what each can do and when it was last used. You see your own, and an owner sees everyone’s. **Remove** works at once.
+The Agents screen lists every agent and token, what each can do and when it was last used. You see your own, and an owner sees everyone’s. Open one to see what it changed. **Remove**, on its page, works at once.
 
 - When someone is removed from Wiblet, their agents and tokens stop too.
 - An agent that signed in and wasn’t used for 90 days has to sign in again.
@@ -125,6 +125,7 @@ To put several changes live, or newer code with its pages, use `waiting_changes`
 | `read_source` | Reads one of them | No |
 | `show_work` | Says which component the agent is working on, in a local preview | No |
 | `list_secrets` | Lists the keys and settings that the website needs, and whether each is set for the draft website and the live one. Never what one says | No |
+| `list_changes` | Lists what changed lately, or what one person or agent changed | No |
 | `list_people` | Lists who can sign in, and the invites | No |
 
 The website’s [plugins](plugins.md) add their own, with the plugin’s name in front, such as `forms_list_answers`.

@@ -6,7 +6,7 @@ Its menu has the website’s name at the top, which opens the live website in a 
 
 On a server, it has an address of its own. On your own computer, `npm run dev` in the website’s folder starts one at `http://localhost:4700`. That one says **On this computer** under its name, and what you do there stays there.
 
-The admin has a light look, Day, and a dark one, Ink. It follows your device until you pick one, at the bottom of **Settings**. Your pick is only for that browser.
+The admin has a light look, Day, and a dark one, Ink. It follows your device until you pick one in your account, which opens from your name at the bottom of the menu. On your own computer it’s under **Settings**, **Look**. Your pick is only for that browser.
 
 ## Edit a page
 
@@ -221,6 +221,10 @@ You can keep editing, and drafts are still saved. The page and publishing wait u
 It also works the other way round. The website has its own copy of everything you’ve published, so it stays up when the admin is off, being updated or broken.
 
 If the website is on and can’t draw the page, a note says why, over the page as it was. You can keep typing on it, and it’s drawn again once that’s fixed. If the website’s code has changed, the page waits until your cursor has left it.
+
+## See who changed what
+
+**People** and **Agents**, under **Settings**, list who can get in, what each may do and when they were last here. Open one for everything that they changed, newest first, with what still waits to go live. An agent’s page also says what it can never do.
 
 ## Use it with other people
 

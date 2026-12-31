@@ -11,6 +11,7 @@ import { linkWords, richTrouble } from 'wiblet/rich'
 import { readHead, seoAdvice } from 'wiblet/seo'
 import { z } from 'zod'
 import { makeCopies, preparePicture, readPicture, sendMedia } from './media.ts'
+import { listChanges } from './activity.ts'
 import { blocksInput, deleteDashboard, getData, listDashboards, listData, restoreDashboard, saveDashboard, showDashboard } from './dashboards.ts'
 import type { Deployments } from './deploys.ts'
 import { overview } from './overview.ts'
@@ -717,7 +718,7 @@ export const operations = {
         leaving: leaving(context, site),
         waiting: site ? await countWaiting(context, site) : 0,
         newCommits: context.deploys?.newCommits() ?? 0,
-        plugins: site?.plugins?.map(({ name, title, screens, pages = [], settings, reads }) => ({ name, title, screens, pages, settings, ...(reads && { reads }) })) ?? [],
+        plugins: site?.plugins?.map(({ name, title, about, screens, pages = [], settings, reads }) => ({ name, title, screens, pages, settings, ...(about && { about }), ...(reads && { reads }) })) ?? [],
       }
     },
   }),
@@ -1218,6 +1219,13 @@ export const operations = {
     reads: true,
     run: async ({ people, owner, self }) => ({ signIn: await people.signIn(), people: await people.list({ owner, id: self }), invites: await people.invites() }),
   }),
+  list_changes: operation({
+    title: 'See who changed what',
+    description: 'Lists what changed lately, newest first: what went live, the drafts that wait, and dashboards. by keeps it to one person or agent. An agent’s changes are under its own name and whose it is, as in “Claude for Sam Lee”. waits marks what visitors don’t have yet. latest has the last change of everyone who ever made one.',
+    input: { by: z.string().optional().describe('A name, just as it’s in by'), most: z.number().int().min(1).max(200).optional().describe('How many to list. Left out, it’s 50') },
+    reads: true,
+    run: (context, input) => listChanges(context, input.by, input.most ?? 50),
+  }),
   invite_person: operation({
     onlyOwners: true,
     title: 'Invite someone',
@@ -1349,7 +1357,7 @@ export const operations = {
   plugin_screen: operation({
     title: 'Show a part of a plugin’s screen',
     description: 'Gives what a plugin shows in the admin, as data.',
-    input: { plugin: z.string(), place: z.enum(['menu', 'start', 'seo', 'page']), page: z.string().optional(), params: z.record(z.string(), z.string()).optional() },
+    input: { plugin: z.string(), place: z.enum(['menu', 'start', 'seo', 'page', 'settings']), page: z.string().optional(), params: z.record(z.string(), z.string()).optional() },
     reads: true,
     screens: true,
     run: async (context, input) => {
