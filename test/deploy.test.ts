@@ -390,7 +390,11 @@ export const team = definePage({ title: 'Team', path: '/team', fields: { names: 
   const [{ id: first }] = (await ask('deploys')).builds
   const about = "import { definePage, field } from 'wiblet'\nconst about = definePage({ title: 'About', path: '/about', fields: { words: field.text({ label: 'Words' }) }, start: { words: 'All about it' }, component: ({ content }) => <h1>{content.words}</h1> })\n"
   await push('Tidy up', about + plain.replace("import { definePage", '//').replace('pages: { home }', 'pages: { home, about }'))
-  const newest = await push('Say more', about + plain.replace('pages: { home }', 'pages: { home, about }'), (code) => code.replace('<h1>', '<h1 id="newer">').replace('fields: {', "fields: { extra: field.text({ label: 'Extra', optional: true }),").replace(/start: \{/, "start: { extra: '',"))
+  mkdirSync(join(repo.folder, 'public'), { recursive: true })
+  writeFileSync(join(repo.folder, 'public/dot.svg'), '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>')
+  writeFileSync(join(repo.folder, 'public/extra.js'), 'alert(1)')
+  writeFileSync(join(repo.folder, 'src/newer.css'), "h1 { background: url('/dot.svg') }")
+  const newest = await push('Say more', about + plain.replace('pages: { home }', 'pages: { home, about }'), (code) => `import '../newer.css'\n${code}`.replace('<h1>', '<h1 id="newer">').replace('fields: {', "fields: { extra: field.text({ label: 'Extra', optional: true }),").replace(/start: \{/, "start: { extra: '',"))
   await change('home', { heading: 'Newer words' })
   now = await ask('waiting_changes')
   assert.deepEqual([now.code.commit, now.code.commits.map(({ message }: any) => message), now.code.adds.map(({ id }: any) => id), now.code.takesAway.map(({ id }: any) => id), now.code.goesBack], [newest, ['Say more', 'Tidy up'], ['about'], ['team', 'notes'], undefined])
@@ -399,6 +403,15 @@ export const team = definePage({ title: 'Team', path: '/team', fields: { names: 
   const [before, after] = [(await ask('preview_page', { page: 'home', live: true })).html, (await ask('preview_page', { page: 'home' })).html]
   assert.deepEqual([before, after].map((html) => [html.includes('Newer words'), html.includes('id="newer"')]), [[false, false], [true, true]])
   assert.equal((await me.post('preview_page', { page: 'about', live: true })).status, 422)
+  // The live website doesn't have the new styles, so the admin does, for whoever is signed in. Nothing that runs comes from there.
+  const sheets = [...new Set<string>(after.match(/\/draft-files\/[\w-]+\/assets\/[\w.-]+\.css/g))]
+  assert.ok(sheets.length && !before.includes('/draft-files/'))
+  const css = await Promise.all(sheets.map((one) => me.go(it.admin.url + one)))
+  const dot = /\/draft-files\/[\w-]+\/dot\.svg/.exec((await Promise.all(css.map((one) => one.text()))).join())![0]
+  const picture = await me.go(it.admin.url + dot)
+  assert.deepEqual([css[0]!.headers.get('content-type'), picture.status, /sandbox/.test(picture.headers.get('content-security-policy')!)], ['text/css; charset=utf-8', 200, true])
+  assert.equal((await fetch(it.admin.url + sheets[0])).status, 404)
+  for (const one of ['/extra.js', '/../server.js', '/..%2fserver.js', '/%2e%2e/package.json']) assert.equal((await me.go(`${it.admin.url}/draft-files/${sheets[0]!.split('/')[2]}${one}`)).status, 404, one)
   // A page of its own can go without the code, and one that needs the code can't.
   now = await ask('publish_changes', { pages: [everything(now).pages[1]] })
   assert.match(now.last.left[0].message, /needs code|code that’s live/)

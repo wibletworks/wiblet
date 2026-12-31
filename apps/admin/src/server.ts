@@ -13,6 +13,7 @@ import { describeApi, offeredTo } from './api.ts'
 import { openAdminDatabase, type DatabasePlace } from './database.ts'
 import { openKeeping } from './keeping.ts'
 import { openSeo } from './seo.ts'
+import { DRAFT_FILES } from './drawing.ts'
 import { openDeploys } from './deploys.ts'
 import { openLive } from './live.ts'
 import { openLocal } from './local.ts'
@@ -300,6 +301,14 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
 
     if (path === '/signed-in' && request.method === 'GET') return back(request, response)
     if (picture && request.method === 'GET') return await who(request) ? showPicture(request, response, picture) : response.writeHead(401).end()
+
+    if (path.startsWith(DRAFT_FILES) && request.method === 'GET') {
+      const [, id, name] = /^([^/]+)(\/.+)$/.exec(path.slice(DRAFT_FILES.length)) ?? []
+      const found = id && name && await who(request) ? deploys?.drawing.look(id, name) : undefined
+      if (!found) return response.writeHead(404).end()
+      // It's the website's, on the admin's address. A drawing that someone opens by itself runs nothing.
+      return response.writeHead(200, { 'content-type': found.type, 'cache-control': 'private, max-age=3600', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox", 'x-content-type-options': 'nosniff' }).end(found.body)
+    }
 
     const asset = join(screens, normalize(path))
     const file = extname(path) && existsSync(asset) ? asset : join(screens, 'index.html')
