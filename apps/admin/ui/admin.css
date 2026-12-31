@@ -214,6 +214,11 @@ nav .how-many { min-width: 20px; margin-left: auto; padding: 0 6px; border-radiu
 .secrets .asking { display: grid; gap: 6px; max-width: 560px; }
 .secrets .asking .actions { margin-top: 6px; }
 .field textarea.hidden-words { min-height: 40px; max-height: 120px; -webkit-text-security: disc; }
+.uris { margin: 10px 0 14px; }
+.uris summary { width: max-content; cursor: pointer; }
+.uris dl { display: block; margin: 8px 0 0; }
+.uris dl > div { display: grid; grid-template-columns: 110px minmax(0, 1fr) auto; align-items: center; gap: 4px 14px; padding: 8px 0; border-top: 1px solid var(--line); }
+.uris dd { display: grid; overflow-wrap: anywhere; }
 .howto { display: grid; justify-items: start; gap: 12px; }
 .howto .new { width: 100%; }
 .button.stop { border-color: var(--stop); color: var(--stop); }

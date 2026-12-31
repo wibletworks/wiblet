@@ -863,6 +863,9 @@ test('someone turns on sign-in, invites someone, and sees them by name', async (
   await screen.type('Choose a password', 'correct horse battery')
   await screen.press('Turn on sign-in')
   await screen.sees('Sam Lee (you)')
+  // What a sign-in provider asks for is there before anyone fills anything in.
+  await screen.sees(`Redirect URI${it.admin.url}/signed-in`)
+  assert.ok(screen.button('Copy Redirect URI') && screen.button('Set up a provider'))
   await screen.press('Invite someone')
   await screen.type('Who is it for?', 'Kim Park')
   await screen.press('Make an invite link')

@@ -39,6 +39,8 @@ The address now says **Nothing here yet**. That’s right: its code comes from t
 
 4. Deploy it, and open the log of `admin` for the link that makes the first account. Then [connect the website’s repository](deploying.md#connect-the-repository).
 
+To let people sign in with accounts they already have, such as Authentik’s, the redirect URI is `WIBLET_ADDRESS` with `/signed-in` after it, such as `https://admin.example.com/signed-in`. [Signing in](signing-in.md#use-accounts-you-already-have) has the rest.
+
 If the website is on another server, also set `WIBLET_SITE_URL` to its `https://` address. On the same one, the admin finds it by itself.
 
 ## When something else does the HTTPS
