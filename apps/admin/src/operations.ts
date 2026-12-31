@@ -741,12 +741,15 @@ export const operations = {
   }),
   preview_page: operation({
     title: 'Preview the draft',
-    description: 'Draws one page with its own draft, and gives the HTML. On a server that’s with the code in Wiblet, and elsewhere with the website’s own. Anything it shows from other entries is their published version. Each element that shows a field says which one in data-wiblet-field, and data-wiblet-words marks the ones that a person can type in on the page. Visitors never get either. seo has the title, description, address and picture that search engines and share previews would get, and advice has what’s worth improving there first. Change them with save_draft, in the fields that start with seo_. Left empty, they come from the page’s own words. Nothing is published.',
-    input: { page },
+    description: 'Draws one page with its own draft, and gives the HTML. With live, it draws what visitors see now instead, to compare the two. On a server that’s with the code in Wiblet, and elsewhere with the website’s own. Anything it shows from other entries is their published version. Each element that shows a field says which one in data-wiblet-field, and data-wiblet-words marks the ones that a person can type in on the page. Visitors never get either. seo has the title, description, address and picture that search engines and share previews would get, and advice has what’s worth improving there first. Change them with save_draft, in the fields that start with seo_. Left empty, they come from the page’s own words. Nothing is published.',
+    input: { page, live: z.boolean().optional().describe('Draw what visitors see now, not the draft') },
     reads: true,
     run: async (context, input) => {
       const now = await open(context, input.page, true)
-      const { html } = await context.deploys?.drawing.preview(input.page, now.draft, context.deploys.onDraft()) ?? await context.website.preview(input.page, now.draft)
+      if (input.live && !now.liveContent) throw new Problem('invalid', 'Visitors can’t see this page yet, so there’s nothing live to draw.')
+      const content = input.live ? now.liveContent! : now.draft
+      // What visitors see is drawn with the code that they have.
+      const { html } = await context.deploys?.drawing.preview(input.page, content, input.live ? undefined : context.deploys.onDraft()) ?? await context.website.preview(input.page, content)
       const seo = readHead(html)
       return { revision: now.revision, html, seo: { ...seo, advice: seoAdvice(seo) } }
     },

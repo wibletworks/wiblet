@@ -395,6 +395,10 @@ export const team = definePage({ title: 'Team', path: '/team', fields: { names: 
   now = await ask('waiting_changes')
   assert.deepEqual([now.code.commit, now.code.commits.map(({ message }: any) => message), now.code.adds.map(({ id }: any) => id), now.code.takesAway.map(({ id }: any) => id), now.code.goesBack], [newest, ['Say more', 'Tidy up'], ['about'], ['team', 'notes'], undefined])
   assert.deepEqual(now.changes.map(({ id, needsCode }: any) => [id, needsCode]), [['home', undefined], ['about', 'all']])
+  // The page before and after: each with its own words and its own code.
+  const [before, after] = [(await ask('preview_page', { page: 'home', live: true })).html, (await ask('preview_page', { page: 'home' })).html]
+  assert.deepEqual([before, after].map((html) => [html.includes('Newer words'), html.includes('id="newer"')]), [[false, false], [true, true]])
+  assert.equal((await me.post('preview_page', { page: 'about', live: true })).status, 422)
   // A page of its own can go without the code, and one that needs the code can't.
   now = await ask('publish_changes', { pages: [everything(now).pages[1]] })
   assert.match(now.last.left[0].message, /needs code|code that’s live/)
