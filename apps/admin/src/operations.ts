@@ -3,13 +3,13 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { CollectionDescription, Content, Field, Fields, Local, PageDescription, PluginDescription, Release, SiteDescription, Tool } from 'wiblet'
-import { aboutPage, asKept, everyField, isContent, isMany, isSafeHref, isSeo, isSlug, isStartPicture, itemFields, mediaAt, mediaIn, mediaSize, publishProblems, richIn, sameContent, shapeProblems, shorten, slugFrom, tidy, withStarts, type ContentProblem } from 'wiblet/content'
+import { aboutPage, asKept, everyField, hasPicture, isContent, isMany, isSafeHref, isSeo, isSlug, isStartPicture, itemFields, mediaAt, mediaIn, mediaSize, publishProblems, richIn, sameContent, shapeProblems, shorten, slugFrom, tidy, withStarts, type ContentProblem } from 'wiblet/content'
 import type { SecretState } from 'wiblet/secrets'
 import { mediaCheck, type openMedia } from 'wiblet/media'
 import { above, inReadingOrder, isNest, ORDER, UNDER, underOf } from 'wiblet/nest'
 import { describeIn, linkWords, picturesOf, richOf, richTrouble } from 'wiblet/rich'
 import { readHead, seoAdvice } from 'wiblet/seo'
-import { ADDRESS, asksAbout, asSaved, changedIn, isOnlyCode, isSetting, markOf, marksIn, STARTS, whose, withMarks } from 'wiblet/settings'
+import { ADDRESS, asksAbout, asSaved, changedIn, GIVEN, isOnlyCode, isSetting, markOf, marksIn, STARTS, whose, withMarks } from 'wiblet/settings'
 import { z } from 'zod'
 import { makeCopies, preparePicture, readPicture, sendMedia } from './media.ts'
 import { listChanges } from './activity.ts'
@@ -150,7 +150,8 @@ export async function look(context: Context) {
   let status: WebsiteStatus = { url: website.url, on: true }
   let here: Local | undefined
   const start = async (from: Website, { pages, collections = [] }: SiteDescription, codeVersion: number) => { for (const one of [...pages, ...collections]) {
-    one.start = await startFromLibrary(context, from, one.title, codeVersion, one.start) as Content
+    const given = Object.entries(one.fields).map(([name, field]) => [name, isSetting(field) ? field.start : one.start[name]] as const).filter(([, says]) => hasPicture(says)).map(([name, says]) => [name, markOf(asKept(one.fields[name]!, says))])
+    one.start = { ...await startFromLibrary(context, from, one.title, codeVersion, one.start) as Content, ...(given.length && { [GIVEN]: JSON.stringify(Object.fromEntries(given)) }) }
     for (const [name, field] of Object.entries(one.fields)) if (isSetting(field) && Object.hasOwn(one.start, name)) field.start = one.start[name]
   } }
   const draft = await deploys?.site()
@@ -230,11 +231,13 @@ function noteWhose(context: Context, reached: boolean) {
     const [isTheirs, wasTheirs] = [changedIn(asSaved(draft?.content ?? {})), changedIn(content)]
     return draft ? Object.entries(startMarks(page)).filter(([name, mark]) => wasTheirs(name) && draft.content[name] !== undefined && !isTheirs(name) && markOf(content[name]) === mark && markOf(draft.content[name]) === mark) : []
   }
+  /** A picture that came with newer code isn't in the library where visitors are yet. */
+  const hasNewPicture = (page: PageDescription, content: Content) => { const isTheirs = changedIn(content); return Object.entries(marksIn({ [STARTS]: page.start[GIVEN] ?? '{}' })).some(([name, mark]) => !isTheirs(name) && marksIn(content)[GIVEN + name] !== mark) }
   const next = reached ? live.filter((page) => {
     const one = store.live(page.id)
     const content = one && asSaved(one.content)
     // The website takes only what its code has a place for. Words from a field that's gone may come back with older code, so those are left alone.
-    return content && !now.refused.has(one.version) && Object.keys(content).every((name) => name === STARTS || Object.hasOwn(page.fields, name)) && (unsaid(page, content).length || handed(page, content).length)
+    return content && !now.refused.has(one.version) && Object.keys(content).every((name) => name === STARTS || Object.hasOwn(page.fields, name)) && (unsaid(page, content).length || handed(page, content).length || hasNewPicture(page, content))
   }) : []
   if (!next.length) return
   // This waits for its turn on each page, and whoever has that turn now may be waiting for this look.
@@ -252,6 +255,7 @@ const amend = (context: Context, page: PageDescription, change: (content: Conten
   const next = change(one.content)
   const content = withStarts(page.fields, tidy(page.fields, next, page.start), next, page.start)
   if (sameContent(content, one.content)) return
+  for (const id of new Set(mediaIn(content))) await sendMedia(context.website, context.media, id)
   await context.website.publish(page.id, { ...one, content, ...movedTo(context, page.id) })
   context.store.amend(page.id, { ...one.content, ...content })
 })
@@ -618,7 +622,7 @@ function forLive(context: Context, item: Item, content: Content) {
   const [says, here] = item.collection ? [{}, {}] : [startMarks(there as PageDescription), startMarks(item)]
   // The code's words here are newer than the ones that visitors' code has, so until that code is live they're said to be someone's own.
   const its = marksIn(kept)
-  const next = withMarks({ ...live, ...Object.fromEntries(changes) }, Object.fromEntries(changes.map(([name]) => String(name)).map((name) => [name, !isChanged(name) && says[name] !== undefined && says[name] !== here[name] ? `!${says[name]}` : its[name]])))
+  const next = withMarks({ ...live, ...Object.fromEntries(changes) }, Object.fromEntries(changes.map(([name]) => String(name)).map((name) => [name, !isChanged(name) && says[name] !== undefined && says[name] !== here[name] ? says[name] : its[name]])))
   const fits = tidy(there.fields, next, there.start)
   const [wrong] = toFix(context, there, fits)
   const name = wrong?.field.split('.')[0]

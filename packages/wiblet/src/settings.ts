@@ -11,10 +11,12 @@ export const isSetting = (field: Field | undefined): field is Field & { start: u
 /** Whether a page's code has nothing in it for people to write. Its settings are still theirs. */
 export const isOnlyCode = (fields: Fields) => Object.entries(fields).every(([name, field]) => isSetting(field) || /^(seo|nest)_/.test(name))
 
-/** Beside a page's content: for each field, what the code said when it was saved, as a few letters. A field that still says just that was never changed, so it goes along with the code.
- * With a ! in front, someone changed it, and that's what the code said when they did. If the code says something else since, that comes after a dot, so it's known who came to say the same as the other: someone who puts the code's words back hands the field back to the code.
- * With a = it's theirs although the code says the same. */
+/** Beside a page's content: for each field, what the code said when someone wrote what's in it, as a few letters. One that still says just that was never changed, so it goes along with the code.
+ * If the code says something else since, that comes after a dot, so it's known who came to say the same as the other: someone who puts the code's words back hands the field back to the code. With a = it's theirs although the code says the same. */
 export const STARTS = '~starts'
+
+/** Beside what a page starts with in the admin: for each field with a picture, what the code itself says, before that picture came into the library. The website can only tell by that whether it's still the same one. */
+export const GIVEN = '~given '
 
 /** The same for the same value, however a database put its parts in order. */
 const inOrder = (value: unknown): unknown => (Array.isArray(value) ? value.map(inOrder) : typeof value === 'object' && value ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)).map(([name, one]) => [name, inOrder(one)])) : value)
@@ -39,7 +41,7 @@ function whoseIn(content: Content, marks: Record<string, unknown>, name: string)
   // This is how it was written once for one that's theirs although the code says the same.
   if (!mark) return { theirs: true, against: markOf(value) }
   if (mark[0] === '=') return { theirs: true, against: mark.slice(1) }
-  const [against, now = against] = mark.replace(/^!/, '').split('.') as [string, string?]
+  const [against, now = against] = mark.split('.') as [string, string?]
   return { theirs: now !== markOf(value), against }
 }
 export function whose(content: Content) { const marks = marksIn(content); return (name: string) => whoseIn(content, marks, name) }
@@ -59,15 +61,16 @@ export function startsOf(fields: Fields, content: Content, saved: Content, start
     if (!code) return []
     const now = markOf(code.says)
     const { theirs, against = now } = its(name)
-    if (!theirs) return [[name, now]]
+    const given = marksIn({ [STARTS]: start?.[GIVEN] ?? '{}' })[name]
+    if (!theirs) return [[name, now], ...(typeof given === 'string' ? [[GIVEN + name, given] as [string, string]] : [])]
     // Here the code came to say what they do. One that was saved before Wiblet kept this is taken to be the code's.
     if (markOf(content[name]) === now) return [[name, its(name).against === undefined ? now : `=${now}`]]
-    return [[name, `!${against}${against === now ? '' : `.${now}`}`]]
+    return [[name, against === now ? now : `${against}.${now}`]]
   })
   return marks.length ? JSON.stringify(Object.fromEntries(marks)) : undefined
 }
-/** Has a field go along with the code from now on, or stay as it is although the code has other words now. */
-export const settle = (marks: string, name: string, says: unknown, take: boolean) => JSON.stringify({ ...marksIn({ [STARTS]: marks }), [name]: `${take ? '' : '!'}${markOf(says)}` })
+/** Notes that whoever's words those are has seen what the code says now. A field that says it too goes along with the code from then on. */
+export const settle = (marks: string, name: string, says: unknown) => JSON.stringify({ ...marksIn({ [STARTS]: marks }), [name]: markOf(says) })
 /** Content with something else kept beside some of its fields, or nothing. */
 export const withMarks = (content: Content, marks: Record<string, unknown>): Content => ({ ...content, [STARTS]: JSON.stringify({ ...marksIn(content), ...marks }) })
 /** Whether the code has other words for a field than when someone changed it here, and than what it says here. */

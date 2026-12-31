@@ -8,6 +8,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { startHost } from 'wiblet/host'
 import { browser } from './browser.ts'
+import sharp from 'sharp'
 import { freePort, install, keys } from './install.ts'
 import { repository } from './repository.ts'
 
@@ -124,6 +125,37 @@ test('content from before Wiblet kept whose words those are stays as visitors se
   assert.deepEqual([after.heading, after.intro, after.closing], ['Written here', 'New', ''], 'what says the same as the code goes along with it')
   assert.deepEqual(await asked(), [['heading', 'New'], ['closing', 'New']])
   assert.equal((await it.visit()).status, 200)
+})
+
+test('a picture that the code starts with is the library’s, and another one in the code takes its place', async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'wiblet-words-'))
+  t.after(() => rmSync(folder, { recursive: true, force: true }))
+  cpSync(join(root, 'test/settings'), folder, { recursive: true })
+  symlinkSync(join(root, 'node_modules'), join(folder, 'node_modules'))
+  const write = async (name: string, background: string) => {
+    await sharp({ create: { width: 900, height: 600, channels: 3, background } }).png().toFile(join(folder, `src/${name}.png`))
+    writeFileSync(join(folder, 'src/site.tsx'), `import { definePage, defineSite, field } from 'wiblet'
+import photo from './${name}.png'
+const home = definePage({ title: 'Home', path: '/', fields: { photo: field.media({ label: 'Photo' }), words: field.text({ label: 'Words' }) }, start: { photo: { src: photo, alt: '${name}' }, words: 'Hello' }, component: ({ content }) => <main><img {...content.photo} /><p>{content.words}</p></main> })
+export default defineSite({ name: 'Two people', layout: ({ children }) => <html lang="en"><body>{children}</body></html>, pages: { home } })
+`)
+  }
+  await write('sea', '#246a73')
+  const it = await install(t, folder)
+  const page = async () => (await it.call('get_page', { page: 'home' })).body
+  await it.call('publish_page', { page: 'home', revision: (await page()).revision })
+  const { draft: { photo } } = await page()
+  const seen = async () => /<img[^>]*src="([^"]+)"/.exec((await it.visit()).html)?.[1]
+  assert.equal(await seen(), `/media/${photo.id}`)
+  await write('sun', '#e0a030')
+  await it.site.stop()
+  await it.restartSite()
+  assert.match((await seen())!, /sun/, 'the new one shows at once')
+  const now = await page()
+  assert.match(now.draft.photo.id, /^sun-/)
+  assert.deepEqual([now.state, now.newInCode], ['live', undefined])
+  for (let tries = 0; await seen() !== `/media/${now.draft.photo.id}`; tries++) { assert.ok(tries < 100, 'and it’s the library’s a moment later'); await new Promise((done) => setTimeout(done, 30)) }
+  assert.equal((await it.visit(`/media/${now.draft.photo.id}`)).status, 200)
 })
 
 test('on a server, an edit that’s only in a draft leaves visitors with the words they have', async (t) => {

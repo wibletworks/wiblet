@@ -146,7 +146,7 @@ export function noteStarts(map: Shared, starts: string | undefined) {
 export function choose(map: Shared, fields: Fields, name: string, says: unknown, take: boolean) {
   const words = asKept(fields[name]!, says)
   if (take) writeField(map, name, fields[name]!, words, true)
-  noteStarts(map, settle(String(map.get(STARTS) ?? '{}'), name, words, take))
+  noteStarts(map, settle(String(map.get(STARTS) ?? '{}'), name, words))
 }
 /** Whether a draft still has to be told whose words a field keeps. */
 export const isAsked = (map: Shared, content: Content, name: string, says: unknown) => asksAbout({ [name]: content[name], [STARTS]: String(map.get(STARTS) ?? '{}') }, name, says)

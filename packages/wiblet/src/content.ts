@@ -1,7 +1,7 @@
 // The rules for content. The admin and the website both use these, so they always agree.
 import type { Content, Field, Fields, Link, ListField, Media, RichContent, Section, SectionsField, StartPicture } from './index.ts'
 import { isNest, UNDER } from './nest.ts'
-import { ADDRESS, addressTrouble, asSaved, changedIn, isAbout, isSetting, STARTS, startsOf, TITLE } from './settings.ts'
+import { ADDRESS, addressTrouble, asSaved, changedIn, GIVEN, isAbout, isSetting, markOf, marksIn, STARTS, startsOf, TITLE } from './settings.ts'
 import { everyBlock, linksOf, picturesOf, richOf, wordsOf, type Block } from './rich.ts'
 
 export interface ContentProblem {
@@ -21,6 +21,7 @@ const isMediaChoice = (value: unknown): value is MediaChoice => isObject(value) 
 
 /** Only the code can start a slot with a file. What people save always comes from the library. */
 export const isStartPicture = (value: unknown): value is StartPicture => isObject(value) && typeof value.src === 'string' && typeof value.alt === 'string'
+export const hasPicture = (value: unknown): boolean => isStartPicture(value) || typeof value === 'object' && value !== null && Object.values(value).some(hasPicture)
 
 const MEDIA_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*-[0-9a-f]{12}-([1-9]\d{0,4})x([1-9]\d{0,4})\.(jpg|png|webp|gif|avif)$/
 /** A picture's id is also its file name. It holds a name, a check on what's in the file, and its size, so nothing has to look those up. */
@@ -121,8 +122,11 @@ export function aboutPage({ title, path, fields }: { title: string; path: string
 export function tidy(fields: Fields, content: Content, start: Content = {}, /** Leaves rich text as it's written. A page reads it the same either way, and there may be hundreds of posts. */ asIs = false): Content {
   const isChanged = changedIn(content)
   return Object.fromEntries(Object.entries(fields).map(([name, field]) => {
-    const [saved, code] = [() => tidyValue(field, content[name], asIs), () => tidyValue(field, isSetting(field) ? field.start : start[name], asIs)]
-    return [name, (isChanged(name) ? saved() ?? code() : code() ?? (isSetting(field) ? undefined : saved())) ?? empty(field)]
+    const says = isSetting(field) ? field.start : start[name]
+    const [saved, code] = [() => tidyValue(field, content[name], asIs), () => tidyValue(field, says, asIs)]
+    // The library has the code's picture, with smaller copies for phones. It's shown for as long as the code has the same one.
+    const given = hasPicture(says) && content[name] !== undefined ? marksIn(content)[GIVEN + name] ?? '' : undefined
+    return [name, (isChanged(name) || given !== undefined && (!given || given === markOf(asKept(field, says))) ? saved() ?? code() : code() ?? (isSetting(field) ? undefined : saved())) ?? empty(field)]
   }))
 }
 /** A value as it's saved in a field. */
