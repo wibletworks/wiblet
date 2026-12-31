@@ -58,6 +58,6 @@ export default defineSite({
   plugins: [forms({ forms: { feedback } })],
   notFound: function NotFound() {
     const { missing, missing_words: words, missing_link: link } = useShared(shared)
-    return <div className="missing"><h1>{missing}</h1><p>{words && <span>{words}</span>} {link.href && <a href={link.href}>{link.label}</a>}</p></div>
+    return <div className="missing"><h1>{missing}</h1><p>{words && <span>{words}</span>} {link.href && <><a href={link.href}>{link.label}</a>.</>}</p></div>
   },
 })
