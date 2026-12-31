@@ -242,3 +242,39 @@ test('on a server, an edit that’s only in a draft leaves visitors with the wor
 
   async function settledOr() { while ((await ask('waiting_changes')).publishing) await new Promise((done) => setTimeout(done, 20)) }
 })
+
+test('what’s set about the whole website goes by the same rule', async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'wiblet-words-'))
+  t.after(() => rmSync(folder, { recursive: true, force: true }))
+  cpSync(join(root, 'test/settings'), folder, { recursive: true })
+  symlinkSync(join(root, 'node_modules'), join(folder, 'node_modules'))
+  mkdirSync(join(folder, 'src'), { recursive: true })
+  const write = (footer: string, strap: string) => writeFileSync(join(folder, 'src/site.tsx'), `import { defineCollection, definePage, defineShared, defineSite, field, useShared } from 'wiblet'
+const shared = defineShared({ fields: { footer: field.text({ label: 'Footer' }), strap: field.text({ label: 'Strap' }) }, start: { footer: ${JSON.stringify(footer)}, strap: ${JSON.stringify(strap)} } })
+const Foot = () => { const { footer, strap } = useShared(shared); return <footer>{footer}, {strap}</footer> }
+const home = definePage({ title: 'Home', path: '/', component: () => <h1>Home</h1> })
+const news = defineCollection({ title: 'News', path: '/news', fields: { heading: field.text({ label: 'Heading' }) }, start: { heading: '' }, component: ({ content }) => <h1>{content.heading}</h1> })
+export default defineSite({ name: 'Two people', shared, layout: ({ title, children }) => <html lang="en"><head><title>{title}</title></head><body>{children}<Foot /></body></html>, pages: { home }, collections: { news } })
+`)
+  write('Est. 1990', 'Loud')
+  const it = await install(t, folder)
+  const ask = async (name: string, input: object = {}) => { const { status, body } = await it.call(name, input); assert.equal(status, 200, JSON.stringify(body)); return body }
+  const part = () => ask('get_page', { page: '_site' })
+  const now = async (name: string, input: object = {}) => ask(name, { page: '_site', revision: (await part()).revision, ...input })
+  const seen = async () => /<footer>(.*?)<\/footer>/.exec((await it.visit()).html)?.[1]!.replaceAll('<!-- -->', '')
+  await now('save_draft', { changes: { footer: 'Ours' } })
+  await now('publish_page')
+  assert.equal(await seen(), 'Ours, Loud')
+  await now('save_draft', { changes: { strap: 'Not yet' } })
+
+  write('Est. 2020', 'Louder')
+  await it.site.stop()
+  await it.restartSite()
+  assert.deepEqual([(await part()).newInCode.map(({ field, said }: any) => [field, said]), (await ask('waiting_changes')).asks.map(({ id, title, field }: any) => [id, title, field])], [[['footer', 'Est. 2020'], ['strap', 'Louder']], [['_site', 'Settings for the website', 'footer'], ['_site', 'Settings for the website', 'strap']]])
+  assert.match((await seen())!, /^Ours, /)
+  await now('choose_words', { field: 'footer', keep: 'code' })
+  await now('choose_words', { field: 'strap', keep: 'ours' })
+  await now('publish_page')
+  assert.equal(await seen(), 'Est. 2020, Not yet')
+  assert.equal((await part()).newInCode, undefined)
+})
