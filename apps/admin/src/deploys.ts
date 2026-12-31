@@ -53,12 +53,14 @@ export interface CommitRow extends Commit {
   live?: true
   /** It was pushed after the one that's in Wiblet. */
   isNew?: true
+  /** How many commits of the branch are newer. */
+  behind?: number
   /** It isn't one of the branch's commits that Wiblet lists, because it's older, or isn't on the branch any more. */
   elsewhere?: true
 }
 /** A commit that someone brought into Wiblet, or asked to. Pushing changes nothing here by itself. */
 export interface BroughtIn { commit: string; by: string; at: string }
-export interface Deploys { /** The branch's commits, newest first. */ commits: CommitRow[]; /** There are more than these. */ moreCommits?: true; /** How many commits are newer than the one in Wiblet. */ newCommits: number; /** Who brought in the one that's in Wiblet. */ broughtIn?: BroughtIn; /** Why the last one that someone asked for isn't in Wiblet. */ notBroughtIn?: string; repository?: Repository; /** The repository that was asked for, while Wiblet waits to be let in. It carries on by itself once its key is there. */ asked?: Asked; /** For a private repository: what lets Wiblet read it. */ key?: string; /** Why the repository can't be read. */ trouble?: string; test?: Place & { /** Lets a browser in, for five minutes. */ link: string }; live: Place; builds: Build[] }
+export interface Deploys { /** The branch's commits, newest first. */ commits: CommitRow[]; /** There are more than these. */ moreCommits?: true; /** How many commits are newer than the one in Wiblet. */ newCommits: number; /** Who brought in the one that's in Wiblet. */ broughtIn?: BroughtIn; /** The commit that's on its way in. */ bringingIn?: string; /** Why the last one that someone asked for isn't in Wiblet. */ notBroughtIn?: string; /** Which commit that was. */ notBroughtInCommit?: string; repository?: Repository; /** The repository that was asked for, while Wiblet waits to be let in. It carries on by itself once its key is there. */ asked?: Asked; /** For a private repository: what lets Wiblet read it. */ key?: string; /** Why the repository can't be read. */ trouble?: string; test?: Place & { /** Lets a browser in, for five minutes. */ link: string }; live: Place; builds: Build[] }
 
 /** Code that's in Wiblet and not live. */
 export interface CodeWaiting extends Commit {
@@ -155,7 +157,7 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
   let testing: Website | undefined
   let trouble: { repository?: string; test?: string } = {}
   /** Why the last commit that someone asked for isn't in Wiblet. */
-  let bringTrouble: string | undefined
+  let bringTrouble: { commit: string; said: string } | undefined
   let stopped = false
   let timer: ReturnType<typeof setTimeout> | undefined
   let working: Promise<void> | undefined
@@ -459,7 +461,7 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
     const commit = wanted?.commit === 'newest' ? newest : wanted?.commit
     if (!wanted || !commit) return
     const there = () => builds().find((one) => one.id === onDraft())?.commit === commit
-    if (!there()) await putThere(from, commit).catch((error: unknown) => { if (!(error instanceof Problem)) throw error; bringTrouble = error.message })
+    if (!there()) await putThere(from, commit).catch((error: unknown) => { if (!(error instanceof Problem)) throw error; bringTrouble = { commit, said: error.message } })
     if (stopped) return
     // If that didn't work, the one that was there stays.
     if (there()) store.keep('brought_in', { ...wanted, commit })
@@ -596,11 +598,19 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
       const all = [...commits, ...builds()].filter(({ commit }) => /^[0-9a-f]{7,64}$/.test(name) && commit.startsWith(name))
       return new Set(all.map(({ commit }) => commit)).size === 1 ? all[0] : undefined
     },
+    /** The files of the repository that a commit changed, and where the website is in it. */
+    filesOf: async (commit: string) => ({ files: await history.files(commit), folder: repository()?.folder ?? '' }),
+    /** How far a commit is from the one in Wiblet. */
+    async fromHere(commit: string) { const here = builds().find((one) => one.id === onDraft())?.commit; return here && here !== commit ? history.apart(here, commit) : undefined },
     /** What the code of a commit has, if it has been built and is still here. */
     siteOf(commit: string): SiteDescription | undefined {
       const one = builds().find((each) => each.commit === commit && existsSync(sitePlace(each.id)))
       return one && JSON.parse(readFileSync(sitePlace(one.id), 'utf8'))
     },
+    /** Where the draft website is, once it has something to show. */
+    draftAddress: () => (repository() && test && onDraft() ? test.address : undefined),
+    /** The same, with what lets a browser in for the next few minutes. */
+    draftLink: () => (repository() && test && onDraft() ? testLink(test.address, passes()) : undefined),
     /** Brings a commit into Wiblet: the admin and the draft website both have it from then on. It goes on by itself. */
     bringIn(commit: string, by: string) {
       if (!repository()) throw new Problem('invalid', 'Connect the website’s repository first.')
@@ -621,12 +631,15 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
       const others = live.builds.filter((one) => !known.some(({ id }) => id === one.id)).map((one): Build => ({ id: one.id, commit: one.commit ?? '', message: one.message ?? '', author: one.author ?? '', committedAt: one.builtAt ?? '', startedAt: one.builtAt ?? '', state: 'ready' }))
       const broughtIn = store.kept<BroughtIn>('brought_in')
       const every = [...known, ...others]
+      const askedFor = store.kept<BroughtIn>('wanted')?.commit
+      const wanted = askedFor === 'newest' ? commits[0]?.commit : askedFor
       const row = (one: Commit): CommitRow => {
         // The one that runs somewhere says more than a newer try.
         const its = every.filter(({ commit }) => commit === one.commit)
         const build = its.find(({ id, state }) => state === 'building' || id === testNow?.now) ?? its.find(({ id }) => id === live.now) ?? its[0]
         const { commit, message, author, committedAt } = one
-        return { commit, message, author, committedAt, ...(build && { build: build.id, state: build.state, ...(build.doing && { doing: build.doing }), ...(build.log && { log: build.log }), ...(build.problems && { problems: build.problems }) }), ...(its.some(({ id }) => id === testNow?.now) && { inWiblet: true as const }), ...(its.some(({ id }) => id === live.now) && { live: true as const }) }
+        const behind = commits.findIndex((each) => each.commit === one.commit)
+        return { commit, message, author, committedAt, ...(behind > -1 && { behind }), ...(build && { build: build.id, state: build.state, ...(build.doing && { doing: build.doing }), ...(build.log && { log: build.log }), ...(build.problems && { problems: build.problems }) }), ...(its.some(({ id }) => id === testNow?.now) && { inWiblet: true as const }), ...(its.some(({ id }) => id === live.now) && { live: true as const }) }
       }
       const shown = commits.slice(0, most)
       // What runs somewhere is always in the list, and so is one that's being built.
@@ -635,7 +648,7 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
         newCommits: newCommits(),
         commits: from ? [...shown.map((one, index) => ({ ...row(one), ...(index < newCommits() && { isNew: true as const }), ...(one.outside && { outside: true as const }) })), ...missing.map((one) => ({ ...row(one), ...(!commits.some(({ commit }) => commit === one.commit) && { elsewhere: true as const }) }))] : [],
         ...(from && commits.length > most && { moreCommits: true as const }), ...(from && broughtIn && builds().find(({ id }) => id === onDraft())?.commit === broughtIn.commit && { broughtIn }),
-        ...(from ? { repository: from } : waits && { asked: waits }), ...(key && { key }), ...(trouble.repository && { trouble: trouble.repository }), ...(bringTrouble && { notBroughtIn: bringTrouble }),
+        ...(from ? { repository: from } : waits && { asked: waits }), ...(key && { key }), ...(trouble.repository && { trouble: trouble.repository }), ...(wanted && { bringingIn: wanted }), ...(bringTrouble && { notBroughtIn: bringTrouble.said, notBroughtInCommit: bringTrouble.commit }),
         ...(from && test && { test: { url: test.address, link: testLink(test.address, passes()), ...(testNow?.now && { now: testNow.now }), ...((trouble.test ?? testNow?.trouble) && { trouble: trouble.test ?? testNow!.trouble! }) } }),
         live: { url: website.url, ...(live.now && { now: live.now }), ...(live.trouble && { trouble: live.trouble }), ...(faults && { faults }) },
         builds: [...known, ...others],
