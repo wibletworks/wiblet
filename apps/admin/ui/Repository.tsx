@@ -22,7 +22,7 @@ export function Repository({ owner, site }: { owner: boolean; site: Answer<'list
   const building = newest?.state === 'building'
   const disconnect = () => act('disconnect', call('disconnect_repository', {}))
   if (!repository) return (
-    <Connecting beside={now.asked ? owner && <OnGitHub keyText={now.key} /> : <Waits>Your website shows up here while it builds.</Waits>}>
+    <Connecting beside={now.asked ? owner && keysAt(now.asked.address) && <OnGitHub keyText={now.key} /> : <Waits>Your website shows up here while it builds.</Waits>}>
       <h1>{now.asked ? 'Let Wiblet into the repository' : 'Connect the website’s repository'}</h1>
       {(failure || now.trouble) && <Notice tone="stop" title="Not connected"><p>{failure?.message ?? now.trouble}</p></Notice>}
       {now.asked ? <LetIn asked={now.asked} owner={owner} keyText={now.key} busy={!!busy} again={() => act('connect', call('connect_repository', { address: now.asked!.address, folder: now.asked!.folder, ...(now.asked!.branch && { branch: now.asked!.branch }) }))} cancel={disconnect} /> : <>
@@ -47,7 +47,7 @@ export function Repository({ owner, site }: { owner: boolean; site: Answer<'list
       {test?.trouble && <Notice tone="stop" title="The draft website isn’t running"><p>{test.trouble}</p></Notice>}
       {live.trouble && <Notice title="This can’t go live there"><p>{live.trouble}</p></Notice>}
       {newest?.state === 'failed' ? <>
-        <p>Nothing is live, so no visitor saw this. Push a fix to <span className="path">{repository.branch}</span>, and Wiblet tries again by itself within a minute.</p>
+        <p>{!live.now && !live.trouble ? 'Nothing is live, so no visitor saw this.' : 'The live website is as it was.'} Push a fix to <span className="path">{repository.branch}</span>, and Wiblet tries again by itself within a minute.</p>
         <div><p className="help">What it said</p><pre className="log" tabIndex={0}>{newest.log}</pre></div>
         <div className="actions">{newest.log && <Copy text={forAgent(newest)} label="Copy it for an agent" />}<button type="button" className="button" disabled={!!busy} onClick={() => act('build', call('build_now', {}))}>Try again now</button>{owner && <button type="button" className="button calm" disabled={!!busy} onClick={disconnect}>Use another repository</button>}</div>
         {owner && <div><h2>Or look somewhere else in it</h2><Opens head={['What', 'Now']} wide="minmax(110px, 170px) minmax(0, 1fr)" cells={({ cells }) => cells} inside={({ inside }) => inside} rows={code} /></div>}

@@ -62,10 +62,12 @@ const NONE: Record<View, [string, string]> = {
   deleted: ['Nothing has been deleted', 'A deleted picture waits here, and you can bring it back.'],
 }
 const ASK = 'Write the missing picture descriptions on our Wiblet website, and leave them in the drafts.'
-const pathOf = (id: string) => `/media/${encodeURIComponent(id)}`
+/** Without how the file ends, because that address is the picture itself. */
+const nameIn = (id: string) => id.replace(/\.\w+$/, '')
+const pathOf = (id: string) => `/media/${nameIn(id)}`
 
 /** A wall of pictures in their own shapes, the ones that say nothing as a list to type in, and a page for each one. */
-export function MediaScreen({ at, go }: { /** A view, or a picture's id. */ at: string | undefined; go: (path: string) => void }) {
+export function MediaScreen({ at, go }: { /** A view, or a picture by its address. */ at: string | undefined; go: (path: string) => void }) {
   const [library, setLibrary] = useState<Library>()
   const [failure, setFailure] = useState<ApiError>()
   const [over, setOver] = useState(false)
@@ -82,13 +84,14 @@ export function MediaScreen({ at, go }: { /** A view, or a picture's id. */ at: 
     setOver(false)
     if (!adding.left && event.dataTransfer.files.length) void adding.start([...event.dataTransfer.files])
   }
+  const takes = { 'data-over': over || undefined, onDragOver: (event: DragEvent) => { event.preventDefault(); setOver(true) }, onDragLeave: (event: DragEvent) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false) }, onDrop: drop }
   const view = VIEWS.find(([key]) => key === (at ?? ''))?.[0]
   useEffect(() => { setTicked(new Set()); setKept(new Set()); setFailure(undefined) }, [at])
   if (view === undefined) {
-    const one = library?.media.find(({ id }) => id === at)
-    if (library && !one) return <div className="empty"><strong>That picture isn’t here</strong><p>{library.deleted.some(({ id }) => id === at) ? 'It’s under Deleted, where you can bring it back.' : 'It may have been deleted since.'}</p><a className="button main" href={library.deleted.some(({ id }) => id === at) ? '/media/deleted' : '/media'}>Media</a></div>
-    return <div className="details">
-      {one ? <One key={one.id} one={one} all={library!.media} failure={failure} busy={busy} remove={() => act(() => call('delete_media', { media: one.id }), () => go('/media'))} look={look} off={<OutOfDate off={off} />} /> : <><p className="crumb"><a href="/media">Media</a></p>{off ? <OutOfDate off={off} /> : <div className="columns"><div className="waiting" /></div>}</>}
+    const one = library?.media.find(({ id }) => nameIn(id) === at)
+    if (library && !one) return <div className="empty"><strong>That picture isn’t here</strong><p>{library.deleted.some(({ id }) => nameIn(id) === at) ? 'It’s under Deleted, where you can bring it back.' : 'It may have been deleted since.'}</p><a className="button main" href={library.deleted.some(({ id }) => nameIn(id) === at) ? '/media/deleted' : '/media'}>Media</a></div>
+    return <div className="details media-screen" {...takes}>
+      {one ? <One key={one.id} one={one} all={library!.media} failure={failure} adding={adding.left} failures={adding.failures} busy={busy} remove={() => act(() => call('delete_media', { media: one.id }), () => go('/media'))} look={look} off={<OutOfDate off={off} />} /> : <><p className="crumb"><a href="/media">Media</a></p>{off ? <OutOfDate off={off} /> : <div className="columns"><div className="waiting" /></div>}</>}
     </div>
   }
   const all = library?.media ?? []
@@ -101,7 +104,7 @@ export function MediaScreen({ at, go }: { /** A view, or a picture's id. */ at: 
   const none = !!library && (view === '' ? !all.length : view === 'no-description' ? !blank.length : view === 'not-used' ? !unused.length : !library.deleted.length)
   const tick = (id: string) => setTicked((now) => { const next = new Set(now); if (!next.delete(id)) next.add(id); return next })
   return (
-    <div className="list-screen media-screen" data-over={over || undefined} aria-busy={!library && !off} onDragOver={(event) => { event.preventDefault(); setOver(true) }} onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false) }} onDrop={drop}>
+    <div className="list-screen media-screen" aria-busy={!library && !off} {...takes}>
       <header><h1>Media</h1><div className="actions">{view === 'no-description' && kept.size > 0 && <a className="button" href="/publish">Review and publish</a>}<FileButton label="Add pictures" main many {...adding} /></div></header>
       <nav className="views" aria-label="Media">{VIEWS.map(([key, label]) => <a key={key} href={key ? `/media/${key}` : '/media'} aria-current={view === key ? 'page' : undefined}>{label}{library && <span className="many" data-bad={key === 'no-description' && many[key] > 0 || undefined}>{many[key]}</span>}</a>)}</nav>
       <div className="over-table">
@@ -139,46 +142,64 @@ export function MediaScreen({ at, go }: { /** A view, or a picture's id. */ at: 
 /** What a picture shows on one page. It goes in that page's draft a moment after someone stops typing. */
 function Description({ one, use, big, look, typed: told }: { one: Picture; use: Use; /** With the picture beside it. */ big?: boolean; look: () => Promise<void>; typed?: () => void }) {
   const id = useId()
+  const box = useRef<HTMLTextAreaElement>(null)
   const [typed, setTyped] = useState<string>()
   const [state, setState] = useState<'saving' | 'saved' | ApiError>()
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const waiting = useRef<string>(undefined)
+  const now = useRef<{ /** What isn't saved yet. */ next?: string | undefined; sending?: boolean; timer?: ReturnType<typeof setTimeout>; gone?: boolean; tries: number }>({ tries: 0 })
+  /** One at a time, so the last words always win. What didn't save is tried again, also after someone left the screen. */
   const save = () => {
-    clearTimeout(timer.current)
-    const shows = waiting.current
-    if (shows === undefined) return
-    waiting.current = undefined
+    const at = now.current
+    clearTimeout(at.timer)
+    if (at.next === undefined || at.sending) return
+    const shows = at.next
+    at.next = undefined
+    at.sending = true
     setState('saving')
-    call('describe_media', { media: one.id, page: use.id, shows }).then(async () => { await look(); if (waiting.current === undefined) { setState('saved'); setTyped(undefined) } }, setState)
+    call('describe_media', { media: one.id, page: use.id, shows }).then(() => { at.tries = 0; void look(); if (at.next === undefined) setState('saved') }, (error: ApiError) => {
+      at.next ??= shows
+      setState(error)
+      if (++at.tries < (at.gone ? 5 : 100)) at.timer = setTimeout(save, 5000)
+    }).finally(() => { at.sending = false; if (at.next !== undefined && !at.tries) save() })
   }
   const latest = useRef(save)
   latest.current = save
-  // Leaving the screen saves what's still waiting.
-  useEffect(() => () => latest.current(), [])
-  const type = (words: string) => { told?.(); setTyped(words); waiting.current = words; setState(undefined); clearTimeout(timer.current); timer.current = setTimeout(() => latest.current(), 800) }
+  useEffect(() => {
+    const at = now.current
+    at.gone = false
+    const leaving = (event: BeforeUnloadEvent) => { if (at.next !== undefined || at.sending) event.preventDefault() }
+    addEventListener('beforeunload', leaving)
+    return () => { removeEventListener('beforeunload', leaving); at.gone = true; latest.current() }
+  }, [])
+  const type = (words: string) => { told?.(); setTyped(words); now.current.next = words; now.current.tries = 0; setState(undefined); clearTimeout(now.current.timer); now.current.timer = setTimeout(() => latest.current(), 800) }
+  /** The box goes back to what the draft says once that has what was typed, but never while the cursor is in it. */
+  const settle = () => { if (typed !== undefined && now.current.next === undefined && !now.current.sending && document.activeElement !== box.current && typed.replaceAll(/\s+/g, ' ').trim() === (use.shows ?? '')) setTyped(undefined) }
+  useEffect(settle)
   const page = <a href={pagePath(use.id)}>{use.title}</a>
   return (
     <div className="description" data-big={big || undefined}>
       {big && <a className="its-picture" href={pathOf(one.id)} aria-label={`Open ${one.name}`}><img src={small(one.id)} alt="" loading="lazy" /></a>}
       <div className="field">
         <label htmlFor={id}>On {page}</label>
-        <textarea id={id} rows={2} value={typed ?? use.shows ?? ''} aria-label={`What ${one.name} shows on ${use.title}`} placeholder="Describe the job it does on the page, in a sentence" onChange={({ target }) => type(target.value)} onBlur={save} />
-        <p className="help" role="status">{state === 'saving' ? 'Saving…' : state === 'saved' ? 'Saved to the draft' : state ? <span className="trouble">{state.message}</span> : use.undescribed && !typed ? <em>{use.shows ? 'It’s there more than once, and not every one says it' : 'No description yet'}</em> : ''}</p>
+        <textarea ref={box} id={id} rows={2} value={typed ?? use.shows ?? ''} aria-label={`What ${one.name} shows on ${use.title}`} placeholder="Describe the job it does on the page, in a sentence" onChange={({ target }) => type(target.value)} onBlur={() => { save(); requestAnimationFrame(settle) }} />
+        <p className="help" role="status">{state === 'saving' ? 'Saving…' : state === 'saved' ? 'Saved to the draft' : state ? <span className="trouble">{state.message} {state.code === 'invalid' ? '' : 'Your words are still here, and Wiblet tries again.'}</span> : use.undescribed && !typed ? <em>{use.shows ? 'It’s there more than once, and not every one says it' : 'No description yet'}</em> : ''}</p>
       </div>
     </div>
   )
 }
 
-function One({ one, all, failure, busy, remove, look, off }: { one: Picture; all: Picture[]; failure: ApiError | undefined; busy: boolean; remove: () => void; look: () => Promise<void>; off: ReactNode }) {
+function One({ one, all, failure, adding, failures, busy, remove, look, off }: { one: Picture; all: Picture[]; failure: ApiError | undefined; /** Pictures that were dropped here, and what went wrong with them. */ adding: number; failures: string[]; busy: boolean; remove: () => void; look: () => Promise<void>; off: ReactNode }) {
   const at = all.indexOf(one)
   const copies = mediaFiles(one.id).slice(1).map((name) => /\.(\d+)\.\w+$/.exec(name)?.[1]).filter(Boolean)
   const beside = (to: Picture | undefined, label: string, icon: 'up' | 'down') => (to ? <a className="button calm small" href={pathOf(to.id)} aria-label={label} title={label}><Icon name={icon} /></a> : <span className="button calm small" aria-disabled="true"><Icon name={icon} /></span>)
   const described = one.usedOn.filter(({ shows }) => shows !== undefined)
-  const others = one.usedOn.filter(({ shows }) => shows === undefined)
+  const before = one.usedOn.filter(({ onlyLive }) => onlyLive)
+  const others = one.usedOn.filter(({ shows, onlyLive }) => shows === undefined && !onlyLive)
   return <>
     <p className="crumb"><a href="/media">Media</a> <span aria-hidden="true">/</span> <span>{one.name}</span><span className="neighbours">{at + 1} of {all.length} {beside(all[at - 1], 'The one before', 'up')}{beside(all[at + 1], 'The next one', 'down')}</span></p>
     <header><h1>{one.name}</h1><div className="actions"><a className="button" href={`/media/${one.id}`} download={one.id}>Download</a></div></header>
     {off}
+    {adding > 0 && <p className="when only-adding" role="status">Adding {adding} to the library…</p>}
+    {failures.length > 0 && <Notice tone="stop" title="Not every picture was added">{failures.map((one) => <p key={one}>{one}</p>)}</Notice>}
     {failure && <Notice tone="stop" title="That didn’t work"><p>{failure.message}</p></Notice>}
     <div className="columns" data-under>
       <div>
@@ -187,6 +208,7 @@ function One({ one, all, failure, busy, remove, look, off }: { one: Picture; all
         {one.usedOn.length ? <>
           {described.length > 0 && <div className="descriptions">{described.map((use) => <Description key={use.id} one={one} use={use} look={look} />)}</div>}
           {others.length > 0 && <p className="after">{described.length ? 'It’s also on' : 'It’s on'} {others.map((use, index) => <span key={use.id}>{index > 0 && ', '}<a href={pagePath(use.id)}>{use.title}</a></span>)}, where it’s only decoration or comes from the website’s code.</p>}
+          {before.length > 0 && <p className="after">Visitors still see it on {before.map((use, index) => <span key={use.id}>{index > 0 && ', '}<a href={pagePath(use.id)}>{use.title}</a></span>)}, until the draft without it goes live.</p>}
           {described.length > 0 && <p className="help after">What it shows is kept on each page, so it can say something different on each. It saves to that page’s draft.</p>}
         </> : <><p className="help">No page shows it. You can delete it, and bring it back later.</p><button type="button" className="button after" disabled={busy} onClick={remove}>Delete it</button></>}
       </div>

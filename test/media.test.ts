@@ -54,7 +54,7 @@ test('an agent adds a photo, and it goes public only with the page that uses it'
   rmSync(join(it.folder, copies[0]!.src))
   assert.equal((await sharp(Buffer.from(await (await fetch(it.site.url + copies[0]!.src)).arrayBuffer())).metadata()).width, 1200)
 
-  assert.deepEqual((await agent(it, 'list_media', {})).body.media.find((one: any) => one.id === added.id).usedOn, [{ id: post.id, title: 'Harbour', live: true }])
+  assert.deepEqual((await agent(it, 'list_media', {})).body.media.find((one: any) => one.id === added.id).usedOn, [{ id: post.id, title: 'Harbour', live: true, shows: 'The harbour "at night"' }])
 
   // The website has its own copy.
   await it.admin.stop()

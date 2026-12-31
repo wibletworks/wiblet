@@ -93,7 +93,7 @@ export interface WebsiteStatus {
   /** Where the draft website is. Only on a server. */
   draft?: string
 }
-export interface MediaItem { id: string; name: string; width: number; height: number; bytes: number; addedBy: string; addedAt: string; usedOn: { id: string; title: string; live: boolean; /** What the page's draft says that it shows. It's left out where it's only decoration, or in the website's code. */ shows?: string; /** At least one place on that page says nothing. */ undescribed?: true }[] }
+export interface MediaItem { id: string; name: string; width: number; height: number; bytes: number; addedBy: string; addedAt: string; usedOn: { id: string; title: string; live: boolean; /** What the page's draft says that it shows. It's left out where it's only decoration, or in the website's code. */ shows?: string; /** At least one place on that page says nothing. */ undescribed?: true; /** Its draft doesn't have it any more, but visitors still see it there. */ onlyLive?: true }[] }
 export interface VersionSummary { version: string; publishedAt: string; by: string; live: boolean }
 
 /** A page, or an entry of a collection. An entry's id is its collection's id, a slash and the last part of its address. */
@@ -366,10 +366,10 @@ function saidOf(fields: Fields, draft: Content) {
 function library(context: Context, site: SiteDescription | undefined, rows: MediaRow[]): MediaItem[] {
   const { store } = context
   const items: Item[] = [...site?.pages ?? [], ...entryItems(store, site)]
-  const uses: { id: string; title: string; live: Set<string>; all: Set<string>; said?: Map<string, string[]> }[] = items.map((item) => {
+  const uses: { id: string; title: string; live: Set<string>; all: Set<string>; draft?: Set<string>; said?: Map<string, string[]> }[] = items.map((item) => {
     const { summary, draft } = describe(context, item)
     const live = new Set(mediaIn(store.live(item.id)?.content))
-    return { id: item.id, title: summary.title, live, all: new Set([...live, ...mediaIn(draft), ...mediaIn(store.draft(item.id)?.content)]), ...(!summary.inCode && { said: saidOf(item.fields, draft) }) }
+    return { id: item.id, title: summary.title, live, all: new Set([...live, ...mediaIn(draft), ...mediaIn(store.draft(item.id)?.content)]), ...(!summary.inCode && { draft: new Set(mediaIn(draft)), said: saidOf(item.fields, draft) }) }
   })
   // A page that the code in Wiblet doesn't have may still be live, and it may be back.
   const known = new Set(uses.map(({ id }) => id))
@@ -377,7 +377,7 @@ function library(context: Context, site: SiteDescription | undefined, rows: Medi
     const live = new Set(mediaIn(store.live(id)?.content))
     uses.push({ id, title: store.liveSite()?.pages.find((one) => one.id === id)?.title ?? id, live, all: new Set([...live, ...mediaIn(store.draft(id)?.content)]) })
   }
-  return rows.map(({ id, name, size, addedBy, addedAt }) => ({ id, name, ...mediaSize(id), bytes: size, addedBy, addedAt, usedOn: uses.filter((one) => one.all.has(id)).map((one) => ({ id: one.id, title: one.title, live: one.live.has(id), ...saysOf(one.said?.get(id)) })) }))
+  return rows.map(({ id, name, size, addedBy, addedAt }) => ({ id, name, ...mediaSize(id), bytes: size, addedBy, addedAt, usedOn: uses.filter((one) => one.all.has(id)).map((one) => ({ id: one.id, title: one.title, live: one.live.has(id), ...saysOf(one.said?.get(id)), ...(one.draft && !one.draft.has(id) && { onlyLive: true as const }) })) }))
 }
 function mediaRow({ store }: Context, id: string) {
   const row = store.media(id)
@@ -1217,7 +1217,7 @@ export const operations = {
       }
       const changes = Object.fromEntries(Object.keys(next).filter((name) => !sameContent(next[name], now.draft[name])).map((name) => [name, next[name]]))
       if (!Object.keys(changes).length && !saidOf(now.page.fields, now.draft).has(input.media)) throw new Problem('invalid', `“${mediaRow(context, input.media).name}” isn’t on that page, or it’s only decoration there, which needs no words.`)
-      if (Object.keys(changes).length) context.together.change(input.page, now.page.fields, () => describe(context, now.page).draft, now.revision, changes, context.by, !!context.level)
+      if (Object.keys(changes).length && !context.together.change(input.page, now.page.fields, () => describe(context, now.page).draft, now.revision, changes, context.by, !!context.level)) sameRevision(now.revision, (await open(context, input.page)).revision)
       return library(context, context.store.website(), [mediaRow(context, input.media)])[0]!
     },
   }),

@@ -121,7 +121,7 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
   let front: { at: number; answer: Promise<{ name?: string; url?: string; html?: string }> } | undefined
   const frontPage = () => {
     if (!front || Date.now() - front.at > 60_000) front = { at: Date.now(), answer: (async () => {
-      const response = await fetch(`${websiteUrl}/`, { signal: AbortSignal.timeout(5000), redirect: 'error' })
+      const response = await fetch(`${websiteUrl}/`, { /* On someone's own computer the website shows drafts, but not to who asks like this. */ headers: { cookie: 'wiblet_see=published' }, signal: AbortSignal.timeout(5000), redirect: 'error' })
       const html = response.ok && response.headers.get('content-type')?.startsWith('text/html') ? await response.text() : ''
       const name = (store.liveSite() ?? store.website())?.name
       return html && html.length < 3_000_000 ? { ...(name && { name }), url: website.url, html } : {}

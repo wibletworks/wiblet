@@ -33,36 +33,41 @@ const fits = (name: string, words: string) => { const at = name.toLowerCase().in
 
 export function Find({ site, session, go, shut }: { site: Site | undefined; session: Session & { me: NonNullable<Session['me']> }; go: (path: string) => void; shut: () => void }) {
   const [typed, setTyped] = useState('')
-  const [on, setOn] = useState(0)
+  /** The one that Enter opens, by where it leads and its name. The first, until someone picks another. */
+  const [on, setOn] = useState<string>()
+  const [before] = useState(() => document.activeElement as HTMLElement | null)
   const [more, setMore] = useState<Found[]>([])
   const box = useRef<HTMLDivElement>(null)
+  const known = !!site
+  useEffect(() => () => before?.focus?.(), [])
   useEffect(() => {
     let here = true
+    setMore([])
     const add = (found: Found[]) => { if (here) setMore((now) => [...now, ...found]) }
     const quietly = <T,>(work: Promise<T>, then: (answer: T) => Found[]) => void work.then((answer) => add(then(answer)), () => undefined)
     for (const one of site?.collections ?? []) quietly(call('list_entries', { collection: one.id }), ({ entries }) => entries.map(({ id, title }) => [title, one.title, pagePath(id)]))
     quietly(call('list_dashboards', {}), ({ dashboards }) => dashboards.map(({ id, title }) => [title, 'Dashboard', `/dashboards/${id}`]))
     quietly(call('list_people', {}), ({ signIn, people }) => (signIn ? people.map(({ id, name }) => [name, 'Person', `/settings/people/${id}`]) : []))
     quietly(agents(), (list) => list.agents.map(({ id, name, person }) => [name, person ? `Agent, for ${person.name}` : 'Agent', `/settings/agents/${id}`]))
-    const before = document.activeElement as HTMLElement | null
-    return () => { here = false; before?.focus?.() }
-  }, [])
+    return () => { here = false }
+  }, [known])
   const all = useMemo(() => [...knownIn(site, session), ...more], [site, session, more])
   const words = typed.trim().toLowerCase()
   const found = words ? all.map((one) => ({ one, fit: fits(one[0], words) })).filter(({ fit }) => fit >= 0).sort((a, b) => a.fit - b.fit).slice(0, MOST).map(({ one }) => one) : all.filter(([, kind]) => kind === 'Go to').slice(0, MOST)
-  const at = Math.min(on, found.length - 1)
+  const keyOf = (one: Found) => `${one[2]} ${one[0]}`
+  const at = Math.max(0, found.findIndex((one) => keyOf(one) === on))
   const open = (one: Found | undefined) => { if (one) { shut(); go(one[2]) } }
   const press = (event: KeyboardEvent) => {
     if (event.key === 'Escape') { event.stopPropagation(); shut() } else if (event.key === 'Enter') { event.preventDefault(); open(found[at]) } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
-      if (found.length) setOn((at + (event.key === 'ArrowDown' ? 1 : found.length - 1)) % found.length)
+      if (found.length) setOn(keyOf(found[(at + (event.key === 'ArrowDown' ? 1 : found.length - 1)) % found.length]!))
     } else if (event.key === 'Tab') event.preventDefault()
   }
   return (
     <div className="finding" onMouseDown={(event) => { if (!box.current?.contains(event.target as Node)) shut() }}>
       <div ref={box} role="dialog" aria-modal="true" aria-label="Find anything" onKeyDown={press}>
-        <label><Icon name="search" /><input value={typed} autoFocus autoComplete="off" spellCheck={false} role="combobox" aria-expanded="true" aria-controls="found" aria-activedescendant={found[at] && `found-${at}`} aria-label="A page, a post or a setting" placeholder="A page, a post or a setting" onChange={({ target }) => { setTyped(target.value); setOn(0) }} /></label>
-        {found.length ? <ul id="found" role="listbox" aria-label="What was found">{found.map((one, index) => <li key={`${one[2]} ${one[0]}`} id={`found-${index}`} role="option" aria-selected={index === at} onMouseMove={() => setOn(index)} onClick={() => open(one)}><span>{one[1] === 'Add' && <Icon name="add" />}{one[0]}</span><small>{one[1]}</small></li>)}</ul> : <p className="help">Nothing by that name.</p>}
+        <label><Icon name="search" /><input value={typed} autoFocus autoComplete="off" spellCheck={false} role="combobox" aria-expanded="true" aria-controls="found" aria-activedescendant={found[at] && `found-${at}`} aria-label="A page, a post or a setting" placeholder="A page, a post or a setting" onChange={({ target }) => { setTyped(target.value); setOn(undefined) }} /></label>
+        {found.length ? <ul id="found" role="listbox" aria-label="What was found">{found.map((one, index) => <li key={keyOf(one)} id={`found-${index}`} role="option" aria-selected={index === at} onMouseMove={() => setOn(keyOf(one))} onClick={() => open(one)}><span>{one[1] === 'Add' && <Icon name="add" />}{one[0]}</span><small>{one[1]}</small></li>)}</ul> : <p className="help">Nothing by that name.</p>}
       </div>
     </div>
   )
