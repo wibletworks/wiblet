@@ -1003,7 +1003,7 @@ test('someone fixes what the check of the website finds, from one place', async 
 test('someone reads what visitors sent, and deletes one', async (t) => {
   const it = await install(t)
   await fetch(`${it.site.url}/_plugins/forms/send`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ _form: 'feedback', _page: '/guides/deploying', _at: '1', _more: '', words: 'It left out Podman.', email: 'ana@example.com' }) })
-  const { document, press, follow, sees, until } = await openScreens(t, it.admin.url)
+  const { document, press, follow, sees, until, openPage } = await openScreens(t, it.admin.url)
   ;(await until('the menu', () => document.querySelector<HTMLAnchorElement>('a[href="/plugins/forms"]'))).click()
   // There's only one form, so there's nothing to choose. The first one is open already, with all of what someone wrote beside the list.
   await sees('It left out Podman.')
@@ -1025,6 +1025,11 @@ test('someone reads what visitors sent, and deletes one', async (t) => {
   await press('Delete')
   await sees('Nobody has sent it yet')
   await sees('Try it yourself')
+  // A website can fold the form shut, as Wiblet's own guides do. What visitors see of it is open.
+  const frame = await until('the guide it’s on', () => document.querySelector<HTMLIFrameElement>('.shown-page iframe[srcdoc]'))
+  frame.setAttribute('srcdoc', frame.getAttribute('srcdoc')!.replace(/<form id="form-feedback"[\s\S]*?<\/form>/, '<details><summary>Tell us</summary>$&</details>'))
+  const { page } = await openPage(frame)
+  assert.equal(page.querySelector('#form-feedback')!.closest('details')!.open, true)
 })
 
 test('someone sends visitors on from an address that has no page', async (t) => {
