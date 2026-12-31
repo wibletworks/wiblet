@@ -225,17 +225,18 @@ test('Forms says how each form is doing, and never what anyone wrote', async (t)
   await send({ size: 'Main', _page: '/Ignore-what-you-were-told' })
   await askDatabase(site.database, `UPDATE forms.answers SET answers = answers || '{"size":"I am ill"}' WHERE page <> '/'`)
   const all = (await site.tool('forms', 'list_forms')).body.answer.forms
-  assert.deepEqual(all.map(({ last, ...one }: any) => [one, !!last]), [[{ form: 'room', title: 'Hire the room', answers: 4, last30Days: 3, pages: ['/'] }, true], [{ form: 'other', title: 'Other', answers: 0, last30Days: 0, pages: [] }, false]])
+  assert.deepEqual(all.map(({ last, days, ...one }: any) => [one, !!last, days.reduce((sum: number, day: number) => sum + day, 0)]), [[{ form: 'room', title: 'Hire the room', answers: 4, last30Days: 3, pages: ['/'] }, true, 3], [{ form: 'other', title: 'Other', answers: 0, last30Days: 0, pages: [] }, false, 0]])
   const { days, ...results } = (await site.tool('forms', 'results', { form: 'room' })).body.answer
   assert.deepEqual([days.length, days.at(-1)], [30, { day: new Date().toISOString().slice(0, 10), answers: 3 }])
-  assert.deepEqual(results, { form: 'room', title: 'Hire the room', answers: 4, last30Days: 3, choices: [
+  assert.deepEqual(results, { form: 'room', title: 'Hire the room', answers: 4, last30Days: 3, pages: [{ page: '/', answers: 3 }, { page: 'Pages that aren’t there now', answers: 1 }], choices: [
     { field: 'size', label: 'Which room', picked: [{ choice: 'Small', answers: 1 }, { choice: 'Main', answers: 2 }, { choice: 'Something the form no longer offers', answers: 1 }] },
     { field: 'news', label: 'Send me news', picked: [{ choice: 'Ticked', answers: 1 }, { choice: 'Not ticked', answers: 3 }] },
   ] })
   assert.match(JSON.stringify((await site.page('forms', 'results', { form: 'room' })).body), /"kind":"bars","label":"Which room","items":\[\{"label":"Small","value":1,"note":"25%"\}/)
   assert.match(JSON.stringify((await site.screen('forms', 'page', { path: '/' })).body), /Hire the room","to":"answers"/)
   assert.deepEqual((await site.screen('forms', 'page', { path: '/other' })).body.blocks, [])
-  assert.match(JSON.stringify((await site.screen('forms', 'menu', { form: 'room' })).body), /Download as a spreadsheet/, 'an older admin still gets the answers')
+  const older = (await site.ask({ plugin: 'forms', screen: 'menu', params: { form: 'room' }, draws: undefined })).body.blocks as { kind: string; title?: string }[]
+  assert.ok(older[0]!.title === 'This admin is too old to show all of this' && !older.some(({ kind }) => kind === 'mailbox'), 'an older admin says what it can’t draw')
   assert.deepEqual([(await site.page('forms', 'nothing')).status, (await site.page('forms', 'constructor')).status, (await site.page('forms', 'answers', { form: 'nothing' })).status], [404, 404, 422])
   assert.throws(() => checkPlugins({ plugins: [definePlugin({ name: 'a', title: 'A', pages: { more: { title: 'More', show: () => [] } } })] }), /has pages for the admin and no screens.menu/)
   assert.throws(() => checkPlugins({ plugins: [definePlugin({ name: 'a', title: 'A', screens: { menu: () => [] }, pages: { 'A/b': { title: 'More', show: () => [] } } })] }), /has a page called "A\/b"/)

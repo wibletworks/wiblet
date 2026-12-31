@@ -2,10 +2,10 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { call, type Answer, type ApiError } from './api.ts'
 import { History } from './Editor.tsx'
-import { ago, Copy, exactly, Icon, Notice, OutOfDate, State, useLook, websiteTrouble } from './parts.tsx'
+import { ago, Copy, exactly, Fact, Icon, Notice, OutOfDate, State, useLook, websiteTrouble } from './parts.tsx'
 import { editPath, pagePath } from './PagesTable.tsx'
+import { Picture } from './Picture.tsx'
 import { PluginPart } from './Plugin.tsx'
-import { ready } from './Preview.tsx'
 import { Fields } from './Publish.tsx'
 
 type Page = Answer<'page_overview'>
@@ -65,7 +65,7 @@ export function Details({ id, search, go, site }: { id: string; /** It can say w
             : <History id={id} stamp={page.publishedAt} restore={bringBack} />}
         </div>
         <div className="about">
-          <Picture page={page} />
+          <Picture page={page.id} stamp={`${page.editedAt} ${page.publishedAt} ${page.website.on} ${page.website.codeVersion}`} url={page.website.url} to={editPath(page.id)} label={`Open ${page.title} in the editor`} />
           <dl className="facts">
             <Fact name="Address"><span className="path">{page.path}</span></Fact>
             {!!page.under?.length && <Fact name="Under it">{page.under.slice(0, 8).map((one) => <a key={one.id} href={pagePath(one.id)}>{one.title}</a>)}{page.under.length > 8 && `and ${page.under.length - 8} more`}</Fact>}
@@ -80,8 +80,6 @@ export function Details({ id, search, go, site }: { id: string; /** It can say w
     </div>
   )
 }
-
-const Fact = ({ name, children }: { name: string; children: ReactNode }) => <div><dt>{name}</dt><dd>{children}</dd></div>
 
 function Overview({ page, live }: { page: Page; live: boolean }) {
   const code = page.source ? `It’s written in ${page.source}.` : 'It’s written in the website’s code.'
@@ -132,17 +130,4 @@ function Links({ page, go }: { page: Page; go: (path: string) => void }) {
     {list(to, 'It doesn’t link to any other page of the website.')}
     <p className="help after">Only links in the page’s own part count, from the last check of the live website. The menu’s and the foot’s are on every page.</p>
   </>
-}
-
-const WIDE = 1280
-/** The page as its draft draws it, small. A press opens the editor. */
-function Picture({ page }: { page: Page }) {
-  const [html, setHtml] = useState<string>()
-  const box = useRef<HTMLAnchorElement>(null)
-  const [scale, setScale] = useState(300 / WIDE)
-  const stamp = `${page.id} ${page.editedAt} ${page.publishedAt} ${page.website.on} ${page.website.codeVersion}`
-  useEffect(() => { let here = true; call('preview_page', { page: page.id }).then((answer) => { if (here) setHtml(answer.html) }, () => { if (here) setHtml(undefined) }); return () => { here = false } }, [stamp])
-  useEffect(() => { if (box.current?.clientWidth) setScale(box.current.clientWidth / WIDE) }, [html])
-  if (!html) return null
-  return <a ref={box} className="picture-of" href={editPath(page.id)} aria-label={`Open ${page.title} in the editor`}><iframe title="" tabIndex={-1} aria-hidden="true" sandbox="allow-same-origin" srcDoc={ready(html, page.website.url)} style={{ width: WIDE, height: 200 / scale, transform: `scale(${scale})` }} /></a>
 }
