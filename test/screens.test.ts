@@ -1351,6 +1351,13 @@ test('someone lets an agent in, as far as they choose', async (t) => {
   await approving.sees('Let Codex in?')
   await approving.sees('What it changes shows as “Codex”')
   await approving.type('What to call it', 'My Codex')
+  // What it could do is in the card, above the buttons, and the card is as tall as what's in it.
+  const card = approving.document.querySelector('.door main')!
+  const [can, buttons] = [card.querySelector('.can')!, card.querySelector('.actions')!]
+  assert.ok(can.compareDocumentPosition(buttons) & 4)
+  approving.document.head.append(Object.assign(approving.document.createElement('style'), { textContent: readFileSync(join(root, 'apps/admin/ui/admin.css'), 'utf8') }))
+  const { overflow, minHeight, height } = getComputedStyle(card)
+  assert.deepEqual([overflow, minHeight, height], ['visible', 'auto', 'auto'])
   approving.document.querySelectorAll<HTMLInputElement>('.levels input')[1]!.click()
   await approving.press('Let it in')
   await approving.until('the answer', async () => ((await (await fetch(`${it.admin.url}/api/agents`)).json()) as any).agents.some(({ name, level }: { name: string; level: string }) => name === 'My Codex' && level === 'edit'))
