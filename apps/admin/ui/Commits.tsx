@@ -36,17 +36,19 @@ export function Troubles({ now, latest }: { now: Deploys; /** What went wrong wi
   </>
 }
 
+const SAME = 'It’s in Wiblet, and it makes the same website as the one that’s live. So there’s no code to publish.'
 /** Where a commit is, and how its build went. */
 function where(one: CommitRow, now: Deploys) {
   if (one.commit === now.bringingIn && !one.inWiblet || one.state === 'building') return tag('changed', 'Bringing it in')
   if (one.live && one.inWiblet) return tag('live', 'Live, and in Wiblet')
+  if (one.sameAsLive) return tag('live', 'In Wiblet, same as live')
   if (one.live) return tag('live', 'Live')
   if (one.inWiblet) return one.problems ? tag('failed', `${count(one.problems.length, 'page')} ${one.problems.length === 1 ? 'fails' : 'fail'}`) : tag('changed', 'In Wiblet, not live')
   if (one.state === 'failed') return tag('failed', 'Didn’t build')
   if (one.isNew) return tag('not_published', 'New in git')
   // What's between the one in Wiblet and the live one goes live with the one in Wiblet.
   const [at, here, live] = [now.commits.indexOf(one), now.commits.findIndex((each) => each.inWiblet), now.commits.findIndex((each) => each.live)]
-  return here > -1 && live > here && !now.commits[live]!.elsewhere && at > here && at < live ? tag('changed', 'In Wiblet, not live') : null
+  return here > -1 && live > here && !now.commits[here]!.sameAsLive && !now.commits[live]!.elsewhere && at > here && at < live ? tag('changed', 'In Wiblet, not live') : null
 }
 /** What to call the button that brings it in. */
 const move = (one: CommitRow) => (one.inWiblet || one.state === 'building' ? undefined : one.state === 'failed' ? 'Try it again' : one.isNew ? 'Bring it in' : 'Go back to this')
@@ -104,11 +106,12 @@ function Latest({ one, now, act, busy }: { one: CommitRow; now: Deploys; act: Ac
         {mine ? <><Steps doing={one.doing ?? doing?.doing} started={one.state === 'building'} /><p className="help">The admin, draft and live stay as they are until it’s ready. You can leave this page.</p></>
           : failed ? <><p>Wiblet still has the one from before, so draft and live carry on. Push a fix to <span className="path">{now.repository?.branch}</span>, and it shows up here.</p>{one.log && <div className="said-last"><p className="help">The end of what it said</p><pre className="log" tabIndex={0}>{endOf(one.log)}</pre></div>}</>
           : one.live && one.inWiblet ? <p>Wiblet has the newest commit, and so do visitors. The next one shows up here within a minute of a push to <span className="path">{now.repository?.branch}</span>.</p>
+          : one.sameAsLive ? <p>{SAME}</p>
           : off && !about ? <Notice title="Wiblet couldn’t look at this commit"><p>{off.message}</p><button type="button" className="button" onClick={again}>Try again</button></Notice>
           : <>{refused && <Notice tone="stop" title="It isn’t in Wiblet"><p className="said-by">{refused}</p></Notice>}<Effect about={about} row={one} /></>}
         <div className="actions">
           {mine ? null : failed ? <>{bring('Try it again')}{one.log && <Copy text={forAgent(one)} label="Copy it for an agent" />}<a className="button calm" href={commitPath(one)}>See the whole log</a></>
-            : one.live && one.inWiblet ? <><a className="button" href={live} target="_blank" rel="noreferrer">Open the live website <Icon name="external" /></a><a className="button calm" href={commitPath(one)}>What was in it</a></>
+            : one.inWiblet && (one.live || one.sameAsLive) ? <><a className="button" href={live} target="_blank" rel="noreferrer">Open the live website <Icon name="external" /></a><a className="button calm" href={commitPath(one)}>What was in it</a></>
             : one.inWiblet ? <><a className="button main" href="/publish">Review and publish</a>{now.test?.now && <a className="button" href="/open-draft" target="_blank" rel="noreferrer">Open the draft website <Icon name="external" /></a>}</>
             : <>{bring(brings > 1 ? `Bring in all ${brings}` : one.isNew ? 'Bring it in' : 'Go back to this')}<a className="button calm" href={commitPath(one)}>See the files</a></>}
         </div>
@@ -131,7 +134,7 @@ export function Places({ now, latest }: { now: Deploys; latest: CommitRow | unde
       <ul className="places">
         {line('Git', latest, now.trouble ? 'Can’t be read now' : latest ? ago(latest.committedAt) : 'Looking')}
         {line('Wiblet and draft', here, coming ? 'Until the next one is ready' : now.test?.trouble ? 'The draft website is off' : here ? behind(here) : 'Nothing yet')}
-        {line('Live', live, now.live.trouble ? 'Needs a look' : live ? behind(live) : 'Nothing is live yet')}
+        {line('Live', live, now.live.trouble ? 'Needs a look' : live ? now.commits.some((one) => one.sameAsLive) ? 'Same website as in Wiblet' : behind(live) : 'Nothing is live yet')}
       </ul>
     </aside>
   )
@@ -162,7 +165,7 @@ export function Commit({ commit, now, act, busy, failure }: { commit: string; no
         <h1>{words(said)}</h1>{where(row, now)}
         <div className="actions">
           {label && <button type="button" className="button main" disabled={busy || isComing(now)} onClick={() => act(said.commit, call('bring_in_commit', { commit: said.commit }))}>{busy || now.bringingIn === said.commit ? 'Bringing it in…' : label}</button>}
-          {row.inWiblet && !row.live && <a className="button main" href="/publish">Review and publish</a>}
+          {row.inWiblet && !row.live && !row.sameAsLive && <a className="button main" href="/publish">Review and publish</a>}
         </div>
       </header>
       {failure && <Notice tone="stop" title="That didn’t work"><p className="said-by">{failure.message}</p></Notice>}
@@ -200,6 +203,7 @@ function Effect({ about, row }: { about: Answer<'get_commit'> | undefined; row: 
   const names = (all: { title: string }[]) => all.map(({ title }) => `“${title}”`).join(', ')
   const off = row.live ? [] : about?.would?.takesOff ?? []
   const loses = off.length > 0 && <div className="takes-off"><strong><Icon name="warning" /> Takes {count(off.length, 'page')} off your live website once you publish it</strong><p>Visitors get “not found” there{off.some(({ back }) => back) ? ', unless you publish what’s waiting at those addresses along with it' : ''}.</p><Addresses all={off} /></div>
+  if (row.sameAsLive) return <p>{SAME}</p>
   if (row.inWiblet) return <><p>It’s in Wiblet now, so this admin and the draft website have its pages and fields.{!row.live && ' Look at the draft website first. Visitors still have the version before.'}</p>{loses}</>
   if (!about) return <p aria-busy="true">Looking at what it changes…</p>
   const { would, fromHere } = about
