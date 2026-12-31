@@ -339,7 +339,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
   const plugins = openPlugins({
     database, env, mode: test ? 'test' : dev ? 'local' : 'live',
     address: (site) => address ?? site.address,
-    pages: (site) => openPages(site, seen).map(({ id, path }) => ({ id, path })),
+    pages: (site) => openPages(site, seen).map((one) => ({ id: one.id, path: one.path, title: one.title(seen[one.id]?.content ?? one.start) })),
     content: (site) => visiblePlaces(site, false, seen).map((place) => { const release = seen[place.id]; const content = release?.content ?? place.start; return { id: place.id, path: place.path, title: place.title(content), content, ...(release && { publishedAt: release.publishedAt }) } }),
     // Drawing a page for a plugin goes the same way as for any visitor.
     async page(site, { headers, url }, path, state, status = 200) {

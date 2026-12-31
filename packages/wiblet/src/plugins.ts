@@ -22,20 +22,38 @@ export type Params = Record<string, string>
 /** Where a link leads. With only open, it's another part of the same page. */
 export interface Target { /** What that page gets along, which is in its address too. */ open?: Params; /** One of the plugin's own pages by its name, or 'menu' for its first. */ to?: string }
 export type Cell = string | Target & { text: string; /** Opens a page of the website in the editor, by its id. */ page?: string; /** Smaller, for what matters less. */ quiet?: true }
+/** Leads out of the admin: to one of the website's own pages with an address like /contact, to another website, or to someone's email. */
+export interface Out { label: string; /** Starts with /, https:// or mailto: */ href: string }
 export interface Act { label: string; tool: string; input?: Record<string, unknown>; /** Asks first. */ sure?: string }
 /** A piece of a plugin's screen. It's only data, and the admin decides how it looks. */
 export type Block =
   | { kind: 'heading' | 'text'; text: string }
-  | { kind: 'notice'; title: string; text?: string; tone?: 'warning' | 'stop'; link?: Target & { label: string } }
+  /** Always first. It's the top of the page in place of the plugin's name: where it's under, its title, what can be done, and tabs. */
+  | { kind: 'head'; title: string; back?: Target & { label: string }; tabs?: (Target & { label: string; current?: boolean; /** Small, after it, such as how many there are. */ note?: string })[]; acts?: Act[]; out?: Out[] }
+  | { kind: 'notice'; title: string; text?: string; tone?: 'warning' | 'stop'; link?: Target & { label: string }; /** A button to where the website's keys are set. */ secrets?: true }
+  /** For a page with nothing on it yet: what goes here, and what to do first. */
+  | { kind: 'empty'; title: string; text: string; art?: 'tray' | 'magnifier'; link?: Target & { label: string }; out?: Out[]; /** What to do first, with what's done already. The first one that isn't leads. */ steps?: { title: string; text: string; done?: boolean; link?: Target & { label: string }; out?: Out }[]; /** Beside it, one of the website's pages. */ page?: ShownPage }
   | { kind: 'numbers'; items: { label: string; value: string; note?: string }[] }
   | { kind: 'links'; label: string; items: (Target & { label: string; current?: boolean })[] }
-  | { kind: 'table'; columns: string[]; rows: { cells: Cell[]; acts?: Act[] }[]; empty?: string }
+  | { kind: 'table'; columns: string[]; rows: { cells: Cell[]; acts?: Act[]; /** From 0 to 1. It's drawn behind the first cell, to compare the rows by eye. */ share?: number }[]; empty?: string }
+  /** A few things that each open a page of their own, or have something to press. */
+  | { kind: 'rows'; items: (Target & { title: string; note?: string; /** Small columns, oldest first. */ days?: number[]; value?: string; valueNote?: string; /** A few words from inside it. */ said?: string; at?: string; acts?: Act[] })[]; empty?: string }
+  /** What people sent: the list on the left, and the one that's open on the right. */
+  | { kind: 'mailbox'; label: string; filters?: (Target & { label: string; current?: boolean; note?: string })[]; items: (Target & { title: string; text: string; at: string; /** What went wrong with it. */ warning?: string; current?: boolean })[]; empty: string; more?: Target & { label: string }; open?: MailboxOpen }
+  /** Two parts next to each other, or under each other where there's no room. */
+  | { kind: 'beside'; left: Block[]; right: Block[]; /** The right one only has facts, so it's narrower. */ facts?: true }
+  /** One of the website's pages as visitors see it, drawn small. It's the page's id. */
+  | { kind: 'page' } & ShownPage
   | { kind: 'details'; items: { label: string; value: string }[] }
   | { kind: 'acts'; items: Act[] }
   | { kind: 'form'; tool: string; /** Goes along with what's typed. */ input?: Record<string, unknown>; label: string; fields: { name: string; label: string; help?: string; value?: string }[] }
+  /** A number for each day. A month or less is drawn as columns, and more as a line. */
   | { kind: 'chart'; label: string; points: { at: string; value: number }[] }
   /** How much there is of each, side by side. */
   | { kind: 'bars'; label: string; items: { label: string; value: number; note?: string }[]; empty?: string }
+
+export interface ShownPage { page: string; label: string; /** The id of what to show of it, if it isn't at the top. */ at?: string }
+export interface MailboxOpen { /** Someone picked it. Without this it's only the first one, and a phone shows the list. */ picked?: true; at: string; from?: Cell; /** What matters most in it, larger. */ said?: string; details: { label: string; value: string }[]; out?: Out[]; acts?: Act[] }
 
 /** Who a screen is for. Email addresses, and whatever only owners can change, are for owners. */
 export interface Viewer { owner: boolean }
@@ -88,7 +106,7 @@ export interface PluginContext {
   use: <Offer>(service: Service<Offer>) => Offer | undefined
   emit: <Name extends keyof PluginEvents>(name: Name, detail: PluginEvents[Name]) => void
   /** The website's name, and where visitors open it if anyone has said. */
-  site: { name: string; address: string | undefined; /** The pages that visitors can open and search engines may show. */ pages: () => { id: string; path: string }[] }
+  site: { name: string; address: string | undefined; /** The pages that visitors can open and search engines may show. */ pages: () => { id: string; path: string; title: string }[] }
   /** Whether it's the draft website, or on someone's own computer. */
   mode: 'live' | 'test' | 'local'
   /** Draws a page of the website again, with something for the plugin's components to show. */
@@ -125,7 +143,7 @@ export interface Plugin {
   on?: { [Name in keyof PluginEvents]?: (detail: PluginEvents[Name], context: PluginContext) => void | Promise<void> }
   screens?: Partial<Record<ScreenPlace, Screen>>
   /** More pages in the admin, under its place in the menu. The name is the last part of the page's address there, so keep it. */
-  pages?: Record<string, { title: string; show: Screen }>
+  pages?: Record<string, { title: string; show: Screen; /** It's opened from the plugin's own screens, so the menu leaves it out. */ inside?: true }>
   tools?: Record<string, Tool>
   /** What people and agents can put on a dashboard. */
   data?: Record<string, Data>
@@ -151,7 +169,7 @@ export interface PluginDescription {
   name: string
   title: string
   screens: ScreenPlace[]
-  pages?: { name: string; title: string }[]
+  pages?: { name: string; title: string; inside?: true }[]
   tools: Record<string, Omit<Tool, 'run'>>
   data?: Record<string, DataDescription>
   /** Whether each setting is there. Never what it says. */

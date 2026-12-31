@@ -86,7 +86,7 @@ test('an owner changes who hears about a form and who emails come from, and nobo
   const next = await sent()
   assert.deepEqual([next.to, next.from], [['sam@harbour.example', 'ana@harbour.example'], 'The Pier <pier@harbour.example>'])
   const screen = await see('forms', 'emails', { owner: true })
-  assert.match(screen, /The website’s code says office@harbour\.example/)
+  assert.match(screen, /"In the code","value":"office@harbour\.example"/)
   assert.match(screen, /"sam@harbour\.example, ana@harbour\.example","Olive"/)
   assert.match(await see('email', undefined, { owner: true }), /"The Pier <pier@harbour\.example>","Olive"/)
 
@@ -107,5 +107,5 @@ test('an owner changes who hears about a form and who emails come from, and nobo
   await owner('email', 'follow_code')
   const back = await sent()
   assert.deepEqual([back.to, back.from], [['office@harbour.example'], 'The Harbour <hello@harbour.example>'])
-  assert.match(await see('forms', 'emails', { owner: true, params: { form: 'quiet' } }), /Nobody gets one now/)
+  assert.match(await see('forms', 'emails', { owner: true, params: { form: 'quiet' } }), /Nobody\. The answers wait here/)
 })

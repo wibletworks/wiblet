@@ -13,7 +13,7 @@ export interface PluginHostOptions {
   env: NodeJS.ProcessEnv
   mode: PluginContext['mode']
   address: (site: Site) => string | undefined
-  pages: (site: Site) => { id: string; path: string }[]
+  pages: (site: Site) => { id: string; path: string; title: string }[]
   content: (site: Site) => PublishedContent[]
   /** Draws a page for a visitor, with what the plugins want shown there. */
   page: (site: Site, request: Request, path: string, state: Record<string, unknown>, status?: number) => Promise<Response>
@@ -81,7 +81,7 @@ export function openPlugins({ database, env, mode, address, pages, content, page
 
   return {
     describe: (site: Site): PluginDescription[] => (site.plugins ?? []).map((one) => ({
-      name: one.name, title: one.title, screens: Object.keys(one.screens ?? {}) as ScreenPlace[], ...(one.pages && { pages: Object.entries(one.pages).map(([name, { title }]) => ({ name, title })) }),
+      name: one.name, title: one.title, screens: Object.keys(one.screens ?? {}) as ScreenPlace[], ...(one.pages && { pages: Object.entries(one.pages).map(([name, { title, inside }]) => ({ name, title, ...(inside && { inside }) })) }),
       tools: Object.fromEntries(Object.entries(one.tools ?? {}).map(([name, { run: _, ...tool }]) => [name, tool])),
       ...(one.data && { data: Object.fromEntries(Object.entries(one.data).map(([name, { run: _, ...data }]) => [name, data])) }),
       settings: describeSettings(one.settings, env),

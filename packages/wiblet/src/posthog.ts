@@ -1,6 +1,6 @@
 // The PostHog plugin. It counts visits with PostHog's own script, and shows the numbers in the admin. Unless the code says otherwise it uses no cookies, and collects only which pages people open.
 import { createElement as h, Fragment } from 'react'
-import { definePlugin, type Block, type Plugin, type PluginContext } from './index.ts'
+import { definePlugin, type Block, type Cell, type Plugin, type PluginContext } from './index.ts'
 
 export interface PostHogOptions {
   /** Where the PostHog project is: its cloud in the EU or the US, or the address of one that you run yourself. */
@@ -144,22 +144,31 @@ export function posthog({ region, cookies = 'never', question = QUESTION, clicks
     },
     screens: {
       async menu(context) {
-        if (!canRead(context)) return [...(context.settings.POSTHOG_PROJECT_KEY ? [{ kind: 'text' as const, text: 'Visits are counted in PostHog. To see the numbers here too, set POSTHOG_PERSONAL_KEY and POSTHOG_PROJECT_ID for the website.' }] : []), about]
+        const project = context.settings.POSTHOG_PROJECT_ID
+        const head: Block = { kind: 'head', title: 'Visitors', ...(project && app.startsWith('https://') && { out: [{ label: 'Open PostHog', href: `${app}/project/${encodeURIComponent(project)}` }] }) }
+        const what: Block[] = [{ kind: 'heading', text: 'What it collects' }, about]
+        if (!canRead(context)) return [head, ...(context.settings.POSTHOG_PROJECT_KEY ? [{ kind: 'notice' as const, title: 'The numbers are only in PostHog for now', text: 'Visits are being counted. To see them here too, set POSTHOG_PERSONAL_KEY and POSTHOG_PROJECT_ID for the website.', secrets: true as const }] : []), ...what]
         const { views, visitors, days, pages, from, forms } = await numbers(context)
+        if (!views) return [head, { kind: 'empty', art: 'magnifier', title: 'PostHog has no visits yet', text: `The first ones take a few minutes to show. ${cookies === 'never' ? 'If people have been here in the last 30 days, turn on cookieless tracking in the PostHog project’s settings, under Web analytics. PostHog leaves these visits out until then.' : 'These are the last 30 days.'}` }, ...what]
+        const named = (path: string): Cell => { const one = context.site.pages().find((one) => one.path === path); return one ? { text: one.title, page: one.id } : path }
+        const most = Math.max(...pages.map((one) => one.views), 1)
         return [
-          ...(views ? [] : [{ kind: 'notice' as const, title: 'PostHog has no visits in the last 30 days', text: cookies === 'never' ? 'If people have been here, turn on cookieless tracking in the PostHog project’s settings, under Web analytics. PostHog leaves these visits out until then.' : 'It can take a few minutes for the first ones to show.' }]),
-          { kind: 'numbers', items: [{ label: 'Visitors', value: many(visitors), note: 'last 30 days' }, { label: 'Pages opened', value: many(views), note: 'last 30 days' }, ...forms.map((one) => ({ label: `Sent the form “${one.form}”`, value: many(one.sent), note: 'last 30 days' }))] },
-          { kind: 'chart', label: 'Pages opened', points: everyDay(days) },
-          { kind: 'heading', text: 'Most opened' },
-          { kind: 'table', columns: ['Page', 'Opened', 'Visitors'], rows: pages.map((one) => ({ cells: [one.path, many(one.views), many(one.visitors)] })) },
-          ...(from.length ? [{ kind: 'heading' as const, text: 'Where people come from' }, { kind: 'table' as const, columns: ['Website', 'Visitors'], rows: from.map((one) => ({ cells: [one.source, many(one.visitors)] })) }] : []),
-          { kind: 'heading', text: 'What it collects' }, about,
+          head,
+          { kind: 'numbers', items: [{ label: visitors === 1 ? 'visitor' : 'visitors', value: many(visitors) }, { label: views === 1 ? 'page opened' : 'pages opened', value: many(views) }, ...forms.map((one) => ({ label: `sent the form “${one.form}”`, value: many(one.sent) }))] },
+          { kind: 'chart', label: 'Pages opened each day', points: everyDay(days) },
+          { kind: 'beside', left: [
+            { kind: 'heading', text: 'Most opened' },
+            { kind: 'table', columns: ['Page', 'Opened', 'Visitors'], rows: pages.map((one) => ({ share: one.views / most, cells: [named(one.path), many(one.views), many(one.visitors)] })) },
+          ], right: [{ kind: 'bars', label: 'Where people come from', empty: 'Nobody came from another website.', items: from.map((one) => ({ label: one.source, value: one.visitors })) }] },
+          { kind: 'text', text: 'The last 30 days, from PostHog. Only visits to the live website count, and days are in UTC.' },
+          ...what,
         ]
       },
       async page(context, { path = '/' }) {
         if (!canRead(context)) return []
-        const { views, visitors } = await countPage(context, path)
-        return [{ kind: 'heading', text: 'Visitors' }, { kind: 'numbers', items: [{ label: 'Opened', value: many(views), note: 'last 30 days' }, { label: 'Visitors', value: many(visitors), note: 'last 30 days' }] }]
+        const { views, visitors, days } = await pageNumbers(context, path, DAYS)
+        if (!views) return [{ kind: 'heading', text: 'Visitors' }, { kind: 'text', text: 'Nobody has opened it in the last 30 days.' }]
+        return [{ kind: 'heading', text: 'Visitors' }, { kind: 'numbers', items: [{ label: 'times opened', value: many(views) }, { label: visitors === 1 ? 'visitor' : 'visitors', value: many(visitors) }] }, { kind: 'chart', label: 'Times opened each day, in the last 30', points: everyDay(days) }]
       },
     },
     data: {
