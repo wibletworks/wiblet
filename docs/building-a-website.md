@@ -4,16 +4,16 @@ A Wiblet website is a React project. You write the pages, and each page says whi
 
 ## Start a website
 
-You need Node 24 or newer. In Wiblet’s folder, say where the new website goes:
+You need Node 24 or newer.
 
 ```sh
-npx wiblet init ~/Developer/my-website
-cd ~/Developer/my-website
+npm create wiblet my-website
+cd my-website
 npm install
 npm run dev
 ```
 
-That starts two things, and both are only for you:
+The first one asks what the website is called, and where its admin is if you have one on a server already. The last one starts two things, and both are only for you:
 
 - **The website,** at `http://localhost:4800`. [Open pages follow the code](#see-changes-as-you-make-them).
 - **An admin of its own,** at `http://localhost:4700`, to [edit its content](#edit-it-in-wiblet) and see what its plugins add.
@@ -26,9 +26,7 @@ It’s small, and it already works: a home page, a page of rich text, a blog wit
 
 The two posts are in `posts.json`. The first time you run `npm run dev`, its admin brings them in, only on your computer. That’s because `package.json` has `"wiblet": { "examples": "posts.json" }`, and you can name [a file of your own](moving-a-website.md#bring-many-entries-at-once) there. A website that’s [connected to its Wiblet](#run-the-whole-site-with-its-real-content) gets its real content instead.
 
-### Or clone it
-
-If you have access to the repository `wibletworks/wiblet-starter`, you don’t need Wiblet’s folder. It has the same files. On GitHub, press **Use this template** to make a repository of your own from it, clone that, then run `npm install` and `npm run dev` as above. Change the name in `package.json`.
+### Its commands
 
 | Command | What it does |
 | --- | --- |
@@ -40,7 +38,14 @@ If you have access to the repository `wibletworks/wiblet-starter`, you don’t n
 | `npx wiblet pull` | Copies what’s live again |
 | `npx wiblet media` | Lists the media library, and [adds to it](#use-a-picture-by-name) |
 
-- **`wiblet.tgz` and `wiblet-admin.tgz`** are the website’s own copy of Wiblet and of its admin, because Wiblet isn’t on npm yet. Commit them with the code. Changing Wiblet doesn’t change your website. To give it newer ones, run `npx wiblet update ~/Developer/my-website` in Wiblet’s folder. Without that folder, replace both files with newer ones, such as those in the starter’s repository, and run `npm install ./wiblet.tgz ./wiblet-admin.tgz` and then `npx wiblet update`.
+- **Wiblet and its admin** are two of the packages in `package.json`. The code imports `wiblet`, and `package.json` says that it’s `@wibletworks/wiblet` on npm. `package-lock.json` has the exact version, so commit it. A newer Wiblet never changes your website until you ask for it:
+
+  ```sh
+  npm install wiblet@npm:@wibletworks/wiblet@latest @wiblet/admin@npm:@wibletworks/admin@latest
+  npx wiblet update
+  ```
+
+  Always take both together, and [try it](#go-live) before you push. An older website has `wiblet.tgz` in its folder instead. These two commands move that one to npm as well. Delete both `.tgz` files after that.
 - **`AGENTS.md`** tells a coding agent how the website works, with [Wiblet’s rules](build-it-for-wiblet.md) in a part of their own. Those change with `npx wiblet update`. Add whatever you like around that part, and it stays. The guides come with Wiblet’s package, so an agent can read them there.
 
 ### What stays on your computer
@@ -92,7 +97,7 @@ It keeps its drafts, history and media in the website’s `.wiblet` folder, whic
 
 - **If a port is taken,** Wiblet says what has it and how to stop that. You can also set `WIBLET_ADMIN_PORT` or `WIBLET_SITE_PORT` to another number.
 - **For the website alone,** run `npm run dev -- --no-admin`.
-- **If it says that the website has no admin,** the website is from before it came with one. Run the `npx wiblet update` that it gives you, once.
+- **If it says that the website has no admin,** run the command that it gives you, once.
 
 The admin is a program beside your website and never part of it. A build has nothing of it. It’s under [a licence of its own](https://www.gnu.org/licenses/agpl-3.0.html), which doesn’t change whose website it is.
 

@@ -21,25 +21,17 @@ npm run dev
 
 Then open the admin at <http://localhost:4700> and the website at <http://localhost:4800>. Home shows the words that its code starts with. Visitors to a live website would only see it once you publish it in the admin.
 
-To build a website of your own, in its own folder:
+To build a website of your own, you don’t need this folder:
 
 ```sh
-npx wiblet init ~/Developer/my-website
+npm create wiblet
 ```
 
-It starts with a page, a blog, a form and a plugin that work, to build yours from. It comes with an admin of its own for your computer, so from then on you don’t need this folder to work on it. [Building a website](docs/building-a-website.md) says what to do next, and how to put one on a server.
+It starts with a page, a blog, a form and a plugin that work, to build yours from. It comes with an admin of its own for your computer. [Building a website](docs/building-a-website.md) says what to do next, and how to put one on a server.
 
-### The starter’s own repository
-
-`wibletworks/wiblet-starter` has the same files, for someone who’d rather clone it. They’re made from `packages/wiblet/template` here, so never change them there. After Wiblet changes, fill a clone of it again, look at what changed, and commit and push that:
-
-```sh
-npm run starter -- ../wiblet-starter
-```
+To try a website with the Wiblet that’s in this folder, make one with `npx wiblet init ~/Developer/my-website`. It gets its own copy as two files, and `npx wiblet update ~/Developer/my-website` gives it a newer one.
 
 ### On npm
-
-Wiblet isn’t on npm yet. These three packages have to be, before `npm create wiblet` works for someone else:
 
 | Package | What’s in it | Licence |
 | --- | --- | --- |
@@ -47,20 +39,23 @@ Wiblet isn’t on npm yet. These three packages have to be, before `npm create w
 | `@wibletworks/admin` | The admin for a developer’s own computer, with its source | AGPL-3.0-only |
 | `create-wiblet` | The questions, and the same template | MIT |
 
-This makes them as files in `release`, all with the version you give, and says how to publish them. It publishes nothing itself:
+This makes them as files in `release`, all with the version you give, and says how to publish them. It publishes nothing itself. Before that, the test makes a website with them, on this computer:
 
 ```sh
+node --test test/create.test.ts
 npm run release -- 0.1.0
 ```
 
-A website’s `package.json` then has `"wiblet": "npm:@wibletworks/wiblet@^0.1.0"`, so its code still says `import { definePage } from 'wiblet'`, and `npx wiblet` still works. Nothing in a website or a guide changes with the longer name.
+A website’s `package.json` has `"wiblet": "npm:@wibletworks/wiblet@^0.1.0"`, so its code says `import { definePage } from 'wiblet'`, and `npx wiblet` works. npm doesn’t take `wiblet` itself as a name, because it’s too close to another package’s.
 
-Once they’re published, step 2 of [Getting started](docs/getting-started.md) can begin with this, in place of the template on GitHub:
+A version is for good. npm never takes the same number twice, so a fix is always a new one, for all three.
+
+### The starter’s own repository
+
+`wibletworks/wiblet-starter` has the same files, for a company that would rather start from a repository. They’re made from `packages/wiblet/template` here, so never change them there. After publishing a version, fill a clone of it again, look at what changed, and commit and push that:
 
 ```sh
-npm create wiblet our-website
-cd our-website
-npm install
+npm run starter -- ../wiblet-starter 0.1.0
 ```
 
 ## Guides

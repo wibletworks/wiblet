@@ -606,10 +606,10 @@ There’s nothing to build. The website’s own build turns your TypeScript into
 
 Start that website again, and commit the file, `package.json` and `package-lock.json`. Wiblet [builds from the repository](deploying.md) alone, so a file anywhere else makes the deploy fail.
 
-**To give it a repository of its own,** make a new website for it with `wiblet init`, and take out the other examples. The website around the plugin is then where you try it, and only the plugin’s folder goes in the package.
+**To give it a repository of its own,** make a new website for it with `npm create wiblet`, and take out the other examples. The website around the plugin is then where you try it, and only the plugin’s folder goes in the package.
 
 - **Install the file, not the folder.** npm only links to a folder, so your plugin runs with a second copy of React and Wiblet, and its components fail.
 - **Packages can’t run install scripts** when Wiblet builds a website, so don’t depend on one.
 - **For a new version,** change `version`, run `npm pack` again, and install the new file.
-- **If you publish it to npm,** people should install it at an exact version, with `npm install --save-exact`. Wiblet isn’t on npm yet, so they still need a website that `wiblet init` made.
+- **If you publish it to npm,** people should install it at an exact version, with `npm install --save-exact`. Keep `wiblet` in its `peerDependencies` as it is above. A website has Wiblet under that name already, so npm uses the one that’s there.
 - **Wiblet doesn’t check** which version of it a plugin was made for. Say in your README which settings it needs, what it keeps about visitors, and when you last tried it.

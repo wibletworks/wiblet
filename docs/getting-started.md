@@ -14,24 +14,32 @@ There are four places, and each step says which one it’s about:
 ## 1. What you need
 
 - **Node 24 or newer.** `node --version` says which one you have.
-- **Git, and a GitHub account** that can open `wibletworks/wiblet-starter`.
+- **Git, and somewhere to push the code,** such as GitHub. The admin gets your website from there.
 - **The address of the admin,** such as `https://admin.example.com`, and an account there. An owner makes you one under **Settings**, **People**.
 
-One Wiblet runs one website. In the admin, look under **Settings**, **Repository**. If there’s a repository already, that’s your company’s website: clone that one, run `npm install`, and go on from [step 3](#3-run-it). The first `npm run dev` may open your browser to let your computer copy what’s live. Leave out changing the name in step 4, and all of step 5.
+One Wiblet runs one website. In the admin, look under **Settings**, **Repository**. If there’s a repository already, that’s your company’s website: clone that one, run `npm install`, and go on from [step 3](#3-run-it). The first `npm run dev` may open your browser to let your computer copy what’s live. Leave out step 5.
 
 ## 2. Make the website
 
-On GitHub, open `wibletworks/wiblet-starter`, press **Use this template** and then **Create a new repository**. Give it a name, such as `our-website`, and make it private. Then, with your own name in place of `you`:
+```sh
+npm create wiblet our-website
+```
+
+The first time, npm asks if it may install `create-wiblet`. Then you get two questions:
+
+- **What’s the website called?** The name that visitors see, such as `Our website`. You can change it later.
+- **Where do you open its admin?** Press Enter for now. Step 5 connects the two, once the server has your code.
 
 ```sh
-git clone git@github.com:you/our-website.git
 cd our-website
 npm install
 ```
 
 You should see `added`, a number and `packages`.
 
-**If git says `Permission denied (publickey)`,** your computer has no key on GitHub yet. [GitHub says how to add one](https://docs.github.com/en/authentication/connecting-to-github-with-ssh).
+**If it says that Wiblet needs a newer Node,** install one and start this step again.
+
+**If your company would rather start from a repository,** someone with access to `wibletworks/wiblet-starter` can open that on GitHub, press **Use this template** and clone the result. It has the same files. Change the website’s `name` in `src/site.tsx` and in `package.json`.
 
 ## 3. Run it
 
@@ -64,13 +72,25 @@ Open both. Keep this running, and use another terminal for the other commands. W
 | `src/plugins/subscribers` | An example plugin |
 | `AGENTS.md` | What a coding agent has to know, with Wiblet’s rules |
 
-Change `name` in `src/site.tsx` to your website’s name now. The top of the page says it as soon as you save. Change `name` in `package.json` too, in small letters with hyphens, such as `our-website`, and run `npm install` once more so `package-lock.json` has it as well.
+The name that you gave is `name` in `src/site.tsx`. Change it there and save, and the top of the page says the new one at once.
 
 The guides that this one links to are in `node_modules/wiblet/docs` as well.
 
 ## 5. Connect it to the admin on the server
 
-First the server gets your code. An owner does this once. If that isn’t you, send them the repository’s address and wait for their word.
+First put the code somewhere that the server can reach. On GitHub, make a new repository with nothing in it, and keep it private. Then, in the website’s folder, with your own name in place of `you`:
+
+```sh
+git init -b main
+git add -A
+git commit -m "Start our website"
+git remote add origin git@github.com:you/our-website.git
+git push -u origin main
+```
+
+**If git says `Permission denied (publickey)`,** your computer has no key on GitHub yet. [GitHub says how to add one](https://docs.github.com/en/authentication/connecting-to-github-with-ssh).
+
+Now the server gets that code. An owner does this once. If that isn’t you, send them the repository’s address and wait for their word.
 
 1. Open **Settings**, **Repository** in the admin on the server.
 2. Paste the repository’s address and press **Connect**. For a private one, that’s the kind that starts with `git@github.com:`.
@@ -89,11 +109,11 @@ npx wiblet connect https://admin.example.com
 Your browser asks if this computer may look. Press **Let it in**. You should see this, because nothing is live yet:
 
 ```
-Copied what’s live on My website: 0 pages and entries, 0 pictures.
+Copied what’s live on Our website: 0 pages and entries, 0 pictures.
 Kept what you published on this computer: posts/a-first-post, posts/what-a-post-can-hold.
 ```
 
-It still has the starter’s name, because your new one isn’t pushed yet. The two that it kept are the example posts, which came with `npm run dev` and are only on your computer.
+The two that it kept are the example posts, which came with `npm run dev` and are only on your computer.
 
 **If it says that Wiblet doesn’t have the website’s code yet,** the first build isn’t done. Wait for it, and run that again.
 
@@ -301,7 +321,7 @@ For a plugin of your own, copy the folder and change its `name`. [Writing a plug
 npm run check
 npm run build
 git add -A
-git commit -m "Start our website"
+git commit -m "Add workshops and a page for visitors"
 git push
 ```
 

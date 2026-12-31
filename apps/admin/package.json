@@ -2,8 +2,18 @@
   "name": "@wiblet/admin",
   "version": "0.0.1",
   "private": true,
+  "description": "The admin of a Wiblet website, for its developers’ own computers",
+  "keywords": [
+    "wiblet",
+    "cms",
+    "admin",
+    "mcp"
+  ],
   "license": "AGPL-3.0-only",
   "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.0",
     "lib0": "^0.2.121",

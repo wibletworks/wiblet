@@ -2,6 +2,14 @@
   "name": "wiblet",
   "version": "0.0.1",
   "private": true,
+  "description": "Build a website in React that people and agents can run. The framework, its commands and its guides",
+  "keywords": [
+    "wiblet",
+    "cms",
+    "react",
+    "ssr",
+    "website"
+  ],
   "license": "MIT",
   "type": "module",
   "engines": {

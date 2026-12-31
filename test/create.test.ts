@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpath
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
+import { parseAst } from 'vite'
 import { release } from '../scripts/release.ts'
 import { addPackages, startAlone } from './install.ts'
 
@@ -29,6 +30,15 @@ test('three packages go to npm, in the order that they need each other, each wit
   const [wiblet, admin, starter] = made.map(({ file }, index) => open(file, join(place, `opened-${index}`)))
   assert.deepEqual([wiblet!, admin!, starter!].map((one) => { const { version, license, private: hidden } = about(one); return [version, license, hidden, existsSync(join(one, 'LICENSE'))] }), [['7.8.9', 'MIT', undefined, true], ['7.8.9', 'AGPL-3.0-only', undefined, true], ['7.8.9', 'MIT', undefined, true]])
   assert.ok(existsSync(join(admin!, 'source/src/main.ts')), 'its licence asks for the source')
+  for (const one of [wiblet!, admin!, starter!]) {
+    const { description, publishConfig, devDependencies } = about(one)
+    assert.deepEqual([!!description, publishConfig, devDependencies], [true, { access: 'public' }, undefined])
+    // Nothing goes along that isn't meant to, such as somebody's settings, or a file with a secret.
+    const files = filesIn(one)
+    for (const name of Object.keys(files)) assert.match(name, /^(LICENSE|README\.md|package\.json|(docs|src|template|dist|source)\/.+\.(md|json|js|ts|tsx|css|html|svg|woff2|txt)|template\/gitignore)$/, name)
+    // Whichever Node made them, what comes out is JavaScript.
+    for (const name of Object.keys(files)) if (name.endsWith('.js')) assert.doesNotThrow(() => parseAst(files[name]!), name)
+  }
   assert.deepEqual([about(starter!).dependencies, about(starter!).bin], [undefined, { 'create-wiblet': './src/index.js' }])
   // Somebody else's code would bring a licence of its own.
   assert.deepEqual([...readFileSync(command, 'utf8').matchAll(/^import .* from "(.+)";$/gm)].map(([, from]) => from!).filter((from) => !from.startsWith('node:')), [])
