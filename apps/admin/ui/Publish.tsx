@@ -87,7 +87,7 @@ function WaitingChanges({ deploys, onServer, seeing, go, site }: { deploys: Depl
   if (!now || !latest) return off ? <Notice tone="stop" title="This didn’t load"><p>{off.message}</p></Notice> : <><div className="waiting" aria-busy="true" /><div className="waiting" /></>
 
   const { code, building, changes } = now
-  const { publishing, last, website } = latest
+  const { publishing, last, since, website } = latest
   const byId = new Map(changes.map((one) => [one.id, one]))
   const codeStuck = !!code?.problems?.length
   /** Whoever goes back is in a hurry, and what's being written has nothing to do with it. */
@@ -139,7 +139,8 @@ function WaitingChanges({ deploys, onServer, seeing, go, site }: { deploys: Depl
   }
 
   const trouble = failure && <Notice tone="stop" title="That didn’t work"><p className="said-by">{failure.message}</p></Notice>
-  const undo = last?.canUndo && <Undo last={last} asking={asking} busy={!!busy} ask={setAsking} undo={() => act('undo', call('undo_publish', { publish: last.id }))} />
+  // With a page published since, this would take back something older than the last publish that's named here.
+  const undo = last?.canUndo && !since && <Undo last={last} asking={asking} busy={!!busy} ask={setAsking} undo={() => act('undo', call('undo_publish', { publish: last.id }))} />
   const justDid = !!did && last?.id === did && !last.failed && !last.undone && (!!last.code || last.pages.length > 0)
   const liveCommit = deploys?.builds.find(({ id }) => id === deploys.live.now)
   const home = site?.pages.find((one) => one.path === '/' && one.state !== 'not_published')
@@ -150,7 +151,7 @@ function WaitingChanges({ deploys, onServer, seeing, go, site }: { deploys: Depl
         <p className="shown-now"><span className="state" data-state={website.on ? 'live' : 'failed'}>{website.on ? 'Live now' : 'Not answering'}</span><a className="path" href={website.url} target="_blank" rel="noreferrer">{website.url.replace(/^https?:\/\//, '')}</a></p>
         {home && website.on && <Picture page={home.id} live stamp={`${last?.id} ${last?.undone?.at} ${website.codeVersion}`} url={website.url} to={website.url} label="Open the live website" tall={320} out />}
         <dl className="facts">
-          {last && <Fact name="Last publish">{last.undone ? <>{last.undone.by} undid the last publish, {ago(last.undone.at)}</> : last.failed ? <>It didn’t work, {ago(last.at)}</> : <>{last.by} published {goneLive(last)}, <span title={exactly(last.at)}>{ago(last.at)}</span></>}</Fact>}
+          {since ? <Fact name="Last publish">{since.by} published {since.title}, <span title={exactly(since.at)}>{ago(since.at)}</span></Fact> : last && <Fact name="Last publish">{last.undone ? <>{last.undone.by} undid the last publish, {ago(last.undone.at)}</> : last.failed ? <>It didn’t work, {ago(last.at)}</> : <>{last.by} published {goneLive(last)}, <span title={exactly(last.at)}>{ago(last.at)}</span></>}</Fact>}
           {liveCommit && <Fact name="Code"><a href={commitPath(liveCommit)}>{words(liveCommit)}</a> <Sha of={liveCommit.commit} /></Fact>}
         </dl>
       </div>}

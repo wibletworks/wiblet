@@ -134,3 +134,17 @@ test('open screens hear about a change at once, and other websites hear nothing'
   assert.equal(await heard, '{"type":"changed"}')
   await assert.rejects(new Promise((done, failed) => listen('https://elsewhere.example').once('open', done).once('error', failed)), /403/)
 })
+
+test('the last publish is one from the editor too', async (t) => {
+  const it = await install(t)
+  const ask = async (name: string, input: object = {}) => (await it.call(name, input)).body
+  assert.equal((await ask('waiting_changes')).since, undefined)
+  const { revision } = await ask('save_draft', { page: 'home', revision: 0, changes: { heading: 'From Publish' } })
+  let now = await ask('publish_changes', { pages: [{ page: 'home', revision }] })
+  while (now.publishing) now = await ask('waiting_changes')
+  assert.deepEqual([now.last.pages.map(({ id }: any) => id), now.since], [['home'], undefined])
+  const again = await ask('save_draft', { page: 'home', revision, changes: { heading: 'From its editor' } })
+  await ask('publish_page', { page: 'home', revision: again.revision })
+  const { since, last } = await ask('waiting_changes')
+  assert.deepEqual([since.id, since.title, since.by, since.at > last.at], ['home', 'Home', 'You', true])
+})

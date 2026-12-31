@@ -103,7 +103,7 @@ test('the website starts again with a new secret, and keeps the old one if it do
   await website.publish('home', { version: '1', publishedAt: new Date().toISOString(), by: 'Jo', content: { heading: 'Hello', intro: 'Hi', photo: { id: '', alt: '' }, steps: [], seo_title: '', seo_description: '', seo_picture: { id: '', alt: '' }, seo_hidden: false } })
   assert.equal(await page(), 'A shop with a key of 9')
   const { site: about } = await website.describe()
-  assert.deepEqual(about.settings, [{ name: 'SHOP_KEY', label: 'the shop’s key', set: true }, { name: 'SHOP_NAME', label: 'what the shop is called', optional: true, set: false }])
+  assert.deepEqual(about.settings, [{ name: 'SHOP_KEY', label: 'the shop’s key', set: true }, { name: 'SHOP_NAME', label: 'what the shop is called', optional: true, plain: true, set: false }])
 
   // Nobody waits while it changes, and nothing says what it is.
   let failed = 0
@@ -230,17 +230,17 @@ test('an owner sets one for test and another for live, and nobody else can', asy
 })
 
 /** A small website that runs from its code, with an admin. */
-async function atHome(t: TestContext, dotEnv?: string) {
+async function atHome(t: TestContext, dotEnv?: string, more = (code: string) => code) {
   const root = folder(t)
   mkdirSync(join(root, 'src'))
   symlinkSync(join(import.meta.dirname, '../node_modules'), join(root, 'node_modules'))
   writeFileSync(join(root, 'package.json'), '{"name":"shop","type":"module"}')
-  writeFileSync(join(root, 'src/site.tsx'), `import { definePage, defineSite, field } from 'wiblet'
+  writeFileSync(join(root, 'src/site.tsx'), more(`import { definePage, defineSite, field } from 'wiblet'
 import { shop } from './shop.ts'
 const settings = { SHOP_KEY: { label: 'the shop’s key' }, SHOP_CITY: { label: 'where it is', optional: true, public: true } }
 const page = definePage({ title: 'Home', path: '/', fields: { title: field.text({ label: 'Title' }) }, start: { title: 'Hello' }, component: ({ content }) => <h1>{content.title} {shop} {process.env.SHOP_CITY ?? 'nowhere'}</h1> })
 export default defineSite({ name: 'Shop', layout: ({ children }) => <html><head><title>Shop</title></head><body>{children}</body></html>, pages: { home: page }, settings })
-`)
+`))
   // It's read as the code starts, and not when a page is drawn.
   writeFileSync(join(root, 'src/shop.ts'), `const key = process.env.SHOP_KEY
 if (key === 'bad-key-12345') throw new Error('The shop said no to ' + key)
@@ -326,4 +326,49 @@ test('a .env still works and wins, and taking a line out of it works at once', a
   await site.stop()
   assert.deepEqual([process.env.SHOP_KEY, process.env.WIBLET_SOMETHING, process.env.SHOP_CITY], [undefined, undefined, 'Sydney'])
   await it.admin.stop()
+})
+
+test('a plugin’s keys and settings are its own, on its page and for agents', async (t) => {
+  // The website's code uses the email key too, and one plugin says that another's number is a secret.
+  const { it, root, page } = await atHome(t, 'POSTHOG_PROJECT_ID=4321\n', (code) => `import { email } from 'wiblet/email'
+import { posthog } from 'wiblet/posthog'
+${code.replace('settings })', "settings: { ...settings, RESEND_API_KEY: { label: 'the same key' } }, plugins: [email({ from: 'hello@example.com' }), posthog({ region: 'eu' })] })")}`)
+  const list = async (plugin?: string, headers = {}) => (await it.call('list_plugin_settings', plugin ? { plugin } : {}, headers)).body
+  const all = await list()
+  assert.deepEqual(all.plugins.map(({ plugin, added, settings }: any) => [plugin, added, settings.map(({ name }: any) => name)]), [['google-search', false, ['GOOGLE_SEARCH_KEY']], ['email', true, ['RESEND_API_KEY']], ['posthog', true, ['POSTHOG_PROJECT_KEY', 'POSTHOG_PERSONAL_KEY', 'POSTHOG_PROJECT_ID']]].sort((a: any, b: any) => all.plugins.findIndex(({ plugin }: any) => plugin === a[0]) - all.plugins.findIndex(({ plugin }: any) => plugin === b[0])))
+  const [resend] = (await list('email')).plugins[0].settings
+  assert.deepEqual([resend.title, resend.link, resend.for, resend.plain, resend.live], ['Resend API key', 'https://resend.com/api-keys', ['The website’s code', 'Email'], undefined, {}])
+  // Secrets only has what the code asks for by itself, and says where the shared one is.
+  const secrets = async () => (await it.call('list_secrets')).body
+  assert.deepEqual([(await secrets()).secrets.map(({ name }: any) => name), (await secrets()).elsewhere], [['SHOP_KEY', 'SHOP_CITY'], [{ name: 'RESEND_API_KEY', plugin: 'email', title: 'Email' }]])
+
+  const change = (input: object, headers = {}) => it.call('change_plugin_setting', { where: 'live', ...input }, headers)
+  const set = await change({ plugin: 'email', name: 'RESEND_API_KEY', value: 're_not_for_anyone' })
+  assert.deepEqual([set.status, set.body.plugins[0].settings[0].live.from, set.body.plugins[0].settings[0].says], [200, 'admin', undefined])
+  assert.equal((await change({ plugin: 'email', name: 'SHOP_KEY', value: 'x' })).body.message, 'Email has no setting called SHOP_KEY. list_plugin_settings has the ones there are.')
+  assert.equal((await change({ plugin: 'shop', name: 'SHOP_KEY', value: 'x' })).status, 404)
+  // One can be there before the plugin is, and it isn't among the code's.
+  assert.equal((await change({ plugin: 'google-search', name: 'GOOGLE_SEARCH_KEY', value: '{"type":"service_account"}' })).body.plugins[0].settings[0].live.from, 'admin')
+  assert.ok(!JSON.stringify((await secrets()).secrets).includes('GOOGLE'))
+
+  // What isn't a secret can be read, and .env still wins.
+  const number = async (headers = {}) => (await list('posthog', headers)).plugins[0].settings[2]
+  assert.deepEqual([(await number()).plain, (await number()).says, (await number()).live.in], [true, { live: '4321' }, '.env'])
+  assert.match((await change({ plugin: 'posthog', name: 'POSTHOG_PROJECT_ID', value: '99' })).body.message, /\.env/)
+  const agentOf = async (level: string) => ({ authorization: `Bearer ${(await it.call('agents', { name: `A ${level} agent`, level })).body.token}` })
+  const [reader, publisher] = [await agentOf('read'), await agentOf('publish')]
+  assert.equal((await number(reader)).says.live, '4321')
+  assert.equal((await change({ plugin: 'posthog', name: 'POSTHOG_PROJECT_KEY', value: 'phc_theirs' }, reader)).status, 403)
+  const theirs = await change({ plugin: 'posthog', name: 'POSTHOG_PROJECT_KEY', value: 'phc_theirs' }, publisher)
+  assert.deepEqual([theirs.status, theirs.body.plugins[0].settings[0].says.live], [200, 'phc_theirs'])
+  // A key never reaches one, and it can't set or remove one.
+  for (const [plugin, name] of [['email', 'RESEND_API_KEY'], ['posthog', 'POSTHOG_PERSONAL_KEY']]) for (const value of ['mine', null]) {
+    const no = await change({ plugin, name, value }, publisher)
+    assert.deepEqual([no.status, /is a key, and an agent never handles one/.test(no.body.message)], [403, true])
+  }
+  const told = JSON.stringify([await list(undefined, publisher), (await it.call('list_secrets', {}, publisher)).body, (await it.call('list_pages', {}, publisher)).body])
+  assert.ok(told.includes('phc_theirs') && !told.includes('re_not_for') && !told.includes('service_account'))
+  assert.ok(await page())
+  assert.ok(!everything(join(root, '.wiblet')).includes('re_not_for'))
+  assert.equal((await change({ plugin: 'email', name: 'RESEND_API_KEY', value: null })).body.plugins[0].settings[0].live.from, undefined)
 })

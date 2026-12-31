@@ -99,7 +99,7 @@ That happens in a process of its own, with limits on its time and memory. The co
 
 ### Pages that need one of the website’s settings
 
-Some code can’t draw a page without a setting, such as a shop’s address. Wiblet never copies the live website’s to the admin’s server, so give each one a test value on [the Secrets screen](plugins.md#settings-and-secrets). Drafts are drawn with it, publishes are tried with it, and the draft website runs with it.
+Some code can’t draw a page without a setting, such as a shop’s address. Wiblet never copies the live website’s to the admin’s server, so give each one a test value for the draft website, [on its plugin’s page or under Secrets](plugins.md#settings-and-secrets). Drafts are drawn with it, publishes are tried with it, and the draft website runs with it.
 
 **Without a test value, you can still publish the page.** The live website draws just that page itself first, with its own settings. If that fails, nothing is published. This finds errors, but not a page that never finishes, because the live website can’t stop itself. You can’t see drafts of it until it has one.
 
@@ -138,7 +138,7 @@ The files stay where they are, so an answer that’s deleted later is still in t
 
 ## Settings
 
-The website’s container takes `WIBLET_SITE_KEY`, `WIBLET_SITE_ADDRESS`, `WIBLET_DATABASE_URL`, `WIBLET_DATA`, `HOST` and `PORT`. What your own code and plugins need goes [under Secrets in the admin](plugins.md#settings-and-secrets), or in `website.env` beside `compose.yaml`. The draft website only gets [its test values](#pages-that-need-one-of-the-websites-settings).
+The website’s container takes `WIBLET_SITE_KEY`, `WIBLET_SITE_ADDRESS`, `WIBLET_DATABASE_URL`, `WIBLET_DATA`, `HOST` and `PORT`. What your own code and plugins need goes [in the admin’s Settings](plugins.md#settings-and-secrets), or in `website.env` beside `compose.yaml`. The draft website only gets [its test values](#pages-that-need-one-of-the-websites-settings).
 
 `WIBLET_SITE_ADDRESS` is the address the sitemap and each page’s canonical link point at. Give it before the website goes live: until it has one, the website leaves those out rather than taking the address from the `Host` a request carries, so no one can point your pages at another domain.
 

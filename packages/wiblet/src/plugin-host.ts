@@ -28,7 +28,13 @@ function isFromElsewhere({ method, headers }: IncomingMessage) {
   return !!origin && (!URL.canParse(origin) || new URL(origin).host !== headers.host)
 }
 
-export const describeSettings = (settings: Settings = {}, env: NodeJS.ProcessEnv): SettingDescription[] => Object.entries(settings).map(([name, { label, optional }]) => ({ name, label, ...(optional && { optional }), set: !!env[name]?.trim() }))
+/** The names that anything on the website keeps secret. One that two of them use is only as open as the stricter one says. */
+const keptSecret = (site: Site) => new Set([site.settings, ...(site.plugins ?? []).map((one) => one.settings)].flatMap((all) => Object.entries(all ?? {}).filter(([, one]) => !one.plain && !one.public).map(([name]) => name)))
+export const describeSettings = (settings: Settings = {}, env: NodeJS.ProcessEnv, site: Site): SettingDescription[] => Object.entries(settings).map(([name, { label, title, find, link, optional }]) => {
+  const plain = !keptSecret(site).has(name)
+  const value = env[name]?.trim()
+  return { name, label, ...(title && { title }), ...(find && { find }), ...(link && { link }), ...(optional && { optional }), ...(plain && { plain: true, ...(value && { value }) }), set: !!value }
+})
 
 /** What a plugin gives for a dashboard, cut to a page's worth. The admin draws it as it is, so anything else is trouble here and not there. */
 function asPromised(gives: keyof Gives, answer: Partial<Gives['number'] & Gives['days'] & Gives['rows']>) {
@@ -84,7 +90,7 @@ export function openPlugins({ database, env, mode, address, pages, content, page
       name: one.name, title: one.title, ...(one.about && { about: one.about }), screens: Object.keys(one.screens ?? {}) as ScreenPlace[], ...(one.pages && { pages: Object.entries(one.pages).map(([name, { title, inside }]) => ({ name, title, ...(inside && { inside }) })) }),
       tools: Object.fromEntries(Object.entries(one.tools ?? {}).map(([name, { run: _, ...tool }]) => [name, tool])),
       ...(one.data && { data: Object.fromEntries(Object.entries(one.data).map(([name, { run: _, ...data }]) => [name, data])) }),
-      settings: describeSettings(one.settings, env),
+      settings: describeSettings(one.settings, env, site),
       ...(one.reads?.length && { reads: one.reads }),
     })),
     /** What the admin asks a plugin for. */
