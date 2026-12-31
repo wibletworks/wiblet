@@ -166,7 +166,7 @@ test('people are invited, show by name, and can be removed', async (t) => {
 interface Account { sub: string; email?: string; email_verified?: boolean; name?: string }
 /** A real provider, where whoever comes is signed in as whoever this says. */
 async function startProvider(t: TestContext, back: string) {
-  const as: { now: Account | undefined } = { now: undefined }
+  const as: { now: Account | undefined; /** The kinds of key that it says it signs with. */ keys?: string[]; } = { now: undefined }
   const known = new Map<string, Account>()
   const server = createServer((request, response) => void answer(request, response))
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
@@ -187,6 +187,11 @@ async function startProvider(t: TestContext, back: string) {
   console.info = info
   const callback = provider.callback()
   async function answer(request: Parameters<typeof callback>[0], response: Parameters<typeof callback>[1]) {
+    if (as.keys && request.url === '/.well-known/openid-configuration') {
+      const about = await (await fetch(`${issuer}/.well-known/oauth-authorization-server`)).json() as object
+      response.setHeader('content-type', 'application/json')
+      return void response.end(JSON.stringify({ ...about, id_token_signing_alg_values_supported: as.keys }))
+    }
     if (!request.url!.startsWith('/interaction/')) return callback(request, response)
     if (!as.now) return provider.interactionFinished(request, response, { error: 'access_denied' })
     const { sub } = as.now
@@ -314,4 +319,65 @@ test('one that was set up when people needed an invite stays that way until an o
   assert.equal((await (await sam.go('/api/sign_in_settings')).json() as any).provider.everyone, false)
   assert.equal((await sam.post('sign_in_settings', { everyone: true })).body.provider.everyone, true)
   assert.equal((await browser(it).elsewhere()).me.name, 'kim')
+})
+
+test('a provider that changes its kind of key lets people in again', async (t) => {
+  const it = await install(t)
+  const sam = await owner(it)
+  const { back } = (await (await sam.go('/api/sign_in_settings')).json()) as any
+  const { issuer, as } = await startProvider(t, back)
+  const setting = { name: 'Authentik', issuer, clientId: 'wiblet', clientSecret: 'a-secret-for-tests' }
+  as.now = { sub: 'kim', email: 'kim@example.com' }
+  as.keys = ['ES256']
+  assert.equal((await sam.post('sign_in_settings', setting)).status, 200)
+  assert.match((await browser(it).elsewhere()).problem, /didn’t work/, 'it signs with another kind than it says')
+
+  // Wiblet has heard about the old kind. The first one to come back finds out, and the next is in.
+  assert.equal((await browser(it).post('elsewhere')).status, 200)
+  as.keys = undefined
+  assert.match((await browser(it).elsewhere()).problem, /Try once more/)
+  assert.equal((await browser(it).elsewhere()).me.name, 'kim')
+
+  // Saving it again is enough too.
+  as.keys = ['ES256']
+  await sam.post('sign_in_settings', setting)
+  assert.equal((await browser(it).post('elsewhere')).status, 200)
+  as.keys = undefined
+  await sam.post('sign_in_settings', setting)
+  assert.equal((await browser(it).elsewhere()).me.name, 'kim')
+})
+
+test('what can’t work isn’t saved, and a / at the end doesn’t matter', async (t) => {
+  const it = await install(t)
+  const sam = await owner(it)
+  // It answers at the exact address only, as Keycloak does, and takes one secret.
+  let refusal: { status: number; error?: string; challenge?: string } = { status: 401, error: 'invalid_client' }
+  let wrongCode: typeof refusal = { status: 400, error: 'invalid_grant' }
+  const server = createServer(async (request, response) => {
+    let body = ''
+    for await (const part of request) body += part
+    response.setHeader('content-type', 'application/json')
+    if (request.url === '/realms/wiblet/.well-known/openid-configuration') return void response.end(JSON.stringify({ issuer, authorization_endpoint: `${issuer}/auth`, token_endpoint: `${issuer}/token`, jwks_uri: `${issuer}/keys` }))
+    if (request.url !== '/realms/wiblet/token') return void response.writeHead(404).end('{}')
+    const { status, error, challenge } = new URLSearchParams(body).get('client_secret') === 'the-right-one' ? wrongCode : refusal
+    if (challenge) response.setHeader('www-authenticate', challenge)
+    response.writeHead(status).end(JSON.stringify({ error }))
+  })
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
+  t.after(() => { server.closeAllConnections(); server.close() })
+  const issuer = `http://localhost:${(server.address() as { port: number }).port}/realms/wiblet`
+  const setting = { name: 'Keycloak', issuer: `${issuer}/`, clientId: 'wiblet', clientSecret: 'the-right-one' }
+
+  for (refusal of [{ status: 401, error: 'invalid_client' }, { status: 401, error: 'unauthorized_client' }, { status: 401, error: 'invalid_client', challenge: 'Basic realm="wiblet"' }, { status: 401, challenge: 'Basic realm="wiblet"' }, { status: 401, challenge: 'Bearer realm="wiblet", error="invalid_client"' }]) {
+    const wrong = await sam.post('sign_in_settings', { ...setting, clientSecret: 'a-wrong-one' })
+    assert.deepEqual([wrong.status, /Keycloak doesn’t take that client ID/.test(wrong.body.message)], [422, true], JSON.stringify(refusal))
+  }
+  for (const all of ['common', 'organizations', 'Common', 'consumers', '9188040d-6c67-4c5b-b112-36a304b66dad']) assert.match((await sam.post('sign_in_settings', { ...setting, issuer: `https://login.microsoftonline.com/${all}/v2.0` })).body.message, /tenant ID/)
+  assert.equal((await (await sam.go('/api/sign_in_settings')).json() as any).provider, undefined, 'none of them was saved')
+
+  assert.equal((await sam.post('sign_in_settings', setting)).body.provider.issuer, issuer)
+  assert.equal((await sam.post('sign_in_settings', { ...setting, issuer })).body.provider.issuer, issuer)
+  // GitLab sends a challenge about the code too, and that says nothing against the secret.
+  for (wrongCode of [{ status: 400, error: 'invalid_grant', challenge: 'Bearer realm="wiblet", error="invalid_grant"' }, { status: 401, error: 'invalid_grant', challenge: 'Bearer realm="wiblet", error="invalid_grant"' }, { status: 401, error: 'invalid_grant', challenge: 'Basic realm="wiblet"' }])
+    assert.equal((await sam.post('sign_in_settings', setting)).status, 200, JSON.stringify(wrongCode))
 })
