@@ -1,5 +1,6 @@
 // Reads a website's code well enough to say which component a change is in, and which elements on the page came from there. slips.ts looks for mistakes with it.
-import { basename } from 'node:path'
+import { existsSync, readdirSync } from 'node:fs'
+import { basename, join, relative } from 'node:path'
 import { parseAst } from 'vite'
 
 /** What was changed: its name, for people, and where each of its elements starts in the code, as the elements on the page have it. */
@@ -16,6 +17,11 @@ function visit(node: Node, look: (node: Node, above: Node[]) => boolean | void, 
   const inside = [...above, node]
   for (const value of Object.values(node)) for (const one of Array.isArray(value) ? value : [value]) if (isNode(one)) visit(one, look, inside)
 }
+
+/** The files of a website's code, and what each is called from its folder. */
+export const isCode = (file: string) => /\.[jt]sx?$/.test(file)
+export const codeIn = (root: string) => (existsSync(join(root, 'src')) ? readdirSync(join(root, 'src'), { recursive: true, withFileTypes: true }).filter((one) => one.isFile() && isCode(one.name)).map((one) => join(one.parentPath, one.name)) : [])
+export const nameIn = (root: string, file: string) => relative(root, file).replaceAll('\\', '/')
 
 /** Some code as a tree, or nothing while it can't be read, such as when it's half written. */
 export function parse(code: string): Node | undefined { try { return parseAst(code, { lang: 'tsx' }) as unknown as Node } catch { return undefined } }

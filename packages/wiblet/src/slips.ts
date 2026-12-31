@@ -1,7 +1,6 @@
 // Reads a website's code for a few things that work, but that leave people or agents out. It only says so, and never stops anything. The guide “Build it so Wiblet can use it” has the reasons.
 import { readFileSync } from 'node:fs'
-import { findAll, parse, placeIn, type Node } from './code.ts'
-import { codeIn, nameIn } from './dev.ts'
+import { codeIn, findAll, nameIn, parse, placeIn, type Node } from './code.ts'
 
 export interface Slip { file: string; line: number; message: string }
 
