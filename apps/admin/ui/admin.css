@@ -457,7 +457,6 @@ dt { color: var(--soft); }
 
 .toggle { display: grid; grid-template-columns: auto 1fr; gap: 0 10px; align-items: center; }
 .field.toggle > input { width: 18px; min-height: 18px; height: 18px; margin: 0; accent-color: var(--action); }
-.toggle .help { grid-column: 2; }
 .pushed { max-width: 70ch; }
 .pushed + .pushed { margin-top: 12px; }
 .toggle :is(.help, .sure) { grid-column: 2; }

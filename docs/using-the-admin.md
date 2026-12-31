@@ -149,6 +149,8 @@ Redirects, moving a post, taking something down and deleting it work at once, so
 - **Review and publish,** once it’s in Wiblet and not live yet.
 - **Try it again,** if it didn’t build. The end of what it said is there too, with a button that copies it for an agent. Wiblet and the live website keep the one from before.
 
+An owner can also [have new commits come in, and go live, by themselves](deploying.md#have-new-commits-come-in-by-themselves). If one stays because it isn’t safe with nobody looking, **Publish** says why.
+
 **Where things are**, beside it, shows which commit git, Wiblet and the live website each have.
 
 The earlier commits are in a table below. Press one to see the files it changed in the website’s folder, the pages whose own file is among them, and how its build went. **Go back to this** has Wiblet go to an older one. **Bring in only up to here** leaves the newer ones for later.

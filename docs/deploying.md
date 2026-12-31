@@ -60,7 +60,7 @@ Commit `package-lock.json`, because Wiblet installs exactly what’s in it.
 
 ## Push, bring it in, publish it
 
-1. **Push to the branch.** Wiblet looks for new commits every minute, and **Commits**, under **Publish**, lists them, marked **New**. Nothing else changes. Only the very first commit comes in by itself, when you connect the repository.
+1. **Push to the branch.** Wiblet looks for new commits every minute, and **Commits**, under **Publish**, lists them, marked **New**. Nothing else changes, unless an owner has [new commits come in by themselves](#have-new-commits-come-in-by-themselves). The very first one always does, when you connect the repository.
 2. **Bring one in.** Press **Bring in** beside a commit. If Wiblet has built it before, it says first which pages and fields the admin would gain or lose, and it’s there in seconds. Otherwise it’s built first: Wiblet installs the packages and runs `npm run build`. If that fails, the screen shows what it said, and everything stays as it was.
 3. **Open the draft website** from the bottom of the menu. It always shows exactly what’s in the admin: the same commit, what’s published, and each draft as if it were published too, a second or two after someone changes it. A label in the corner says **Draft website**, and whether the page itself has a draft. It’s private: the link lets your browser in for a week, and search engines are told to stay out. When someone is removed from Wiblet, everybody’s browser has to be let in again. If the code fails on something that’s live, the screen says which page. It doesn’t say so for a draft.
 4. **Publish.** The **Publish** screen compares what’s in Wiblet with what’s live: the code, with its commits and what it does to the pages, and every page that has changes. One button puts all of it live, new code and its new pages in the same moment, and one undo takes all of it back. The first time, that’s the whole website at once. The code isn’t built again, so what you looked at is what visitors get. [More about publishing](using-the-admin.md#publish-everything-at-once).
@@ -68,6 +68,32 @@ Commit `package-lock.json`, because Wiblet installs exactly what’s in it.
 **Code that takes pages off the live website** says so before anything happens. When visitors would get “not found” at addresses that work now, the commit’s own page and **Publish** list every one of them, and publishing takes a second press. If a page that’s waiting has the same address, such as a guide that moved from the code into a collection, tick it as well and the address stays. An address with a redirect isn’t counted. Agents and the API are told the same, and have to say how many pages go with `takes_off`.
 
 An agent can do all of this too, except connect a repository, and so can your own programs over [the API](using-the-api.md). It can also read the website’s code there, as can anyone who’s signed in to Wiblet, so keep passwords out of the repository. Publishing needs an agent that may publish.
+
+## Have new commits come in by themselves
+
+Under **Settings**, **Repository**, an owner can turn on two things for a push to the branch. Both are off until then.
+
+- **Bring the new commit in by itself** does what **Bring it in** does, within a minute or so of the push. The admin and the draft website go along with the code. Visitors see nothing of it.
+- **Put its code live too** publishes that code once it’s in. It needs the first one.
+
+**Only the code goes live, never a draft.** Every change that nobody has published stays a draft, on the same page too, and visitors keep the words that people wrote and published. Where the code has new words for something that someone changed, theirs stay and [the choice waits](building-a-website.md#when-both-have-something-to-say).
+
+**If it isn’t safe with nobody looking, it stays.** The live website is as it was, and **Publish** has the commit with the reason, for someone to publish or not. That’s when:
+
+- it doesn’t build, or a page fails with it
+- visitors would lose something: a page, a collection, a field with words in it, or commits that aren’t on the branch any more
+- visitors would see something empty: a new page or collection that nobody has published, or a new field with nothing in it, or whose words are still a draft
+- nothing has been live yet, because the first time is yours
+
+Good to know:
+
+- **Several pushes close together:** only the newest goes live. It never goes while someone is publishing.
+- **It stops when you go back.** Bring in another commit than the newest, or undo a publish with code in it, and both are paused. Wiblet doesn’t go past what you chose until an owner turns them on again, on the same screen.
+- **Undo works as always.** **Publish** and **Went live before** say what went live by itself, and from whose commit.
+- **A commit that doesn’t change the website,** such as one with only a readme in it, comes in and nothing goes live.
+- **What’s already waiting when you turn it on** stays there. It goes along with the next push, or when someone publishes it.
+
+Agents and scripts can see how both are set, in `itself` from `deploys`. Only an owner can change them.
 
 ## Go back to an older commit
 
@@ -156,5 +182,5 @@ It takes `WIBLET_TEST_ADDRESS`, `WIBLET_TEST_DATABASE_URL` and `WIBLET_TEST_PORT
 
 ## What isn’t here yet
 
-- Wiblet looks for commits by itself. There’s no address for GitHub to tell it about one.
+- Wiblet looks for commits every minute. There’s no address for GitHub to tell it about one.
 - There’s one draft website, for one branch.
