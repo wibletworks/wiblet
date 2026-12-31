@@ -284,7 +284,7 @@ function Bar({ at, pane, beside, left, children }: { at: Place; pane: { width: n
   useLayoutEffect(() => { const { offsetWidth: wide = 0, offsetHeight: high = 0 } = bar.current ?? {}; if (wide !== width || high !== height) setSize({ width: wide, height: high }) })
   // Over it if there's room, or under it.
   const top = beside ? at.top + (at.height - height) / 2 : at.top - height - 10 >= 4 ? at.top - height - 10 : at.top + at.height + 10
-  return <div className="bar" ref={bar} onBlur={left} style={{ top: Math.max(4, Math.min(top, pane.height - height - 4)), left: Math.max(4, Math.min(beside ? at.left + 14 : at.left + at.width / 2 - width / 2, pane.width - width - 4)) }}>{children}</div>
+  return <div className="words-bar" ref={bar} onBlur={left} style={{ top: Math.max(4, Math.min(top, pane.height - height - 4)), left: Math.max(4, Math.min(beside ? at.left + 14 : at.left + at.width / 2 - width / 2, pane.width - width - 4)) }}>{children}</div>
 }
 
 const POP = 340

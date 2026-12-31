@@ -544,14 +544,14 @@ test('someone writes rich text on the page, with an agent and someone else in it
 
   // The bar shows for what's selected, and the words change on the page, in the form and in the draft.
   await select('two')
-  assert.ok(await screen.until('the bar', () => screen.document.querySelector('.bar [role=toolbar]')))
-  const bar = (label: string) => screen.until(label, () => screen.document.querySelector<HTMLButtonElement>(`.bar button[aria-label^="${label}"]`))
+  assert.ok(await screen.until('the bar', () => screen.document.querySelector('.words-bar [role=toolbar]')))
+  const bar = (label: string) => screen.until(label, () => screen.document.querySelector<HTMLButtonElement>(`.words-bar button[aria-label^="${label}"]`))
   ;(await bar('Bold')).click()
   await saved('One **two**\n\n- Three')
   await screen.until('pressed', async () => (await bar('Bold')).getAttribute('aria-pressed') === 'true')
   ;(await bar('Link')).click()
-  await screen.until('where to', () => screen.document.querySelector<HTMLInputElement>('.bar input'))
-  const link = screen.document.querySelector<HTMLInputElement>('.bar input')!
+  await screen.until('where to', () => screen.document.querySelector<HTMLInputElement>('.words-bar input'))
+  const link = screen.document.querySelector<HTMLInputElement>('.words-bar input')!
   Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!.call(link, 'example.org')
   link.dispatchEvent(new window.Event('input', { bubbles: true }))
   await new Promise((done) => setTimeout(done, 50))

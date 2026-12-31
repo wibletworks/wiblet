@@ -127,19 +127,22 @@ import { Form } from 'wiblet/forms'
 
 It’s kept in [the website’s database](deploying.md#the-websites-database). It stays through new builds, and through going back to an older one. **[Back it up](backups.md).** It’s the only place these are.
 
-In the admin, **Forms** lists every form in the website’s code, with the last 30 days and who gets an email. **Newest answers** has what came in last, whichever form it’s from. With only one form, it opens on that form. A form has:
+In the admin, **Forms** lists every form in the website’s code, with the last 30 days and who gets an email. **Newest answers** has what came in last, whichever form it’s from. With only one form, it opens on that form. If two forms have the same title, each has its name from the code beside it, there and in the subject of its emails. A form has:
 
 - **Answers:** what people wrote, as mail is read. The list is on the left, and all of one answer is on the right. Reply by email, delete it, or say whether it’s spam. **Download a spreadsheet** gives a CSV file.
 - **Results:** how many came each day, how often each choice was picked, and which pages they came from.
 - **Emails:** who hears about each answer.
 - **The form:** what it asks and where it is.
 
-A page that people have sent a form from also says so in its editor. Agents get the same with `forms_list_forms`, `forms_results` and `forms_list_answers`.
+A page’s editor lists the forms that are on it. Agents get the same with `forms_list_forms`, `forms_results` and `forms_list_answers`.
 
 - **Spam:** what a machine probably sent goes in its own list, so nothing real is lost. A form also stops for a moment if more than 30 arrive in a minute.
+- **A form that’s taken out of the code** stays in the list while it has answers, so you can still read, download and delete them. Nobody can send it any more. If it comes back under the same name, its answers are in place again.
 - **Deleting old ones:** `forms({ forms, keepDays: 180 })` does that by itself. Without it, they stay until someone deletes them.
 - **They’re personal.** Anyone who can sign in to the admin can read them. An agent that was only let in to look can’t.
 - **On the draft website and on your own computer,** answers stay there, apart from the real ones. The admin shows the ones from the live website.
+
+A form can be on several pages, and **Results** says how many came from each. A page can have several forms. For two forms that ask the same, call `defineForm` twice: one form can’t have two names.
 
 Forms can’t take files yet.
 

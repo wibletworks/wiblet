@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createElement } from 'react'
+import { definePage, defineSite } from 'wiblet'
 import { email } from 'wiblet/email'
 import { defineForm, Form, forms } from 'wiblet/forms'
 import { openWebsite, serve } from './website.ts'
@@ -108,4 +109,73 @@ test('an owner changes who hears about a form and who emails come from, and nobo
   const back = await sent()
   assert.deepEqual([back.to, back.from], [['office@harbour.example'], 'The Harbour <hello@harbour.example>'])
   assert.match(await see('forms', 'emails', { owner: true, params: { form: 'quiet' } }), /Nobody\. The answers wait here/)
+})
+
+test('several forms keep apart: on one page, on two pages, with the same title, and after one is taken out of the code', async (t) => {
+  const got: any[] = []
+  const resend = await serve(t, async (request, response) => { let body = ''; for await (const one of request) body += one; got.push(JSON.parse(body)); response.writeHead(200, { 'content-type': 'application/json' }).end('{"id":"1"}') })
+  const ask = (title: string, notify: string) => defineForm({ title, notify, fields: { name: { kind: 'text', label: 'Name' }, email: { kind: 'email', label: 'Email' }, message: { kind: 'longText', label: 'Message' } } })
+  const make = (withHire: boolean) => {
+    const [contact, hire] = [ask('Contact', 'office@harbour.example'), ask('Contact', 'hire@harbour.example')]
+    const both = () => createElement('main', null, createElement(Form, { form: contact }), withHire && createElement(Form, { form: hire }))
+    return defineSite({ name: 'The Harbour', layout: ({ children }) => createElement('html', null, createElement('head'), createElement('body', null, children)), pages: { home: definePage({ title: 'Home', path: '/', component: both }), about: definePage({ title: 'About', path: '/about', component: () => createElement(Form, { form: contact }) }) }, plugins: [forms({ forms: { contact, ...(withHire && { stageHire: hire }) } }), email({ from: 'The Harbour <hello@harbour.example>', api: resend })] })
+  }
+  const first = make(true)
+  const site = await openWebsite(t, [], { RESEND_API_KEY: 're_secret' }, { load: async () => first })
+  const send = (at: string, form: string, page: string, more: object = {}) => fetch(`${at}/_plugins/forms/send`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ _form: form, _page: page, _at: String(Date.now() - 60_000), _more: '', name: `${form} person`, email: 'ana@example.com', message: `For ${form}`, ...more }) })
+
+  // Both are on the page with ids of their own, and a mistake in one leaves the other alone.
+  const html = await (await fetch(site.url)).text()
+  const ids = [...html.matchAll(/ id="([^"]+)"/g)].map(([, id]) => id)
+  assert.equal(new Set(ids).size, ids.length)
+  assert.ok(ids.includes('form-contact') && ids.includes('form-stageHire'))
+  const wrong = await (await send(site.url, 'stageHire', '/', { message: '' })).text()
+  assert.deepEqual([wrong.match(/Fill this in\./g)!.length, wrong.indexOf('id="form-stageHire"') < wrong.indexOf('Fill this in.')], [1, true])
+
+  await fetch(`${site.url}/about`)
+  for (const [form, page] of [['contact', '/'], ['contact', '/about'], ['stageHire', '/']] as const) assert.equal((await send(site.url, form, page)).status, 303)
+  await until(async () => got.length === 3)
+  // Each has its own addresses, and says which one it is although both are called Contact.
+  assert.deepEqual(got.map(({ to, subject }) => `${to} ${subject}`).sort(), ['hire@harbour.example Contact (stageHire): a new message', 'office@harbour.example Contact (contact): a new message', 'office@harbour.example Contact (contact): a new message'])
+  const see = async (at: typeof site, page?: string, params: object = {}) => (await at.ask({ plugin: 'forms', ...(page ? { page } : { screen: 'menu' }), params, owner: true })).body.blocks as any[]
+  const listed = (blocks: any[]) => blocks.find(({ kind }) => kind === 'list').rows.map(({ title, cells }: any) => [title, cells[0].text, cells[2].text, cells[4].text])
+  assert.deepEqual(listed(await see(site)).sort(), [['Contact (contact)', '2 pages', '2', 'office@harbour.example'], ['Contact (stageHire)', 'Home', '1', 'hire@harbour.example']])
+  assert.deepEqual((await site.tool('forms', 'results', { form: 'contact' })).body.answer.pages, [{ page: '/', answers: 1 }, { page: '/about', answers: 1 }])
+
+  assert.match(JSON.stringify(await see(site, 'form', { form: 'stageHire' })), /"label":"On that page too","value":"Contact \(contact\)"/)
+  assert.match(JSON.stringify((await site.screen('forms', 'page', { path: '/about' })).body), /Forms on this page/)
+
+  // The code loses one. What people sent with it is still there to read, download and delete.
+  const second = make(false)
+  const later = await openWebsite(t, [], { RESEND_API_KEY: 're_secret' }, { load: async () => second, data: site.data, database: site.database })
+  await fetch(later.url); await fetch(`${later.url}/about`)
+  assert.deepEqual(listed(await see(later)).sort(), [['Contact', '2 pages', '2', 'office@harbour.example'], ['Stage hire', 'Not in the code now', '1', 'Nobody']])
+  assert.deepEqual([(await see(later))[0].tabs[0].note, listed(await see(later)).at(-1)[0]], ['1', 'Stage hire'])
+  assert.deepEqual((await see(later, 'newest')).find(({ kind }) => kind === 'list').rows.map(({ cells }: any) => cells[0]).sort(), ['Contact', 'Contact', 'Stage hire'])
+  const answers = await see(later, 'answers', { form: 'stageHire' })
+  assert.deepEqual([answers[0].title, answers[0].tabs.map(({ label }: any) => label), answers[1].title], ['Stage hire', ['Answers', 'Results'], 'This form isn’t in the website’s code any more'])
+  const box = answers.find(({ kind }) => kind === 'mailbox')
+  assert.deepEqual([box.items[0].title, box.open.said, box.open.acts.map(({ label }: any) => label)], ['stageHire person', 'For stageHire', ['It’s spam', 'Delete']])
+  const tool = async (name: string, input: object = {}) => (await later.tool('forms', name, input)).body.answer
+  assert.deepEqual((await tool('list_forms')).forms.map(({ form, removed }: any) => [form, removed]), [['contact', undefined], ['stageHire', true]])
+  assert.equal((await tool('list_answers', { form: 'stageHire' })).answers.length, 1)
+  assert.match((await tool('export_answers', { form: 'stageHire' })).file.text, /"Sent","Page","Name","Email","Message"[^]*"For stageHire"/)
+  assert.equal((await send(later.url, 'stageHire', '/')).status, 400, 'nobody can send it now')
+  const clear = (form: string, owner: boolean) => later.ask({ plugin: 'forms', tool: 'delete_answers', input: { form }, by: 'Olive', owner })
+  assert.deepEqual([(await clear('stageHire', false)).status, (await clear('contact', true)).status, (await clear('stageHire', true)).status], [422, 422, 200])
+  assert.equal((await see(later))[0].back, undefined, 'with one left there’s nothing to choose')
+  assert.throws(() => { const one = ask('Contact', 'a@b.example'); forms({ forms: { one, two: one } }) }, /“one” and “two” are the same one/)
+})
+
+test('with 40 forms, what’s wrong with their emails is said once', async (t) => {
+  const all = Object.fromEntries(Array.from({ length: 40 }, (_, index) => [`form-${index}`, defineForm({ title: `Form ${index}`, notify: 'office@harbour.example', fields: { name: { kind: 'text', label: 'Name' } } })]))
+  const site = await openWebsite(t, [forms({ forms: all })], {})
+  for (let index = 0; index < 5; index++) await fetch(`${site.url}/_plugins/forms/send`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ _form: `form-${index}`, _page: '/', _at: String(Date.now() - 60_000), _more: '', name: 'Ana' }) })
+  const [head, notice, list, ...more] = (await site.screen('forms')).body.blocks as any[]
+  assert.deepEqual([head.tabs[0].note, notice.title, list.rows.length, more.length], ['40', 'Nobody gets an email about 40 forms', 40, 0])
+  // The same once email works, and those that came before it did weren't emailed.
+  await site.website.idle()
+  const working = await openWebsite(t, [forms({ forms: all }), email({ from: 'a@b.example', api: 'http://127.0.0.1:9' })], { RESEND_API_KEY: 'x' }, { data: site.data, database: site.database })
+  const told = ((await working.screen('forms')).body.blocks as any[]).filter(({ kind }) => kind === 'notice')
+  assert.deepEqual(told.map(({ title }) => title), ['5 answers to 5 forms weren’t emailed'])
 })

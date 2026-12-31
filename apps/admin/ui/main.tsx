@@ -80,7 +80,7 @@ export function App() {
   if (!session.me && !was) return <SignIn session={session} done={entered} />
   if (session.me && location.pathname.startsWith('/approve/')) return <Approve session={{ ...session, me: session.me }} />
   return <>
-    {session.problem && session.me && <div className="said"><Notice tone="stop" title="That didn’t work"><p>{session.problem}</p><button type="button" className="button" onClick={() => { const { problem: _, ...rest } = session; setSession(rest) }}>Close</button></Notice></div>}
+    {session.problem && session.me && <div className="went-wrong"><Notice tone="stop" title="That didn’t work"><p>{session.problem}</p><button type="button" className="button" onClick={() => { const { problem: _, ...rest } = session; setSession(rest) }}>Close</button></Notice></div>}
     <Admin session={{ ...session, me: session.me ?? was! }} changed={entered} signOut={signOut} />
     {!session.me && <SignIn session={session} done={entered} over />}
   </>
