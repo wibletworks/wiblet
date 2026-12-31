@@ -6,7 +6,7 @@ This is a fresh start, built one usable piece at a time. So far:
 
 - **Content:** pages, collections and media, edited by people or agents, together and at the same time
 - **Developers:** the whole website on your own computer, in React, with typed content and media
-- **Going live:** from the website’s git repository to a draft website, and live when you say so. The website runs apart from the admin
+- **Going live:** bring in a commit of the website’s git repository, see it on a draft website, and publish when you say so. The website runs apart from the admin
 - **SEO:** built in, with redirects by themselves and a check of the whole website
 - **Plugins:** Forms, Email, PostHog and Google Search Console
 

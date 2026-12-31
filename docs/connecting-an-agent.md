@@ -79,11 +79,11 @@ To put several changes live, or newer code with its pages, use `waiting_changes`
 | `save_entries` | Adds many entries at once, each with its content, as drafts. It checks them all first, and it’s safe to call again | No |
 | `get_page` | Gives the fields, the draft and what to fix before publishing | No |
 | `save_draft` | Changes some fields of the draft | No |
-| `preview_page` | Gives the draft page as HTML, drawn with the code on draft if it’s on a server, and what search engines would get | No |
+| `preview_page` | Gives the draft page as HTML, drawn with the code in Wiblet if it’s on a server, and what search engines would get | No |
 | `publish_page` | Makes the draft live. On a server, it’s tried out first, and refused if any page would break | Yes |
 | `publish_pages` | Publishes several pages or entries, one after another | Yes |
 | `waiting_changes` | Lists everything that isn’t live yet, code and content, with what differs and what needs fixing | No |
-| `publish_changes` | Puts the ones you choose live at once, and the code on draft too | Yes |
+| `publish_changes` | Puts the ones you choose live at once, and the code in Wiblet too | Yes |
 | `undo_publish` | Puts back what visitors saw before the last `publish_changes` | Yes |
 | `take_down_page` | Removes a page or entry from the website | Yes |
 | `move_entry` | Changes an entry’s address, and the old one leads to the new one | Yes |
@@ -113,9 +113,9 @@ To put several changes live, or newer code with its pages, use `waiting_changes`
 | `restore_dashboard` | Brings back a deleted dashboard, or what one was before | No |
 | `read_guide` | Gives these guides | No |
 | `live_content` | Gives what visitors see of every page and entry at once | No |
-| `deploys` | Lists the branch’s commits, and which one is on the draft website and which is live | No |
-| `put_on_draft` | Puts another commit on the draft website, or follows the newest one again | No |
-| `build_now` | Builds the repository’s newest commit now, for the draft website | No |
+| `deploys` | Lists the branch’s commits, and which one is in Wiblet and which is live | No |
+| `bring_in_commit` | Brings a commit into Wiblet, so the admin and the draft website both have it | No |
+| `build_now` | Builds the repository’s newest commit again and brings it in | No |
 | `put_live` | Puts one build in front of visitors, without any pages | Yes |
 | `list_source` | Lists the files of the website’s own code, in the commit that the draft website or the live one runs | No |
 | `read_source` | Reads one of them | No |
@@ -125,7 +125,7 @@ To put several changes live, or newer code with its pages, use `waiting_changes`
 
 The website’s [plugins](plugins.md) add their own, with the plugin’s name in front, such as `forms_list_answers`.
 
-`deploys`, `put_on_draft`, `build_now`, `put_live`, `list_source` and `read_source` are only there on a server. On your own computer, an agent has the website’s folder. Some things stay with an owner, in the admin, so an agent has no tool for them: who can sign in, the website’s repository, and telling search engines about changes. Ask the owner to do it on the **People**, **Deploy** or **SEO** screen.
+`deploys`, `bring_in_commit`, `build_now`, `put_live`, `list_source` and `read_source` are only there on a server. On your own computer, an agent has the website’s folder. Some things stay with an owner, in the admin, so an agent has no tool for them: who can sign in, the website’s repository, and telling search engines about changes. Ask the owner to do it on the **People**, **Deploy** or **SEO** screen.
 
 **An agent never handles a secret.** If one is missing, ask an owner to set it on the **Secrets** screen, and don’t ask for the value. Code that needs a new one [lists it in the site’s settings](building-a-website.md#ask-for-a-key-or-a-setting).
 

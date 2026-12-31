@@ -110,7 +110,7 @@ function Admin({ session, changed, signOut }: { session: Session & { me: NonNull
             <a href={`/plugins/${one.name}`} aria-current={path === `/plugins/${one.name}` ? 'page' : undefined}><Icon name="plugin" /> {one.title}</a>
             {one === plugin && one.pages.map(({ name, title }) => <a key={name} className="under" href={`/plugins/${one.name}/${name}`} aria-current={pluginPage === name ? 'page' : undefined}>{title}</a>)}
           </Fragment>)}
-          {session.onServer && <a href="/deploy" aria-current={path === '/deploy' ? 'page' : undefined}><Icon name="deploy" /> Deploy</a>}
+          {session.onServer && <a href="/deploy" aria-current={path === '/deploy' ? 'page' : undefined}><Icon name="deploy" /> Deploy{!!site?.newCommits && <span className="how-many" aria-label={`${site.newCommits} new`}>{site.newCommits}</span>}</a>}
           {(session.onServer || needsSecrets) && <a href="/secrets" aria-current={path === '/secrets' ? 'page' : undefined}><Icon name="secret" /> Secrets</a>}
           <a href="/agents" aria-current={path === '/agents' ? 'page' : undefined}><Icon name="agent" /> Agents</a>
           <a href="/people" aria-current={path === '/people' ? 'page' : undefined}><Icon name="people" /> People</a>

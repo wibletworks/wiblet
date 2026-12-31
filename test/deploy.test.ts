@@ -200,7 +200,7 @@ export const list = definePage({ title: 'Notes', path: '/notes', fields: {}, sta
   assert.equal((await ask('put_live', { build: one })).live.now, one)
   assert.match(await (await fetch(live.url)).text(), /id="one"[^>]*>Published words/)
 
-  // The admin draws drafts with the code on draft, so a page that it breaks can't be seen there until it's mended.
+  // The admin draws drafts with the code in Wiblet, so a page that it breaks can't be seen there until it's mended.
   assert.match((await me.post('preview_page', { page: 'home' })).body.message, /reading 'thing'/)
   repo.commit('Mend it', (code) => sticky(code.replace('<h1>', '<h1 id="two">')))
   await ask('build_now')
@@ -427,7 +427,7 @@ export const team = definePage({ title: 'Team', path: '/team', fields: { names: 
   assert.equal((await ask('get_page', { page: 'home' })).draft.heading, 'Newest words')
 })
 
-test('any commit can go on draft and stay there, and only the ones that matter are listed', async (t) => {
+test('the admin and the draft website have the commit that someone brought in, and a push changes neither', async (t) => {
   const it = await install(t)
   const repo = repository(t)
   // The website is a folder of a bigger repository.
@@ -456,70 +456,72 @@ test('any commit can go on draft and stay there, and only the ones that matter a
   const settled = async () => { await it.admin.deploys!.idle(); return ask('deploys') }
   const pushed = async () => { await it.admin.deploys!.look(); return settled() }
   const all = ({ code, changes }: any) => ({ ...(code && { build: code.build }), pages: changes.map(({ id, revision }: any) => ({ page: id, revision })) })
-  const where = ({ commits }: any) => commits.map((one: any) => [one.message, one.draft ? 'draft' : '', one.live ? 'live' : ''].filter(Boolean).join(' '))
+  const where = ({ commits }: any) => commits.map((one: any) => [one.message, one.inWiblet ? 'here' : '', one.live ? 'live' : '', one.isNew ? 'new' : ''].filter(Boolean).join(' '))
   await ask('connect_repository', { address: top, folder: 'site' })
   let now = await settled()
-  assert.deepEqual([where(now), now.builds[0].commit, now.picked], [['Two draft', 'One'], two, undefined])
+  // The first one comes in by itself.
+  assert.deepEqual([where(now), now.builds[0].commit, now.newCommits, now.broughtIn], [['Two here', 'One'], two, 0, undefined])
   await ask('publish_changes', all(await ask('waiting_changes')))
-  let page = await ask('get_page', { page: 'home' })
+  const page = await ask('get_page', { page: 'home' })
   await ask('save_draft', { page: 'home', revision: page.revision, changes: { extra: 'Written for two' } })
 
-  // One that was never built can't be looked into first. It's built, and stays there when someone pushes.
-  assert.equal((await ask('put_on_draft', { commit: one.slice(0, 8), check: true })).would, undefined)
-  await ask('put_on_draft', { commit: one.slice(0, 8) })
-  now = await settled()
-  assert.deepEqual([where(now), now.picked.by, now.picked.commit], [['Two live', 'One draft'], 'Jo', one])
-  assert.equal((await ask('get_page', { page: 'home' })).draft.extra, undefined, 'the admin follows')
+  // A push is only listed. What people work with, the preview and the draft website stay as they were.
+  const drawn = async () => /id="(\w+)"/.exec((await ask('preview_page', { page: 'home' })).html)![1]
+  assert.equal(await drawn(), 'two')
   const three = commit('Three', 'three')
   now = await pushed()
-  assert.deepEqual([where(now), now.builds.length], [['Three', 'Two live', 'One draft'], 2])
-  // It goes back, and says what visitors would lose. What it hides is only what they have.
-  let waits = await ask('waiting_changes')
-  assert.deepEqual([waits.code.goesBack.map(({ message }: any) => message), waits.code.commits, waits.code.hides.map(({ fields }: any) => fields)], [['Two'], [], [['Extra']]])
-  // One that's here already says what would change.
-  const { would } = await ask('put_on_draft', { commit: two, check: true })
-  assert.deepEqual(would, { adds: [], takesAway: [], hides: [], gains: [{ id: 'home', title: 'Home', path: '/', fields: ['Extra'] }] })
-  assert.equal((await ask('deploys')).picked.commit, one, 'looking changes nothing')
+  assert.deepEqual([where(now), now.newCommits, now.builds.length, await drawn()], [['Three new', 'Two here live', 'One'], 1, 1, 'two'])
+  assert.equal((await ask('list_pages')).newCommits, 1)
+  const waits = await ask('waiting_changes')
+  assert.deepEqual([waits.code, waits.changes.length], [undefined, 1], 'nobody brought it in, so it isn’t waiting to be published')
 
-  // It stays through a restart too.
+  // An older one, which was never built, so nobody can say yet what it would change.
+  assert.equal((await ask('bring_in_commit', { commit: one.slice(0, 8), check: true })).would, undefined)
+  await ask('bring_in_commit', { commit: one.slice(0, 8) })
+  now = await settled()
+  assert.deepEqual([where(now), now.newCommits, now.broughtIn.by, now.broughtIn.commit], [['Three new', 'Two live new', 'One here'], 2, 'Jo', one])
+  assert.equal((await ask('get_page', { page: 'home' })).draft.extra, undefined, 'the admin goes along')
+  assert.equal(await drawn(), 'one')
+  // It says what visitors would lose. What it hides is only what they have.
+  const back = await ask('waiting_changes')
+  assert.deepEqual([back.code.goesBack.map(({ message }: any) => message), back.code.commits, back.code.hides.map(({ fields }: any) => fields)], [['Two'], [], [['Extra']]])
+  // One that was built already says what would change.
+  const { would } = await ask('bring_in_commit', { commit: two, check: true })
+  assert.deepEqual(would, { adds: [], takesAway: [], hides: [], gains: [{ id: 'home', title: 'Home', path: '/', fields: ['Extra'] }] })
+  assert.equal((await ask('deploys')).broughtIn.commit, one, 'looking changes nothing')
+
+  // A restart changes nothing either.
   await it.admin.stop()
   it.admin = await start()
-  assert.deepEqual(where(await pushed()), ['Three', 'Two live', 'One draft'])
+  assert.deepEqual(where(await pushed()), ['Three new', 'Two live new', 'One here'])
 
   // Back to one that was built before, which needs no new build, with its words still there.
-  await ask('put_on_draft', { commit: two })
+  await ask('bring_in_commit', { commit: two })
   now = await settled()
-  assert.deepEqual([where(now), now.builds.length], [['Three', 'Two draft live', 'One'], 2])
+  assert.deepEqual([where(now), now.builds.length], [['Three new', 'Two here live', 'One'], 2])
   assert.equal((await ask('get_page', { page: 'home' })).draft.extra, 'Written for two')
-  assert.deepEqual((await ask('put_on_draft', { commit: one, check: true })).would.hides.map(({ fields }: any) => fields), [['Extra']])
-
-  // Following goes on to the newest, though it was built already.
-  await ask('put_on_draft', { commit: three })
-  await settled()
-  await ask('put_on_draft', { commit: one })
-  await settled()
-  await ask('put_on_draft', { commit: 'newest' })
-  assert.deepEqual(where(await settled()), ['Three draft', 'Two live', 'One'])
-  await ask('put_on_draft', { commit: two })
-  await settled()
+  assert.deepEqual((await ask('bring_in_commit', { commit: one, check: true })).would.hides.map(({ fields }: any) => fields), [['Extra']])
 
   // One that doesn't build changes nothing, and neither does one that isn't the branch's.
   const broken = commit('Broken', 'x', () => 'export default nonsense(')
   await pushed()
-  await ask('put_on_draft', { commit: broken })
+  await ask('bring_in_commit', { commit: broken })
   now = await settled()
-  assert.deepEqual([where(now), now.commits[0].state, now.picked.commit], [['Broken', 'Three', 'Two draft live', 'One'], 'failed', two])
+  assert.deepEqual([where(now), now.commits[0].state, now.broughtIn.commit, await drawn()], [['Broken new', 'Three new', 'Two here live', 'One'], 'failed', two, 'two'])
+  // It isn't tried again by itself.
+  assert.equal((await pushed()).builds.length, now.builds.length)
   git('checkout', '-q', '-b', 'side', three)
   const side = commit('Side', 'side')
   git('checkout', '-q', 'main')
-  assert.equal((await me.post('put_on_draft', { commit: side })).status, 404)
+  assert.equal((await me.post('bring_in_commit', { commit: side })).status, 404)
 
-  // Following again takes the newest, now and after the next push. An agent that can't publish may do this too.
+  // An agent that can't publish may bring one in too.
   commit('Four', 'four')
+  await pushed()
   const { token } = (await me.post('agents', { name: 'Drafter', level: 'edit' })).body
-  assert.equal((await it.call('put_on_draft', { commit: 'newest' }, { authorization: `Bearer ${token}` })).status, 200)
+  assert.equal((await it.call('bring_in_commit', { commit: 'newest' }, { authorization: `Bearer ${token}` })).status, 200)
   now = await settled()
-  assert.deepEqual([where(now)[0], now.picked], ['Four draft', undefined])
+  assert.deepEqual([where(now)[0], now.newCommits, now.broughtIn.by], ['Four here', 0, 'Drafter for Jo'])
   // A merge is one step, with the title of its pull request.
   git('checkout', '-q', 'side')
   git('merge', '-q', '-s', 'ours', '-m', 'x', 'main')
@@ -527,8 +529,11 @@ test('any commit can go on draft and stay there, and only the ones that matter a
   git('checkout', '-q', 'main')
   git('merge', '-q', '--no-ff', 'side', '-m', 'Merge pull request #5 from you/side\n\nAdd five')
   now = await pushed()
-  assert.deepEqual(where(now).slice(0, 2), ['Add five (#5) draft', 'Four'])
-  assert.match((await ask('preview_page', { page: 'home' })).html, /id="five"/)
+  assert.deepEqual(where(now).slice(0, 2), ['Add five (#5) new', 'Four here'])
+  // Building the newest again brings it in as well.
+  await ask('build_now')
+  now = await settled()
+  assert.deepEqual([where(now)[0], now.broughtIn.by, await drawn()], ['Add five (#5) here', 'Jo', 'five'])
 })
 
 test('when draft and live run different code, visitors only get what someone could see and publish', async (t) => {
@@ -557,7 +562,7 @@ export const team = definePage({ title: 'Team', path: '/team', fields: { names: 
   await me.post('join', { token: it.admin.firstLink!.split('#')[1], name: 'Jo', email: 'jo@example.com', password: 'correct horse battery' })
   const ask = async (name: string, input: object = {}) => { const { status, body } = await me.post(name, input); assert.equal(status, 200, body.message); return body }
   const settled = async () => { await it.admin.deploys!.look(); await it.admin.deploys!.idle() }
-  const push = async (message: string, code: string, its = full, home?: (code: string) => string) => { writeFileSync(parts, code); writeFileSync(site, its); repo.commit(message, home); await settled(); assert.equal((await ask('deploys')).commits[0].state, 'ready') }
+  const push = async (message: string, code: string, its = full, home?: (code: string) => string) => { writeFileSync(parts, code); writeFileSync(site, its); repo.commit(message, home); await ask('build_now'); await settled(); assert.equal((await ask('deploys')).commits[0].inWiblet, true) }
   const change = async (changes: object, page = 'team') => ask('save_draft', { page, revision: (await ask('get_page', { page })).revision, changes })
   const publish = async (page = 'team') => ask('publish_page', { page, revision: (await ask('get_page', { page })).revision })
   const all1 = ({ code, changes }: any) => ({ ...(code && { build: code.build }), pages: changes.map(({ id, revision }: any) => ({ page: id, revision })) })
@@ -569,7 +574,7 @@ export const team = definePage({ title: 'Team', path: '/team', fields: { names: 
   await it.admin.stop()
   it.admin = await start()
   await settled()
-  assert.equal((await ask('deploys')).commits[0].draft, true)
+  assert.equal((await ask('deploys')).commits[0].inWiblet, true)
 
   const photo = (await sharp({ create: { width: 40, height: 20, channels: 3, background: '#246' } }).png().toBuffer()).toString('base64')
   const { id: picture } = await ask('add_media', { name: 'crew.png', data: photo })
@@ -596,7 +601,7 @@ export const team = definePage({ title: 'Team', path: '/team', fields: { names: 
   assert.deepEqual((({ state, needsCode }) => [state, needsCode])(await publish()), ['changed', 'all'])
   assert.equal(await seen(), '<h1>Sam</h1><i>A note</i><p>More</p><b>B</b>')
 
-  // A page that the code on draft doesn't have. Its picture is still in use.
+  // A page that the code in Wiblet doesn't have. Its picture is still in use.
   await push('No team', all, plain)
   assert.deepEqual((await ask('list_media')).media[0].usedOn, [{ id: 'team', title: 'Team', live: true }])
   assert.equal((await me.post('delete_media', { media: picture })).status, 422)
@@ -608,16 +613,16 @@ export const team = definePage({ title: 'Team', path: '/team', fields: { names: 
   await publish('home')
   for (let tries = 0; (await ask('waiting_changes')).code.problems; tries++) { assert.ok(tries < 200); await new Promise((done) => setTimeout(done, 30)) }
 
-  // Another branch starts afresh, whatever was picked on the last one.
+  // Another branch starts afresh, at its own newest commit.
   const { commits } = await ask('deploys')
-  await ask('put_on_draft', { commit: commits.at(-1).commit })
+  await ask('bring_in_commit', { commit: commits.at(-1).commit })
   await settled()
   repo.git('checkout', '-q', '-b', 'next')
   repo.commit('On next')
   await ask('connect_repository', { address: repo.folder, branch: 'next' })
   await settled()
   const now = await ask('deploys')
-  assert.deepEqual([now.commits[0].message, now.commits[0].draft, now.picked], ['On next', true, undefined])
+  assert.deepEqual([now.commits[0].message, now.commits[0].inWiblet, now.newCommits, now.broughtIn.by], ['On next', true, 0, 'Jo'])
 })
 
 test('a commit’s message can’t pass for another commit', async (t) => {

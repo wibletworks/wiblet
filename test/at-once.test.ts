@@ -16,7 +16,7 @@ async function setUp(t: TestContext) {
   const together = openTogether(store, () => {})
   t.after(() => together.stop())
   const drawing = { broken: false, tryOut: async () => { const { broken } = drawing; drawing.broken = false; await wait(150); if (broken) throw new Error('This would break another page') } }
-  const context = { store, together, website: connectWebsite(it.site.url, keys.site), startPictures: new Map(), guides: '', media: { has: () => true }, people: {}, seo: { soon() {} }, deploys: { published() {}, drawing, site: async () => undefined, onDraft() {}, waiting: async () => undefined, building() {} } } as unknown as Context
+  const context = { store, together, website: connectWebsite(it.site.url, keys.site), startPictures: new Map(), guides: '', media: { has: () => true }, people: {}, seo: { soon() {} }, deploys: { published() {}, drawing, site: async () => undefined, onDraft() {}, waiting: async () => undefined, building() {}, newCommits: () => 0 } } as unknown as Context
   const as = (by: string) => (name: string, input: object) => run({ ...context, by }, name, input) as Promise<any>
   const [sam, kim] = [as('Sam'), as('Kim')]
   const { collections: [{ id: collection }] } = await sam('list_pages', {})

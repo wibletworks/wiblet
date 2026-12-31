@@ -75,7 +75,7 @@ const { commit, files } = await wiblet('list_source', { folder: 'src/pages' })
 const home = await wiblet('read_source', { path: 'src/pages/home.tsx', website: 'live' })
 ```
 
-Both say which commit they read. Leave out `website` for the draft website’s code, which is the newest that builds.
+Both say which commit they read. Leave out `website` for the draft website’s code, which is the commit that’s in Wiblet.
 
 ## Use a plugin
 

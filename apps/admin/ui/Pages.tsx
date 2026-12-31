@@ -22,7 +22,7 @@ export function Pages({ site, retry, onServer }: { site: Answer<'list_pages'> | 
       {website.on && !website.notLive && !pages.length && <p>This website’s code has no pages yet. <a href={`${website.url}/guides/building-a-website`} target="_blank" rel="noreferrer">See how to add one</a>.</p>}
       {site.plugins.filter((one) => one.screens.includes('start')).map((one) => <PluginPart key={one.name} plugin={one.name} place="start" quiet />)}
       {pages.length > 0 && <PageList pages={pages} />}
-      {leaving.length > 0 && <p className="help after">Visitors still see {leaving.map(({ title }) => title).join(', ')}, which the code on draft doesn’t have. {leaving.length === 1 ? 'It goes' : 'They go'} when that code goes live. What {leaving.length === 1 ? 'it says' : 'they say'} is kept.</p>}
+      {leaving.length > 0 && <p className="help after">Visitors still see {leaving.map(({ title }) => title).join(', ')}, which the code in Wiblet doesn’t have. {leaving.length === 1 ? 'It goes' : 'They go'} when that code goes live. What {leaving.length === 1 ? 'it says' : 'they say'} is kept.</p>}
     </div>
   )
 }

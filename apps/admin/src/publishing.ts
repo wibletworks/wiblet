@@ -22,13 +22,13 @@ export interface ChangeWaiting {
   fields: FieldChange[]
   /** What has to be fixed first. */
   problems: (ContentProblem & { label: string })[]
-  /** It can only go live together with the code on draft: all of it, or some of the fields. */
+  /** It can only go live together with the code in Wiblet: all of it, or some of the fields. */
   needsCode?: 'all' | 'some'
   /** Entries that this shows, by id. They aren't live, so they have to go too, or first. */
   needs: { id: string; title: string }[]
 }
 interface Place { id: string; title: string; path: string }
-/** What putting the code on draft live does to the pages. */
+/** What putting the code in Wiblet live does to the pages. */
 export interface CodeChanges {
   adds: Place[]
   /** Visitors get "not found" there. What it says is kept. */
@@ -117,9 +117,9 @@ export function compareCode(store: Store, from: SiteDescription | undefined, to:
 }
 
 export interface Waiting {
-  /** The code on draft, if it isn't live yet. */
+  /** The code in Wiblet, if it isn't live yet. */
   code?: CodeWaiting & CodeChanges
-  /** A newer commit that's being built, so it isn't in here yet. */
+  /** A commit that's being brought in, so it isn't in here yet. */
   building?: { commit: string; message: string }
   changes: ChangeWaiting[]
   /** Someone's publishing now. */
@@ -196,7 +196,7 @@ export async function publishChanges(context: Context, { build, pages }: { build
   try {
     const { site } = await knownSite(context)
     code = await deploys?.waiting()
-    if (build && code?.build !== build) throw new Problem('changed_since', 'The code on draft is another commit now, or it’s live already. Look at what’s waiting, then try again.')
+    if (build && code?.build !== build) throw new Problem('changed_since', 'The code in Wiblet is another commit now, or it’s live already. Look at what’s waiting, then try again.')
     const titles = new Map(itemsWaiting(context, site).map(({ summary }) => [summary.id, summary.title]))
     keep({})
     const work = run(titles).catch((error: unknown) => { if (!(error instanceof Problem)) console.error(error); keep({ failed: error instanceof Problem ? error.message : 'Wiblet hit a fault of its own. The admin’s log shows more.' }) }).finally(() => { keep({ running: undefined }); busy.delete(store) })

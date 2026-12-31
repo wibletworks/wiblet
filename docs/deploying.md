@@ -1,6 +1,12 @@
 # Deploying a website
 
-Developers push to the website’s git repository. Wiblet builds each new commit and runs it on a draft website, with what’s live and every change that nobody has published yet. When you’re happy with it, you put that same build live.
+Developers push to the website’s git repository. You bring a commit into Wiblet when you want it, and from then on the admin and a private draft website both have it. When you’re happy with it, you publish it.
+
+| | What it shows | What changes it |
+| --- | --- | --- |
+| **A developer’s computer** | Their own code, as they write it | Saving a file |
+| **The admin and the draft website** | The commit that’s in Wiblet, with every change that nobody has published yet | Bringing in a commit, and editing |
+| **The live website** | What was published | Publishing |
 
 - **Code comes from git. Content stays in Wiblet.** A deploy never changes what people wrote, and publishing never needs a deploy.
 - **The live website runs by itself.** It has its own copy of the code and the content, so it carries on when the admin is off, updating or broken.
@@ -52,41 +58,38 @@ Commit `package-lock.json`, because Wiblet installs exactly what’s in it.
 
 **Building runs the repository’s code on your server.** Connect only one whose authors you trust. The build doesn’t get any of Wiblet’s settings, and packages can’t run install scripts. The draft website can only open its own files.
 
-## Push, look, put it live
+## Push, bring it in, publish it
 
-1. **Push to the branch.** Wiblet looks for a new commit every minute. If one changes the website, it installs the packages, runs `npm run build`, and starts the result on the draft website. If the build fails, the screen shows what it said, and both websites stay as they were.
-2. **Open the draft website** from the Deploy screen. It shows the new code with everything that’s in the admin: what’s published, and each draft as if it were published too, a second or two after someone changes it. A label in the corner says **Draft website**, and whether the page itself has a draft. It’s private: the button lets your browser in for a week, and search engines are told to stay out. When someone is removed from Wiblet, everybody’s browser has to be let in again. If the new code fails on something that’s live, the screen says which page. It doesn’t say so for a draft.
-3. **Publish.** The **Publish** screen lists what would go live: the code, with its commits and what it does to the pages, and every page that has changes. One button puts all of it live, and one undo takes all of it back. The first time, that’s the whole website at once. The code isn’t built again, so what you looked at is what visitors get. [More about publishing](using-the-admin.md#publish-everything-at-once).
+1. **Push to the branch.** Wiblet looks for new commits every minute, and **Deploy** lists them, marked **New**. Nothing else changes. Only the very first commit comes in by itself, when you connect the repository.
+2. **Bring one in.** Press **Bring in** beside a commit. If Wiblet has built it before, it says first which pages and fields the admin would gain or lose, and it’s there in seconds. Otherwise it’s built first: Wiblet installs the packages and runs `npm run build`. If that fails, the screen shows what it said, and everything stays as it was.
+3. **Open the draft website** from the Deploy screen. It always shows exactly what’s in the admin: the same commit, what’s published, and each draft as if it were published too, a second or two after someone changes it. A label in the corner says **Draft website**, and whether the page itself has a draft. It’s private: the button lets your browser in for a week, and search engines are told to stay out. When someone is removed from Wiblet, everybody’s browser has to be let in again. If the code fails on something that’s live, the screen says which page. It doesn’t say so for a draft.
+4. **Publish.** The **Publish** screen compares what’s in Wiblet with what’s live: the code, with its commits and what it does to the pages, and every page that has changes. One button puts all of it live, and one undo takes all of it back. The first time, that’s the whole website at once. The code isn’t built again, so what you looked at is what visitors get. [More about publishing](using-the-admin.md#publish-everything-at-once).
 
-An agent can do all of this too, except connect a repository, and so can your own programs over [the API](using-the-api.md). It can also read the website’s code there, as can anyone who’s signed in to Wiblet, so keep passwords out of the repository. Putting a build live needs an agent that may publish.
+An agent can do all of this too, except connect a repository, and so can your own programs over [the API](using-the-api.md). It can also read the website’s code there, as can anyone who’s signed in to Wiblet, so keep passwords out of the repository. Publishing needs an agent that may publish.
 
-## Go to any commit
+## Go back to an older commit
 
-**Deploy** lists the branch’s commits, newest first, and shows which one is on draft and which is live.
+Bring it in like any other. The **Publish** screen then says what visitors would no longer see and which commits they’d lose, and leaves the pages unticked. **To undo what you just published,** there’s a quicker way: **Undo all of it** on the same screen.
 
-1. **Pick one,** older or newer, and press **Put on draft**. If Wiblet has built it before, it says first which pages and fields the admin would gain or lose, and it’s there in seconds. Otherwise it’s built first.
-2. **Look at the draft website.** The commit stays there when someone pushes. **Follow the newest commit** goes back to that.
-3. **Publish it.** The **Publish** screen says what visitors would no longer see. If the commit is older than what’s live, it lists the ones that visitors would lose, and leaves the pages unticked.
-
-- **Nothing that people wrote is lost,** whichever way you go. [What the code has no place for](#the-admin-follows-the-code-on-draft) is kept.
-- **If a commit doesn’t build,** the screen shows what it said, and draft stays as it was. The same goes for a commit whose Wiblet is too old or too new for this admin.
+- **Nothing that people wrote is lost,** whichever way you go. [What the code has no place for](#the-admin-has-the-pages-of-the-commit-in-wiblet) is kept.
+- **A commit that doesn’t build** changes nothing, and neither does one whose Wiblet is too old or too new for this admin.
 - **Pull requests are one step each,** under their own titles. The list has the branch as it was after each one.
-- **In a bigger repository,** only commits that change the website’s folder are listed and built, or the `package.json` and `package-lock.json` at the top. If something else there matters to the website, press **Build the newest commit**.
+- **In a bigger repository,** only commits that change the website’s folder are listed, or the `package.json` and `package-lock.json` at the top. If something else there matters to the website, press **Build the newest commit again**.
 - **The list goes back 300 commits.**
-- **To undo what you just published,** there’s a quicker way: **Undo all of it** on the **Publish** screen.
 
-## The admin follows the code on draft
+## The admin has the pages of the commit in Wiblet
 
-The pages and fields in the admin are the ones in the code on draft, and previews are drawn with it. So you can write a new page before its code is live.
+The pages and fields in the admin are the ones in that code, and previews are drawn with it. So you can write a new page before its code is live.
 
-- **A page or field that’s only in the newer code** waits for that code. The page says so, and is published together with that code. Everything else can still be published at any time, whatever is on draft.
-- **A page that the code on draft doesn’t have** isn’t in the admin. Visitors still see it until that code goes live, and **Pages** says which ones those are.
-- **Nothing that people wrote is lost.** Words in a page, a field or a section that the code doesn’t have stay in the draft, out of sight. They’re back when you go back to code that has it.
+- **A page or field that’s only in the newer code** waits for that code. The page says so, and is published together with it. Everything else can still be published at any time.
+- **A page that the code in Wiblet doesn’t have** isn’t in the admin. Visitors still see it until that code goes live, and **Pages** says which ones those are.
+- **Nothing that people wrote is lost.** Words in a page, a field or a section that the code doesn’t have stay in the draft, out of sight. So does what a field said before the code made it another kind, such as a link that’s now a text. They’re back when you go back to code that has them.
+- **Publishing a page sends only what you can see and changed.** What visitors see in parts that this code doesn’t have stays as it is.
 - **Plugins** are in the admin once they’re live, because they work with what visitors send.
 
 ## Nothing is published that would break the website
 
-The admin’s server draws the drafts, with the code on draft and a copy of what’s live. The live website never draws one.
+The admin’s server draws the drafts, with the code in Wiblet and a copy of what’s live. The live website never draws one.
 
 When someone presses **Publish**, Wiblet tries it out there first, with the code that’s live. It draws the page as visitors would get it, and then every other page, because others may show it too. If any of them fails, never finishes or runs out of memory, nothing is published, and the message says which page and why. A page that was broken already doesn’t stop you from publishing others.
 

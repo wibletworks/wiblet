@@ -7,8 +7,8 @@ Wiblet is a website builder on management rails. A small core runs the content a
 - Code first: pages and templates are built in React
 - A simple core, with plugins that add expanded capability
 - A Bridge, so the website runs independently of the admin. On a server, drafts are drawn on the admin’s side, and each publish is tried on every page there first, so neither can slow or break the live site
-- A draft website on the Wiblet server, for new code and for content that nobody has published yet
-- A local developer environment, with an admin of its own. Nothing goes from there to the server by itself: code goes up with a push, and content only comes down
+- A draft website on the Wiblet server that always shows exactly what’s in the admin: the commit that was brought in, and content that nobody has published yet
+- A local developer environment, with an admin of its own. Nothing goes from there to the server by itself: code goes up with a push and is brought in there, and content only comes down
 - SEO deeply baked in
 - MCP first, with full access to the app for an AI agent
 - Documentation treated as an important part of the product
@@ -20,7 +20,7 @@ The website and the admin are two programs. The website runs on its own, with it
 - **The admin shows what the website says,** not what it guesses: which build is live, which ones it can go back to, whether it’s up, and which pages have failed for visitors.
 - **A new build proves itself on the website’s side.** It starts beside the one that’s running and draws every published page before it takes over.
 - **They can be on two servers.** Between them, everything goes over HTTPS.
-- **The draft website is the same program,** run beside the admin, private, and filled with what’s live and every draft. The admin shows the pages and fields of the code that’s on it.
+- **The draft website is the same program,** run beside the admin, private, and filled with what’s live and every draft. It has the same commit as the admin. A push changes neither: someone brings the commit in.
 
 ## The website’s data
 
@@ -64,12 +64,12 @@ Each step gets used on Wiblet’s own docs website before the next one starts.
    - **Done:** connecting a website to Wiblet, so the whole site runs locally from a copy of what’s live
    - **Done:** media from the command line, used in code by name with types
    - **Done:** many entries at once, from an agent or a JSON file with its pictures, checked before anything is saved
-   - **Done:** deploying from the website’s git repository: a push to `main` updates the draft website, and going live is a separate step
+   - **Done:** deploying from the website’s git repository: a push to `main` is listed, someone brings it in, and going live is a separate step
    - **Done:** agents and scripts can read the website’s code on the server, as it is in git. Only the repository changes it
    - **Done:** connecting a repository is the only step: Wiblet builds it and fills the admin with its pages, before anything is live
-   - **Done:** source control in the admin: the branch’s commits, any of them on draft, and what each one would change
+   - **Done:** source control in the admin: the branch’s commits, bringing in any of them, and what each one would change
    - **Done:** one Publish screen for everything that isn’t live yet, code and content, with one button and one undo
-   - **Done:** drafts drawn beside the admin with the code on draft, and every publish tried out there first
+   - **Done:** drafts drawn beside the admin with the code in Wiblet, and every publish tried out there first
    - **Done:** the admin’s own Postgres database, apart from the website’s
    - **Done:** secrets that an owner sets in the admin, for the draft website and the live one
    - **Done:** a setup for each server, with a backup every day and a way to put it back

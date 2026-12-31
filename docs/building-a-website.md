@@ -40,12 +40,12 @@ Your website can be in three places, and each has an address and content of its 
 | | Where it runs | Its code | Its content |
 | --- | --- | --- | --- |
 | **Dev** | Your computer | What’s in your folder now, committed or not | A copy that’s yours to change |
-| **Draft** | [The Wiblet server](deploying.md) | What you pushed to `main` | What’s published, and every draft from the admin there |
+| **Draft** | [The Wiblet server](deploying.md) | The commit that someone brought into Wiblet | What’s published, and every draft from the admin there |
 | **Live** | The website’s server | The build that you put live | What’s published |
 
 So nothing that you try in dev reaches the other two by itself:
 
-- **Code** goes up only when you push it with git.
+- **Code** goes up only when you push it with git, and someone brings that commit into Wiblet there.
 - **Content** only comes down, [as a copy](#run-the-whole-site-with-its-real-content). What you draft and publish in your own admin stays with you.
 - **Pictures** go up only when you run [`npx wiblet media add`](#use-a-picture-by-name).
 - **Entries from a file** go up only when you [say where with `--to`](moving-a-website.md#bring-many-entries-at-once).

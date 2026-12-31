@@ -62,7 +62,7 @@ export function Publish() {
       {!website.on && <Notice title={websiteTrouble(website)}><p>{website.message}</p></Notice>}
       {publishing && <p className="note" role="status">{publishing.by} is publishing: {publishing.pages.length + (publishing.code ? 1 : 0)} of {publishing.of} done.</p>}
       {last && <Last last={last} url={website.url} asking={asking} busy={!!busy} ask={setAsking} undo={() => act('undo', call('undo_publish', { publish: last.id }))} />}
-      {building && <p className="help after">A newer commit is being built, “{building.message || building.commit.slice(0, 7)}”. It shows up here once it’s on draft.</p>}
+      {building && <p className="help after">A commit is being brought in, “{building.message || building.commit.slice(0, 7)}”. This list changes once it’s there.</p>}
 
       {code && <>
         <h2>Code</h2>
@@ -70,7 +70,7 @@ export function Publish() {
           <li>
             <input type="checkbox" id="tick-code" checked={takesCode} disabled={!!busy} onChange={({ target }) => choose({ ...chosen, [CODE]: target.checked })} />
             <div>
-              <label htmlFor="tick-code"><strong>{code.message || 'The code on draft'}</strong></label>
+              <label htmlFor="tick-code"><strong>{code.message || 'The code in Wiblet'}</strong></label>
               <span className="when" title={exactly(code.committedAt)}>{[code.commit.slice(0, 7), code.author, ago(code.committedAt)].join(', ')}</span>
               {codeStuck && <p className="trouble">{list(code.problems!.map(({ path }) => path))} {code.problems!.length === 1 ? 'fails' : 'fail'} on the draft website with this code. {code.problems![0]!.message} The live website tries every page itself first, and stays as it is if one fails there too.</p>}
               {code.goesBack && <p className="trouble">This is older than what’s live. Visitors lose {count(code.goesBack.length, 'commit')}: {list(code.goesBack.slice(0, 3).map(({ message }) => `“${message}”`))}{code.goesBack.length > 3 && ' and more'}.</p>}
