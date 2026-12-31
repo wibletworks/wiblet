@@ -1579,6 +1579,21 @@ export const operations = {
     input: {},
     run: async (context) => { const deploys = deploysOf(context); await deploys.disconnect(); return deploys.state(true) },
   }),
+  change_code_updates: operation({
+    onServer: true,
+    onlyOwners: true,
+    title: 'Choose what new commits do by themselves',
+    description: 'bring_in has Wiblet bring in each new commit on the branch by itself, which it looks for every minute. publish has it put that code live too, by itself. Only the code goes: every change to a page that nobody has published stays a draft, and words that someone changed stay as they are. Code stays in Wiblet, with the reason in deploys as stays, if visitors would lose a page or see something empty, or if a page fails with it. Both are off until an owner turns them on, and publish needs bring_in. What’s in itself in deploys says how they are now. They pause when someone brings in an older commit or undoes code, and any call to this turns them on again. What’s waiting when you turn publish on goes live with the next commit, or when someone publishes it.',
+    input: { bring_in: z.boolean().optional(), publish: z.boolean().optional() },
+    run: async (context, input) => {
+      const deploys = deploysOf(context)
+      const now = deploys.itself.now()
+      const bringIn = input.bring_in ?? (input.publish || now.bringIn)
+      if (input.publish && !bringIn) throw new Problem('invalid', 'Code can only go live by itself if it comes in by itself. Turn bring_in on too.')
+      deploys.itself.choose({ bringIn, publish: bringIn && (input.publish ?? now.publish) }, context.by)
+      return deploys.state(true)
+    },
+  }),
   build_now: operation({
     onServer: true,
     title: 'Build the newest commit again',
@@ -1592,7 +1607,7 @@ export const operations = {
     description: 'To put the code in Wiblet live, use publish_changes, which takes its pages with it. This is for another build. Puts a build in front of visitors, exactly as it is on the draft website. If it takes off addresses that visitors can open now, it doesn’t go live until you say so with takes_off. It has to draw every published page first, or the live website stays as it was. An older build goes back to how the code was then. The content stays as it is either way.',
     input: { build: z.string().describe('The id of a build, from deploys'), takes_off: takesOffInput },
     goesLive: true,
-    run: async (context, input) => { const deploys = deploysOf(context); const its = deploys.siteOfBuild(input.build); if (its) sayTakesOff(await takesOff(context, its), input.takes_off); const next = input.build === deploys.onDraft() ? context.store.website() : its; const takeBack = next && await holdWords(context, next); try { await deploys.putLive(input.build, context.by) } catch (error) { await takeBack?.(); throw error } context.seo.soon(); return deploys.state(!!context.owner) },
+    run: async (context, input) => { const deploys = deploysOf(context); const its = deploys.siteOfBuild(input.build); if (its) sayTakesOff(await takesOff(context, its), input.takes_off); const next = input.build === deploys.onDraft() ? context.store.website() : its; const takeBack = next && await holdWords(context, next); try { await deploys.putLive(input.build, context.by) } catch (error) { await takeBack?.(); throw error } if (input.build !== deploys.onDraft()) deploys.itself.pause('older', context.by); context.seo.soon(); return deploys.state(!!context.owner) },
   }),
   list_secrets: operation({
     title: 'List the website’s secrets',

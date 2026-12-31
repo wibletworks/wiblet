@@ -4,7 +4,7 @@ import { codeMoves } from './deploys.ts'
 import { records, wasTakenDown } from './publishing.ts'
 import { everything, knownSite, type Context } from './operations.ts'
 
-export interface Change { by: string; at: string; did: 'published' | 'edited' | 'changed' | 'brought_in'; /** A page's or an entry's id, a dashboard's, or a commit. */ id: string; title: string; /** What it is, such as page, post, dashboard or commit. */ what: string; /** Visitors don't have it yet. */ waits?: true; /** The labels of its fields that aren't as they are live, whoever changed them. */ fields?: string[]; /** It isn't in the website any more. */ gone?: true }
+export interface Change { by: string; /** Whose commit it is, if Wiblet did it by itself. */ from?: string; at: string; did: 'published' | 'edited' | 'changed' | 'brought_in'; /** A page's or an entry's id, a dashboard's, or a commit. */ id: string; title: string; /** What it is, such as page, post, dashboard or commit. */ what: string; /** Visitors don't have it yet. */ waits?: true; /** The labels of its fields that aren't as they are live, whoever changed them. */ fields?: string[]; /** It isn't in the website any more. */ gone?: true }
 const newestFirst = (a: Change, b: Change) => b.at.localeCompare(a.at)
 
 export async function listChanges(context: Context, by: string | undefined, most: number) {
@@ -19,8 +19,8 @@ export async function listChanges(context: Context, by: string | undefined, most
   const dashboards = listDashboards(context).dashboards.map((one): Change => ({ by: one.by, at: one.at, did: 'changed', id: one.id, title: one.title, what: 'dashboard' }))
   // Several commits can go live at once, and it's the newest of them that's named. What went live before there was a list of these is only in what was published.
   const moves = codeMoves(store)
-  const before = records(store).flatMap((one) => (one.code && !one.failed && !one.running && !moves.some(({ did, commit, at }) => did === 'published' && commit === one.code!.commit && at >= one.at) ? [{ did: 'published' as const, by: one.by, at: one.at, ...one.code }] : []))
-  const code = [...moves, ...before].map(({ by, at, did, commit, message }): Change => ({ by, at, did, id: commit, title: message || 'A new commit', what: 'commit' }))
+  const before = records(store).flatMap((one) => (one.code && !one.failed && !one.running && !moves.some(({ did, commit, at }) => did === 'published' && commit === one.code!.commit && at >= one.at) ? [{ did: 'published' as const, by: one.by, ...(one.from !== undefined && { from: one.from }), at: one.at, ...one.code }] : []))
+  const code = [...moves, ...before].map(({ by, from, at, did, commit, message }): Change => ({ by, ...(from !== undefined && { from }), at, did, id: commit, title: message || 'A new commit', what: 'commit' }))
   const others = [...code, ...drafts, ...dashboards]
   const latest = new Map<string, Change>()
   for (const one of [...last.map(published), ...others].sort(newestFirst)) if (!latest.has(one.by)) latest.set(one.by, one)

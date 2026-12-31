@@ -4,6 +4,7 @@ import { isMany, isOwn, itemFields, itemName, sameContent, shorten, tidy, type C
 import { ORDER } from 'wiblet/nest'
 import { asSaved, changedIn, isOnlyCode, isSetting } from 'wiblet/settings'
 import { richOf, wordsOf } from 'wiblet/rich'
+import { whyNot } from './by-itself.ts'
 import type { CodeWaiting } from './deploys.ts'
 import { asVisitorsHave, backTo, describe, entryItems, hereIs, holdWords, knownSite, look, openAddresses, publish, publishEarly, startMarks, takeDown, toFix, type Context, type Item, type WebsiteStatus } from './operations.ts'
 import { Problem } from './problem.ts'
@@ -44,10 +45,12 @@ export interface CodeChanges {
 }
 /** Somewhere that Wiblet keeps someone's own words, while the code has new ones since they wrote them. */
 export interface WordsAsked { id: string; title: string; path: string; revision: number; field: string; label: string; kind: Field['kind']; ours: string; code: string }
-/** One time that someone pressed Publish. */
+/** One time that someone pressed Publish, or that new code went live by itself. */
 export interface Publishing {
   id: string
   by: string
+  /** Whose commit it is, if Wiblet put it live by itself. */
+  from?: string
   at: string
   /** It isn't finished. */
   running?: true
@@ -228,7 +231,7 @@ export async function waiting(context: Context): Promise<Waiting> {
   }
 }
 /** Something that went live: several changes at once, or one page that someone published by itself. */
-export interface WentLive extends Pick<Publishing, 'id' | 'by' | 'at' | 'code' | 'left' | 'failed' | 'undone'> { pages: { id: string; title: string; /** Nobody could see it before. */ first?: true; /** It was deleted since, or the code in Wiblet hasn't got it. */ gone?: true }[]; /** Only the newest one can be taken back. */ canUndo?: true }
+export interface WentLive extends Pick<Publishing, 'id' | 'by' | 'from' | 'at' | 'code' | 'left' | 'failed' | 'undone'> { pages: { id: string; title: string; /** Nobody could see it before. */ first?: true; /** It was deleted since, or the code in Wiblet hasn't got it. */ gone?: true }[]; /** Only the newest one can be taken back. */ canUndo?: true }
 /** What went live before, newest first. */
 export async function wentLive(context: Context): Promise<{ publishes: WentLive[] }> {
   const { store } = context
@@ -247,8 +250,8 @@ export async function wentLive(context: Context): Promise<{ publishes: WentLive[
   /** Its page can't be opened here any more. */
   const gone = (id: string) => (site && !titles.has(id) || store.entry(id)?.deletedAt ? { gone: true as const } : {})
   const known = new Set(kept.flatMap((one) => [...one.pages.map(({ version }) => version), ...one.undone?.versions ?? []]))
-  const several = together.map(({ id, by, at, code, pages, left, failed, undone }): WentLive => ({
-    id, by, at, left, ...(code && { code }), ...(failed && { failed }), ...(undone && { undone: { by: undone.by, at: undone.at } }), ...(id === kept[0]?.id && canUndo(kept[0]) && { canUndo: true as const }),
+  const several = together.map(({ id, by, from, at, code, pages, left, failed, undone }): WentLive => ({
+    id, by, ...(from !== undefined && { from }), at, left, ...(code && { code }), ...(failed && { failed }), ...(undone && { undone: { by: undone.by, at: undone.at } }), ...(id === kept[0]?.id && canUndo(kept[0]) && { canUndo: true as const }),
     pages: pages.map(({ id, title, version }) => ({ id, title, ...(first.has(version) && { first: true as const }), ...gone(id) })),
   }))
   // Older ones that were published together are only known by their pages.
@@ -262,14 +265,14 @@ const busy = new WeakSet<Store>()
 /** Longer than this, and what's in front of the admin may stop waiting. It carries on by itself. */
 const ANSWERS = 45_000
 
-export async function publishChanges(context: Context, { build, pages, takes_off }: { build?: string | undefined; pages: { page: string; revision: number }[]; takes_off?: number | undefined }) {
+export async function publishChanges(context: Context, { build, pages, takes_off }: { build?: string | undefined; pages: { page: string; revision: number }[]; takes_off?: number | undefined }, /** Whose commit it is, when nobody pressed anything. Then this waits until all of it is done. */ from?: string) {
   const { store, deploys } = context
   if (busy.has(store)) throw new Problem('invalid', 'Someone is publishing now. Look again in a moment.')
   if (!build && !pages.length) throw new Problem('invalid', 'There’s nothing to publish in that. Give the code’s build, or at least one page.')
   busy.add(store)
   const keep = (more: Partial<Publishing>) => { Object.assign(one, more); store.keep('publishes', [one, ...records(store).filter(({ id }) => id !== one.id)].slice(0, KEPT)); context.changed?.() }
   const at = new Date().toISOString()
-  const one: Publishing = { id: at.replaceAll(/\D/g, ''), by: context.by, at, running: true, pages: [], left: [], of: pages.length + (build ? 1 : 0) }
+  const one: Publishing = { id: at.replaceAll(/\D/g, ''), by: context.by, ...(from !== undefined && { from }), at, running: true, pages: [], left: [], of: pages.length + (build ? 1 : 0) }
   let code: CodeWaiting | undefined
   try {
     const { site } = await knownSite(context)
@@ -279,7 +282,7 @@ export async function publishChanges(context: Context, { build, pages, takes_off
     const titles = new Map(itemsWaiting(context, site).map(({ summary }) => [summary.id, summary.title]))
     keep({})
     const work = run(titles, site).catch((error: unknown) => { if (!(error instanceof Problem)) console.error(error); keep({ failed: error instanceof Problem ? error.message : 'Wiblet hit a fault of its own. The admin’s log shows more.' }) }).finally(() => { keep({ running: undefined }); busy.delete(store) })
-    await Promise.race([work, new Promise((done) => setTimeout(done, ANSWERS).unref())])
+    await (from === undefined ? Promise.race([work, new Promise((done) => setTimeout(done, ANSWERS).unref())]) : work)
   } catch (error) { busy.delete(store); throw error }
   return waiting(context)
 
@@ -302,7 +305,7 @@ export async function publishChanges(context: Context, { build, pages, takes_off
           }
         }
         const letGo = site && await holdWords(context, site)
-        try { await deploys!.putLive(build, context.by) } catch (error) { await letGo?.(); throw error }
+        try { await deploys!.putLive(build, context.by, from) } catch (error) { await letGo?.(); throw error }
       } catch (error) { await takeBack(); keep({ code: undefined }); throw error }
       for (const [id, { arrived }] of early) { arrived(); one.pages.push({ id, title: titles.get(id) ?? id, version: store.live(id)!.version }) }
       await store.saved()
@@ -339,6 +342,27 @@ export async function publishChanges(context: Context, { build, pages, takes_off
   }
 }
 
+/** Puts code live that came in by itself. Nobody's looking, so it only goes if visitors lose nothing by it, and every draft stays a draft. */
+export async function publishByItself(context: Context, build: string, from: string): Promise<{ live: true } | { stays: string } | 'later'> {
+  const { store } = context
+  if (busy.has(store)) return 'later'
+  const { code, website } = await waiting(context)
+  if (!website.on || busy.has(store)) return 'later'
+  // It's the same as what's live, or someone put it live already.
+  if (!code) return { live: true }
+  const site = store.website()
+  if (code.build !== build || !site) return 'later'
+  const why = whyNot(store, code, site)
+  if (why) return { stays: why }
+  try { await publishChanges(context, { build, pages: [] }, from) } catch (error) { if (!(error instanceof Problem)) throw error; return error.code === 'website_off' || busy.has(store) ? 'later' : { stays: error.message } }
+  const [last] = records(store)
+  if (!last?.failed) return { live: true }
+  // Nothing went live, so the time before can still be undone.
+  store.keep('publishes', records(store).slice(1))
+  context.changed?.()
+  return { stays: last.failed }
+}
+
 /** Puts back what visitors saw before the last time that someone published. What people wrote stays in the drafts. */
 export async function undoPublish(context: Context, id: string) {
   const { store, deploys } = context
@@ -349,7 +373,7 @@ export async function undoPublish(context: Context, id: string) {
   busy.add(store)
   try {
     // The older code knows nothing of the newer pages, and that's fine. The other way round it might not be.
-    if (last.code?.before && await deploys?.onLive() === last.code.build) { await deploys!.putLive(last.code.before, context.by); context.seo.soon(); await knownSite(context) }
+    if (last.code?.before && await deploys?.onLive() === last.code.build) { await deploys!.putLive(last.code.before, context.by); deploys!.itself.pause('undone', context.by); context.seo.soon(); await knownSite(context) }
     const left: Publishing['left'] = []
     const versions: string[] = []
     for (const { id: page, title, version, before } of [...last.pages].reverse()) {

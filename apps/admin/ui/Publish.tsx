@@ -9,7 +9,7 @@ import { FIELD, pathsOf } from './page-typing.ts'
 import { Picture } from './Picture.tsx'
 import { takeIt } from './Fields.tsx'
 import { ready } from './Preview.tsx'
-import { Addresses, ago, Art, count, exactly, Fact, Icon, Notice, Opens, OutOfDate, useLook, websiteTrouble, Who } from './parts.tsx'
+import { Addresses, ago, Art, byWhom, count, exactly, Fact, Icon, Notice, Opens, OutOfDate, useLook, websiteTrouble, Who } from './parts.tsx'
 
 type Waiting = Answer<'waiting_changes'>
 type Site = Answer<'list_pages'> | undefined
@@ -154,7 +154,7 @@ function WaitingChanges({ deploys, onServer, seeing, go, site }: { deploys: Depl
         <p className="shown-now"><span className="state" data-state={website.on ? 'live' : 'failed'}>{website.on ? 'Live now' : 'Not answering'}</span><a className="path" href={website.url} target="_blank" rel="noreferrer">{website.url.replace(/^https?:\/\//, '')}</a></p>
         {home && website.on && <Picture page={home.id} live stamp={`${last?.id} ${last?.undone?.at} ${website.codeVersion}`} url={website.url} to={website.url} label="Open the live website" tall={320} out />}
         <dl className="facts">
-          {since ? <Fact name="Last publish">{since.by} published {since.title}, <span title={exactly(since.at)}>{ago(since.at)}</span></Fact> : last && <Fact name="Last publish">{last.undone ? <>{last.undone.by} undid the last publish, {ago(last.undone.at)}</> : last.failed ? <>It didn’t work, {ago(last.at)}</> : <>{last.by} published {goneLive(last)}, <span title={exactly(last.at)}>{ago(last.at)}</span></>}</Fact>}
+          {since ? <Fact name="Last publish">{since.by} published {since.title}, <span title={exactly(since.at)}>{ago(since.at)}</span></Fact> : last && <Fact name="Last publish">{last.undone ? <>{last.undone.by} undid the last publish, {ago(last.undone.at)}</> : last.failed ? <>It didn’t work, {ago(last.at)}</> : <>{went(last)}, <span title={exactly(last.at)}>{ago(last.at)}</span></>}</Fact>}
           {liveCommit && <Fact name="Code"><a href={commitPath(liveCommit)}>{words(liveCommit)}</a> <Sha of={liveCommit.commit} /></Fact>}
         </dl>
       </div>}
@@ -165,7 +165,7 @@ function WaitingChanges({ deploys, onServer, seeing, go, site }: { deploys: Depl
     <OutOfDate off={off} />
     {trouble}
     {!website.on && !website.notLive && <Notice title={websiteTrouble(website)}><p>{website.message}</p></Notice>}
-    {publishing && busy !== 'publish' && <p className="note" role="status">{publishing.by} is publishing: {publishing.pages.length + (publishing.code ? 1 : 0)} of {publishing.of} done.</p>}
+    {publishing && busy !== 'publish' && <p className="note" role="status">{publishing.from === undefined ? `${publishing.by} is publishing` : 'New code is going live by itself'}: {publishing.pages.length + (publishing.code ? 1 : 0)} of {publishing.of} done.</p>}
     {last?.failed && !last.undone && busy !== 'publish' && <Notice tone="stop" title={last.code || last.pages.length ? 'It stopped partway' : 'Nothing went live'}>
       <p>{last.code || last.pages.length ? `${sentence(goneLive(last))} went live. The rest stayed as it was.` : 'Visitors still see what they saw before.'}</p><p className="said-by">{last.failed}</p>
       {code && <div className="actions">{going.length > 0 && takesCode && going.every((one) => !one.needsCode) && <button type="button" className="button" disabled={!!busy} onClick={() => publish(false)}>Publish the words without the code</button>}<a className="button" href={commitPath(code)}>Open the commit</a></div>}
@@ -207,7 +207,8 @@ function WaitingChanges({ deploys, onServer, seeing, go, site }: { deploys: Depl
           said={<span className="when" title={exactly(code.committedAt)}>{[code.commit.slice(0, 7), code.commits.length > 1 && `with ${count(code.commits.length - 1, 'other commit')}`].filter(Boolean).join(', ')}</span>}
           who={got(CODE, takesCode) ?? <span title={exactly(code.committedAt)}>{[code.author, ago(code.committedAt)].filter(Boolean).join(', ')}</span>}
           warns={<>
-            {codeStuck && <p className="trouble">{list(code.problems!.map(({ path }) => path))} {code.problems!.length === 1 ? 'fails' : 'fail'} on the draft website with this code. {code.problems![0]!.message} The live website tries every page itself first, and stays as it is if one fails there too.</p>}
+            {code.stays && <p className="trouble">It didn’t go live by itself, so it waits for you. {code.stays}</p>}
+            {codeStuck && !code.stays && <p className="trouble">{list(code.problems!.map(({ path }) => path))} {code.problems!.length === 1 ? 'fails' : 'fail'} on the draft website with this code. {code.problems![0]!.message} The live website tries every page itself first, and stays as it is if one fails there too.</p>}
             {code.goesBack && <p className="trouble">This is older than what’s live. Visitors lose {count(code.goesBack.length, 'commit')}: {list(code.goesBack.slice(0, 3).map(({ message }) => `“${message}”`))}{code.goesBack.length > 3 && ' and more'}.</p>}
             {lost.length > 0 && <p className="trouble">It takes {count(lost.length, 'page')} off the live website.</p>}
             {!lost.length && code.takesAway.length > 0 && <p className="trouble">It doesn’t have {list(code.takesAway.map(({ title }) => `“${title}”`))}. Visitors get “not found” there. What {code.takesAway.length === 1 ? 'it says' : 'they say'} is kept, and comes back with the code.</p>}
@@ -239,7 +240,7 @@ function WaitingChanges({ deploys, onServer, seeing, go, site }: { deploys: Depl
        </div>}
        {busy === 'publish' ? <div role="status" tabIndex={-1} ref={grab}><strong>{sending && !publishing?.pages.length ? 'Putting the code live…' : 'Publishing the pages…'}</strong><div className="bar"><span style={{ width: `${Math.max(5, (publishing ? publishing.pages.length + (publishing.code && publishing.pages.length ? 1 : 0) : 0) / (going.length + (sending ? 1 : 0)) * 100)}%` }} /></div></div> : button}
        <p className="help">{busy === 'publish' ? 'Each one is tried out first. Visitors see the old version until it’s ready.' : firstTime ? 'You can change anything afterwards.' : 'You can undo it in one go.'}</p>
-       {last?.canUndo && !busy && <p className="help">{last.by} published {goneLive(last)}, {ago(last.at)}.</p>}
+       {last?.canUndo && !busy && <p className="help">{went(last)}, {ago(last.at)}.</p>}
        {last?.canUndo && !busy && undo}
        {last?.undone && <p className="help">{last.undone.by} undid the last publish, {ago(last.undone.at)}.</p>}
      </section>
@@ -282,6 +283,9 @@ function Asks({ all, busy, settle }: { all: WordsAsked[]; busy: boolean; settle:
 function InGit({ deploys, building }: { deploys: Deploys | undefined; building: Waiting['building'] }) {
   if (building) return <p className="help after">A commit is being brought in, “{building.message || building.commit.slice(0, 7)}”. This list changes once it’s there.</p>
   const newest = deploys?.newCommits ? deploys.commits.find((one) => one.isNew) : undefined
+  const { itself, stays } = deploys ?? {}
+  if (newest && stays?.commit === newest.commit) return <div className="new-in-git"><Icon name="warning" /><p><strong>The newest commit isn’t in Wiblet.</strong> {words(newest)}. {stays.why} Everything stays as it was.</p><a className="button" href={commitPath(newest)}>See what happened</a></div>
+  if (newest && itself?.bringIn && !itself.paused) return <p className="help after">“{words(newest)}” comes in by itself, within a minute or so.</p>
   return newest && <div className="new-in-git"><Icon name="deploy" /><p><strong>{deploys!.newCommits === 1 ? '1 new commit' : `${deploys!.newCommits} new commits`} in git.</strong> {words(newest)}. Nothing changes here until you bring it in.</p><a className="button" href={deploys!.newCommits === 1 ? commitPath(newest) : '/publish/commits'}>See {deploys!.newCommits === 1 ? 'it' : 'them'}</a></div>
 }
 
@@ -362,6 +366,9 @@ export const Fields = ({ fields }: { fields: ChangeWaiting['fields'] }) => <dl c
 /** What went live in one go, in a few words. */
 const goneLive = ({ code, pages }: Pick<Publishing, 'code'> & { pages: { title: string }[] }) => list([...(code ? ['the code'] : []), ...(pages.length > 3 ? [count(pages.length, 'page')] : pages.map(({ title }) => title))]) || 'nothing'
 
+/** Who published it, and what that was. */
+const went = (one: Parameters<typeof goneLive>[0] & Pick<Publishing, 'by' | 'from'>) => (one.from === undefined ? `${one.by} published ${goneLive(one)}` : `The code went live by itself${one.from && `, from ${one.from}’s commit`}`)
+
 function Undo({ last, asking, busy, ask, undo }: { last: Pick<Publishing, 'code'>; asking: boolean; busy: boolean; ask: (on: boolean) => void; undo: () => void }) {
   return asking
     ? <span className="sure" role="alertdialog" aria-label="Undo the last publish">Visitors see what they saw before {last.code && !last.code.before ? 'these pages. The code stays' : 'it'}. The drafts stay as they are. <button type="button" className="button stop" autoFocus disabled={busy} onClick={undo}>{busy ? 'Undoing…' : 'Undo it'}</button> <button type="button" className="button" disabled={busy} onClick={() => ask(false)}>Cancel</button></span>
@@ -383,7 +390,7 @@ function Before({ go, onServer }: { go: (path: string) => void; onServer: boolea
       <OutOfDate off={off} />
       {failure && <Notice tone="stop" title="That didn’t work"><p className="said-by">{failure.message}</p></Notice>}
       <Opens head={['What', 'Code', 'Who and when']} wide="minmax(0, 1.6fr) minmax(0, 1fr) 170px" rows={now.publishes}
-        cells={(one) => [<><strong>{one.failed && !one.code && !one.pages.length ? 'Nothing went live' : sentence(goneLive(one))}</strong>{one.failed && (one.code || one.pages.length > 0) && <span className="help"> It stopped partway</span>}{one.undone && <span className="help"> Undone by {one.undone.by}, {ago(one.undone.at)}</span>}</>, one.code ? <Sha of={one.code.commit} /> : <span className="help">The same</span>, <Who name={one.by} at={one.at} />]}
+        cells={(one) => [<><strong>{one.failed && !one.code && !one.pages.length ? 'Nothing went live' : sentence(goneLive(one))}</strong>{one.failed && (one.code || one.pages.length > 0) && <span className="help"> It stopped partway</span>}{one.undone && <span className="help"> Undone by {one.undone.by}, {ago(one.undone.at)}</span>}</>, one.code ? <Sha of={one.code.commit} /> : <span className="help">The same</span>, one.from === undefined ? <Who name={one.by} at={one.at} /> : <span className="help" title={`${byWhom(one)}, ${exactly(one.at)}`}>By itself, {ago(one.at)}</span>]}
         inside={(one) => <>
           {one.failed && <p className="trouble said-by">{one.failed}</p>}
           {one.pages.length > 0 ? <ul className="gets">{one.pages.map((page) => <li key={page.id}>{page.gone ? <span>{page.title}</span> : <a href={pagePath(page.id)}>{page.title}</a>}<span className="help">{page.gone ? 'It isn’t here any more' : page.first ? 'Live for the first time' : 'Changed'}</span></li>)}</ul> : !one.failed && <p>No words changed.</p>}

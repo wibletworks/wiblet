@@ -78,6 +78,9 @@ export const Initials = ({ name }: { name: string }) => <span className="badge" 
 /** Who did something, and when. */
 export const Who = ({ name, at }: { name: string; at: string }) => <span className="by-who" title={`${name}, ${exactly(at)}`}><Initials name={name} /><span className="fact">{ago(at)}</span></span>
 
+/** Who did something. When nobody pressed anything, it's Wiblet, and whose commit it was. */
+export const byWhom = ({ by, from }: { by: string; from?: string }) => (from === undefined ? by : `Wiblet, by itself${from && `, from ${from}’s commit`}`)
+
 export const websiteTrouble = (website: WebsiteStatus) => (website.refused ? 'The website can’t work with this admin' : 'The website is off')
 
 export function ago(time: string, now = Date.now()) {
