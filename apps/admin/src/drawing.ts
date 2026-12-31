@@ -1,7 +1,7 @@
 // Draws drafts, and tries out what's about to be published, on the admin's side. It runs the code that's live in a process of its own, so a page that never finishes or eats memory is stopped there, and the live website never meets it.
 import { spawn } from 'node:child_process'
-import { createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, renameSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync } from 'node:fs'
+import { extname, join, normalize, sep } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { BRIDGE_VERSION, type Content } from 'wiblet'
 import type { ContentProblem } from 'wiblet/content'
@@ -35,6 +35,11 @@ class Refusal extends Problem {
 }
 const advice = (unset: string[] = []) => (unset.length ? `\n\nDrafts are drawn with test values, and its code looked for ${unset.join(', ')}, which ${unset.length > 1 ? 'have' : 'has'} none. You can still publish this, because the live website tries it with its own first. To see drafts of it, give ${unset[0]} a test value on the Secrets screen. It’s there once the website’s code lists it in its settings.` : '')
 
+/** What a page looks like: its styles, fonts and pictures. Scripts and pages of the website's never come from the admin's address. */
+const LOOKS: Record<string, string> = { '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.otf': 'font/otf', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.avif': 'image/avif', '.gif': 'image/gif', '.ico': 'image/x-icon' }
+/** Where the admin has those files of a build that isn't live. */
+export const DRAFT_FILES = '/draft-files/'
+
 /** What the admin's settings for this start with. */
 const STAND_IN = 'WIBLET_STAND_IN_'
 /** What the website's code finds where drafts are drawn, and on the draft website, in place of the live website's settings. Whoever runs the admin gives them on purpose, and nothing else of the admin's gets there. */
@@ -61,17 +66,28 @@ export function openDrawing({ website, live, packed, data: place, key, env, secr
   async function unpack(id: string) {
     const folder = join(code, id)
     if (existsSync(join(folder, 'server.js'))) return folder
-    if (!existsSync(packed(id))) throw new Problem('invalid', 'Wiblet has no copy of the website’s code here any more, so it can’t draw this or try it out before it’s published. Open Deploy, build it again and put it live. What visitors see stays as it is.')
+    if (!existsSync(packed(id))) throw new Problem('invalid', 'Wiblet has no copy of the website’s code here any more, so it can’t draw this or try it out before it’s published. Open Publish, bring a commit in under Commits, and publish it. What visitors see stays as it is.')
     const next = mkdtempSync(join(code, '.new-'))
     const tar = spawn('tar', ['-xzf', '-', '-C', next, '--no-same-owner'], { stdio: ['pipe', 'ignore', 'ignore'] })
     const ended = new Promise<number | null>((done, failed) => { tar.once('exit', done); tar.once('error', failed) })
     await pipeline(createReadStream(packed(id)), tar.stdin).catch(() => undefined)
-    if (await ended || !existsSync(join(next, 'server.js'))) { rmSync(next, { recursive: true, force: true }); throw new Problem('invalid', 'Wiblet’s copy of the website’s code is broken. Open Deploy and build it again.') }
+    if (await ended || !existsSync(join(next, 'server.js'))) { rmSync(next, { recursive: true, force: true }); throw new Problem('invalid', 'Wiblet’s copy of the website’s code is broken. Open Publish, and bring a commit in under Commits.') }
     renameSync(next, folder)
     // It goes back and forth between the code in Wiblet and the live one.
     for (const name of readdirSync(code)) if (name !== id && name !== before) rmSync(join(code, name), { recursive: true, force: true })
     return folder
   }
+
+  /** A file from the public folder of a build that's been unpacked here, if it's part of how a page looks. */
+  function lookOf(id: string, path: string) {
+    const type = LOOKS[extname(path).toLowerCase()]
+    if (!type || !/^[\w-]+$/.test(id)) return
+    const top = join(code, id, 'public')
+    const full = normalize(join(top, path))
+    if (!full.startsWith(top + sep) || !statSync(full, { throwIfNoEntry: false })?.isFile() || !realpathSync(full).startsWith(top + sep)) return
+    return { full, type }
+  }
+  const fromHere = (id: string, words: string) => words.replaceAll(/(["'(]|, )(\/[^"'()\s,?#<>&]+\.\w+)/g, (all, before: string, path: string) => (lookOf(id, path) ? `${before}${DRAFT_FILES}${id}${path}` : all))
 
   /** The live code, running here with what's live. */
   async function ready(id: string) {
@@ -129,10 +145,19 @@ export function openDrawing({ website, live, packed, data: place, key, env, secr
       const what = JSON.stringify([page, draft, build, live(), secrets()])
       const known = asked.get(what)
       if (known) return known
-      const drawn = next((id) => ask<{ html: string }>(id, 'preview', { page, content: draft }, limits.page, 'The page didn’t finish drawing.'), build)
+      const drawn = next((id) => ask<{ html: string }>(id, 'preview', { page, content: draft }, limits.page, 'The page didn’t finish drawing.').then(({ html }) => (
+        // The live website doesn't have the styles of a build that isn't live. Links stay as they are.
+        { html: build ? html.replaceAll(/<style[^>]*>[^]*?<\/style>|<(?!a\s)[a-z][^>]*>/gi, (tag) => fromHere(id, tag)) : html })), build)
       asked.set(what, drawn)
       void drawn.catch(() => undefined).finally(() => asked.delete(what))
       return drawn
+    },
+    /** A style, font or picture of a build that isn't live, for its previews. */
+    look(id: string, path: string) {
+      const found = lookOf(id, path)
+      if (!found) return
+      const body = readFileSync(found.full)
+      return { type: found.type, body: found.type.startsWith('text/css') ? Buffer.from(fromHere(id, body.toString('utf8'))) : body }
     },
     /** Draws the page the way visitors would get it, and then every other page, because they may show it too. It throws if any would break. */
     tryOut: (page: string, content: Content, slug?: string) => next(async (id) => {
