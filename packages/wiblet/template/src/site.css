@@ -59,7 +59,7 @@ header nav a:hover, header nav a[aria-current] { text-decoration: underline; tex
 .prose h2 { margin-top: 1.8em; }
 .prose p, .prose li { color: inherit; }
 .prose blockquote { margin-inline: 0; padding-left: 20px; border-left: 3px solid var(--accent); }
-.prose pre, .prose table { display: block; overflow-x: auto; }
+.prose pre, .prose table { display: block; overflow-x: auto; border-spacing: 0; }
 .prose pre { padding: 16px 20px; border-radius: 6px; background: color-mix(in oklab, var(--ink) 7%, var(--paper)); font-size: 15px; }
 .prose code { font-family: ui-monospace, monospace; font-size: 0.9em; }
 .prose th, .prose td { padding: 8px 16px 8px 0; border-bottom: 1px solid var(--line); text-align: left; }
