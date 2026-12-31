@@ -449,7 +449,7 @@ dt { color: var(--soft); }
 
 .toggle { display: grid; grid-template-columns: auto 1fr; gap: 0 10px; align-items: center; }
 .field.toggle > input { width: 18px; min-height: 18px; height: 18px; margin: 0; accent-color: var(--action); }
-.toggle .help { grid-column: 2; }
+.toggle :is(.help, .sure) { grid-column: 2; }
 
 .search { display: grid; gap: 14px; }
 .result { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 14px; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius-panel); }
@@ -578,6 +578,7 @@ td .plain { text-align: left; }
 .columns-chart button:nth-last-child(-n+3)::after { right: 0; left: auto !important; translate: none !important; }
 .columns-chart .ends { grid-column: 2; display: flex; justify-content: space-between; color: var(--soft); font-size: 12px; }
 .sure { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sure > p { flex-basis: 100%; margin: 0; }
 .chart { margin: 0; }
 .chart figcaption, .chart > div { display: flex; justify-content: space-between; gap: 16px; }
 .chart figcaption { margin-bottom: 8px; font-weight: 600; }
@@ -659,6 +660,7 @@ td .plain { text-align: left; }
 .choice button + button { border-left: 1px solid var(--line); }
 .choice [aria-pressed=true] { background: var(--chosen); color: var(--ink); font-weight: 600; }
 .list-screen > header h1 + .pops { margin-left: -10px; }
+.list-screen > .help { margin: 12px 20px 0; }
 .list-screen > header > .when { margin-right: auto; }
 .drop a { display: flex; align-items: center; min-height: 32px; padding: 0 8px; border-radius: var(--radius); color: inherit; text-decoration: none; }
 .drop a:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }

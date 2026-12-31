@@ -117,6 +117,18 @@ export function aboutPage({ title, path, fields }: { title: string; path: string
   return { title: name || title, path: address || path }
 }
 
+/** A collection with what's set about it: what it's called, where its entries are, and what each of them starts with. Without any, that's what the code says. */
+export function aboutCollection<One extends { title: string; path: string; fields: Fields; start: Content }>(one: One, part: Fields | undefined, content: Content | undefined): One {
+  if (!part || !content) return one
+  const says = tidy(part, asSaved(content))
+  const its = Object.entries(one.fields).filter(([name, field]) => isSetting(field) && Object.hasOwn(part, name)).map(([name, field]) => [name, field, says[name]] as const)
+  return {
+    ...one, ...aboutPage({ title: one.title, path: one.path, fields: part }, content),
+    fields: { ...one.fields, ...Object.fromEntries(its.map(([name, field, start]) => [name, { ...field, start }])) },
+    start: { ...one.start, ...Object.fromEntries(its.map(([name, , start]) => [name, start])) },
+  }
+}
+
 /** Fits saved content to the fields the code has now: new fields get their starting value, removed ones go. */
 export function tidy(fields: Fields, content: Content, start: Content = {}, /** Leaves rich text as it's written. A page reads it the same either way, and there may be hundreds of posts. */ asIs = false): Content {
   // A setting that nobody has changed says what the code says now.

@@ -2,10 +2,10 @@
 import type { Content, Field, Fields, SiteDescription } from 'wiblet'
 import { isMany, isOwn, itemFields, itemName, sameContent, shorten, tidy, type ContentProblem } from 'wiblet/content'
 import { ORDER } from 'wiblet/nest'
-import { asSaved, isOnlyCode, isSetting } from 'wiblet/settings'
+import { asSaved, isOnlyCode, isPart, isSetting } from 'wiblet/settings'
 import { richOf, wordsOf } from 'wiblet/rich'
 import type { CodeWaiting } from './deploys.ts'
-import { asVisitorsHave, backTo, describe, entryItems, hereIs, knownSite, look, openAddresses, publish, publishEarly, takeDown, toFix, type Context, type Item, type WebsiteStatus } from './operations.ts'
+import { asVisitorsHave, backTo, describe, hereIs, itemsOf, knownSite, look, openAddresses, publish, publishEarly, takeDown, toFix, type Context, type Item, type WebsiteStatus } from './operations.ts'
 import { Problem } from './problem.ts'
 import type { Store } from './store.ts'
 
@@ -101,8 +101,8 @@ export function compareCode(store: Store, before: SiteDescription | undefined, a
   const all = (site: SiteDescription | undefined) => [...site?.pages ?? [], ...site?.collections ?? []]
   const seen = (id: string) => [id, ...store.entries(id).map((one) => one.id)].flatMap((one): Content[] => { const its = here ? store.draft(one) ?? store.live(one) : store.live(one); return its ? [asSaved(its.content)] : [] })
   const now = all(to)
-  const named = ({ fields }: { fields: Fields }) => Object.keys(fields).filter(isOwn)
-  const shared = all(from).flatMap((one) => { const next = now.find(({ id }) => id === one.id); return next && !sameContent(next.fields, one.fields) ? [[one, next] as const] : [] })
+  const named = ({ id, fields }: { id: string; fields: Fields }) => Object.keys(fields).filter((name) => isOwn(name) && !(isPart(id) && name.startsWith('site_')))
+  const shared = [...all(from), ...from?.parts ?? []].flatMap((one) => { const next = [...now, ...to.parts ?? []].find(({ id }) => id === one.id); return next && !sameContent(next.fields, one.fields) ? [[one, next] as const] : [] })
   return {
     adds: from ? now.filter((one) => !all(from).some(({ id }) => id === one.id)).map(place) : [],
     // A page that's only code is always there, and the others once they're published.
@@ -160,8 +160,7 @@ export interface Waiting {
 /** Every page and entry that has something visitors don't see yet. */
 function itemsWaiting(context: Context, site: SiteDescription) {
   const { store } = context
-  const items: Item[] = [...site.pages, ...entryItems(store, site)]
-  return items.map((item) => ({ item, ...describe(context, item) })).filter(({ waits }) => waits)
+  return itemsOf(store, site).map((item) => ({ item, ...describe(context, item) })).filter(({ waits }) => waits)
 }
 /** Whether visitors saw it once and someone took it down since. Undoing the publish that brought it doesn't count. */
 export const wasTakenDown = (store: Store, id: string) => { const [last] = records(store); return store.everLive(id) && !(last?.undone && last.pages.some((one) => one.id === id && !one.before)) }
@@ -200,7 +199,7 @@ export async function waiting(context: Context): Promise<Waiting> {
   const [last] = records(store)
   const [newest] = await store.releases(1)
   const alone = newest && !last?.running && newest.at > (last?.undone?.at ?? last?.at ?? '') && !records(store).some((one) => [...one.pages.map(({ version }) => version), ...one.undone?.versions ?? []].includes(newest.version))
-  const itsPage = alone ? [...site.pages, ...entryItems(store, site)].find(({ id }) => id === newest.page) : undefined
+  const itsPage = alone ? itemsOf(store, site).find(({ id }) => id === newest.page) : undefined
   return {
     ...(alone && { since: { id: newest.page, title: itsPage ? describe(context, itsPage).summary.title : newest.page, by: newest.by, at: newest.at } }),
     ...(code && { code: { ...code, ...compareCode(store, store.liveSite(), site), takesOff: code.first ? [] : await takesOff(context, site) } }), ...(building && { building }), changes, website: status,
@@ -214,7 +213,7 @@ export async function wentLive(context: Context): Promise<{ publishes: WentLive[
   const { store } = context
   const { site } = await look(context)
   const titles = new Map<string, string>()
-  const items: Item[] = [...site?.pages ?? [], ...entryItems(store, site)]
+  const items = itemsOf(store, site)
   for (const item of items) {
     const { summary, liveContent } = describe(context, item)
     // What went live, and not what someone has typed since.

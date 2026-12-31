@@ -178,7 +178,7 @@ function WaitingChanges({ deploys, onServer, seeing, go, site }: { deploys: Depl
     </> : <div className="with-sum">
      <div>
       {changes.length > 0 && <>
-        <h2 className="first">Words and pictures <small>{count(changes.length, 'page')}</small></h2>
+        <h2 className="first">Words and pictures <small>{count(changes.length, changes.some((one) => one.id.startsWith('_')) ? 'change' : 'page')}</small></h2>
         {goesBack && <p className="help">These aren’t ticked, because the code goes back.</p>}
         <ul className="changes">{changes.map((one) => {
           const why = stuck(one)

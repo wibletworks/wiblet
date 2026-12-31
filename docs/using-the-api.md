@@ -75,6 +75,16 @@ await wiblet('save_draft', { page: 'about', revision: about.revision, changes: {
 
 Every page has them, and every entry has its options and what search engines get.
 
+What’s set about the whole website is one more page, with the id `_site`: `site_name`, `site_icon`, `site_titles`, `site_picture`, `site_phone`, `site_email`, `site_profiles`, `site_hidden`, and what the code has in [`shared`](building-a-website.md#what-every-page-has), such as the menu and the footer. A collection’s settings have its id with a `_` before it, such as `_posts`. `list_pages` lists them in `parts`, and `get_page`, `save_draft`, `preview_page`, `publish_page` and `page_history` take them like any page:
+
+```ts
+const site = await wiblet('get_page', { page: '_site' })
+const named = await wiblet('save_draft', { page: '_site', revision: site.revision, changes: { site_name: 'Harbour Studio', footer: 'Made in Sydney.' } })
+await wiblet('publish_page', { page: '_site', revision: named.revision })
+```
+
+They can’t be taken down. `add_redirect` and `remove_redirect` are the only ones here that visitors notice at once.
+
 ## Read the website’s code
 
 On a server, a script can read the files behind the website, as they are in git. It never changes them.

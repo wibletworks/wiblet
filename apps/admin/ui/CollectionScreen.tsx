@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { slugFrom } from 'wiblet/content'
+import { partId } from 'wiblet/settings'
 import { call, type Answer, type ApiError } from './api.ts'
-import { PagesTable, editPath, type Listed } from './PagesTable.tsx'
+import { PagesTable, editPath, pagePath, type Listed } from './PagesTable.tsx'
 import { Art, Icon, Notice, OutOfDate, Panel, useLook, websiteTrouble } from './parts.tsx'
 import { MoveEntries, Under } from './Placing.tsx'
 
@@ -20,7 +21,7 @@ export function CollectionScreen({ id, adds, go }: { id: string; /** It opens wi
   const add = collection && <button type="button" className="button main" onClick={() => setAdding('')}><Icon name="add" /> New {collection.item}</button>
   return (
     <div className="list-screen">
-      <header><h1>{collection?.title ?? ' '}</h1>{!!(entries?.length || deleted?.length) && add}</header>
+      <header><h1>{collection?.title ?? ' '}</h1><div className="actions">{collection && <a className="button" href={pagePath(partId(id))}>Settings</a>}{!!(entries?.length || deleted?.length) && add}</div></header>
       {website && !website.on && <Notice title={websiteTrouble(website)}><p>{website.message} You can still add and edit drafts.</p></Notice>}
       <OutOfDate off={off} />
       {failure && <Notice tone="stop" title="That didn’t work"><p>{failure.message}</p></Notice>}

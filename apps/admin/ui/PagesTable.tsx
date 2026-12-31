@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { call, type Answer } from './api.ts'
 import { Copy, State, Who } from './parts.tsx'
 import { Table, type Column, type Facet, type View } from './Table.tsx'
+import { SITE } from 'wiblet/settings'
 
 export type Listed = Answer<'list_pages'>['pages'][number] & { deleted?: true }
 const list = (all: string[]) => (all.length < 3 ? all.join(' and ') : `${all[0]} and ${all.length - 1} more`)
@@ -10,9 +11,11 @@ const list = (all: string[]) => (all.length < 3 ? all.join(' and ') : `${all[0]}
 /** What visitors don't see yet of one page. */
 const waits = (page: Listed) => (page.deleted || page.takenDown || page.state === 'live' ? '' : page.state === 'changed' ? page.changed?.length ? `${list(page.changed)} changed` : 'Changed' : page.inCode ? 'New, with the code' : 'New')
 const changedAt = (page: Listed) => (page.state !== 'live' && page.editedAt ? { by: page.editedBy!, at: page.editedAt } : page.publishedAt ? { by: page.publishedBy!, at: page.publishedAt } : page.editedAt ? { by: page.editedBy!, at: page.editedAt } : undefined)
-export const pagePath = (id: string) => `/pages/${encodeURIComponent(id)}`
+/** What's set about the website is in Settings, and what's set about a collection is with it. */
+const settingsPath = (id: string) => (id === SITE ? '/settings/website' : id.startsWith('_') ? `/collections/${id.slice(1)}/settings` : undefined)
+export const pagePath = (id: string) => settingsPath(id) ?? `/pages/${encodeURIComponent(id)}`
 /** Its editor, at a field if there's one to fix. */
-export const editPath = (id: string, field?: string | false) => `${pagePath(id)}/edit${field ? `?field=${encodeURIComponent(field)}` : ''}`
+export const editPath = (id: string, field?: string | false) => `${settingsPath(id) ?? `${pagePath(id)}/edit`}${field ? `?field=${encodeURIComponent(field)}` : ''}`
 
 export function PagesTable({ id, one, many, pages, go, empty, bringBack, more }: { id: string; one: string; /** What several are called. */ many: string; pages: Listed[] | undefined; go: (path: string) => void; empty: ReactNode; /** For entries that someone deleted. */ bringBack?: (entry: string) => void; /** What else someone can do with the ones they ticked. */ more?: (picked: Listed[]) => ReactNode }) {
   const [report, setReport] = useState<Answer<'seo_report'>>()
