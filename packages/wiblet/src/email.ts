@@ -74,16 +74,17 @@ export function email({ from, replyTo, api = API }: {
   return definePlugin({
     name: 'email',
     title: 'Email',
+    about: 'Sends mail for the other plugins, through Resend',
     tables: TABLES,
     settings: { RESEND_API_KEY: { label: 'an API key from Resend that can send' } },
     offers: [offer(sendsEmail, (context) => ({ trouble: () => trouble(context), send: (one) => send(context, one) }))],
     screens: {
-      menu: async (context, _, { owner }) => { const { now, isOwn, changes } = await sender(context); return [
+      settings: async (context, _, { owner }) => { const { now, isOwn, changes } = await sender(context); return [
         { kind: 'details', items: [{ label: 'Sends from', value: now }, { label: 'Through', value: 'Resend' }] },
         ...(owner ? [
           { kind: 'form' as const, tool: 'set_sender', label: 'Save', fields: [{ name: 'from', label: 'Send from another address', help: `Its domain has to be verified in Resend, or nothing goes. Send a test afterwards. ${isOwn ? `The website’s code says ${from}.` : 'This one comes from the website’s code.'}`, value: now }] },
           ...(isOwn ? [{ kind: 'acts' as const, items: [{ label: 'Use what the code says', tool: 'follow_code', sure: `Emails will come from ${from}.` }] }] : []),
-          ...(changes.length ? [{ kind: 'table' as const, columns: ['Changed to', 'By', 'When'], rows: changes.map((one) => ({ cells: [one.sender ?? 'What the code says', one.changed_by, { text: one.at.toISOString(), quiet: true as const }] })) }] : []),
+          ...(changes.length ? [{ kind: 'table' as const, columns: ['Changed to', 'By', 'When'], rows: changes.slice(0, 5).map((one) => ({ cells: [one.sender ?? 'What the code says', one.changed_by, { text: one.at.toISOString(), quiet: true as const }] })) }] : []),
         ] : []),
         ...(trouble(context) ? [] : [{ kind: 'form' as const, tool: 'send_test', label: 'Send a test', fields: [{ name: 'to', label: 'Try it', help: 'An address to send a short test to.' }] }]),
         { kind: 'heading', text: 'Sent lately' },

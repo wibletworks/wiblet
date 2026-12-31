@@ -22,7 +22,7 @@ export default defineSite({
 })
 ```
 
-Wiblet’s own plugins, [Forms](#forms), [Email](#email), [PostHog](#posthog) and [Google Search Console](#google-search-console), come with it, so there’s nothing else to install. If a plugin has a screen, it’s in the admin’s menu. Its tools are there for [agents](connecting-an-agent.md) and in [the API](using-the-api.md) too, with the plugin’s name in front, such as `forms_list_answers`.
+Wiblet’s own plugins, [Forms](#forms), [Email](#email), [PostHog](#posthog) and [Google Search Console](#google-search-console), come with it, so there’s nothing else to install. If a plugin has a screen, it’s in the admin’s menu. **Settings**, **Plugins** lists what the website has, whether anything is missing, and the ones of Wiblet’s own that it could have. Its tools are there for [agents](connecting-an-agent.md) and in [the API](using-the-api.md) too, with the plugin’s name in front, such as `forms_list_answers`.
 
 If a plugin needs another one that isn’t there, the build stops and says what to add.
 
@@ -170,7 +170,7 @@ import { email } from 'wiblet/email'
 plugins: [forms({ forms: { contact } }), email({ from: 'The Harbour <hello@example.com>' })],
 ```
 
-**Email** in the admin’s menu can send a test. An owner can change the address that emails come from there, and its domain has to be verified in Resend too. It also lists what was sent in the last 90 days and why something didn’t go. It doesn’t keep what an email said.
+**Settings**, **Plugins**, **Email** in the admin can send a test. An owner can change the address that emails come from there, and its domain has to be verified in Resend too. It also lists what was sent in the last 90 days and why something didn’t go. It doesn’t keep what an email said.
 
 - **Nothing is sent from the draft website.** On your own computer, it’s only sent if you set a key there. To see your emails without a Resend account, use [a stand-in](writing-a-plugin.md#try-it-without-the-real-service).
 - **It isn’t for newsletters.** It sends one plain email at a time, when something on the website asks for it.

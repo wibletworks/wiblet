@@ -128,6 +128,7 @@ export function posthog({ region, cookies = 'never', question = QUESTION, clicks
   return definePlugin({
     name: 'posthog',
     title: 'Visitors',
+    about: 'Counts visits to the live website with PostHog, without cookies',
     settings: {
       POSTHOG_PROJECT_KEY: { label: 'the project’s API key from PostHog, which starts with phc_', public: true },
       POSTHOG_PERSONAL_KEY: { label: 'a personal API key that can read queries, to show the numbers here', optional: true },

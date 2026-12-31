@@ -6,7 +6,7 @@ This is the admin’s API, for the people who look after the website. To let an 
 
 ## Send a request
 
-1. In the admin, open **Settings**, **Agents** and press **Make a token**. Say what it’s for and what it can do, and copy it.
+1. In the admin, open **Settings**, **Agents**, press **Connect an agent**, choose **A script** and press **Make a token**. Say what it’s for and what it can do, and copy it.
 2. Put it in `WIBLET_TOKEN` in your terminal.
 3. Ask for something:
 

@@ -1,17 +1,17 @@
 // The repository that the website's code comes from: connecting it, the first build, and letting go of it.
-import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import type { Deploys } from '../src/deploys.ts'
 import { call, type Answer, type ApiError } from './api.ts'
-import { Steps } from './Commits.tsx'
-import { Copy, count, Icon, Notice, OutOfDate, useLook } from './parts.tsx'
+import { commitPath, Sha, Steps, words } from './Commits.tsx'
+import { ago, Copy, count, exactly, Fact, Icon, Notice, Opens, OutOfDate, useLook } from './parts.tsx'
+import { Remove } from './Settings.tsx'
 
 export function Repository({ owner, site }: { owner: boolean; site: Answer<'list_pages'> | undefined }) {
   const [now, setNow] = useState<Deploys>()
   const [failure, setFailure] = useState<ApiError>()
   const [busy, setBusy] = useState<string>()
-  const [asking, setAsking] = useState(false)
   const { off } = useLook(() => call('deploys', {}), setNow, 3, !!busy)
-  const act = (what: string, work: Promise<Deploys>) => { setBusy(what); setFailure(undefined); work.then(setNow, setFailure).finally(() => { setBusy(undefined); setAsking(false) }) }
+  const act = (what: string, work: Promise<Deploys>) => { setBusy(what); setFailure(undefined); work.then(setNow, setFailure).finally(() => setBusy(undefined)) }
   if (!now) return <div className="screen reading" aria-busy={!off}><h1>Repository</h1>{off ? <Notice tone="stop" title="This didn’t load"><p>{off.message}</p></Notice> : <div className="waiting" />}</div>
 
   const { repository, test, live, builds } = now
@@ -50,27 +50,68 @@ export function Repository({ owner, site }: { owner: boolean; site: Answer<'list
       </>}
     </div>
   )
+  const { address, branch, folder } = repository
+  const [, github] = /^(?:https:\/\/|(?:ssh:\/\/)?git@)github\.com[/:]([\w.-]+\/[\w.-]+?)(?:\.git)?$/.exec(address) ?? []
+  const again = (given: { branch?: string; folder?: string }) => act('connect', call('connect_repository', { address, branch, folder, ...given }))
+  const done = builds.filter((one) => one.state !== 'building' && one.commit).slice(0, 5)
   return (
-    <div className="screen reading">
-      <h1>Repository</h1>
-      <OutOfDate off={off} />
-      {failure && <Notice tone="stop" title="That didn’t work"><p className="said-by">{failure.message}</p></Notice>}
-      {now.trouble && <Notice title="The repository can’t be read"><p>{now.trouble} New commits don’t show up until it can. The website isn’t affected.</p></Notice>}
-      {here && !isLive && <div className="ready">
-        <p><strong>The website is ready to look at.</strong> {site && <>It has {count(site.pages.length, 'page')}{site.collections.length > 0 && <> and {count(site.collections.length, 'collection')}</>}, and all of it is in this admin now.</>} Visitors see nothing yet.</p>
-        <div className="actions"><a className="button main" href="/publish">Put the website live</a>{test && <a className="button" href={test.link} target="_blank" rel="noreferrer">Open the draft website <Icon name="external" /></a>}</div>
-      </div>}
-      <ul className="settings">
-        <li><div><strong><code>{repository.address}</code></strong><span>Wiblet looks for new commits every minute. A push changes nothing in here by itself</span></div><a className="button" href="/publish/commits">See the commits</a></li>
-        <li><div><strong>Branch</strong><span>The one whose commits are listed</span></div><code>{repository.branch}</code></li>
-        <li><div><strong>Folder</strong><span>Where the website is in the repository</span></div>{repository.folder ? <code>{repository.folder}</code> : <span>At the top</span>}</li>
-        {live.url && <li><div><strong>Live</strong><span>What visitors open</span></div><code>{live.url.replace('https://', '')}</code></li>}
-        {test && <li><div><strong>Draft</strong><span>Exactly what’s in this admin. Only for people who are signed in here</span></div><code>{test.url.replace('https://', '')}</code></li>}
-        <li><div><strong>Build the newest commit again</strong><span>For when something outside the website’s folder changed, or a build failed for a reason that’s gone</span></div><button type="button" className="button" disabled={!!busy || building} onClick={() => act('build', call('build_now', {}))}>{building ? 'Building…' : 'Build it again'}</button></li>
-        {owner && <li><div><strong>Disconnect</strong><span>The draft website goes off, and new commits don’t show up here. The live website carries on as it is</span></div><div className="actions">{asking
-          ? <><button type="button" className="button stop" autoFocus disabled={!!busy} onClick={disconnect}>Disconnect it</button><button type="button" className="button" onClick={() => setAsking(false)}>Cancel</button></>
-          : <button type="button" className="button" onClick={() => setAsking(true)}>Disconnect</button>}</div></li>}
-      </ul>
+    <div className="list-screen">
+      <header><h1>Repository</h1><div className="actions"><a className="button" href="/publish/commits">See every commit</a></div></header>
+      <div className="inside-tab">
+        <OutOfDate off={off} />
+        {failure && <Notice tone="stop" title="That didn’t work"><p className="said-by">{failure.message}</p></Notice>}
+        {now.trouble && <Notice title="The repository can’t be read"><p>{now.trouble} New commits don’t show up until it can. The website isn’t affected.</p></Notice>}
+        {test?.trouble && <Notice tone="stop" title="The draft website isn’t running"><p>{test.trouble}</p></Notice>}
+        {live.trouble && <Notice title="This can’t go live there"><p>{live.trouble}</p></Notice>}
+        {here && !isLive && <div className="ready">
+          <p><strong>The website is ready to look at.</strong> {site && <>It has {count(site.pages.length, 'page')}{site.collections.length > 0 && <> and {count(site.collections.length, 'collection')}</>}, and all of it is in this admin now.</>} Visitors see nothing yet.</p>
+          <div className="actions"><a className="button main" href="/publish">Put the website live</a>{test && <a className="button" href="/open-draft" target="_blank" rel="noreferrer">Open the draft website <Icon name="external" /></a>}</div>
+        </div>}
+        <p className="which"><Icon name="deploy" />{github ? <a className="path" href={`https://github.com/${github}`} target="_blank" rel="noreferrer">{github}</a> : <span className="path">{address}</span>}<span className="when">on <span className="path">{branch}</span>{folder && <>, in <span className="path">{folder}</span></>}</span><span className="state at-end" data-state={now.trouble ? 'failed' : 'live'}>{now.trouble ? 'Can’t be read' : 'Checked every minute'}</span></p>
+        <Stages now={now} act={act} busy={!!busy || building} waits={site?.waiting ?? 0} />
+        <h2>Where the code comes from</h2>
+        <Opens head={['What', 'Now']} wide="minmax(110px, 170px) minmax(0, 1fr)" cells={({ cells }) => cells} inside={({ inside }) => inside} rows={[
+          { id: 'address', cells: ['Repository', <span className="path">{address}</span>], inside: <><p>To use another one, disconnect this one first. What people wrote stays here, under the pages and fields that both have.</p></> },
+          { id: 'branch', cells: ['Branch', <span className="path">{branch}</span>], inside: <Change key={branch} id="branch" label="Branch" help="Wiblet looks here every minute for new commits. Changing it brings in that branch’s newest one." value={branch} may={owner} busy={!!busy} save={(value) => again({ branch: value })} /> },
+          { id: 'folder', cells: ['Folder', folder ? <span className="path">{folder}</span> : 'At the top of the repository'], inside: <Change key={folder} id="folder" label="Folder" help="Only if the website isn’t at the top of the repository. Wiblet sets the draft website up again with it." value={folder} may={owner} busy={!!busy} empty save={(value) => again({ folder: value })} /> },
+          ...(owner && now.key ? [{ id: 'key', cells: ['Key', 'It can only read'], inside: <><p>A private repository needs it. On GitHub, it’s under <strong>Settings</strong>, <strong>Deploy keys</strong>. If it’s gone from there, add it again.</p><div className="command"><code>{now.key}</code><Copy text={now.key} label="Copy the key" /></div></> }] : []),
+        ]} />
+        {done.length > 0 && <><h2>Last builds</h2>
+          <div className="plugin"><table><thead><tr><th scope="col">Commit</th><th scope="col">How it went</th><th scope="col">Took</th><th scope="col">When</th></tr></thead><tbody>{done.map((one) => (
+            <tr key={one.id}><td><a href={commitPath(one)}>{words(one)}</a></td><td><span className="state" data-state={one.state === 'failed' || one.problems ? 'failed' : 'live'}>{one.state === 'failed' ? 'Didn’t build' : one.problems ? `${count(one.problems.length, 'page')} ${one.problems.length === 1 ? 'fails' : 'fail'}` : 'Every page drew'}</span></td><td>{one.took === undefined ? '' : one.took < 90 ? `${one.took} sec` : `${Math.round(one.took / 60)} min`}</td><td><span className="when" title={exactly(one.startedAt)}>{ago(one.startedAt)}</span></td></tr>
+          ))}</tbody></table></div>
+          <p><button type="button" className="button" disabled={!!busy || building} onClick={() => act('build', call('build_now', {}))}>{building ? 'Building…' : 'Build the newest one again'}</button> <span className="help">For when a build failed for a reason that’s gone.</span></p></>}
+        <h2>Addresses</h2>
+        <dl className="facts narrow">
+          {live.url && <Fact name="Live"><a className="path" href={live.url} target="_blank" rel="noreferrer">{live.url.replace(/^https?:\/\//, '')}</a><br /><span className="when">Everyone can open it</span></Fact>}
+          {test && <Fact name="Draft"><a className="path" href="/open-draft" target="_blank" rel="noreferrer">{test.url.replace(/^https?:\/\//, '')}</a><br /><span className="when">Only people who are signed in here</span></Fact>}
+        </dl>
+        {owner && <Remove title="Disconnect" about="The draft website goes off, and new commits don’t show up here. The live website carries on as it is." sure="Disconnect it" busy={!!busy} run={disconnect} />}
+      </div>
+    </div>
+  )
+}
+
+/** Something that's typed here and saved with a button of its own. */
+function Change({ id, label, help, value, may, busy, empty = false, save }: { id: string; label: string; help: string; value: string; may: boolean; busy: boolean; empty?: boolean; save: (value: string) => void }) {
+  const [typed, setTyped] = useState(value)
+  if (!may) return <p>{help} Only an owner can change it.</p>
+  return <form className="field" onSubmit={(event) => { event.preventDefault(); save(typed.trim()) }}><label htmlFor={`its-${id}`}>{label}</label><p className="help" id={`its-${id}-help`}>{help}</p><input id={`its-${id}`} value={typed} autoComplete="off" spellCheck={false} aria-describedby={`its-${id}-help`} onChange={({ target }) => setTyped(target.value)} /><div className="actions"><button type="submit" className="button" disabled={busy || typed.trim() === value || !empty && !typed.trim()}>{busy ? 'Trying it…' : 'Save'}</button></div></form>
+}
+
+/** The code's way to visitors: git, Wiblet, live. Each says which commit it has, and what the next step is. */
+function Stages({ now, act, busy, waits }: { now: Deploys; act: (what: string, work: Promise<Deploys>) => void; busy: boolean; waits: number }) {
+  const find = (id: string | undefined) => now.builds.find((one) => one.id === id)
+  const [git, here, live] = [now.commits.find((one) => !one.elsewhere), find(now.test?.now), find(now.live.now)]
+  const part = (name: string, what: string, one: { commit: string; message: string; committedAt: string } | undefined, state: ReactNode, does?: ReactNode) => <div><strong>{name}</strong><span className="help">{what}</span>{one?.commit ? <><a href={commitPath(one)}>{words(one as Parameters<typeof words>[0])}</a><span className="when"><Sha of={one.commit} />, {ago(one.committedAt)}</span></> : <span className="when">Nothing yet</span>}{state}{does}</div>
+  const state = (colour: string, said: string) => <span className="state" data-state={colour}>{said}</span>
+  return (
+    <div className="stages">
+      {part('In git', `The newest on ${now.repository!.branch}`, git, now.newCommits ? state('not_published', `${now.newCommits} new, not brought in`) : git && state('live', 'Same as Wiblet'), !!now.newCommits && git && <button type="button" className="button" disabled={busy || !!now.bringingIn} onClick={() => act(git.commit, call('bring_in_commit', { commit: git.commit }))}>{busy || now.bringingIn ? 'Bringing it in…' : now.newCommits > 1 ? `Bring in all ${now.newCommits}` : 'Bring it in'}</button>)}
+      <Icon name="next" />
+      {part('In Wiblet', 'The admin and draft have this', here, waits ? state('changed', `${waits} waiting to go live`) : here && state('live', 'Same as live'), waits > 0 && <a className="button" href="/publish">Review and publish</a>)}
+      <Icon name="next" />
+      {part('Live', 'Visitors get this', live, now.live.trouble ? state('failed', 'Needs a look') : live && state('live', 'Running'))}
     </div>
   )
 }
