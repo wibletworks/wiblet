@@ -6,7 +6,7 @@ import { sameContent } from 'wiblet/content'
 import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import { lastWords } from './rich.ts'
-import { begin, contentOf, cursorAt, everythingIn, placeOfCursor, read, remember as noteKinds, SAY, write, type Here } from './shared.ts'
+import { begin, contentOf, cursorAt, everythingIn, placeOfCursor, read, remember as noteKinds, rememberStarts, SAY, write, type Here } from './shared.ts'
 import type { Me } from './people.ts'
 import type { Store } from './store.ts'
 
@@ -67,7 +67,7 @@ export function openTogether(store: Store, changed: () => void, moved = () => {}
     if (isNew) begin(one.doc, fields, content, saved)
     const now = read(contentOf(one.doc), fields)
     if (now.missing.length || !sameContent(now.content, content)) one.doc.transact(() => write(contentOf(one!.doc), fields, content))
-    if (saved) one.doc.transact(() => noteKinds(contentOf(one!.doc), fields, saved, content))
+    one.doc.transact(() => { if (saved) noteKinds(contentOf(one!.doc), fields, saved, content); rememberStarts(contentOf(one!.doc), fields, content, saved ?? {}) })
     return one
   }
 

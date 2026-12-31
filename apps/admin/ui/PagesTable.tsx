@@ -38,7 +38,7 @@ export function PagesTable({ id, one, many, pages, go, empty, bringBack, more }:
   const views: View<Listed>[] = [
     { key: 'all', label: 'All', has: (page) => !page.deleted },
     { key: 'waiting', label: 'Waiting to go live', has: (page) => !!waits(page) },
-    ...(pages?.some((page) => page.inCode) ? [{ key: 'here', label: 'Edit here', has: (page) => !page.inCode }, { key: 'code', label: 'Edit in the code', has: (page) => !!page.inCode }] satisfies View<Listed>[] : []),
+    ...(pages?.some((page) => page.inCode) ? [{ key: 'here', label: 'Words in Wiblet', has: (page) => !page.inCode }, { key: 'code', label: 'Words in the code', has: (page) => !!page.inCode }] satisfies View<Listed>[] : []),
     ...(bringBack ? [{ key: 'live', label: 'Live', has: (page) => !page.deleted && page.state !== 'not_published' }] satisfies View<Listed>[] : []),
     ...(pages?.some((page) => page.deleted) ? [{ key: 'deleted', label: 'Deleted', has: (page) => !!page.deleted }] satisfies View<Listed>[] : []),
   ]
@@ -49,9 +49,9 @@ export function PagesTable({ id, one, many, pages, go, empty, bringBack, more }:
     { key: 'by', label: 'Last changed by', of: (page) => changedAt(page)?.by ?? '' },
   ]
   return <Table id={id} one={one} many={many} rows={pages} columns={columns} views={views} facets={facets} go={go} empty={empty}
-    name={(page) => page.title} words={(page) => `${page.title} ${page.path} ${page.source ?? ''}`} open={(page) => (page.deleted ? undefined : pagePath(page.id))} edit={(page) => (page.deleted ? undefined : { path: editPath(page.id), label: page.inCode ? 'Preview' : 'Edit' })}
+    name={(page) => page.title} words={(page) => `${page.title} ${page.path} ${page.source ?? ''}`} open={(page) => (page.deleted ? undefined : pagePath(page.id))} edit={(page) => (page.deleted ? undefined : { path: editPath(page.id), label: 'Edit' })}
     chosen={(picked) => {
-      const ready = picked.filter((page) => !page.deleted && !page.inCode && page.state !== 'live')
+      const ready = picked.filter((page) => !page.deleted && page.state !== 'live' && !(page.inCode && page.state === 'not_published'))
       return <>
         <button type="button" className="button" disabled={!ready.length} title={ready.length ? undefined : 'Nothing here waits to go live'} onClick={() => go(`/publish?only=${ready.map((page) => encodeURIComponent(page.id)).join(',')}`)}>{ready.length && ready.length < picked.length ? `Publish ${ready.length} of ${picked.length}` : 'Publish'}</button>
         {more?.(picked)}

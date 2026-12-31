@@ -118,7 +118,7 @@ function WaitingChanges({ deploys, onServer, seeing, go, site }: { deploys: Depl
     const next = codeIsThere ? going.find((one) => !done.has(one.id))?.id : CODE
     return !(id === CODE ? sending : on) ? <span className="help">Stays here</span> : (id === CODE ? codeIsThere : done.has(id)) ? <span className="state" data-state="live">Live</span> : id === next ? <span className="state" data-state="changed">Going live</span> : <span className="help">Next</span>
   }
-  const toss = (one: ChangeWaiting) => act('toss', call('discard_draft', { page: one.id, revision: one.revision }).then(({ discarded, revision }) => { first.current.delete(one.id); setTossed((was) => [...was.filter(({ id }) => id !== one.id), { id: one.id, title: one.title, revision, content: discarded }]); return call('waiting_changes', {}) }))
+  const toss = (one: ChangeWaiting) => act('toss', call('discard_draft', { page: one.id, revision: one.revision }).then(({ discarded, revision }) => { first.current.delete(one.id); return call('waiting_changes', {}).then((answer) => { setTossed((was) => [...was.filter(({ id }) => id !== one.id), { id: one.id, title: one.title, revision, content: discarded }]); return answer }) }))
   const untoss = ({ id, revision, content }: (typeof tossed)[number]) => act('toss', call('save_draft', { page: id, revision, changes: content }).then(() => { first.current.delete(id); setTossed((was) => was.filter((one) => one.id !== id)); return call('waiting_changes', {}) }))
   const firstTime = !!code?.first
   const nothing = !code && !changes.length

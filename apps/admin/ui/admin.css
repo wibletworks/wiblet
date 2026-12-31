@@ -381,6 +381,12 @@ dt { color: var(--soft); }
 .field :is(input, textarea, select):focus { outline: 2px solid transparent; border-color: var(--action); box-shadow: 0 0 0 3px var(--glow); }
 .field [aria-invalid] { border-color: var(--stop); }
 .under { display: flex; justify-content: space-between; gap: 12px; }
+.setting { display: grid; justify-items: start; gap: 4px; }
+.setting > .field { width: 100%; }
+.setting > .plain { max-width: 100%; font-size: 13.5px; text-align: left; overflow-wrap: anywhere; }
+.colour { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+.colour > i { flex: none; width: 28px; height: 28px; border: 1px solid var(--edge); border-radius: 50%; }
+.colour > select { margin-top: 0; }
 .count { margin-left: auto; color: var(--faint); font-size: 13px; line-height: 22px; white-space: nowrap; }
 .count[data-over] { color: var(--stop); font-weight: 600; }
 .trouble { color: var(--stop); font-size: 13.5px; }

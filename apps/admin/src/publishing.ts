@@ -2,9 +2,10 @@
 import type { Content, Field, Fields, SiteDescription } from 'wiblet'
 import { isMany, isOwn, itemFields, itemName, sameContent, shorten, tidy, type ContentProblem } from 'wiblet/content'
 import { ORDER } from 'wiblet/nest'
+import { asSaved, isOnlyCode, isSetting } from 'wiblet/settings'
 import { richOf, wordsOf } from 'wiblet/rich'
 import type { CodeWaiting } from './deploys.ts'
-import { backTo, describe, entryItems, knownSite, look, openAddresses, publish, publishEarly, takeDown, toFix, type Context, type Item, type WebsiteStatus } from './operations.ts'
+import { asVisitorsHave, backTo, describe, entryItems, hereIs, knownSite, look, openAddresses, publish, publishEarly, takeDown, toFix, type Context, type Item, type WebsiteStatus } from './operations.ts'
 import { Problem } from './problem.ts'
 import type { Store } from './store.ts'
 
@@ -94,17 +95,18 @@ export function changesIn(fields: Fields, live: Content, draft: Content, titleOf
 }
 
 /** What going from one version of the code to another does to what visitors see. */
-export function compareCode(store: Store, from: SiteDescription | undefined, to: SiteDescription, /** Goes by what people see in the admin, and not by what visitors see. */ here = false): CodeChanges {
+export function compareCode(store: Store, before: SiteDescription | undefined, after: SiteDescription, /** Goes by what people see in the admin, and not by what visitors see. */ here = false): CodeChanges {
+  const [from, to] = [before && (here ? hereIs(store, before) : asVisitorsHave(store, before)), hereIs(store, after)!]
   const place = ({ id, title, path }: Place): Place => ({ id, title, path })
   const all = (site: SiteDescription | undefined) => [...site?.pages ?? [], ...site?.collections ?? []]
-  const seen = (id: string) => [id, ...store.entries(id).map((one) => one.id)].flatMap((one): Content[] => { const its = here ? store.draft(one) ?? store.live(one) : store.live(one); return its ? [its.content] : [] })
+  const seen = (id: string) => [id, ...store.entries(id).map((one) => one.id)].flatMap((one): Content[] => { const its = here ? store.draft(one) ?? store.live(one) : store.live(one); return its ? [asSaved(its.content)] : [] })
   const now = all(to)
   const named = ({ fields }: { fields: Fields }) => Object.keys(fields).filter(isOwn)
   const shared = all(from).flatMap((one) => { const next = now.find(({ id }) => id === one.id); return next && !sameContent(next.fields, one.fields) ? [[one, next] as const] : [] })
   return {
     adds: from ? now.filter((one) => !all(from).some(({ id }) => id === one.id)).map(place) : [],
     // A page that's only code is always there, and the others once they're published.
-    takesAway: all(from).filter((one) => !now.some(({ id }) => id === one.id) && (here || seen(one.id).length || !Object.keys(one.fields).length)).map(place),
+    takesAway: all(from).filter((one) => !now.some(({ id }) => id === one.id) && (here || seen(one.id).length || 'item' in one === false && isOnlyCode(one.fields))).map(place),
     hides: shared.flatMap(([one, next]) => {
       const lost = new Set(here ? named(one).filter((name) => !Object.hasOwn(next.fields, name)) : [])
       for (const content of seen(one.id)) {
@@ -159,7 +161,7 @@ export interface Waiting {
 function itemsWaiting(context: Context, site: SiteDescription) {
   const { store } = context
   const items: Item[] = [...site.pages, ...entryItems(store, site)]
-  return items.map((item) => ({ item, ...describe(context, item) })).filter(({ summary: { state, inCode } }) => !inCode && state !== 'live')
+  return items.map((item) => ({ item, ...describe(context, item) })).filter(({ waits }) => waits)
 }
 /** Whether visitors saw it once and someone took it down since. Undoing the publish that brought it doesn't count. */
 export const wasTakenDown = (store: Store, id: string) => { const [last] = records(store); return store.everLive(id) && !(last?.undone && last.pages.some((one) => one.id === id && !one.before)) }

@@ -1,0 +1,280 @@
+// What people set about a page in the admin, in place of in the code: its name, its address, what search engines get, and the options that its code offers.
+import assert from 'node:assert/strict'
+import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test, type TestContext } from 'node:test'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { startHost } from 'wiblet/host'
+import { browser } from './browser.ts'
+import { freePort, install, keys } from './install.ts'
+import { repository } from './repository.ts'
+
+const root = join(import.meta.dirname, '..')
+
+/** The website in test/settings, and a way to change its code. */
+async function open(t: TestContext, published?: Parameters<typeof install>[2]) {
+  const folder = mkdtempSync(join(tmpdir(), 'wiblet-settings-'))
+  t.after(() => rmSync(folder, { recursive: true, force: true }))
+  cpSync(join(root, 'test/settings'), folder, { recursive: true })
+  symlinkSync(join(root, 'node_modules'), join(folder, 'node_modules'))
+  const it = await install(t, folder, published)
+  const page = async (id: string) => (await it.call('get_page', { page: id })).body
+  return {
+    ...it, page,
+    /** The same way that a screen, a program and an agent do it. */
+    save: async (id: string, changes: Record<string, unknown>) => { const { status, body } = await it.call('save_draft', { page: id, revision: (await page(id)).revision, changes }); assert.equal(status, 200, JSON.stringify(body)); return body },
+    publish: async (id: string) => { const { status, body } = await it.call('publish_page', { page: id, revision: (await page(id)).revision }); assert.equal(status, 200, JSON.stringify(body)); return body },
+    preview: async (id: string) => (await it.call('preview_page', { page: id })).body,
+    code: async (change: (code: string) => string) => {
+      const file = join(folder, 'src/site.tsx')
+      const [before] = [readFileSync(file, 'utf8')]
+      assert.notEqual(change(before), before)
+      writeFileSync(file, change(before))
+      await it.site.stop()
+      await it.restartSite()
+    },
+  }
+}
+
+async function agent(t: TestContext, url: string) {
+  const client = new Client({ name: 'test-agent', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(`${url}/mcp`), { requestInit: { headers: { authorization: `Bearer ${keys.agent}` } } }) as Parameters<Client['connect']>[0])
+  t.after(() => client.close())
+  return async (name: string, input: Record<string, unknown> = {}) => { const answer = await client.callTool({ name, arguments: input }) as { isError?: boolean; content: { text: string }[] }; assert.ok(!answer.isError, answer.content[0]!.text); return JSON.parse(answer.content[0]!.text) }
+}
+
+/** Each setting, two values for it, and what the drawn page has with one of them. */
+const SETTINGS: [page: string, field: string, values: [unknown, unknown], shows: (html: string, value: any, seo: any) => unknown][] = [
+  ['about', 'page_title', ['About us', 'Who we are'], (html, value) => html.includes(`<title>${value} | Two people</title>`)],
+  ['about', 'page_address', ['/about-us', '/who/we-are'], (_, value, seo) => seo.address.endsWith(value)],
+  ['about', 'seo_title', ['Two people and a van', 'A van'], (_, value, seo) => seo.title === value],
+  ['about', 'seo_description', ['We move things.', 'We carry things.'], (_, value, seo) => seo.description === value],
+  ['about', 'seo_hidden', [true, false], (_, value, seo) => seo.hidden === value],
+  ['about', 'wide', [true, false], (html, value) => html.includes(`data-wide="${value}"`)],
+  ['about', 'side', ['right', 'left'], (html, value) => html.includes(`data-side="${value}"`)],
+  ['about', 'tone', ['ink', 'sea'], (html, value) => html.includes(`data-tone="${value}"`)],
+  ['about', 'columns', [3, 4], (html, value) => html.includes(`data-columns="${value}"`)],
+  ['about', 'banner', ['Closed on Monday', 'Open again'], (html, value) => html.includes(value)],
+  ['home', 'page_title', ['Start', 'Welcome'], (html, value) => html.includes(`<title>${value} | Two people</title>`)],
+  ['home', 'news', [false, true], (html, value) => html.includes('id="news"') === value],
+  ['posts/first', 'big', [false, true], (html, value) => html.includes(`data-big="${value}"`)],
+  ['posts/first', 'seo_hidden', [true, false], (_, value, seo) => seo.hidden === value],
+]
+
+test('each setting is read and changed over the API and over MCP, and shows in the admin and on the draft', async (t) => {
+  const it = await open(t)
+  const use = await agent(t, it.admin.url)
+  assert.equal((await it.call('create_entry', { collection: 'posts', title: 'First' })).body.id, 'posts/first')
+  for (const [page, field, [first, second], shows] of SETTINGS) {
+    const about = (await it.page(page)).fields[field]
+    assert.ok(about?.label, `${page} says what ${field} is`)
+    const saved = await it.save(page, { [field]: first })
+    assert.deepEqual([saved.draft[field], (await use('get_page', { page })).draft[field]], [first, first], `${field} over the API`)
+    let drawn = await it.preview(page)
+    assert.ok(shows(drawn.html, first, drawn.seo), `${field} on the draft, over the API`)
+    const mine = await use('save_draft', { page, revision: saved.revision, changes: { [field]: second } })
+    assert.deepEqual([mine.draft[field], (await it.page(page)).draft[field]], [second, second], `${field} over MCP`)
+    drawn = await it.preview(page)
+    assert.ok(shows(drawn.html, second, drawn.seo), `${field} on the draft, over MCP`)
+  }
+  // The picture for sharing comes from the library.
+  const picture = (await it.call('add_media', { path: join(root, 'test/example/src/pages/editor.jpg'), name: 'van.jpg' })).body
+  await it.save('about', { seo_picture: { id: picture.id, alt: '' } })
+  assert.match((await it.preview('about')).seo.picture, new RegExp(picture.id))
+  // Nothing of this has reached a visitor.
+  const { html, status } = await it.visit('/about')
+  assert.equal(status, 200)
+  assert.match(html, /<title>About \| Two people<\/title>/)
+  assert.doesNotMatch(html, /Open again/)
+
+  const bad = await it.call('save_draft', { page: 'about', revision: (await it.page('about')).revision, changes: { tone: 'pink', columns: 'many' } })
+  assert.deepEqual([bad.status, bad.body.problems.map((one: { field: string }) => one.field)], [422, ['tone', 'columns']])
+})
+
+test('a page whose words are in the code has a draft, a history and an undo for its settings', async (t) => {
+  const it = await open(t)
+  const states = async () => Object.fromEntries((await it.call('list_pages')).body.pages.map(({ id, state }: any) => [id, state]))
+  assert.deepEqual(await states(), { home: 'not_published', about: 'live', terms: 'live' })
+  await it.save('about', { banner: 'Closed on Monday', page_title: 'About us' })
+  assert.deepEqual(await states(), { home: 'not_published', about: 'changed', terms: 'live' })
+  const waiting = (await it.call('waiting_changes')).body.changes.find((one: any) => one.id === 'about')
+  assert.deepEqual([waiting.kind, waiting.title, waiting.fields.map(({ label, live, draft }: any) => [label, live, draft])], ['changed', 'About us', [['Line at the top', '', 'Closed on Monday'], ['Page name', 'About', 'About us']]])
+
+  await it.call('publish_changes', { pages: [{ page: 'about', revision: waiting.revision }] })
+  assert.match((await it.visit('/about')).html, /<title>About us \| Two people<\/title>.*Closed on Monday/)
+  assert.equal((await it.call('page_history', { page: 'about' })).body.versions.length, 1)
+
+  // Undoing the first one gives visitors what the code says, and keeps the page.
+  await it.call('undo_publish', { publish: (await it.call('waiting_changes')).body.last.id })
+  const after = await it.visit('/about')
+  assert.equal(after.status, 200)
+  assert.match(after.html, /<title>About \| Two people<\/title>/)
+  assert.doesNotMatch(after.html, /Closed/)
+  assert.equal((await it.page('about')).draft.banner, 'Closed on Monday')
+
+  await it.publish('about')
+  await it.save('about', { banner: 'Open' })
+  const { discarded, draft } = (await it.call('discard_draft', { page: 'about', revision: (await it.page('about')).revision })).body
+  assert.deepEqual([discarded.banner, draft.banner], ['Open', 'Closed on Monday'])
+
+  const down = await it.call('take_down_page', { page: 'about' })
+  assert.equal(down.status, 422)
+  assert.match(down.body.message, /as long as its code is/)
+})
+
+test('the code’s value is only what a setting starts with', async (t) => {
+  const it = await open(t)
+  await it.save('about', { page_title: 'About us', columns: 3 })
+  await it.publish('about')
+  await it.code((code) => code.replace("title: 'About', path", "title: 'The team', path").replace('columns: 2, tone', "columns: 1, side: 'right', tone"))
+  let { html } = await it.visit('/about')
+  assert.match(html, /<title>About us \| Two people<\/title>/, 'someone set this')
+  assert.match(html, /data-side="right"[^>]*data-columns="3"/, 'nobody set the side, so it goes along with the code')
+  let page = await it.page('about')
+  assert.deepEqual([page.state, page.draft.page_title, page.draft.side, page.draft.columns, page.fields.page_title.start], ['live', 'About us', 'right', 3, 'The team'])
+
+  // Sending the start goes back to the code, for good.
+  await it.save('about', { page_title: page.fields.page_title.start, columns: page.fields.columns.start })
+  await it.publish('about')
+  await it.code((code) => code.replace("title: 'The team', path", "title: 'Our team', path").replace('columns: 1,', 'columns: 4,'))
+  html = (await it.visit('/about')).html
+  assert.match(html, /<title>Our team \| Two people<\/title>/)
+  assert.match(html, /data-columns="4"/)
+  page = await it.page('about')
+  assert.deepEqual([page.state, page.draft.page_title, page.draft.columns], ['live', 'Our team', 4])
+
+  // What someone chose stays chosen, also when the code says the same for a while.
+  await it.save('about', { columns: 2 })
+  await it.publish('about')
+  await it.code((code) => code.replace('columns: 4,', 'columns: 2,'))
+  await it.save('about', { banner: 'Hello' })
+  await it.publish('about')
+  await it.code((code) => code.replace('columns: 2,', 'columns: 1,'))
+  assert.match((await it.visit('/about')).html, /data-columns="2"/)
+})
+
+test('a page moves in the admin, and its old address leads to the new one', async (t) => {
+  const it = await open(t)
+  await it.publish('home')
+  await it.save('about', { page_address: '/who-we-are' })
+  assert.match((await it.visit()).html, /id="about" href="\/about"/)
+  await it.publish('about')
+  const moved = await fetch(`${it.site.url}/about`, { redirect: 'manual' })
+  assert.deepEqual([moved.status, new URL(moved.headers.get('location')!, it.site.url).pathname], [301, '/who-we-are'])
+  assert.match((await it.visit('/who-we-are')).html, /Who we are/)
+  assert.match((await it.visit()).html, /id="about" href="\/who-we-are"/, 'links that use useAddress go along')
+  assert.match((await it.visit('/sitemap.xml')).html, /\/who-we-are</)
+  const { pages } = (await it.call('list_pages')).body
+  assert.deepEqual(pages.map(({ path, url }: any) => [path, new URL(url).pathname]), [['/', '/'], ['/who-we-are', '/who-we-are'], ['/terms', '/terms']])
+  assert.ok((await it.call('list_redirects')).body.redirects.some((one: any) => one.from === '/about' && one.to === '/who-we-are'))
+
+  // Two pages are never at one address, whichever way someone tries.
+  const wrong = async (page: string, page_address: string) => (await it.save(page, { page_address })).mustFixToPublish.map((one: any) => one.message).join()
+  assert.match(await wrong('terms', '/who-we-are'), /“About” is at \/who-we-are already/)
+  const refused = await it.call('publish_page', { page: 'terms', revision: (await it.page('terms')).revision })
+  assert.equal(refused.status, 422)
+  await it.call('create_entry', { collection: 'posts', title: 'First' })
+  assert.match(await wrong('terms', '/news/first'), /“First” is at/)
+  for (const [address, why] of [['terms', /Start the address with \//], ['/', /home page/], ['/a b', /space/], ['/media/x', /Wiblet needs/], ['/terms/', /nothing after/]] as const) assert.match(await wrong('terms', address), why)
+  assert.equal(await wrong('terms', '/small-print'), '')
+  assert.equal((await it.page('home')).fields.page_address, undefined, 'the home page stays where it is')
+  // The old address is free for another page, and then it's that page's.
+  await it.save('terms', { page_address: '/about' })
+  await it.publish('terms')
+  assert.match((await it.visit('/about')).html, /The small print/)
+})
+
+test('what the code keeps out of search is what the box starts with, and content from before this keeps to that', async (t) => {
+  // Published by an older Wiblet, whose box said nothing about what the code did.
+  const old = { version: 'old', by: 'Jo', publishedAt: '2026-12-30T00:00:00.000Z', content: { heading: 'Hello', seo_title: '', seo_description: '', seo_picture: { id: '', alt: '' }, seo_hidden: false } }
+  const it = await open(t, { home: old })
+  const noindex = async (path: string) => /<meta name="robots" content="noindex/.test((await it.visit(path)).html)
+  assert.deepEqual([await noindex('/'), await noindex('/about'), await noindex('/terms')], [false, false, true])
+  assert.equal((await it.page('home')).state, 'live', 'nothing waits because of an update')
+  assert.equal((await it.page('terms')).draft.seo_hidden, true)
+  await it.call('save_seo', { pages: [{ page: 'terms', hidden: false }, { page: 'home', hidden: true }] })
+  await it.publish('terms')
+  await it.publish('home')
+  assert.deepEqual([await noindex('/'), await noindex('/terms')], [true, false])
+  await it.code((code) => code.replace("path: '/',\n", "path: '/', seo: { hidden: true },\n"))
+  assert.equal((await it.page('home')).state, 'live')
+})
+
+test('the website’s own API gives the options beside the content', async (t) => {
+  const it = await open(t)
+  await it.call('create_entry', { collection: 'posts', title: 'First' })
+  await it.publish('posts/first')
+  const about = await (await fetch(`${it.site.url}/api/pages/about`)).json() as any
+  assert.deepEqual([about.title, about.content, about.options], ['About', {}, { wide: false, side: 'left', tone: 'sea', columns: 2, banner: '' }])
+  const { entries } = await (await fetch(`${it.site.url}/api/posts`)).json() as any
+  assert.deepEqual(entries.map((one: any) => [one.content, one.options]), [[{ title: 'First', body: '' }, { big: true }]])
+})
+
+test('on a server, settings show on the draft website first, and code that goes live changes only what nobody set', async (t) => {
+  const it = await install(t)
+  const repo = repository(t)
+  cpSync(join(root, 'test/settings/src/site.tsx'), join(repo.folder, 'src/site.tsx'))
+  const site = (change: (code: string) => string) => { const file = join(repo.folder, 'src/site.tsx'); const before = readFileSync(file, 'utf8'); assert.notEqual(change(before), before); writeFileSync(file, change(before)) }
+  writeFileSync(join(repo.folder, '.gitignore'), 'node_modules\ndist\n')
+  repo.commit('Begin')
+  const key = 'a-website-key-for-tests-0123456789'
+  const live = await startHost({ key, data: join(repo.place, 'live'), port: 0 })
+  t.after(() => live.stop())
+  const [port, testPort] = [await freePort(), await freePort()]
+  await it.admin.stop()
+  it.admin = await it.openAdmin(live.url, undefined, key, undefined, { port, address: `http://localhost:${port}`, deploys: { data: join(repo.place, 'server'), test: { address: `http://localhost:${testPort}`, port: testPort } } })
+  const [me, tester] = [browser(it), browser(it)]
+  await me.post('join', { token: it.admin.firstLink!.split('#')[1], name: 'Jo', email: 'jo@example.com', password: 'correct horse battery' })
+  const ask = async (name: string, input: object = {}) => { const { status, body } = await me.post(name, input); assert.equal(status, 200, JSON.stringify(body)); return body }
+  const page = (id: string) => ask('get_page', { page: id })
+  const save = async (id: string, changes: object) => ask('save_draft', { page: id, revision: (await page(id)).revision, changes })
+  const everything = async () => { const { code, changes } = await ask('waiting_changes'); return { ...(code && { build: code.build }), pages: changes.map(({ id, revision }: any) => ({ page: id, revision })) } }
+  await ask('connect_repository', { address: repo.folder })
+  await it.admin.deploys!.idle()
+  await tester.go((await ask('deploys')).test.link)
+  /** The draft website follows a moment later. */
+  const drafted = async (path: string, what: RegExp) => { for (let tries = 0; ; tries++) { const answer = await tester.go(`http://localhost:${testPort}${path}`); const says = `${answer.status} ${await answer.text()}`; if (what.test(says)) return; assert.ok(tries < 100, says); await new Promise((done) => setTimeout(done, 30)) } }
+  const visitors = async (path: string) => { const answer = await fetch(live.url + path); return `${answer.status} ${new URL(answer.url).pathname} ${await answer.text()}` }
+
+  // Before any code is live, a page that's only code waits for it, and what someone set goes along.
+  assert.deepEqual((await ask('waiting_changes')).changes.map(({ id }: any) => id), ['home'])
+  await save('about', { page_title: 'About us', banner: 'Closed on Monday' })
+  const first = (await ask('waiting_changes')).changes.find(({ id }: any) => id === 'about')
+  assert.deepEqual([first.kind, first.needsCode, first.problems], ['new', 'all', []])
+  const begun = await ask('publish_changes', await everything())
+  assert.deepEqual([begun.last?.failed, begun.last?.left], [undefined, []])
+  assert.match(await visitors('/about'), /^200 .*<title>About us \| Two people<\/title>.*Closed on Monday/)
+  assert.deepEqual((await ask('waiting_changes')).changes, [])
+
+  // The draft website has it at its new address, and visitors still at the old one.
+  await save('about', { page_address: '/about-us', tone: 'ink' })
+  await drafted('/about-us', /^200 .*data-tone="ink"/)
+  assert.match(await visitors('/about'), /^200 \/about .*data-tone="sea"/)
+  assert.match(await visitors('/about-us'), /^404/)
+  const moved = await ask('publish_changes', await everything())
+  assert.deepEqual([moved.last.pages.map(({ id }: any) => id), moved.last.left], [['about'], []])
+  assert.match(await visitors('/about'), /^200 \/about-us .*data-tone="ink"/)
+
+  // Newer code starts two settings with something else. Someone set one of them.
+  site((code) => code.replace("tone: 'sea'", "tone: 'sea', side: 'right'").replace("title: 'About', path: '/about'", "title: 'The team', path: '/team'"))
+  repo.commit('Start with something else')
+  await ask('build_now')
+  await it.admin.deploys!.idle()
+  let now = await page('about')
+  assert.deepEqual([now.state, now.draft.side, now.draft.page_title, now.path], ['live', 'right', 'About us', '/about-us'], 'code by itself leaves nothing to publish on a page')
+  // What someone changes meanwhile goes live by itself, without the rest of the new code.
+  await save('about', { banner: 'Open' })
+  await ask('publish_page', { page: 'about', revision: (await page('about')).revision })
+  assert.match(await visitors('/about-us'), /data-side="left".*Open/)
+  const waits = await ask('waiting_changes')
+  assert.deepEqual([waits.code.takesOff, waits.changes], [[], []], 'the page stays at the address that someone gave it')
+  await ask('publish_changes', await everything())
+  assert.match(await visitors('/about-us'), /^200 .*<title>About us \| Two people<\/title>.*data-side="right".*data-tone="ink".*Open/)
+  // Back to what the code says now.
+  now = await page('about')
+  await save('about', { page_address: now.fields.page_address.start, page_title: now.fields.page_title.start })
+  await ask('publish_page', { page: 'about', revision: (await page('about')).revision })
+  assert.match(await visitors('/about-us'), /^200 \/team .*<title>The team \| Two people/)
+})

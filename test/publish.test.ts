@@ -76,7 +76,7 @@ test('content with problems stays a draft', async (t) => {
   assert.equal((await it.call('save_draft', { page: 'home', revision: body.revision, changes: { headline: 'x' } })).status, 422)
   assert.equal((await it.call('get_page', { page: 'nope' })).status, 404)
   assert.equal((await it.call('constructor')).status, 404)
-  assert.equal((await it.call('save_draft', { page: 'using-the-admin', revision: 0, changes: {} })).status, 422)
+  assert.equal((await it.call('save_draft', { page: 'using-the-admin', revision: 0, changes: { heading: 'x' } })).status, 422)
 })
 
 test('an earlier version comes back, and a discard can be undone', async (t) => {

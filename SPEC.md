@@ -73,30 +73,33 @@ Each step gets used on Wiblet’s own docs website before the next one starts.
    - **Done:** the admin’s own Postgres database, apart from the website’s
    - **Done:** secrets that an owner sets in the admin, for the draft website and the live one
    - **Done:** a setup for each server, with a backup every day and a way to put it back
-9. SEO:
+9. Nobody needs the code for a setting:
+   - **Done:** each page’s name, address, search words and the options that a developer offers, in the admin, the API and MCP. The code says what each one starts with, and the admin wins once someone changes it
+   - Next: the website’s own name, icon, menus and footer, what a collection starts its entries with, and each form’s wording
+10. SEO:
    - **Done:** titles, descriptions, share pictures, the sitemap and robots.txt from the page’s own words, with advice before publishing. Canonical links and the sitemap use the website’s configured address, not the one a request carries, and are left out until an address is set
    - **Done:** redirects that appear by themselves when something moves, and a list of the addresses that visitors don’t find
    - **Done:** a check of the whole live site after anything is published, links worth adding, and one place to edit every title and description
    - **Done:** structured data, pages that say almost the same, pages to read again, and telling search engines about each change
    - Not built, because they need data from outside: rankings, search volumes, backlinks and what competitors do
-10. Plugins, whose server code runs with the website:
+11. Plugins, whose server code runs with the website:
     - **Done:** how plugins work, Forms, and Email through Resend, which other plugins can use
     - **Done:** a Postgres database for what plugins keep, with tables of its own for each
     - **Done:** who gets a form’s emails, and who they come from, changed by an owner in the admin, with the code as the default. No agent can
     - **Done:** an address of the website’s own for a plugin’s page, given in the website’s code
     - **Done:** a small PostHog plugin, which counts visits without cookies unless the code says to ask for them
     - **Done:** Google Search Console, which adds to the SEO screens and only ever reads
-11. Writing and media:
+12. Writing and media:
     - **Done:** rich text, typed on the page and drawn by the website’s own React code. It’s saved as Markdown
     - More kinds of media: video, PDF, SVG and photos straight from an iPhone
-12. Wiblet’s own docs website:
+13. Wiblet’s own docs website:
     - **Done:** every guide in one place, with a list, a search and feedback, built and put live from this repository like any other website
     - On a server of its own, once there is one
-13. The API, so that any data or action can be reached from anywhere:
+14. The API, so that any data or action can be reached from anywhere:
     - **Done:** one list for the screens, MCP and HTTP. Each action is defined once, and a plugin’s join by themselves, such as one page’s visits from PostHog. It describes itself as OpenAPI, and an agent’s token works for it
     - **Done:** what each action gives, described too, with TypeScript types made from it
     - **Done:** a website’s own API, for what’s published and what its plugins offer. It works while the admin is off, and it’s private unless the website’s code says otherwise
-14. The admin, built up by plugins and agents:
+15. The admin, built up by plugins and agents:
     - **Done:** pages that plugins add to the admin, with addresses of their own, and places for them in the admin’s own screens. Forms has an overview, answers, results and who gets emails
     - **Done:** dashboards that an agent builds there while people watch, or people put together themselves. They only show things, from data that Wiblet and its plugins name, and are private or shared, with the last 30 changes kept
     - **Done:** page sections, built once in React, that people and agents add, fill in and reorder with no change to the code

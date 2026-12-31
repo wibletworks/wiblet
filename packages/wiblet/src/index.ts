@@ -8,8 +8,9 @@ export * from './plugins.ts'
 export { RichText, type RichParts } from './rich-text.ts'
 export type { Database, TableChange } from './tables.ts'
 
-import { everyField, isDay, isMediaId, isStartPicture, mediaSource, type MediaChoice } from './content.ts'
+import { everyField, fit, isDay, isMediaId, isStartPicture, mediaSource, type MediaChoice } from './content.ts'
 import { ORDER, UNDER } from './nest.ts'
+import { ADDRESS, isAbout, isSetting, TITLE } from './settings.ts'
 import type { Block } from './rich.ts'
 
 interface Common {
@@ -18,6 +19,8 @@ interface Common {
   help?: string
   /** Fields have to be filled in before publishing unless this is true. */
   optional?: boolean
+  /** Only a setting has this: what it says until someone changes it in the admin. Wiblet fills it in, from the page's start. */
+  start?: unknown
 }
 export interface TextField extends Common { kind: 'text'; max?: number }
 export interface LongTextField extends Common { kind: 'longText'; max?: number }
@@ -42,6 +45,8 @@ export interface ChoiceField<Names extends string = string, Optional extends boo
   kind: 'choice'
   /** What the page's code gets, and what people read for it. */
   options: { readonly [Name in Names]: string }
+  /** What each one looks like, if they're colours, as CSS writes it. */
+  colours?: { readonly [Name in Names]: string }
   optional?: Optional
 }
 export type SimpleField = TextField | LongTextField | RichTextField | LinkField | EntryField | MediaField | ToggleField | DateField | NumberField | ChoiceField
@@ -113,6 +118,11 @@ export const field = {
   number: (options: Common & { min?: number; max?: number; whole?: boolean }): NumberField => ({ kind: 'number', ...options }),
   /** One of a few options, such as { left: 'On the left', right: 'On the right' }. The page gets its name, "left". It starts on the first one, unless it's optional. */
   choice: <const Options extends Readonly<Record<string, string>>, const Optional extends boolean = false>(options: Omit<Common, 'optional'> & { options: Options; optional?: Optional }): ChoiceField<keyof Options & string, Optional> => ({ kind: 'choice', ...options }),
+  /** One of the website's own colours, such as { ink: { label: 'Ink', value: '#1c1c1f' } }. The page gets its name, "ink", so the stylesheet decides what it means. */
+  colour: <const Colours extends Readonly<Record<string, { label: string; value: string }>>, const Optional extends boolean = false>({ from, ...options }: Omit<Common, 'optional'> & { from: Colours; optional?: Optional }): ChoiceField<keyof Colours & string, Optional> => {
+    const each = (what: 'label' | 'value') => Object.fromEntries(Object.entries(from).map(([name, one]) => [name, one[what]])) as { [Name in keyof Colours & string]: string }
+    return { kind: 'choice', ...options, options: each('label'), colours: each('value') }
+  },
   /** A list whose items all have the same fields. */
   list: <F extends Record<string, SimpleField>>(options: Common & { item: string; max?: number; fields: F }): ListField<F> => ({ kind: 'list', ...options }),
   /** Sections that people and agents add, fill in and put in order, from the kinds that the code has: field.sections({ label: 'Sections', of: { hero, quote } }). Draw them with <Sections of={content.sections} />. */
@@ -164,35 +174,43 @@ export interface Page {
   title: string
   path: string
   fields: Fields
+  options?: Fields
   start: Content
   source?: string
   seo?: SeoDefaults | ((content: any) => SeoDefaults)
-  component: ComponentType<{ content: any }>
+  component: ComponentType<{ content: any; options: any }>
 }
 
-interface WrittenInCode {
+interface WrittenInCode<O extends Fields> {
   title: string
   path: string
   /** The file its words are in, from the top of the repository. The admin and agents are told to change it there. */
   source?: string
+  /** What people can choose about the page in the admin, such as a switch or a colour. Each works as its start says until someone changes it, so nobody has to publish the page first. */
+  options?: O
+  start?: OptionStart<O>
   seo?: SeoDefaults
-  component: ComponentType
+  component: ComponentType<{ options: ContentOf<O> }>
 }
-interface Editable<F extends Fields> {
+/** What options start with. One that's left out is off, empty, or the first of its choices. */
+type OptionStart<O> = Partial<StartOf<O>>
+interface Editable<F extends Fields, O extends Fields> {
   title: string
   path: string
   fields: F
+  /** What people can choose about the page beside its words, such as a switch or a colour. They're with the page's settings in the admin. */
+  options?: O
   /** What the draft says before anyone edits it. Visitors see nothing until the page is published. */
-  start: StartOf<F>
+  start: StartOf<F> & OptionStart<O>
   /** Only if the page’s own words and first picture aren’t the right ones. */
   seo?: SeoDefaults | ((content: ContentOf<F>) => SeoDefaults)
-  component: ComponentType<{ content: ContentOf<F> }>
+  component: ComponentType<{ content: ContentOf<F>; options: ContentOf<O> }>
 }
 
-/** A page made in React. Give it fields and people can edit its content in the admin. */
-export function definePage<const F extends Fields>(page: Editable<F>): Page
-export function definePage(page: WrittenInCode): Page
-export function definePage(page: WrittenInCode | Editable<Fields>): Page {
+/** A page made in React. Give it fields and people can edit its content in the admin. Its name, its address and what search engines get are settings there either way. */
+export function definePage<const F extends Fields, const O extends Fields = {}>(page: Editable<F, O>): Page
+export function definePage<const O extends Fields = {}>(page: WrittenInCode<O>): Page
+export function definePage(page: WrittenInCode<any> | Editable<Fields, any>): Page {
   return { fields: {}, start: {}, ...page } as Page
 }
 
@@ -209,16 +227,16 @@ export interface EntryInfo {
   /** In a nested collection, how many entries this one is under. */
   depth?: number
 }
-export interface Entry<C = Content> extends EntryInfo { content: C }
+export interface Entry<C = Content, O = Content> extends EntryInfo { content: C; /** What people chose about it, for a collection with options. */ options: O }
 
 /** What useEntries gives for each entry of a collection, for a component that takes one or a list: EntryOf<typeof posts>[]. */
-export type EntryOf<From extends Collection<any>> = Entry<ContentOf<From['fields']>>
+export type EntryOf<From extends Collection<any>> = Entry<ContentOf<From['fields']>, ContentOf<NonNullable<From['options']>>>
 
 /** Entries can be under each other. With true, an entry's address starts with the one that it's under: /services/lighting/moving-heads. With 'flat' they all stay side by side, /services/moving-heads, so an address never changes when an entry is moved. */
 export type Nesting = true | 'flat'
 
 /** A template in code, for content that people add to: posts, projects, people. */
-export interface Collection<F extends Fields = Fields> {
+export interface Collection<F extends Fields = Fields, O extends Fields = Fields> {
   /** Its name in the site's collections. defineSite fills it in. */
   id: string
   title: string
@@ -227,14 +245,15 @@ export interface Collection<F extends Fields = Fields> {
   titledBy: string
   nested?: Nesting
   fields: F
+  options?: O
   start: Content
   seo?: SeoDefaults | ((content: any) => SeoDefaults)
-  component: ComponentType<{ content: any; entry: EntryInfo }>
+  component: ComponentType<{ content: any; options: any; entry: EntryInfo }>
 }
 type TextNames<F> = { [K in keyof F]: F[K] extends TextField ? K : never }[keyof F] & string
 
 /** Give it fields and one template. People and agents make the entries, without touching the code. */
-export function defineCollection<const F extends Fields>(collection: {
+export function defineCollection<const F extends Fields, const O extends Fields = {}>(collection: {
   title: string
   /** What one of them is called, such as "post". */
   item: string
@@ -245,12 +264,14 @@ export function defineCollection<const F extends Fields>(collection: {
   titledBy: TextNames<F>
   /** Lets people and agents put entries under each other, and in the order they like, such as the sections and pages of a guide. True puts each one's address under its parent's, and 'flat' keeps them side by side. */
   nested?: Nesting
+  /** What people can choose about an entry beside its words, such as a switch or a colour. Each works as its start says until someone changes it. */
+  options?: O
   /** What each new entry starts with. */
-  start?: Partial<StartOf<F>>
+  start?: Partial<StartOf<F>> & OptionStart<O>
   /** Only if an entry’s own words and first picture aren’t the right ones. */
   seo?: SeoDefaults | ((content: ContentOf<F>) => SeoDefaults)
-  component: ComponentType<{ content: ContentOf<F>; entry: EntryInfo }>
-}): Collection<F> {
+  component: ComponentType<{ content: ContentOf<F>; options: ContentOf<O>; entry: EntryInfo }>
+}): Collection<F, O> {
   return { id: '', start: {}, ...collection }
 }
 
@@ -258,27 +279,32 @@ export function defineCollection<const F extends Fields>(collection: {
 export const PublishedEntries = createContext<(collection: string) => Entry[]>(() => [])
 
 /** The published entries of a collection, newest first. In a nested one they're in reading order: each entry, then everything under it. */
-export const useEntries = <F extends Fields>(collection: Collection<F>) => useContext(PublishedEntries)(collection.id) as Entry<ContentOf<F>>[]
+export const useEntries = <F extends Fields, O extends Fields = {}>(collection: Collection<F, O>) => useContext(PublishedEntries)(collection.id) as Entry<ContentOf<F>, ContentOf<O>>[]
 /** One published entry, by the id that field.entry gives. It's undefined when none is chosen, or the chosen one isn't published. */
-export const useEntry = <F extends Fields>(collection: Collection<F>, id: string) => useEntries(collection).find((entry) => entry.id === id)
+export const useEntry = <F extends Fields, O extends Fields = {}>(collection: Collection<F, O>, id: string) => useEntries(collection).find((entry) => entry.id === id)
 
 /** An entry of a nested collection, with the ones under it. */
-export type Branch<C = Content> = Entry<C> & { children: Branch<C>[] }
+export type Branch<C = Content, O = Content> = Entry<C, O> & { children: Branch<C, O>[] }
 /** The published entries of a nested collection as a tree, in the order that people gave them. Use it for a menu. */
-export function useTree<F extends Fields>(collection: Collection<F>): Branch<ContentOf<F>>[] {
-  const top: Branch<ContentOf<F>>[] = []
-  const known = new Map<string, Branch<ContentOf<F>>>()
+export function useTree<F extends Fields, O extends Fields = {}>(collection: Collection<F, O>): Branch<ContentOf<F>, ContentOf<O>>[] {
+  const top: Branch<ContentOf<F>, ContentOf<O>>[] = []
+  const known = new Map<string, Branch<ContentOf<F>, ContentOf<O>>>()
   // One comes after the one it's under.
   for (const entry of useEntries(collection)) { const one = { ...entry, children: [] }; known.set(one.id, one); (known.get(one.parent ?? '')?.children ?? top).push(one) }
   return top
 }
 /** The entries that one of a nested collection is under, from the top down, such as for a trail of links above its title. */
-export function useParents<F extends Fields>(collection: Collection<F>, { parent }: Pick<EntryInfo, 'parent'>): Entry<ContentOf<F>>[] {
+export function useParents<F extends Fields, O extends Fields = {}>(collection: Collection<F, O>, { parent }: Pick<EntryInfo, 'parent'>): Entry<ContentOf<F>, ContentOf<O>>[] {
   const known = new Map(useEntries(collection).map((one) => [one.id, one]))
-  const all: Entry<ContentOf<F>>[] = []
+  const all: Entry<ContentOf<F>, ContentOf<O>>[] = []
   for (let one = known.get(parent ?? ''); one; one = known.get(one.parent ?? '')) all.unshift(one)
   return all
 }
+
+/** Where each page is now, by the page as the code has it. The website sets this. */
+export const PageAddresses = createContext<(page: Page) => string>(({ path }) => path)
+/** Where a page is, for a link to it: <a href={useAddress(contact)}>. People can change a page's address in the admin, and this goes along. Its path in the code is only what it started with. */
+export const useAddress = (page: Page) => useContext(PageAddresses)(page)
 
 export interface LayoutProps { title: string; path: string; children: ReactNode }
 export interface Site {
@@ -316,6 +342,12 @@ const SEO: Fields = {
   seo_hidden: field.toggle({ label: 'Keep this out of search engines', help: 'Anyone with the address can still open it.', optional: true }),
 }
 
+/** What people can change about any page: what it's called and where it is. The home page stays where it is. */
+const about = ({ title, path }: Page): Fields => ({
+  [TITLE]: { ...field.text({ label: 'Page name', help: 'What the browser’s tab, search engines and this admin call it.', max: 80 }), start: title },
+  ...(path !== '/' && { [ADDRESS]: { ...field.text({ label: 'Address', help: 'Such as /about. Once it’s published, the old address leads to the new one.' }), start: path } }),
+})
+
 /** The fields that say where an entry of a nested collection is. People don't fill these in. They move the entry. */
 const nest = (from: Collection<any>): Fields => ({
   [UNDER]: field.entry({ label: 'What it’s under', from, optional: true }),
@@ -324,10 +356,23 @@ const nest = (from: Collection<any>): Fields => ({
 
 export function defineSite(site: Site): Site {
   for (const one of [...Object.values(site.pages), ...Object.values(site.collections ?? {})]) {
-    const own = Object.keys(one.fields).filter((name) => !Object.hasOwn(SEO, name) && name !== UNDER && name !== ORDER)
-    const taken = own.find((name) => /^(seo|nest)_/.test(name))
-    if (taken) throw new Error(`The field “${taken}” needs another name, because Wiblet’s own fields start with seo_ and nest_`)
-    if (own.length) one.fields = { ...one.fields, ...SEO, ...('nested' in one && one.nested && nest(one)) }
+    // The same page may be in two sites, so what an earlier one added goes first.
+    const own = Object.fromEntries(Object.entries(one.fields as Fields).filter(([name, field]) => !Object.hasOwn(SEO, name) && name !== UNDER && name !== ORDER && !isSetting(field)))
+    const options = one.options ?? {}
+    for (const name of [...Object.keys(own), ...Object.keys(options)]) {
+      if (/^(seo|nest)_/.test(name)) throw new Error(`The field “${name}” needs another name, because Wiblet’s own fields start with seo_ and nest_`)
+      if (isAbout(name)) throw new Error(`The field “${name}” needs another name, because Wiblet has one called that`)
+    }
+    for (const [name, { kind }] of Object.entries(options)) {
+      if (Object.hasOwn(own, name)) throw new Error(`“${one.title}” has a field and an option that are both called “${name}”. Give one of them another name`)
+      if (kind === 'sections') throw new Error(`The option “${name}” of “${one.title}” can’t be sections. Make it one of the fields`)
+    }
+    const hidden = typeof one.seo === 'object' && !!one.seo.hidden
+    one.fields = {
+      ...own, ...Object.fromEntries(Object.entries(options).map(([name, field]) => [name, { ...field, start: fit(field, one.start[name]) }])),
+      ...(!('item' in one) && about(one)), ...SEO, seo_hidden: { ...SEO.seo_hidden!, start: hidden }, ...('nested' in one && one.nested && nest(one)),
+    }
+    one.start = { ...one.start, ...Object.fromEntries(Object.entries(one.fields as Fields).flatMap(([name, field]) => (isSetting(field) ? [[name, field.start]] : []))) }
   }
   const paths = new Set<string>()
   const parts = Object.entries<{ path: string; fields: Fields }>({ ...site.pages, ...site.collections })

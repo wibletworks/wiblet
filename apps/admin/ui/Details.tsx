@@ -39,7 +39,7 @@ export function Details({ id, search, go, site }: { id: string; /** It can say w
   const live = page.state !== 'not_published'
   const problems = page.search?.problems.filter((one) => !one.ignored) ?? []
   const plugins = live ? site?.plugins.filter((one) => one.screens.includes('page')) ?? [] : []
-  const tabs: [string, string, number?][] = [['overview', 'Overview'], ...(page.search ? [['search', 'Search', problems.length] as [string, string, number]] : []), ...(page.links ? [['links', 'Links', page.links.from.length + page.links.to.length] as [string, string, number]] : []), ...(page.inCode ? [] : [['history', 'History'] as [string, string]])]
+  const tabs: [string, string, number?][] = [['overview', 'Overview'], ...(page.search ? [['search', 'Search', problems.length] as [string, string, number]] : []), ...(page.links ? [['links', 'Links', page.links.from.length + page.links.to.length] as [string, string, number]] : []), ...(page.inCode && !page.publishedAt ? [] : [['history', 'History'] as [string, string]])]
   const shown = tabs.some(([name]) => name === tab) ? tab : 'overview'
   const beside = (to: string | undefined, name: string, icon: 'up' | 'down') => <button type="button" className="button calm small" aria-label={name} title={name} aria-disabled={!to} onClick={() => { if (to) go(pagePath(to)) }}><Icon name={icon} /></button>
 
@@ -50,11 +50,11 @@ export function Details({ id, search, go, site }: { id: string; /** It can say w
         <h1>{page.title}</h1><State state={page.state} />
         <div className="actions">
           {live && <a className="button" href={page.url} target="_blank" rel="noreferrer">See it live <Icon name="external" /></a>}
-          {waits && (!page.inCode || page.needsCode) && <a className="button" href={page.inCode ? '/publish' : `/publish?only=${encodeURIComponent(id)}`}>Review and publish</a>}
-          <a className="button main" href={editPath(id)}>{page.inCode ? 'Preview' : 'Edit page'}</a>
+          {waits && <a className="button" href={page.inCode && !live ? '/publish' : `/publish?only=${encodeURIComponent(id)}`}>Review and publish</a>}
+          <a className="button main" href={editPath(id)}>Edit page</a>
         </div>
       </header>
-      {!page.website.on && <Notice title={websiteTrouble(page.website)}><p>{page.website.message} {!page.inCode && 'You can still edit the draft.'}</p></Notice>}
+      {!page.website.on && <Notice title={websiteTrouble(page.website)}><p>{page.website.message} You can still edit the draft.</p></Notice>}
       <OutOfDate off={failure} />
       {did?.trouble && <Notice tone="stop" title="That didn’t work"><p>{did.trouble.message}</p></Notice>}
       {did?.undo && <div className="undo" role="status">That version is in the draft now. Visitors see it once you publish it. <button type="button" className="plain" onClick={did.undo}>Undo</button></div>}
@@ -71,7 +71,7 @@ export function Details({ id, search, go, site }: { id: string; /** It can say w
             {!!page.under?.length && <Fact name="Under it">{page.under.slice(0, 8).map((one) => <a key={one.id} href={pagePath(one.id)}>{one.title}</a>)}{page.under.length > 8 && `and ${page.under.length - 8} more`}</Fact>}
             {page.editedAt && waits && <Fact name="Last change"><span title={exactly(page.editedAt)}>{page.editedBy}, {ago(page.editedAt)}</span></Fact>}
             {page.publishedAt && <Fact name="Went live"><span title={exactly(page.publishedAt)}>{page.publishedBy}, {ago(page.publishedAt)}</span></Fact>}
-            <Fact name="Written in">{page.inCode ? page.source ? <span className="path">{page.source}</span> : 'The website’s code' : 'Wiblet, so you can edit it here'}</Fact>
+            <Fact name="Words are in">{page.inCode ? page.source ? <span className="path">{page.source}</span> : 'The website’s code' : 'Wiblet, so you can edit them here'}</Fact>
             {page.search?.words !== undefined && <Fact name="Words">{page.search.words.toLocaleString()}</Fact>}
             {page.links && <Fact name="Links">{page.links.from.length} in, {page.links.to.length} out</Fact>}
           </dl>
@@ -82,22 +82,26 @@ export function Details({ id, search, go, site }: { id: string; /** It can say w
 }
 
 function Overview({ page, live }: { page: Page; live: boolean }) {
-  const code = page.source ? `It’s written in ${page.source}.` : 'It’s written in the website’s code.'
+  const code = page.source ? `They’re in ${page.source}.` : 'They’re in the website’s repository.'
   return <>
     {(page.state !== 'live' || page.toFix.length > 0) && <>
       <h2>Waiting to go live</h2>
       {page.toFix.length > 0 && <ul className="fixes">{page.toFix.map(({ field, label, message }) => <li key={field}><Icon name="warning" /> <span><strong>{label}:</strong> {message}</span> <a href={editPath(page.id, field)}>Fix it</a></li>)}</ul>}
-      {page.waiting.length > 0 ? <Fields fields={page.waiting} /> : <p>{page.inCode ? 'This page is new, and goes live with its code.' : !live && 'Visitors can’t see this yet, so all of it is new.'}</p>}
+      {page.waiting.length > 0 ? <Fields fields={page.waiting} /> : <p>{page.inCode && !live ? 'This page is new, and goes live with its code.' : !live && 'Visitors can’t see this yet, so all of it is new.'}</p>}
       {!page.inCode && page.needsCode && <p className="help">{page.needsCode === 'all' ? 'It needs code that isn’t live yet, and goes live with it.' : 'Some of it needs code that isn’t live yet.'}</p>}
     </>}
     {page.inCode ? <>
       <h2>On the page</h2>
-      <p>All of this page comes from the code, so there’s nothing to fill in here. {code}</p>
-      <div className="actions after"><Copy label="Copy words for an agent" text={`Change the page “${page.title}” at ${page.path} on our website. ${code} Here’s what should change: `} /></div>
+      <p>The words here come from the website’s code. {code}</p>
+      <div className="actions after"><Copy label="Copy words for an agent" text={`Change the words on the page “${page.title}” at ${page.path} on our website. ${code} Here’s what should change: `} /></div>
       <p className="help">Paste them to an agent that works in the website’s repository, and add what should change.</p>
     </> : <>
       <h2>Content</h2>
       <dl className="says">{page.says.map(({ field, label, words }) => <Fact key={field} name={label}>{words || <span className="nothing">Nothing yet</span>}</Fact>)}</dl>
+    </>}
+    {page.settings.length > 0 && <>
+      <h2>Settings</h2>
+      <dl className="says">{page.settings.map(({ field, label, words }) => <Fact key={field} name={label}>{words || <span className="nothing">Nothing</span>} <a href={editPath(page.id, field)} aria-label={`Change ${label.toLowerCase()}`}>Change</a></Fact>)}</dl>
     </>}
   </>
 }

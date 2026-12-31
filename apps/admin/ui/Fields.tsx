@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { Content, Field, Fields, ListField, NumberField, SectionsField } from 'wiblet'
-import { isDay, isMany, itemFields, numberIn, type ContentProblem, type MediaChoice } from 'wiblet/content'
+import { isDay, isMany, itemFields, numberIn, sameContent, type ContentProblem, type MediaChoice } from 'wiblet/content'
+import { isSetting } from 'wiblet/settings'
 import type { Choice } from '../src/operations.ts'
 import { movedEnds, typed, type View } from '../src/shared.ts'
 import { PictureBox } from './Media.tsx'
@@ -24,7 +25,20 @@ export function Form({ fields, content, at = '', editing }: { fields: Fields; co
 
 interface OneProps<F, V> { field: F; value: V; at: string; editing: Editing }
 
-export function OneField({ field, value, at, shelf, editing }: OneProps<Field, unknown> & { /** Shows the media library at once. */ shelf?: boolean }) {
+export function OneField(props: OneProps<Field, unknown> & { /** Shows the media library at once. */ shelf?: boolean }) {
+  const { field, value, at, editing: { draft } } = props
+  if (!isSetting(field) || sameContent(value, field.start)) return <Box {...props} />
+  return <div className="setting"><Box {...props} /><button type="button" className="plain" aria-label={`${field.label}: go back to ${startIn(field)}`} onClick={() => draft.reset(at)}>Go back to {startIn(field)}</button></div>
+}
+/** What a setting started with, in a few words. */
+function startIn(field: Field & { start: unknown }): string {
+  const { start } = field
+  if (field.kind === 'toggle') return start ? 'on' : 'off'
+  const words = field.kind === 'choice' ? (field.options as Record<string, string>)[start as string] : typeof start === 'string' || typeof start === 'number' ? String(start) : undefined
+  return !words ? words === undefined && start && !sameContent(start, { id: '', alt: '' }) ? 'what it started with' : 'nothing' : words.length > 60 ? 'the first words' : `“${words}”`
+}
+
+function Box({ field, value, at, shelf, editing }: OneProps<Field, unknown> & { shelf?: boolean }) {
   const id = useId()
   const { draft, view, others, problems, choices } = editing
   if (isMany(field)) return <ListBox field={field} value={value as Content[]} at={at} editing={editing} />
@@ -83,10 +97,13 @@ export function OneField({ field, value, at, shelf, editing }: OneProps<Field, u
       {field.kind === 'date' ? <DayBox key={at} id={id} value={value as string} about={about} problem={problem} onChange={(next) => draft.set(view, at, next)} />
         : field.kind === 'number' ? <NumberBox key={at} id={id} field={field} value={value as number | ''} about={about} problem={problem} onChange={(next) => draft.set(view, at, next)} />
           : (
-            <select id={id} value={value as string} {...about} onChange={(event) => draft.set(view, at, event.target.value)}>
-              {field.optional && <option value="">None</option>}
-              {Object.entries(field.options).map(([name, words]) => <option key={name} value={name}>{words}</option>)}
-            </select>
+            <div className={field.colours && 'colour'}>
+              {field.colours && <i style={{ background: (field.colours as Record<string, string>)[value as string] }} />}
+              <select id={id} value={value as string} {...about} onChange={(event) => draft.set(view, at, event.target.value)}>
+                {field.optional && <option value="">None</option>}
+                {Object.entries(field.options).map(([name, words]) => <option key={name} value={name}>{words}</option>)}
+              </select>
+            </div>
           )}
       {field.kind === 'choice' && <Trouble id={`${id}-problem`}>{problem}</Trouble>}
     </div>
