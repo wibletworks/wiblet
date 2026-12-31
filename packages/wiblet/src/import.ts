@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { basename, dirname, relative, resolve } from 'node:path'
 import { ConnectProblem, openConnection, operate, type Where } from './connect.ts'
 
-interface Given { slug: string; content: object }
+interface Given { slug: string; under?: string; content: object }
 interface Saved { id: string; path: string; does: 'added' | 'changed' | 'same' | 'kept'; state: string; revision: number; differs?: string[]; left?: string[]; takenDown?: true }
 interface Sent { page: string; published: boolean; message?: string; problems?: { field: string; message: string }[] }
 export interface Imported {
