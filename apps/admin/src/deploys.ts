@@ -54,7 +54,7 @@ export interface CommitRow extends Commit {
   elsewhere?: true
 }
 /** The commit that someone put on draft themselves. Newer ones don't take its place. */
-export interface Picked { commit: string; by: string; at: string }
+export interface Picked { commit: string; by: string; at: string; /** What was picked before this one, for if it doesn't build. */ before?: Omit<Picked, 'before'> }
 export interface Deploys { /** The branch's commits that can change the website, newest first. */ commits: CommitRow[]; /** There are more than these. */ moreCommits?: true; picked?: Picked; /** Why the last commit that someone picked isn't on draft. */ notPicked?: string; repository?: Repository; /** The repository that was asked for, while Wiblet waits to be let in. It carries on by itself once its key is there. */ asked?: Asked; /** For a private repository: what lets Wiblet read it. */ key?: string; /** Why the repository can't be read. */ trouble?: string; test?: Place & { /** Lets a browser in, for five minutes. */ link: string }; live: Place; builds: Build[] }
 
 /** Code that's on draft and not live. */
@@ -127,7 +127,7 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
   const builds = () => store.kept<Build[]>('builds') ?? []
   const setBuild = (id: string, more: Partial<Build>) => store.keep('builds', builds().map((one) => (one.id === id ? { ...one, ...more } : one)))
   // It was stopped in the middle of these, so they start again.
-  if (builds().some((one) => one.state === 'building')) store.keep('builds', builds().filter((one) => one.state !== 'building'))
+  if (builds().some((one) => one.state === 'building')) { store.keep('builds', builds().filter((one) => one.state !== 'building')); store.keep('followed', undefined) }
   const place = join(data, 'deploy')
   const code = join(place, 'code')
   const packed = (id: string) => join(place, `${id}.tgz`)
@@ -222,6 +222,7 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
         store.keep('repository_asked', undefined)
         // What another repository built has nothing to do with this one.
         if (before && (before.address !== one || before.folder !== folder)) await forget()
+        else if (before && before.branch !== found.branch) { store.keep('picked', undefined); store.keep('followed', undefined); knows = undefined }
         trouble = {}
         changed()
         void look()
@@ -373,6 +374,10 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
     await to.fill(published, await website.addresses().catch(() => ({ redirects: [], missing: [] })))
     await sendNeeded(to, media, (await to.describe()).needs)
     filled = versions
+    // Someone may have mended a page that this code failed on, or published one that it fails on.
+    const id = onDraft()
+    const problems = await to.check().catch(() => undefined)
+    if (id && problems && builds().some((one) => one.id === id && one.state === 'ready')) { setBuild(id, { problems: problems.length ? problems : undefined }); changed() }
   }
   async function fillDrafts(to: Website, build: string) {
     const all = drafts()
@@ -423,6 +428,15 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
     setBuild(had.id, { problems: now.length ? now : undefined })
     changed()
   }
+  /** Has draft run the commit that someone picked, if it doesn't yet. The admin may have been stopped in between. */
+  async function putPicked(from: Repository) {
+    const picked = store.kept<Picked>('picked')
+    const there = () => builds().find((one) => one.id === onDraft())?.commit === picked?.commit
+    if (!picked || there()) return
+    await putThere(from, picked.commit).catch((error: unknown) => { if (!(error instanceof Problem)) throw error; pickTrouble = error.message })
+    // Draft stays where it was if that didn't work, and so does what's picked.
+    if (!stopped && !there()) { store.keep('picked', picked.before); changed() }
+  }
   /** The build that the draft website runs, whether or not it's running now. */
   const onDraft = () => (repository() ? store.kept<string>('on_draft') ?? builds().find((one) => one.state === 'ready')?.id : undefined)
   /** Looks for a new commit, builds it, and keeps the draft website's content up to date. One at a time. */
@@ -433,6 +447,8 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
       await openTest()
       const from = repository()
       if (!from) return
+      await putPicked(from)
+      if (stopped) return
       try {
         const found = await newest(from.address, from.branch)
         if (stopped) return
@@ -451,7 +467,7 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
           if (rebuild) { store.keep('followed', newest); await build(from, found.commit) }
           else if (lost) await build(from, builds().find((one) => one.id === now)?.commit ?? newest)
           // From before Wiblet knew which commits matter, when it built every one.
-          else if (!picked && !store.kept('followed') && builds()[0]?.commit === found.commit) store.keep('followed', newest)
+          else if (!picked && !store.kept('followed') && builds().find((one) => one.id === now)?.commit === found.commit) store.keep('followed', newest)
           else if (!picked && store.kept('followed') !== newest) { store.keep('followed', newest); await putThere(from, newest) }
         }
       } catch (error) {
@@ -557,16 +573,10 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
       const before = store.kept<Picked>('picked')
       pickTrouble = undefined
       if (!commit) { store.keep('picked', undefined); store.keep('followed', undefined); changed(); return void look() }
-      store.keep('picked', { commit, by, at: new Date().toISOString() } satisfies Picked)
+      const { before: _, ...last } = before ?? {} as Picked
+      store.keep('picked', { commit, by, at: new Date().toISOString(), ...(before && { before: last }) } satisfies Picked)
       changed()
-      const mine = (working ?? Promise.resolve()).then(async () => {
-        await openTest()
-        await putThere(from, commit).catch((error: unknown) => { if (!(error instanceof Problem)) throw error; pickTrouble = error.message })
-        // Draft stays where it was if that didn't work.
-        if (builds().find((one) => one.id === onDraft())?.commit !== commit && store.kept<Picked>('picked')?.commit === commit) { store.keep('picked', before); changed() }
-      }).catch((error) => { if (!stopped) console.error(error) })
-      working = mine
-      void mine.finally(() => { if (working === mine) working = undefined })
+      void look()
     },
     async state(owner: boolean, most = 30): Promise<Deploys> {
       const [from, waits] = [repository(), asked()]

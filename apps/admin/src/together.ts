@@ -6,7 +6,7 @@ import { sameContent } from 'wiblet/content'
 import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import { lastWords } from './rich.ts'
-import { begin, contentOf, cursorAt, everythingIn, placeOfCursor, read, SAY, write, type Here } from './shared.ts'
+import { begin, contentOf, cursorAt, everythingIn, placeOfCursor, read, remember as noteKinds, SAY, write, type Here } from './shared.ts'
 import type { Me } from './people.ts'
 import type { Store } from './store.ts'
 
@@ -62,10 +62,12 @@ export function openTogether(store: Store, changed: () => void, moved = () => {}
     }
     one.fields = fields
     const content = says()
+    const saved = (store.draft(page) ?? store.live(page))?.content
     // It may have been open before, and the admin stopped before the database had it.
-    if (isNew) begin(one.doc, fields, content, (store.draft(page) ?? store.live(page))?.content)
+    if (isNew) begin(one.doc, fields, content, saved)
     const now = read(contentOf(one.doc), fields)
     if (now.missing.length || !sameContent(now.content, content)) one.doc.transact(() => write(contentOf(one!.doc), fields, content))
+    if (saved) one.doc.transact(() => noteKinds(contentOf(one!.doc), fields, saved, content))
     return one
   }
 

@@ -29,7 +29,7 @@ export function Publish() {
   /** Whoever goes back is in a hurry, and what's being written has nothing to do with it. */
   const goesBack = !!code?.goesBack
   const wants = (id: string, otherwise: boolean) => chosen[id] ?? otherwise
-  const takesCode = !!code && !codeStuck && wants(CODE, true)
+  const takesCode = !!code && wants(CODE, !codeStuck)
   /** Why it can't go now, if it can't. */
   const stuck = (one: ChangeWaiting, on: string[] = []): string | undefined => {
     if (one.problems.length) return 'Fix this first'
@@ -68,14 +68,15 @@ export function Publish() {
         <h2>Code</h2>
         <ul className="changes">
           <li>
-            <input type="checkbox" id="tick-code" checked={takesCode} disabled={codeStuck || !!busy} onChange={({ target }) => choose({ ...chosen, [CODE]: target.checked })} />
+            <input type="checkbox" id="tick-code" checked={takesCode} disabled={!!busy} onChange={({ target }) => choose({ ...chosen, [CODE]: target.checked })} />
             <div>
               <label htmlFor="tick-code"><strong>{code.message || 'The code on draft'}</strong></label>
               <span className="when" title={exactly(code.committedAt)}>{[code.commit.slice(0, 7), code.author, ago(code.committedAt)].join(', ')}</span>
-              {codeStuck && <p className="trouble">{list(code.problems!.map(({ path }) => path))} {code.problems!.length === 1 ? 'fails' : 'fail'} with this code, so it can’t go live. {code.problems![0]!.message}</p>}
+              {codeStuck && <p className="trouble">{list(code.problems!.map(({ path }) => path))} {code.problems!.length === 1 ? 'fails' : 'fail'} on the draft website with this code. {code.problems![0]!.message} The live website tries every page itself first, and stays as it is if one fails there too.</p>}
               {code.goesBack && <p className="trouble">This is older than what’s live. Visitors lose {count(code.goesBack.length, 'commit')}: {list(code.goesBack.slice(0, 3).map(({ message }) => `“${message}”`))}{code.goesBack.length > 3 && ' and more'}.</p>}
               {code.takesAway.length > 0 && <p className="trouble">It doesn’t have {list(code.takesAway.map(({ title }) => `“${title}”`))}. Visitors get “not found” there. What {code.takesAway.length === 1 ? 'it says' : 'they say'} is kept, and comes back with the code.</p>}
               {code.hides.map(({ id, title, fields }) => <p key={id} className="trouble">“{title}” no longer shows {list(fields)}. The words are kept.</p>)}
+              {code.gains.length > 0 && <p>New fields: {code.gains.map(({ title, fields }) => `${list(fields)} on “${title}”`).join(', ')}.</p>}
               {code.adds.length > 0 && <p>Adds {list(code.adds.map(({ title }) => `“${title}”`))}.</p>}
               {code.commits.length > 1 && <details><summary>{count(code.commits.length, 'commit')}</summary><ul>{code.commits.map((one) => <li key={one.commit}>{one.message} <span className="when">{one.author}, {ago(one.committedAt)}</span></li>)}</ul></details>}
             </div>

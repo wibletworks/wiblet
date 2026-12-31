@@ -8,7 +8,7 @@ import { test } from 'node:test'
 import { startHost } from 'wiblet/host'
 import { listen } from 'wiblet/http'
 import { overSsh, repositoryAddress } from '../apps/admin/src/deploys.ts'
-import { sayMerge } from '../apps/admin/src/history.ts'
+import { openHistory, sayMerge } from '../apps/admin/src/history.ts'
 import sharp from 'sharp'
 import { browser } from './browser.ts'
 import { freePort, install } from './install.ts'
@@ -409,7 +409,7 @@ export const team = definePage({ title: 'Team', path: '/team', fields: { names: 
   // All of it back, and none of the words are gone.
   now = await ask('undo_publish', { publish: now.last.id })
   assert.deepEqual([(await ask('deploys')).live.now, await seen('/about'), /Jo<\/h1><p>Some words/.test(await seen('/team') as string)], [first, 404, true])
-  assert.deepEqual([now.last.undone.by, now.last.canUndo, now.code.message, now.changes.map(({ id, kind }: any) => [id, kind])], ['Jo', false, 'Say more', [['home', 'changed'], ['about', 'back']]])
+  assert.deepEqual([now.last.undone.by, now.last.canUndo, now.code.message, now.changes.map(({ id, kind }: any) => [id, kind])], ['Jo', false, 'Say more', [['home', 'changed'], ['about', 'new']]])
   assert.match((await me.post('undo_publish', { publish: now.last.id })).body.message, /undone already/)
 
   // Code that has the page, and not the section that's on it.
@@ -478,7 +478,7 @@ test('any commit can go on draft and stay there, and only the ones that matter a
   assert.deepEqual([waits.code.goesBack.map(({ message }: any) => message), waits.code.commits, waits.code.hides.map(({ fields }: any) => fields)], [['Two'], [], [['Extra']]])
   // One that's here already says what would change.
   const { would } = await ask('put_on_draft', { commit: two, check: true })
-  assert.deepEqual(would, { adds: [], takesAway: [], hides: [] })
+  assert.deepEqual(would, { adds: [], takesAway: [], hides: [], gains: [{ id: 'home', title: 'Home', path: '/', fields: ['Extra'] }] })
   assert.equal((await ask('deploys')).picked.commit, one, 'looking changes nothing')
 
   // It stays through a restart too.
@@ -492,6 +492,16 @@ test('any commit can go on draft and stay there, and only the ones that matter a
   assert.deepEqual([where(now), now.builds.length], [['Three', 'Two draft live', 'One'], 2])
   assert.equal((await ask('get_page', { page: 'home' })).draft.extra, 'Written for two')
   assert.deepEqual((await ask('put_on_draft', { commit: one, check: true })).would.hides.map(({ fields }: any) => fields), [['Extra']])
+
+  // Following goes on to the newest, though it was built already.
+  await ask('put_on_draft', { commit: three })
+  await settled()
+  await ask('put_on_draft', { commit: one })
+  await settled()
+  await ask('put_on_draft', { commit: 'newest' })
+  assert.deepEqual(where(await settled()), ['Three draft', 'Two live', 'One'])
+  await ask('put_on_draft', { commit: two })
+  await settled()
 
   // One that doesn't build changes nothing, and neither does one that isn't the branch's.
   const broken = commit('Broken', 'x', () => 'export default nonsense(')
@@ -519,6 +529,107 @@ test('any commit can go on draft and stay there, and only the ones that matter a
   now = await pushed()
   assert.deepEqual(where(now).slice(0, 2), ['Add five (#5) draft', 'Four'])
   assert.match((await ask('preview_page', { page: 'home' })).html, /id="five"/)
+})
+
+test('when draft and live run different code, visitors only get what someone could see and publish', async (t) => {
+  const it = await install(t)
+  const repo = repository(t)
+  writeFileSync(join(repo.folder, '.gitignore'), 'node_modules\ndist\n')
+  const parts = join(repo.folder, 'src/parts.tsx')
+  writeFileSync(parts, `import { definePage, defineSection, field, Sections } from 'wiblet'
+const words = defineSection({ title: 'Words', fields: { text: field.text({ label: 'Text' }) }, component: ({ content }) => <p>{content.text}</p> })
+const banner = defineSection({ title: 'Banner', fields: { text: field.text({ label: 'Text' }) }, component: ({ content }) => <b>{content.text}</b> })
+export const team = definePage({ title: 'Team', path: '/team', fields: { names: field.text({ label: 'Names' }), note: field.text({ label: 'Note' }), photo: field.media({ label: 'Photo', optional: true }), parts: field.sections({ label: 'Parts', of: { words, banner } }) }, start: { names: 'Us', note: 'A note', parts: [{ section: 'words', text: 'W' }, { section: 'banner', text: 'B' }] }, component: ({ content }) => <><h1>{content.names}</h1><i>{content.note}</i><Sections of={content.parts} /></> })
+`)
+  const all = readFileSync(parts, 'utf8')
+  const site = join(repo.folder, 'src/site.tsx')
+  const plain = readFileSync(site, 'utf8')
+  const full = `import { team } from './parts.tsx'\n${plain.replace('pages: { home }', 'pages: { home, team }')}`
+  writeFileSync(site, full)
+  repo.commit('Begin')
+  const live = await startHost({ key, data: join(repo.place, 'live'), port: 0 })
+  t.after(() => live.stop())
+  const [port, testPort] = [await freePort(), await freePort()]
+  await it.admin.stop()
+  const start = () => it.openAdmin(live.url, undefined, key, undefined, { port, address: `http://localhost:${port}`, deploys: { data: join(repo.place, 'server'), test: { address: `http://localhost:${testPort}`, port: testPort } } })
+  it.admin = await start()
+  const me = browser(it)
+  await me.post('join', { token: it.admin.firstLink!.split('#')[1], name: 'Jo', email: 'jo@example.com', password: 'correct horse battery' })
+  const ask = async (name: string, input: object = {}) => { const { status, body } = await me.post(name, input); assert.equal(status, 200, body.message); return body }
+  const settled = async () => { await it.admin.deploys!.look(); await it.admin.deploys!.idle() }
+  const push = async (message: string, code: string, its = full, home?: (code: string) => string) => { writeFileSync(parts, code); writeFileSync(site, its); repo.commit(message, home); await settled(); assert.equal((await ask('deploys')).commits[0].state, 'ready') }
+  const change = async (changes: object, page = 'team') => ask('save_draft', { page, revision: (await ask('get_page', { page })).revision, changes })
+  const publish = async (page = 'team') => ask('publish_page', { page, revision: (await ask('get_page', { page })).revision })
+  const all1 = ({ code, changes }: any) => ({ ...(code && { build: code.build }), pages: changes.map(({ id, revision }: any) => ({ page: id, revision })) })
+  const seen = async () => /<h1>.*<\/b>|<h1>.*?<\/p>/.exec(await (await fetch(`${live.url}/team`)).text())?.[0]
+
+  // The admin stops while the very first build is on its way. It starts again by itself.
+  await ask('connect_repository', { address: repo.folder })
+  for (let tries = 0; !(await ask('deploys')).builds.length; tries++) { assert.ok(tries < 200); await new Promise((done) => setTimeout(done, 20)) }
+  await it.admin.stop()
+  it.admin = await start()
+  await settled()
+  assert.equal((await ask('deploys')).commits[0].draft, true)
+
+  const photo = (await sharp({ create: { width: 40, height: 20, channels: 3, background: '#246' } }).png().toBuffer()).toString('base64')
+  const { id: picture } = await ask('add_media', { name: 'crew.png', data: photo })
+  await change({ photo: { id: picture, alt: 'The crew' } })
+  await ask('publish_changes', all1(await ask('waiting_changes')))
+  await change({ note: 'A secret so far' })
+
+  // Code without the note and without banners. The rest can be published, and neither goes along nor goes missing.
+  const fewer = all.replace("note: field.text({ label: 'Note' }), ", '').replace("note: 'A note', ", '').replace('<i>{content.note}</i>', '').replace('of: { words, banner }', 'of: { words }').replace(", { section: 'banner', text: 'B' }", '')
+  await push('Fewer', fewer)
+  await change({ names: 'Jo' })
+  assert.deepEqual((({ state, needsCode }) => [state, needsCode])(await ask('get_page', { page: 'team' })), ['changed', undefined])
+  await publish()
+  assert.equal(await seen(), '<h1>Jo</h1><i>A note</i><p>W</p><b>B</b>')
+  await change({ parts: [{ section: 'words', text: 'More' }] })
+  await publish()
+  assert.equal(await seen(), '<h1>Jo</h1><i>A note</i><p>More</p><b>B</b>')
+
+  // Newer code with another kind. What the live code can't show stays as it is there.
+  await push('More', all.replace('const banner =', "const quote = defineSection({ title: 'Quote', fields: { text: field.text({ label: 'Text' }) }, component: ({ content }) => <q>{content.text}</q> })\nconst banner =").replace('of: { words, banner }', 'of: { words, banner, quote }'))
+  assert.equal((await ask('get_page', { page: 'team' })).draft.note, 'A secret so far')
+  await change({ names: 'Sam', note: 'A note', parts: [{ section: 'quote', text: 'Q' }] })
+  assert.equal((await ask('get_page', { page: 'team' })).needsCode, 'some')
+  assert.deepEqual((({ state, needsCode }) => [state, needsCode])(await publish()), ['changed', 'all'])
+  assert.equal(await seen(), '<h1>Sam</h1><i>A note</i><p>More</p><b>B</b>')
+
+  // A page that the code on draft doesn't have. Its picture is still in use.
+  await push('No team', all, plain)
+  assert.deepEqual((await ask('list_media')).media[0].usedOn, [{ id: 'team', title: 'Team', live: true }])
+  assert.equal((await me.post('delete_media', { media: picture })).status, 422)
+
+  // Code that fails on what's live isn't ticked, and says so no longer once that's mended.
+  await push('Fragile', all, full, (code) => code.replace('{content.heading}', "{content.heading.includes('!') ? content.heading : (content as any).no.thing}"))
+  assert.deepEqual((await ask('waiting_changes')).code.problems.map(({ path }: any) => path), ['/'])
+  await change({ heading: 'Hello!' }, 'home')
+  await publish('home')
+  for (let tries = 0; (await ask('waiting_changes')).code.problems; tries++) { assert.ok(tries < 200); await new Promise((done) => setTimeout(done, 30)) }
+
+  // Another branch starts afresh, whatever was picked on the last one.
+  const { commits } = await ask('deploys')
+  await ask('put_on_draft', { commit: commits.at(-1).commit })
+  await settled()
+  repo.git('checkout', '-q', '-b', 'next')
+  repo.commit('On next')
+  await ask('connect_repository', { address: repo.folder, branch: 'next' })
+  await settled()
+  const now = await ask('deploys')
+  assert.deepEqual([now.commits[0].message, now.commits[0].draft, now.picked], ['On next', true, undefined])
+})
+
+test('a commit’s message can’t pass for another commit', async (t) => {
+  const { folder, git, commit } = repository(t)
+  commit('One')
+  const [real, odd] = [git('rev-parse', 'HEAD'), 'f'.repeat(40)]
+  commit(`Two\n\nMore\x1e${odd}\x1f\x00`.replace('\x00', ''))
+  const history = openHistory({ folder: join(folder, '../history'), command: async (name, args, cwd) => execFileSync(name, args, { cwd, encoding: 'utf8' }) })
+  await history.update(folder, 'main')
+  const list = await history.list('')
+  assert.deepEqual([list.length, list[1]!.commit, list.some((one) => one.commit === odd)], [2, real, false])
+  assert.equal(sayMerge('A\x1b[31m red\tone', ''), 'A [31m red one')
 })
 
 test('a merge is called what its pull request was', () => {

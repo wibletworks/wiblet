@@ -102,6 +102,9 @@ export function numberIn(text: string) {
 /** One value, fitted to the field that the code has now. */
 export const fit = (field: Field, value: unknown) => tidyValue(field, value, true) ?? empty(field)
 
+/** Whether a value says the same in this field, all the way down in a list. A new field that it doesn't have is fine. */
+export const fitsIn = (field: Field, value: unknown): boolean => (isMany(field) ? Array.isArray(value) && value.filter(isObject).every((item) => Object.entries(itemFields(field, item) ?? {}).every(([name, one]) => !Object.hasOwn(item, name) || fitsIn(one, item[name]))) : tidyValue(field, value, true) !== undefined)
+
 /** Fits saved content to the fields the code has now: new fields get their starting value, removed ones go. */
 export function tidy(fields: Fields, content: Content, start: Content = {}, /** Leaves rich text as it's written. A page reads it the same either way, and there may be hundreds of posts. */ asIs = false): Content {
   return Object.fromEntries(Object.entries(fields).map(([name, field]) => [

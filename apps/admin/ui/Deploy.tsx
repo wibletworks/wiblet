@@ -56,6 +56,7 @@ export function Deploy({ owner, site }: { owner: boolean; site: Answer<'list_pag
       </> : <>
         <p>Wiblet is setting up <code>{repository.address}</code>. You can leave this page. Your pages show up in the menu when it’s done.</p>
         <Steps doing={newest?.doing} started={!!newest} />
+        {owner && !newest && <div className="actions after"><button type="button" className="button" disabled={!!busy} onClick={disconnect}>Use another repository</button></div>}
       </>}
     </div>
   )
@@ -141,7 +142,8 @@ function Switch({ one, busy, put, cancel }: { one: CommitRow; busy: boolean; put
         {would.takesAway.length > 0 && <p>It doesn’t have {names(would.takesAway)}, so {would.takesAway.length === 1 ? 'that leaves' : 'those leave'} the admin until you go on to a commit that does.</p>}
         {would.hides.map(({ id, title, fields }) => <p key={id}>“{title}” won’t show {fields.join(', ')}.</p>)}
         {would.adds.length > 0 && <p>It has {names(would.adds)} as well.</p>}
-        <p>{would.takesAway.length || would.hides.length ? 'All the words in them are kept.' : would.adds.length ? '' : 'The pages and fields stay as they are.'}</p>
+        {would.gains.map(({ id, title, fields }) => <p key={id}>“{title}” gets {fields.join(', ')}.</p>)}
+        <p>{would.takesAway.length || would.hides.length ? 'All the words in them are kept.' : would.adds.length || would.gains.length ? '' : 'The pages and fields stay as they are.'}</p>
       </> : <p>Wiblet has to build this one first, so it can’t tell yet which pages it has. Whatever it lacks is kept, and draft stays as it is if it doesn’t build.</p>}
       <div className="actions"><button type="button" className="button main" autoFocus disabled={busy} onClick={put}>{busy ? 'Putting it on draft…' : 'Put it on draft'}</button><button type="button" className="button" disabled={busy} onClick={cancel}>Cancel</button></div>
     </div>

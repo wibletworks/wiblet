@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import type { CollectionDescription, Content, Fields, Local, PageDescription, PluginDescription, Release, SiteDescription, Tool } from 'wiblet'
+import type { CollectionDescription, Content, Field, Fields, Local, PageDescription, PluginDescription, Release, SiteDescription, Tool } from 'wiblet'
 import { everyField, isMany, isSafeHref, isSeo, isSlug, isStartPicture, itemFields, mediaAt, mediaIn, mediaSize, publishProblems, richIn, sameContent, shapeProblems, slugFrom, tidy, type ContentProblem } from 'wiblet/content'
 import type { SecretState } from 'wiblet/secrets'
 import { mediaCheck, type openMedia } from 'wiblet/media'
@@ -16,6 +16,7 @@ import type { People } from './people.ts'
 import { reaches, type Level } from './access.ts'
 import { Problem } from './problem.ts'
 import { compareCode, countWaiting, publishChanges, undoPublish, waiting } from './publishing.ts'
+import { recall } from './shared.ts'
 import type { SeoCheck, SeoItem } from './seo.ts'
 import type { MediaRow, Store } from './store.ts'
 import type { Together } from './together.ts'
@@ -192,14 +193,37 @@ function leaving({ store }: Context, site: SiteDescription | undefined) {
 const onLive = (store: Store, { id, collection }: Item): PageDescription | CollectionDescription | undefined => (collection ? store.liveSite()?.collections?.find((one) => one.id === collection.id) : store.liveSite()?.pages.find((one) => one.id === id))
 /** Where visitors find it now, which the code on draft may have changed. */
 function livePath(store: Store, item: Item) { const there = onLive(store, item)?.path; return there === undefined ? item.path : item.collection ? there + item.path.slice(item.collection.path.length) : there }
+/** What a list says that the code on draft has no place for: whole sections, and fields inside its items. */
+function unseen(there: Field, here: Field | undefined, value: unknown) {
+  const [whole, inside]: [string[], string[]] = [[], []]
+  if (isMany(there) && isMany(here)) for (const item of value as Content[]) {
+    const [its, seen] = [itemFields(there, item) ?? {}, itemFields(here, item)]
+    if (!seen) whole.push(JSON.stringify(item))
+    else for (const name of Object.keys(its)) if (!Object.hasOwn(seen, name) && !sameContent(item[name], tidy({ [name]: its[name]! }, {})[name])) inside.push(JSON.stringify([name, item[name]]))
+  }
+  return { whole: whole.sort().join(), inside }
+}
+/** What a field of a draft says to the live website's code, or nothing if that can't show it the way it is, or if it would show something that nobody sees here. */
+function sayToLive(store: Store, item: Item, there: Fields, name: string, draft: Content): { value: unknown } | undefined {
+  const [field, here] = [there[name], item.fields[name]!]
+  if (!field) return
+  const only = { [name]: field }
+  const same = (value: unknown) => sameContent(tidy({ [name]: here }, { [name]: value })[name], draft[name])
+  const live = store.live(item.id)
+  const plain = tidy(only, draft)[name]
+  if (!live || !isMany(field)) return same(plain) ? { value: plain } : undefined
+  const value = tidy(only, { [name]: store.draft(item.id)?.content[name] ?? draft[name] })[name]
+  if (!same(value)) return
+  const [mine, theirs] = [unseen(field, here, value), unseen(field, here, tidy(only, live.content)[name])]
+  return mine.whole === theirs.whole && mine.inside.every((one) => theirs.inside.includes(one)) ? { value } : undefined
+}
 /** The fields whose changes the live website's code can't show yet, or everything if it doesn't have the page. */
 function waitsForCode(store: Store, item: Item, draft: Content, live: Content | undefined): PageSummary['needsCode'] {
   const there = onLive(store, item)
   if (!there) return 'all'
   if (there.fields === item.fields || sameContent(there.fields, item.fields)) return
   const changed = Object.keys(item.fields).filter((name) => !live || !sameContent(draft[name], live[name]))
-  const fits = tidy(there.fields, draft)
-  const waits = changed.filter((name) => !Object.hasOwn(there.fields, name) || !sameContent(fits[name], draft[name]))
+  const waits = changed.filter((name) => !sayToLive(store, item, there.fields, name, draft))
   return !waits.length ? undefined : live && waits.length === changed.length ? 'all' : 'some'
 }
 
@@ -208,7 +232,7 @@ export function describe({ store, website }: Pick<Context, 'store' | 'website'>,
   const live = store.live(item.id)
   const liveContent = live && tidy(item.fields, live.content, item.start)
   const start = liveContent ?? tidy(item.fields, item.start)
-  const draft = saved ? tidy(item.fields, saved.content, item.start) : start
+  const draft = saved ? recall(item.fields, saved.content, item.start) : start
   // A new entry has nothing to go back to but an empty template, which nobody would want.
   const before = item.collection && !live ? draft : start
   const state: PageState = !item.collection && !Object.keys(item.fields).length ? 'code' : !live ? 'not_published' : sameContent(draft, liveContent) ? 'live' : 'changed'
@@ -288,8 +312,14 @@ function library(context: Context, site: SiteDescription | undefined, rows: Medi
   const uses = items.map((item) => {
     const { summary, draft } = describe(context, item)
     const live = new Set(mediaIn(store.live(item.id)?.content))
-    return { id: item.id, title: summary.title, live, all: new Set([...live, ...mediaIn(draft)]) }
+    return { id: item.id, title: summary.title, live, all: new Set([...live, ...mediaIn(draft), ...mediaIn(store.draft(item.id)?.content)]) }
   })
+  // A page that the code on draft doesn't have may still be live, and it may be back.
+  const known = new Set(uses.map(({ id }) => id))
+  for (const id of store.written()) if (!known.has(id) && !store.entry(id)?.deletedAt) {
+    const live = new Set(mediaIn(store.live(id)?.content))
+    uses.push({ id, title: store.liveSite()?.pages.find((one) => one.id === id)?.title ?? id, live, all: new Set([...live, ...mediaIn(store.draft(id)?.content)]) })
+  }
   return rows.map(({ id, name, size, addedBy, addedAt }) => ({ id, name, ...mediaSize(id), bytes: size, addedBy, addedAt, usedOn: uses.filter((one) => one.all.has(id)).map((one) => ({ id: one.id, title: one.title, live: one.live.has(id) })) }))
 }
 function mediaRow({ store }: Context, id: string) {
@@ -346,8 +376,11 @@ function forLive(context: Context, item: Item, content: Content) {
   const there = onLive(context.store, item)
   if (!there) throw new Problem('invalid', `The code that’s live doesn’t have ${item.collection ? `any ${item.collection.title}` : 'this page'} yet. Publish it together with that code, on the Publish page.`)
   if (sameContent(there.fields, item.fields)) return content
-  // The draft and what's live still have what only the live code shows.
-  const fits = tidy(there.fields, { ...context.store.live(item.id)?.content, ...context.store.draft(item.id)?.content, ...content }, there.start)
+  const live = context.store.live(item.id)?.content
+  const seen = live && tidy(item.fields, live, item.start)
+  // Only what someone changed and can see here goes. Everything else stays as visitors have it, however the draft would have it.
+  const changes = Object.keys(item.fields).flatMap((name) => { const said = seen && sameContent(content[name], seen[name]) ? undefined : sayToLive(context.store, item, there.fields, name, content); return said ? [[name, said.value]] : [] })
+  const fits = tidy(there.fields, { ...live, ...Object.fromEntries(changes) }, there.start)
   const [wrong] = toFix(context, there, fits)
   const name = wrong?.field.split('.')[0]
   if (name && !Object.hasOwn(item.fields, name)) throw new Problem('invalid', `The code that’s live still needs “${there.fields[name]?.label}”, which the code on draft doesn’t have any more. Publish it together with that code, on the Publish page.`)
@@ -1046,7 +1079,7 @@ export const operations = {
     onServer: true,
     title: 'Put a commit on the draft website',
     description: 'Has the draft website run another commit of the branch, older or newer, and it stays there when someone pushes. The pages and fields in the admin follow it. If it was built before, that takes seconds, and otherwise it’s built first, so look at deploys to see how it went. If it doesn’t build, draft stays as it was. Nothing changes for visitors, and nothing that people wrote is lost: what the code has no place for is kept for when it does. "newest" follows the branch again.',
-    input: { commit: z.string().describe('From commits in deploys, at least its first 7 letters, or "newest"'), check: z.boolean().optional().describe('Changes nothing, and says in would which pages the admin would gain and lose, and which words it would hide. It can only tell for a commit that has been built') },
+    input: { commit: z.string().describe('From commits in deploys, at least its first 7 letters, or "newest"'), check: z.boolean().optional().describe('Changes nothing, and says in would which pages and fields the admin would gain and lose. It can only tell for a commit that has been built') },
     run: async (context, input) => {
       const deploys = deploysOf(context)
       const { site } = await look(context)

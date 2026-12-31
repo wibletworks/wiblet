@@ -11,8 +11,9 @@ export const KNOWN = 300
 export function sayMerge(message: string, more: string) {
   const [, number] = /^Merge pull request #(\d+) from /.exec(message) ?? []
   const title = more.trim().split('\n')[0]
-  return number && title ? `${title} (#${number})` : message
+  return oneLine(number && title ? `${title} (#${number})` : message)
 }
+const oneLine = (words: string) => words.replaceAll(/\p{Cc}+/gu, ' ').slice(0, 300)
 
 type Command = (name: string, args: string[], cwd?: string, lasts?: number) => Promise<string>
 
@@ -23,8 +24,11 @@ export function openHistory({ folder, command }: { folder: string; command: Comm
   const has = (commit: string) => git('cat-file', '-e', `${commit}^{commit}`).then(() => true, () => false)
   async function log(inside: string, ...which: string[]): Promise<Commit[]> {
     // Only the states that the branch itself was in. What happened on another branch arrives with its merge.
-    const said = await git('log', '--first-parent', '--format=%H%x00%s%x00%an%x00%cI%x00%b%x1e', ...which, '--', ...paths(inside))
-    return said.split('\x1e').map((one) => one.trim()).filter(Boolean).map((one) => { const [commit = '', message = '', author = '', committedAt = '', more = ''] = one.split('\0'); return { commit, message: sayMerge(message, more), author, committedAt } })
+    // Nothing in a commit can have the character between these, whoever wrote it.
+    const parts = (await git('log', '-z', '--first-parent', '--format=%H%x00%s%x00%an%x00%cI%x00%b', ...which, '--', ...paths(inside))).split('\0')
+    return Array.from({ length: Math.floor(parts.length / 5) }, (_, index) => parts.slice(index * 5, index * 5 + 5) as [string, string, string, string, string])
+      .map(([commit, message, author, committedAt, more]) => ({ commit, message: sayMerge(message, more), author: oneLine(author), committedAt }))
+      .filter(({ commit }) => /^[0-9a-f]{40,64}$/.test(commit))
   }
   let asked: { what: string; answer: Promise<{ adds: Commit[]; drops: Commit[] } | undefined> } | undefined
   return {

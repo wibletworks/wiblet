@@ -74,6 +74,9 @@ export async function openStore(keeping: Keeping) {
       save(`draft ${page}`, 'INSERT INTO drafts VALUES ($1, $2, $3, $4, $5) ON CONFLICT (page) DO UPDATE SET content = excluded.content, revision = excluded.revision, edited_by = excluded.edited_by, edited_at = excluded.edited_at', [page, JSON.stringify(draft.content), draft.revision, draft.editedBy, draft.editedAt])
     },
 
+    /** Every page and entry that has a draft or is live. */
+    written: () => [...new Set([...drafts.keys(), ...live.keys()])],
+
     /** The draft as people and agents share it. The one above is what it says. */
     document: (page: string) => documents.get(page),
     saveDocument(page: string, state: Uint8Array) {
