@@ -5,8 +5,8 @@ import type { PluginContext, Settings } from './plugins.ts'
 export const CLOUDFLARE = 'https://challenges.cloudflare.com/turnstile/v0'
 const link = 'https://dash.cloudflare.com/?to=/:account/turnstile'
 export const captchaSettings: Settings = {
-  TURNSTILE_SITE_KEY: { title: 'Turnstile site key', label: 'the site key of a Turnstile widget from Cloudflare, for the captcha', find: 'In Cloudflare, under Turnstile, add a widget with this website’s address. It has both keys. Visitors’ browsers get this one, so it isn’t a secret.', link, public: true, optional: true, onlyLive: true },
-  TURNSTILE_SECRET_KEY: { title: 'Turnstile secret key', label: 'the secret key of the same Turnstile widget, for the captcha', find: 'In Cloudflare, under Turnstile, in the same widget.', link, optional: true, onlyLive: true },
+  TURNSTILE_SITE_KEY: { title: 'Turnstile site key', label: 'the site key of a Turnstile widget from Cloudflare, for the captcha', find: 'For a form’s captcha. In Cloudflare, under Turnstile, add a widget with this website’s address. It has both keys. Visitors’ browsers get this one, so it isn’t a secret.', link, public: true, optional: true, onlyLive: true },
+  TURNSTILE_SECRET_KEY: { title: 'Turnstile secret key', label: 'the secret key of the same Turnstile widget, for the captcha', find: 'For a form’s captcha. In Cloudflare, under Turnstile, in the same widget.', link, optional: true, onlyLive: true },
 }
 type Given = Pick<PluginContext, 'settings'>
 /** Both keys, or nothing if either one is missing. */
