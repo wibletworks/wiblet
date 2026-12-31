@@ -1482,7 +1482,7 @@ test('an owner connects a repository, puts the whole website live, and goes back
   assert.match(await (await globalThis.fetch(live.url)).text(), /id="more"/)
   await page.follow('Commits')
   // Git, Wiblet and live have the same one, and each commit has a page that says what it does.
-  await page.sees('Same as live')
+  await page.sees('Wiblet has the newest commit, and so do visitors')
   await page.follow('Begin')
   await page.sees('Wiblet has to build this one first')
   await page.sees('src/pages/home.tsx')

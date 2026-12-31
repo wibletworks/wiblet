@@ -2,7 +2,7 @@
 import { useState, type FormEvent } from 'react'
 import type { Deploys } from '../src/deploys.ts'
 import { call, type Answer, type ApiError } from './api.ts'
-import { Stages, Steps } from './Commits.tsx'
+import { Steps } from './Commits.tsx'
 import { Copy, count, Icon, Notice, OutOfDate, useLook } from './parts.tsx'
 
 export function Repository({ owner, site }: { owner: boolean; site: Answer<'list_pages'> | undefined }) {

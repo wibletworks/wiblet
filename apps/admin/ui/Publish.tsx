@@ -40,12 +40,12 @@ export function Publish({ path, onServer, waits, go, site }: { path: string; onS
   const tab = (to: string, name: string, many?: ReactNode) => <a href={to} aria-current={path === to ? 'page' : undefined}>{name}{many !== undefined && <span className="many">{many}</span>}</a>
   return (
     <div className="list-screen">
-      <header><h1>Publish</h1>{now?.test?.now && <a className="button" href={now.test.link} target="_blank" rel="noreferrer">Open the draft website <Icon name="external" /></a>}</header>
+      <header><h1>Publish</h1>{now?.test?.now && <a className="button" href="/open-draft" target="_blank" rel="noreferrer">Open the draft website <Icon name="external" /></a>}</header>
       <nav className="views" aria-label="Publish">{tab('/publish', 'Waiting', waits)}{onServer && tab('/publish/commits', 'Commits', now?.newCommits ? `${now.newCommits} new` : undefined)}{tab('/publish/before', 'Went live before')}</nav>
       {path === '/publish/before' ? <Before go={go} onServer={onServer} />
         : path === '/publish/commits' && onServer ? !now ? broken || <Loading /> : <>
           <OutOfDate off={off} />
-          {isSetUp ? <Commits now={now} go={go} more={() => setMost(Math.min(300, most + 60))} /> : <div className="rows"><div className="empty"><Art name="compositor" /><strong>{now.repository ? 'Wiblet is setting up the website' : 'There’s no repository yet'}</strong><p>{now.repository ? 'Its commits show up here once that’s done.' : 'Connect the website’s repository, and its commits show up here.'}</p><a className="button main" href="/settings/repository">{now.repository ? 'See how it’s going' : 'Connect the repository'}</a></div></div>}
+          {isSetUp ? <div className="commits"><Commits now={now} go={go} act={act} busy={!!busy} failure={failure} more={() => setMost(Math.min(300, most + 60))} /></div> : <div className="rows"><div className="empty"><Art name="compositor" /><strong>{now.repository ? 'Wiblet is setting up the website' : 'There’s no repository yet'}</strong><p>{now.repository ? 'Its commits show up here once that’s done.' : 'Connect the website’s repository, and its commits show up here.'}</p><a className="button main" href="/settings/repository">{now.repository ? 'See how it’s going' : 'Connect the repository'}</a></div></div>}
         </> : <div className="inside-tab publish"><WaitingChanges deploys={now} onServer={onServer} seeing={undefined} go={go} site={site} /></div>}
     </div>
   )

@@ -1108,20 +1108,19 @@ export const operations = {
   get_commit: operation({
     onServer: true,
     title: 'Show what one commit changes',
-    description: 'Gives the files that a commit changed in the website’s folder, with howMany there are and how many it changed outside, and pages, the ones whose own file is among them. Other pages may change too, through files that they share. would says which pages and fields Wiblet would gain and lose by bringing it in, compared with the code that’s in Wiblet now. It’s left out for a commit that hasn’t been built. files is left out for one that’s too old to know.',
+    description: 'Gives the files that a commit changed in the website’s folder, with howMany there are and how many it changed outside, and pages, the ones whose own file is among them. Other pages may change too, through files that they share. would says which pages and fields Wiblet would gain and lose by bringing it in, compared with the code that’s in Wiblet now. It’s left out for a commit that hasn’t been built. fromHere has everything between the commit in Wiblet and this one: ahead is how many commits come with it, behind is how many it takes back, and pages are the ones whose own file is different. files is left out for one that’s too old to know.',
     input: { commit: z.string().describe('From commits in deploys, at least its first 7 letters, or "newest"') },
     reads: true,
     run: async (context, input) => {
       const deploys = deploysOf(context)
       const found = deploys.findCommit(input.commit)
       if (!found) throw new Problem('not_found', 'The branch has no commit like that. deploys lists the ones it has.')
-      const [{ site }, { files, folder }] = await Promise.all([look(context), deploys.filesOf(found.commit)])
+      const [{ site }, { files, folder }, apart] = await Promise.all([look(context), deploys.filesOf(found.commit), deploys.fromHere(found.commit)])
       const its = deploys.siteOf(found.commit)
       const { commit, message, author, committedAt } = found
-      const touched = new Set(files?.map(({ path }) => path))
       const inside = files?.filter(({ path }) => !folder || path.startsWith(`${folder}/`))
-      const pages = ((its ?? site)?.pages ?? []).filter(({ source }) => source && (touched.has(source) || touched.has(`${folder}/${source}`))).map(({ id, title, path }) => ({ id, title, path }))
-      return { commit, message, author, committedAt, ...(files && inside && { files: inside.slice(0, 200), howMany: inside.length, outside: files.length - inside.length }), pages, ...(its && site && { would: compareCode(context.store, site, its, true) }) }
+      const pagesIn = (paths: string[] = []) => { const touched = new Set(paths); return ((its ?? site)?.pages ?? []).filter(({ source }) => source && (touched.has(source) || touched.has(`${folder}/${source}`))).map(({ id, title, path }) => ({ id, title, path })) }
+      return { commit, message, author, committedAt, ...(files && inside && { files: inside.slice(0, 200), howMany: inside.length, outside: files.length - inside.length }), pages: pagesIn(files?.map(({ path }) => path)), ...(apart && { fromHere: { ahead: apart.ahead, behind: apart.behind, pages: pagesIn(apart.files) } }), ...(its && site && { would: compareCode(context.store, site, its, true) }) }
     },
   }),
   bring_in_commit: operation({

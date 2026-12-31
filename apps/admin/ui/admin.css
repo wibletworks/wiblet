@@ -45,15 +45,16 @@ code { font: 500 12.5px/1.5 var(--mono); overflow-wrap: anywhere; }
 aside { display: flex; flex-direction: column; gap: 14px; padding: 12px 10px; overflow-y: auto; scrollbar-width: thin; }
 .lockup { display: block; width: max-content; font-size: 0; margin: 5px 7px 0; border-radius: var(--radius); }
 .lockup img { width: 102px; height: 28px; }
-.brand { display: flex; align-items: center; gap: 9px; margin: 0 1px; padding: 7px 9px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--sheet); color: inherit; text-decoration: none; }
-.brand > span:first-child { display: grid; flex: 1; min-width: 0; }
-.brand .icon { width: 14px; height: 14px; color: var(--soft); }
-a.brand:hover { border-color: var(--edge); }
-a.brand:hover .icon { color: var(--ink); }
+.brand { display: grid; gap: 3px; margin: 0 1px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--sheet); color: inherit; text-decoration: none; }
 .brand strong { overflow: hidden; font: 900 15.5px/1.25 var(--title); letter-spacing: -0.01em; text-overflow: ellipsis; white-space: nowrap; }
+.brand > span { display: flex; align-items: center; gap: 6px; }
 .brand small { color: var(--soft); font-size: 12.5px; line-height: 1.35; }
 .brand .state { gap: 5px; font-size: 12.5px; }
 .brand .state::before { width: 6px; height: 6px; }
+.brand .opens-it { display: flex; align-items: center; gap: 4px; margin-left: auto; white-space: nowrap; }
+.brand .icon { width: 12px; height: 12px; }
+a.brand:hover { border-color: var(--edge); }
+a.brand:hover .opens-it { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 aside nav { flex: 1; }
 aside h2 { margin: 16px 9px 4px; color: var(--soft); font-size: 12.5px; font-weight: 400; }
 aside :is(nav a, nav button, .end > a) { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 32px; padding: 0 9px; border: 0; border-radius: var(--radius); background: none; color: var(--soft); text-align: left; text-decoration: none; }
@@ -583,19 +584,33 @@ a.calm { color: var(--soft); text-decoration: none; }
 tr:is(:hover, :focus-within, [data-ticked]) .to-edit .button { opacity: 1; }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-.rows .group th { position: static; height: 38px; padding: 14px 20px 6px; border-bottom: 1px solid var(--line); color: var(--ink); font-size: 13px; font-weight: 600; }
 .foot > [role=status] { margin-right: auto; }
 .over-table { flex: none; display: grid; gap: 14px; padding: 18px 20px 4px; }
 
 /* Git, Wiblet and live, side by side. */
-.stages { display: grid; grid-template-columns: minmax(0, 1fr) 16px minmax(0, 1fr) 16px minmax(0, 1fr); align-items: start; gap: 18px; padding: 16px 0; border-top: 2px solid var(--ink); border-bottom: 1px solid var(--line); }
-.stages > .icon { width: 16px; height: 16px; margin-top: 44px; color: var(--soft); }
-.stages section { display: grid; justify-items: start; gap: 2px; min-width: 0; }
-.stages .help { margin: 0; }
-.stages section > a:not(.button) { max-width: 100%; margin-top: 7px; overflow: hidden; color: inherit; font-weight: 600; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
-.stages section > a:not(.button):hover { text-decoration: underline; }
-.stages .state { margin-top: 7px; }
-.stages .button { margin-top: 10px; }
+.over-table:empty { display: none; }
+/* The newest commit leads, and the earlier ones are a table under it. All of it moves together. */
+.commits { flex: 1; min-height: 0; overflow-y: auto; }
+.commits .rows { overflow: visible; }
+.commits .rows :is(th, td).tick { display: none; }
+.commits .rows :is(th, td):nth-child(2) { padding-left: 20px; }
+.latest { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px 64px; padding: 24px 20px 28px; }
+.latest section { display: grid; align-content: start; gap: 12px; max-width: 760px; }
+.latest section > .help:first-child { display: flex; align-items: center; gap: 14px; }
+.latest h2 { margin: 0; font: 900 30px/1.12 var(--title); letter-spacing: -0.02em; text-wrap: balance; overflow-wrap: anywhere; }
+.latest h2 a { color: inherit; text-decoration: none; }
+.latest h2 a:hover { text-decoration: underline; text-decoration-thickness: 2px; }
+.latest .by { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.latest .steps { margin-top: 4px; }
+.latest .actions { flex-wrap: wrap; margin-top: 6px; }
+.latest .actions .button { min-height: 40px; }
+.latest .log { margin: 4px 0 0; }
+.latest h3 { margin: 0 0 8px; color: var(--soft); font-size: 13px; font-weight: 400; }
+.places li { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px; padding: 0 0 14px 20px; font-size: 13px; }
+.places li:last-child { padding-bottom: 0; }
+.places li::before { content: ""; position: absolute; top: 6px; left: 0; width: 8px; height: 8px; border: 2px solid var(--soft); border-radius: 50%; }
+.places li:not(:last-child)::after { content: ""; position: absolute; top: 16px; bottom: -4px; left: 3.5px; width: 1px; background: var(--edge); }
+.places .help { grid-column: 1 / -1; margin: 0; font-size: 13px; }
 
 /* Rows that open in place. */
 .open-rows .heads, .open-rows li > button { display: grid; grid-template-columns: var(--wide) 16px; align-items: center; gap: 18px; width: 100%; text-align: left; }
@@ -624,6 +639,7 @@ tr:is(:hover, :focus-within, [data-ticked]) .to-edit .button { opacity: 1; }
 .does li { display: flex; gap: 9px; }
 .does .icon { flex: none; width: 14px; height: 14px; margin-top: 3px; color: var(--live); }
 .does [data-bad] .icon { color: var(--wait); }
+.does [data-plain] .icon { color: var(--soft); }
 .files { margin: 8px 0; border-top: 1px solid var(--line); }
 .files li { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 
@@ -748,6 +764,10 @@ tr:is(:hover, :focus-within, [data-ticked]) .to-edit .button { opacity: 1; }
 .over form > .actions { margin: 0; padding: 12px 20px; border-top: 1px solid var(--line); }
 
 @media (max-width: 1080px) {
+  .latest { grid-template-columns: minmax(0, 1fr); }
+  .places { display: flex; flex-wrap: wrap; gap: 10px 28px; }
+  .places li { padding: 0; }
+  .places li::before, .places li::after { display: none; }
   [data-leaves=early] { display: none; }
   .columns { grid-template-columns: minmax(0, 1fr); gap: 20px; }
   .two { grid-template-columns: minmax(0, 1fr); gap: 32px; }
@@ -764,6 +784,9 @@ tr:is(:hover, :focus-within, [data-ticked]) .to-edit .button { opacity: 1; }
   .editor[data-view=edit] .side, .editor:not([data-view=edit]) .work > form { display: none; }
 }
 @media (max-width: 760px) {
+  .latest h2 { font-size: 25px; }
+  .latest .actions .button { flex: 1; }
+  .places { display: grid; }
   .uris dl > div { grid-template-columns: minmax(0, 1fr); justify-items: start; }
   [data-leaves=phone], .find kbd, .keys, .last-one { display: none; }
   .rows td { height: 58px; white-space: normal; }
@@ -781,10 +804,6 @@ tr:is(:hover, :focus-within, [data-ticked]) .to-edit .button { opacity: 1; }
   aside[data-shown] { display: flex; }
   aside .lockup { display: none; }
   .behind { display: block; position: fixed; z-index: 3; inset: 52px 0 0; background: #0006; }
-  .stages { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-  .stages > .icon { margin: 0; rotate: 90deg; }
-  .list-screen:has(.stages) { overflow-y: auto; }
-  .list-screen:has(.stages) > * { flex: none; }
   .rest { grid-template-columns: minmax(0, 1fr); gap: 28px; }
   .open-rows .heads { display: none; }
   .open-rows { border-top: 2px solid var(--ink); }

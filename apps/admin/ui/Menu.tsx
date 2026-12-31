@@ -25,8 +25,9 @@ export function Menu({ site, session, at, signOut }: { site: Site | undefined; s
   const website = site?.website
   const waits = site?.collections.reduce((sum, one) => sum + one.waiting, 0) ?? 0
   const settings = path.startsWith('/settings')
-  const state = website && (website.notLive ? ['off', 'Nothing is live yet'] : website.on ? ['live', 'Live'] : website.refused ? ['failed', 'Needs updating'] : ['failed', 'Not answering'])
-  const name = <span><strong>{website?.name ?? 'Wiblet'}</strong>{session.onlyHere && (!website || website.on) ? <small>On this computer</small> : state && <small className="state" data-state={state[0]}>{state[1]}</small>}</span>
+  const state = website && (website.notLive ? ['off', 'Not live yet'] : website.on ? ['live', 'Live'] : website.refused ? ['failed', 'Needs updating'] : ['failed', 'Not answering'])
+  const opens = website && !website.notLive
+  const name = <><strong>{website?.name ?? 'Wiblet'}</strong><span>{session.onlyHere && (!website || website.on) ? <small>On this computer</small> : state && <small className="state" data-state={state[0]}>{state[1]}</small>}{opens && <small className="opens-it">Open website <Icon name="external" /></small>}</span></>
   return <>
     <div className="phone-bar">
       <button type="button" className="tool" aria-label="Menu" aria-expanded={shown} onClick={() => show(!shown)}><Icon name={shown ? 'close' : 'menu'} /></button>
@@ -34,7 +35,7 @@ export function Menu({ site, session, at, signOut }: { site: Site | undefined; s
     </div>
     <aside data-shown={shown || undefined}>
       <a className="lockup" href="/"><Lockup /></a>
-      {website && !website.notLive ? <a className="brand" href={website.url} target="_blank" rel="noreferrer" title="Open the website in a new tab">{name}<Icon name="external" /><span className="unseen">Open the website in a new tab</span></a> : <div className="brand">{name}</div>}
+      {opens ? <a className="brand" href={website.url} target="_blank" rel="noreferrer" title="It opens in a new tab">{name}</a> : <div className="brand">{name}</div>}
       {settings ? (
         <nav aria-label="Settings">
           <a className="back" href="/"><Icon name="back" /> Settings</a>
