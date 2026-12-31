@@ -20,6 +20,8 @@ npm install
 npm run dev
 ```
 
-You need Node 24 or newer. The website’s own `README.md` says what’s in it.
+You need Node 24 or newer. The website’s own `README.md` says what’s in it, and [Getting started](https://wibletworks.com/guides/getting-started) goes from there to a live website.
+
+**This is an alpha,** so a new version can change how something works.
 
 What it makes is yours. The files that you start from are under the MIT licence. Wiblet’s admin, which `npm install` puts on your computer and not in your website, is under AGPL-3.0-only.

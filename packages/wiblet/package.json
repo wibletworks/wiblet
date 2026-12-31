@@ -11,6 +11,7 @@
     "website"
   ],
   "license": "MIT",
+  "homepage": "https://wibletworks.com",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/wibletworks/wiblet.git",

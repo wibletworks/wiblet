@@ -43,6 +43,16 @@ To let people sign in with accounts they already have, such as Authentik’s, th
 
 If the website is on another server, also set `WIBLET_SITE_URL` to its `https://` address. On the same one, the admin finds it by itself.
 
+## Two Wiblets on one server
+
+Give each one a Docker network of its own. On a shared one, an admin could find the other Wiblet’s website.
+
+1. In Coolify, under **Destinations**, add one on that server, with a network name that nothing else has.
+2. Choose that destination when you make the second Wiblet’s two applications.
+3. Set `WIBLET_NETWORK` to the network’s name on both of them.
+
+With only one Wiblet, leave `WIBLET_NETWORK` out.
+
 ## When something else does the HTTPS
 
 Another proxy or a tunnel can sit in front of Coolify. Then start the addresses under **Domains** with `http://`, and leave the settings on `https://`, because that’s what people open. What’s in front has to pass on WebSockets and the address that people typed, and [wait long enough](two-servers.md#https).
