@@ -18,7 +18,7 @@ The admin has a light look, Day, and a dark one, Ink. It follows your device unt
 
 The website itself draws the page, so it’s how visitors will see it. The two buttons at the top show it as on a computer or as on a phone. On a small screen, **Page** has a tab of its own.
 
-Beside **Content** are **Search**, for what search engines get, and **History**. A number on a tab is how many things there are to look at. Press the page’s name to open another page.
+Beside **Content** are **Settings**, for [the page’s name, its address and how it looks](#change-a-pages-settings), **Search**, for what search engines get, and **History**. A number on a tab is how many things there are to look at. Press the page’s name to open another page.
 
 - **Finish:** press **Esc**, or **Enter** in one-line words such as a heading. **Cmd+Z** or **Ctrl+Z** undoes what you did, and leaves everyone else’s changes alone.
 - **Paragraphs:** in longer text, such as a post, **Enter** starts a new one and **Backspace** at the start joins it to the one before. Pasted text keeps its paragraphs and loses its formatting.
@@ -31,6 +31,21 @@ Beside **Content** are **Search**, for what search engines get, and **History**.
 Visitors see none of this until you publish. A page that has never been published isn’t on the website at all.
 
 To change a list, use **Add**, the arrows and the bin on each item. If a field shows a limit, such as **47 of 70**, you can go over it in a draft but not publish it.
+
+## Change a page’s settings
+
+**Settings**, beside a page’s form, has what isn’t written on the page itself:
+
+- **Page name** is what the browser’s tab, search engines and this admin call it.
+- **Address** is where it is, such as `/about`. Change it and publish, and the old address leads to the new one from then on. The home page stays where it is.
+- **What else there is** depends on the website: a switch, a side for the picture, a colour from the website’s own. A developer decides which ones a page has.
+- **Who can see it** is at the end, with **Take it down**.
+
+They’re part of the draft. The page beside them shows what they do, and visitors see it once you publish.
+
+Each one starts with what the website’s code says. Once you’ve changed it, a new version of the code leaves yours alone. **Go back to “About”** under a setting gives it back to the code.
+
+Some pages have only settings here, because a developer keeps their words in the code. The page says in which file. You can still change its name, its address, its search words and its options.
 
 ## Put a page together from sections
 
@@ -67,13 +82,13 @@ The form has the same text, for when the website is off.
 | Amber | Live, with changes waiting. The list says which ones |
 | An amber ring | Not live yet. Its address says “not found” |
 
-- **The tabs** at the top narrow the list, such as to what’s waiting to go live. **Edit in the code** has the pages with nothing to fill in here. Open one for a preview and the file to change.
+- **The tabs** at the top narrow the list, such as to what’s waiting to go live. **Words in the code** has the pages whose words a developer changes. Their settings are here, and each says which file has its words.
 - **Search** with **/**, **filter**, and press a heading to sort by it.
 - **Columns** chooses what else shows. **Links in** and **Words** are about the live page, from the last [check of the website](#check-the-whole-website).
 - **Tick a few** to publish them together or copy their addresses. Publishing takes you to **Publish** first, with only those ticked.
 - **From the keyboard,** the arrow keys move, **Enter** opens, **E** edits and **X** ticks.
 
-A row opens the page’s own screen. It shows what’s waiting to go live beside what visitors see, what each field says, and what’s left to fix. **Search** has what search engines get, **Links** has the pages that link to it and the ones it links to, and **History** has every version that was live. A page that’s written in the code has words there to copy for an agent. **Edit page** is where you change it.
+A row opens the page’s own screen. It shows what’s waiting to go live beside what visitors see, what each field and setting says, and what’s left to fix. **Search** has what search engines get, **Links** has the pages that link to it and the ones it links to, and **History** has every version that was live. A page with its words in the code has a note there to copy for an agent. **Edit page** is where you change it.
 
 ## Publish
 
@@ -194,15 +209,15 @@ To put one on a page, open the page and find its picture field. **Choose from me
 
 ## Take something down
 
-At the bottom of **Content**, **Take it down** removes a page or post from the website at once, and from the pages that show it. Choose what people who open its address get: “not found”, another page, or word that it’s gone for good. The draft and history stay. Publish it again to put it back.
+At the end of **Settings**, beside a page’s form, **Take it down** removes a page or post from the website at once, and from the pages that show it. Choose what people who open its address get: “not found”, another page, or word that it’s gone for good. The draft and history stay. Publish it again to put it back. A page with its words in the code is there for as long as its code is, so it can’t be taken down here. **Keep this out of search engines** still works.
 
 A post that’s down can be deleted. The list keeps it under **Deleted**, where you can bring it back.
 
 ## Move something
 
-**Change its address**, at the bottom of a post’s form, moves it at once. The old address leads to the new one from then on, and so does every address it had before. Pages that show the post keep showing it.
+**Change its address**, at the end of a post’s **Settings**, moves it at once. The old address leads to the new one from then on, and so does every address it had before. Pages that show the post keep showing it.
 
-A page’s address is in the website’s code. When a developer changes it there, the old one leads to the new one too.
+A page has its address under **Settings** too. That’s part of its draft, so it moves when you publish it, and the old address leads to the new one. Two pages can’t have the same address. If a link still goes to the old one, **SEO** says so.
 
 **Redirects**, under **SEO**, lists them all, and you can add your own, such as for addresses from an older website. It also lists what visitors asked for and didn’t find, and which of your pages links there.
 

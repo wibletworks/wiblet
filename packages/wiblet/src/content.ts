@@ -1,6 +1,7 @@
 // The rules for content. The admin and the website both use these, so they always agree.
 import type { Content, Field, Fields, Link, ListField, Media, RichContent, Section, SectionsField, StartPicture } from './index.ts'
 import { isNest, UNDER } from './nest.ts'
+import { ADDRESS, addressTrouble, asSaved, changedIn, isAbout, isSetting, STARTS, TITLE } from './settings.ts'
 import { everyBlock, linksOf, picturesOf, richOf, wordsOf, type Block } from './rich.ts'
 
 export interface ContentProblem {
@@ -55,8 +56,10 @@ export const isSafeHref = (href: string) => /^(https?:\/\/\S+|mailto:\S+|tel:\S+
 
 /** Whether a field is one of Wiblet's own, for search engines, and not from the page's code. */
 export const isSeo = (name: string) => name.startsWith('seo_')
-/** Whether a field is from the page's code. The others are Wiblet's: what search engines get, and where an entry is in its collection. */
-export const isOwn = (name: string) => !isSeo(name) && !isNest(name)
+/** Whether a field is from the page's code. The others are Wiblet's: what search engines get, what the page is called and where it is, and where an entry is in its collection. */
+export const isOwn = (name: string) => !isSeo(name) && !isNest(name) && !isAbout(name)
+/** Whether a field has words or pictures that the page shows. The others are settings. */
+export const isContent = (name: string, field: Field) => isOwn(name) && !isSetting(field)
 
 /** A day such as 2026-12-30, if there is one like that. */
 export const isDay = (text: string) => /^[1-9]\d{3}-\d\d-\d\d$/.test(text) && new Date(`${text}T00:00Z`).toJSON()?.slice(0, 10) === text
@@ -108,10 +111,18 @@ export const fit = (field: Field, value: unknown) => tidyValue(field, value, tru
 /** Whether a value says the same in this field, all the way down in a list. A new field that it doesn't have is fine. */
 export const fitsIn = (field: Field, value: unknown): boolean => (isMany(field) ? Array.isArray(value) && value.filter(isObject).every((item) => Object.entries(itemFields(field, item) ?? {}).every(([name, one]) => !Object.hasOwn(item, name) || fitsIn(one, item[name]))) : tidyValue(field, value, true) !== undefined)
 
+/** What a page is called and where it is, with this saved content. Without any, or where it says nothing, that's what the code says. */
+export function aboutPage({ title, path, fields }: { title: string; path: string; fields: Fields }, content: Content = {}): { title: string; path: string } {
+  const [name, address] = [TITLE, ADDRESS].map((one) => { const field = Object.hasOwn(fields, one) ? fields[one]! : undefined; return field && isSetting(field) && (String(tidy({ [one]: field }, asSaved(content))[one]).trim() || String(field.start)) })
+  return { title: name || title, path: address || path }
+}
+
 /** Fits saved content to the fields the code has now: new fields get their starting value, removed ones go. */
 export function tidy(fields: Fields, content: Content, start: Content = {}, /** Leaves rich text as it's written. A page reads it the same either way, and there may be hundreds of posts. */ asIs = false): Content {
+  // A setting that nobody has changed says what the code says now.
+  const isChanged = changedIn(content)
   return Object.fromEntries(Object.entries(fields).map(([name, field]) => [
-    name, tidyValue(field, content[name], asIs) ?? tidyValue(field, start[name], asIs) ?? empty(field),
+    name, (isSetting(field) ? (isChanged(name) ? tidyValue(field, content[name], asIs) : undefined) ?? tidyValue(field, field.start, asIs) : tidyValue(field, content[name], asIs) ?? tidyValue(field, start[name], asIs)) ?? empty(field),
   ]))
 }
 
@@ -166,6 +177,7 @@ export function shapeProblems(fields: Fields, content: Content, whole = false, a
   const problems: ContentProblem[] = []
   const names = Object.keys(fields).join(', ')
   for (const [name, value] of Object.entries(content)) {
+    if (name === STARTS && !at) continue
     const field = Object.hasOwn(fields, name) ? fields[name] : undefined
     const path = at + name
     if (!field) problems.push({ field: path, message: `There is no field called "${name}". The fields are: ${names}.` })
@@ -196,7 +208,7 @@ export function shapeProblems(fields: Fields, content: Content, whole = false, a
     } else if (typeof value !== 'string') problems.push({ field: path, message: field.kind === 'richText' ? 'This has to be text, written as Markdown.' : 'This has to be text.' })
     else if (tooLong(value)) problems.push({ field: path, message: TOO_LONG })
   }
-  if (whole) for (const name of Object.keys(fields)) if (!Object.hasOwn(content, name)) problems.push({ field: at + name, message: 'This is missing. Send an empty value to leave it blank.' })
+  if (whole) for (const [name, field] of Object.entries(fields)) if (!Object.hasOwn(content, name) && (at || isOwn(name)) && !isSetting(field)) problems.push({ field: at + name, message: 'This is missing. Send an empty value to leave it blank.' })
   return problems
 }
 
@@ -207,6 +219,8 @@ export function publishProblems(fields: Fields, content: Content, has: { entry: 
   const blank = (name: string, message: string) => problems.push({ field: at + name, message, blank: true })
   for (const [name, field] of Object.entries(fields)) {
     const value = content[name]
+    // What the code says itself is never in the way.
+    if (isSetting(field) && (value === undefined || sameContent(value, field.start))) continue
     if (isMany(field)) {
       const items = value as Content[]
       if (!items.length && !field.optional) blank(name, `Add at least one ${itemName(field)}.`)
@@ -246,6 +260,8 @@ export function publishProblems(fields: Fields, content: Content, has: { entry: 
       const text = value as string
       if (!text.trim() && !field.optional) blank(name, 'Fill this in.')
       // Only words that show on the page can be too long for it. A search engine cuts them itself.
+      const trouble = name === ADDRESS && !at && text.trim() && isSetting(field) && text !== field.start ? addressTrouble(text) : undefined
+      if (trouble) add(name, trouble)
       if (field.max && text.length > field.max && !isSeo(name)) add(name, `This is ${text.length - field.max} characters too long.`)
     }
   }

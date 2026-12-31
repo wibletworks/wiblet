@@ -2,6 +2,7 @@
 import { readVarUint, readVarUint8Array, type Decoder } from 'lib0/decoding'
 import type { Content } from 'wiblet'
 import { fit, type MediaChoice } from 'wiblet/content'
+import { isSetting } from 'wiblet/settings'
 import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import type { PageDetails } from '../src/operations.ts'
@@ -161,6 +162,8 @@ export class SharedDraft {
   type(text: Y.Text | undefined, saw: string, wrote: string, cursor?: number) { if (text) this.#mine(() => type(text, saw, wrote, cursor)) }
   /** Chooses something else, such as another picture, entry or day. */
   set({ slots }: View, path: string, value: MediaChoice | string | number | boolean) { const slot = slots.get(path); if (slot) this.#mine(() => writeField(slot.map, slot.name, slot.field, value)) }
+  /** Puts a setting back to what the code starts it with. */
+  reset(name: string) { const field = this.page?.fields[name]; if (field && isSetting(field)) { this.step(); this.#mine(() => write(contentOf(this.doc), this.page!.fields, { [name]: field.start })) } }
   // Each of these is a step of its own for undo, however quickly it's done.
   /** Adds one to a list, or a section of some kind. */
   add({ lists }: View, path: string, section?: string) {
@@ -209,7 +212,7 @@ export class SharedDraft {
       if (this.failure === this.#unread || this.failure?.code === 'database_off' || (this.failure?.code === 'invalid' && !this.page.mustFixToPublish.length)) this.failure = undefined
       this.#unread = undefined
       this.#read()
-      if (this.connected && !this.#joined && !this.page.inCode) this.#open()
+      if (this.connected && !this.#joined && Object.keys(this.page.fields).length) this.#open()
     } catch (error) { this.failure = this.#unread = error as ApiError }
     this.#changed()
   }

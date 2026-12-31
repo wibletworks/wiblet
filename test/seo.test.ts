@@ -125,7 +125,9 @@ test('a check follows what’s published, says what’s new, and remembers what 
   const saved = (await it.call('save_seo', { pages: [{ page: other.id, description: 'How the last night of the run went, from the stalls.' }, { page: 'home', title: 'Start here' }] })).body
   assert.deepEqual(saved.pages.filter((one: { state: string }) => one.state === 'changed').map(({ id, onlySeo, written }: any) => [id, onlySeo, written.title]), [['home', true, 'Start here'], [other.id, true, '']])
   assert.ok(!(await it.visit()).html.includes('Start here'))
-  assert.equal((await it.call('save_seo', { pages: [{ page: 'signing-in', title: 'X' }] })).status, 422, 'a page that’s in code says where')
+  // A page whose words are in the code too.
+  const guide = (await it.call('save_seo', { pages: [{ page: 'signing-in', title: 'How to sign in' }] })).body.pages.find((one: { id: string }) => one.id === 'signing-in')
+  assert.deepEqual([guide.state, guide.onlySeo, guide.written.title], ['changed', true, 'How to sign in'])
 })
 
 test('a post says that it’s an article, where it is and when it changed, and the code can say what else something is', async (t) => {

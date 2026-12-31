@@ -1,10 +1,11 @@
 // The website's own API: its published content and its plugins' tools, for other programs. It runs with the website, so it works with the admin off. Nothing is in it unless the site's code says so.
-import type { Fields, Content, Site } from './index.ts'
+import type { Field, Fields, Content, Site } from './index.ts'
 import { API_KEY, toolOf } from './api-rules.ts'
-import { eachItem, forPage, isMany, isOwn, tidy } from './content.ts'
+import { eachItem, forPage, isContent, isMany, isOwn, tidy } from './content.ts'
 import type { Tool } from './plugins.ts'
 import { inReadingOrder } from './nest.ts'
 import { parentsOf, type Place, type Published } from './render.ts'
+import { isSetting } from './settings.ts'
 import { openPages, visiblePages } from './seo.ts'
 
 type Schema = Record<string, unknown>
@@ -24,21 +25,25 @@ interface Asked {
 }
 
 const MOST = 100
+type Which = (name: string, field: Field) => boolean
+/** What the page's code offers as options. */
+const isOption: Which = (name, field) => isOwn(name) && isSetting(field)
+const hasOptions = ({ fields }: Pick<Place, 'fields'>) => Object.entries(fields).some(([name, field]) => isOption(name, field))
 const problem = (status: number, message: string, allow?: string): ApiAnswer => ({ status, body: { message }, ...(allow && { allow }) })
 
 /** The content as its page gets it, but with rich text as the Markdown it's written in, and with whole addresses for pictures. */
-function contentOf(place: Place, published: Published, origin = '') {
-  const pick = (fields: Fields, given: Content): Content => {
+function contentOf(place: Place, published: Published, origin = '', which: Which = isContent) {
+  const pick = (fields: Fields, given: Content, which: Which = isContent): Content => {
     const its = forPage(fields, given)
-    return Object.fromEntries(Object.entries(fields).filter(([name]) => isOwn(name)).map(([name, field]) => {
+    return Object.fromEntries(Object.entries(fields).filter(([name, field]) => which(name, field)).map(([name, field]) => {
       if (field.kind === 'richText') return [name, given[name]]
-      if (isMany(field)) return [name, eachItem(field, given[name] as Content[], pick)]
+      if (isMany(field)) return [name, eachItem(field, given[name] as Content[], (fields, item) => pick(fields, item))]
       const picture = its[name] as { src: string; srcSet?: string } | undefined
       if (field.kind === 'media' && picture) return [name, { ...picture, src: picture.src.replace(/^\/(?!\/)/, `${origin}/`), ...(picture.srcSet && { srcSet: picture.srcSet.replaceAll(/(^|, )\/(?!\/)/g, `$1${origin}/`) }) }]
       return [name, its[name]]
     }))
   }
-  return pick(place.fields, tidy(place.fields, published[place.id]?.content ?? {}, place.start, true))
+  return pick(place.fields, tidy(place.fields, published[place.id]?.content ?? {}, place.start, true), which)
 }
 
 function about(place: Place, published: Published, origin = '') {
@@ -49,7 +54,7 @@ function about(place: Place, published: Published, origin = '') {
     ...(release && { publishedAt: release.publishedAt, firstPublishedAt: release.firstPublishedAt ?? release.publishedAt }),
   }
 }
-const whole = (place: Place, published: Published, origin?: string) => ({ ...about(place, published, origin), content: contentOf(place, published, origin) })
+const whole = (place: Place, published: Published, origin?: string) => ({ ...about(place, published, origin), content: contentOf(place, published, origin), ...(hasOptions(place) && { options: contentOf(place, published, origin, isOption) }) })
 
 /** What a path asks for: a plugin's tool, or the pages or a collection with maybe one of them. */
 function asked({ api = {} }: Site, path: string) {
@@ -120,8 +125,8 @@ export async function answerApi({ site, published, method, path, query, key, ori
 const text = { type: 'string' }
 const PICTURE = { type: 'object', properties: { src: text, alt: text, width: { type: 'number' }, height: { type: 'number' }, srcSet: text, sizes: text }, required: ['src', 'alt'] }
 /** What a page's fields give, as JSON Schema. */
-function schemaOf(fields: Fields): Schema {
-  const all = Object.entries(fields).filter(([name]) => isOwn(name))
+function schemaOf(fields: Fields, which: Which = isContent): Schema {
+  const all = Object.entries(fields).filter(([name, field]) => which(name, field))
   // These say nothing until there's one.
   const needed = all.filter(([, one]) => !['media', 'date', 'number'].includes(one.kind) && !(one.kind === 'choice' && one.optional)).map(([name]) => name)
   return {
@@ -153,10 +158,10 @@ function describe(site: Site, offered: string[], listed: Place[], origin = '') {
   for (const what of offered) {
     if (what === 'pages') {
       paths['/api/pages'] = { get: { operationId: 'pages', summary: 'List the pages', ...safe(what), responses: answer({ type: 'object', properties: { pages: { type: 'array', items: { type: 'object', properties: said, required: ['id', 'title', 'path', 'url'] } } }, required: ['pages'] }) } }
-      for (const { id, title, fields, slug } of listed) if (!slug) paths[`/api/pages/${id}`] = { get: { operationId: `pages_${id}`, summary: `Read ${title({})}`, ...safe(what), responses: answer({ type: 'object', properties: { ...said, content: schemaOf(fields) }, required: ['id', 'title', 'path', 'url', 'content'] }) } }
+      for (const { id, title, fields, slug } of listed) if (!slug) paths[`/api/pages/${id}`] = { get: { operationId: `pages_${id}`, summary: `Read ${title({})}`, ...safe(what), responses: answer({ type: 'object', properties: { ...said, content: schemaOf(fields), ...(hasOptions({ fields }) && { options: schemaOf(fields, isOption) }) }, required: ['id', 'title', 'path', 'url', 'content'] }) } }
     } else if (Object.hasOwn(site.collections ?? {}, what)) {
       const { title, item, fields, nested } = site.collections![what]!
-      const entry = { type: 'object', properties: { ...said, slug: text, ...(nested && { parent: { ...text, description: `The id of the ${item} that it’s under` } }), content: schemaOf(fields) }, required: ['id', 'slug', 'title', 'path', 'url', 'publishedAt', 'firstPublishedAt', 'content'] }
+      const entry = { type: 'object', properties: { ...said, slug: text, ...(nested && { parent: { ...text, description: `The id of the ${item} that it’s under` } }), content: schemaOf(fields), ...(hasOptions({ fields }) && { options: schemaOf(fields, isOption) }) }, required: ['id', 'slug', 'title', 'path', 'url', 'publishedAt', 'firstPublishedAt', 'content'] }
       paths[`/api/${what}`] = { get: {
         operationId: what, summary: `List ${title}`, description: `${nested ? 'In reading order: each one, then everything under it' : 'Newest first'}. If there are more, after says where the next ones start.`, ...safe(what),
         parameters: [{ name: 'limit', in: 'query', description: `How many at once, up to ${MOST}`, schema: { type: 'integer', minimum: 1, maximum: MOST, default: 20 } }, { name: 'after', in: 'query', description: 'What after said in the last answer', schema: text }],

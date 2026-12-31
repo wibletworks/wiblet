@@ -66,6 +66,15 @@ const saved = await wiblet('save_draft', { page: 'home', revision: page.revision
 await wiblet('publish_page', { page: 'home', revision: saved.revision })
 ```
 
+A page’s settings are fields too, in the same `draft`: `page_title`, `page_address`, `seo_title`, `seo_description`, `seo_picture`, `seo_hidden`, and [the options](building-a-website.md#options) that its code offers. Each setting says in `fields` what it’s called, what it can be, and in `start` what the website’s code says. Send that back to go along with the code again:
+
+```ts
+const about = await wiblet('get_page', { page: 'about' })
+await wiblet('save_draft', { page: 'about', revision: about.revision, changes: { page_address: '/about-us', band: 'ink', page_title: about.fields.page_title.start } })
+```
+
+Every page has them, and every entry has its options and what search engines get.
+
 ## Read the website’s code
 
 On a server, a script can read the files behind the website, as they are in git. It never changes them.
@@ -141,7 +150,7 @@ Each name is `pages`, one of your [collections](building-a-website.md#collection
 | --- | --- |
 | `GET /api` | What’s here for whoever asks, as OpenAPI. It makes types [in the same way](#see-everything-it-can-do) |
 | `GET /api/pages` | Every page’s title and address |
-| `GET /api/pages/home` | One page with its content, by the name it has in `pages` in your code |
+| `GET /api/pages/home` | One page with its content, and its `options` if it has any, by the name it has in `pages` in your code |
 | `GET /api/gear` | A collection’s entries with their content, newest first. In a [nested one](building-a-website.md#put-entries-under-each-other) they’re in reading order, and each has the id of its `parent`. `?limit=50` gives up to that many, 100 at most. If there are more, the answer has `after`: send it back as `?after=…` |
 | `GET /api/gear/shure-sm58` | One entry, by the last part of its address. If addresses are nested, by all that comes after the collection’s: `/api/gear/microphones/shure-sm58` |
 | `POST /api/posthog/page_visits` | What a plugin’s tool gives, with its input as JSON |

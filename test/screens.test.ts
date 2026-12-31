@@ -706,8 +706,8 @@ test('the table of pages is searched, filtered, sorted, ticked and used from the
   await press('Clear')
   await until('every page again', () => titles().length === pages.length)
 
-  // What only the code can change is under its own tab.
-  await press(`Edit here ${pages.filter((one: any) => !one.inCode).length}`)
+  // The ones with words in the code are under their own tab.
+  await press(`Words in Wiblet ${pages.filter((one: any) => !one.inCode).length}`)
   await until('only Home', () => titles().join() === 'Home')
   await press(`All ${pages.length}`)
   await press('Page')
@@ -811,7 +811,7 @@ test('a page is looked over before anyone edits it: what waits, what it says, se
   await follow('Blog posts')
   document.querySelector<HTMLAnchorElement>('nav a[href="/"]')!.click()
   ;(await until('a guide', () => document.querySelector<HTMLAnchorElement>('a[href="/pages/using-the-admin"]'))).click()
-  await sees('It’s written in docs/using-the-admin.md.')
+  await sees('They’re in docs/using-the-admin.md.')
   await press('The one before')
   await until('the guide before it', () => document.querySelector('.details h1')?.textContent === 'Building a website')
 
@@ -822,17 +822,53 @@ test('a page is looked over before anyone edits it: what waits, what it says, se
   assert.equal((await it.call('page_overview', { page: later.id })).body.links, undefined)
 })
 
-test('every page is in one list, and one written in code opens as a preview that says where to change it', async (t) => {
+test('every page is in one list, and one with its words in the code opens with its settings, and says where the words are', async (t) => {
   const it = await install(t)
   const screen = await openScreens(t, it.admin.url)
-  await screen.sees('Edit in the code')
+  await screen.sees('Words in the code')
   const { pages } = (await it.call('list_pages')).body
   assert.deepEqual([...screen.document.querySelectorAll('.names a')].map((one) => one.textContent), pages.map((one: { title: string }) => one.title))
   assert.equal(pages.length, 16)
   ;(await screen.until('a guide', () => screen.document.querySelector<HTMLAnchorElement>('a[href="/pages/using-the-admin/edit"]'))).click()
-  await screen.sees('Change it in docs/using-the-admin.md.')
+  await screen.sees('The words on this page are in the website’s code, in docs/using-the-admin.md.')
+  await screen.until('its name', () => screen.document.querySelector<HTMLInputElement>('[data-field=page_title] input')?.value === 'Using the admin')
   await screen.until('a preview of the guide', () => screen.document.querySelector('iframe')?.getAttribute('srcdoc')?.includes('it has an address of its own'))
-  assert.equal(screen.button('Publish'), undefined)
+  assert.ok(screen.button('Published'))
+})
+
+test('each setting of a page has a box of its own, and a way back to what the code says', async (t) => {
+  const it = await install(t, join(root, 'test/settings'))
+  const { document, press, sees, until } = await openScreens(t, it.admin.url, '/pages/about/edit')
+  const window = document.defaultView!
+  const box = (name: string) => until(`the box for ${name}`, () => document.querySelector<HTMLInputElement>(`[data-field=${name}] :is(input, select, textarea)`))
+  const change = async (name: string, value: string | boolean) => {
+    const one = await box(name)
+    if (typeof value === 'boolean') return one.click()
+    const proto = one.tagName === 'SELECT' ? window.HTMLSelectElement : one.tagName === 'TEXTAREA' ? window.HTMLTextAreaElement : window.HTMLInputElement
+    Object.getOwnPropertyDescriptor(proto.prototype, 'value')!.set!.call(one, value)
+    one.dispatchEvent(new window.Event(one.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }))
+  }
+  const draft = async () => (await it.call('get_page', { page: 'about' })).body.draft
+  await sees('The words on this page are in the website’s code')
+  assert.deepEqual([...document.querySelectorAll('.views button')].map((one) => one.textContent!.replace(/\d+$/, '')), ['Settings', 'Search', 'History', 'Page'], 'nothing to write, so no tab for it')
+  assert.deepEqual([...document.querySelectorAll('.in:not([hidden]) [data-field]')].map((one) => (one as HTMLElement).dataset.field), ['wide', 'side', 'tone', 'columns', 'banner', 'page_title', 'page_address'])
+  const values = { page_title: 'About us', page_address: '/about-us', wide: true, side: 'right', tone: 'ink', columns: '3', banner: 'Closed on Monday', seo_title: 'Two people', seo_description: 'And a van.', seo_hidden: true }
+  for (const [name, value] of Object.entries(values)) {
+    await change(name, value)
+    await until(`${name} in the draft`, async () => String((await draft())[name]) === String(value))
+  }
+  // What the admin says about it is what a program was told, and the other way round.
+  await it.call('save_draft', { page: 'about', revision: (await it.call('get_page', { page: 'about' })).body.revision, changes: { tone: 'sea', banner: 'Open' } })
+  await until('what a program changed', async () => (await box('tone')).value === 'sea' && (await box('banner')).value === 'Open')
+  await until('the page with it', () => document.querySelector('iframe')?.getAttribute('srcdoc')?.includes('Open'))
+  await press('Page name: go back to “About”')
+  await press('Use the whole width: go back to off')
+  await press('Columns: go back to “2”')
+  await until('the code’s own again', async () => { const { page_title, wide, columns } = await draft(); return page_title === 'About' && wide === false && columns === 2 })
+  assert.equal(document.querySelector('[aria-label^="Page name: go back"]'), null)
+  await press('Publish')
+  await sees('Published.')
+  assert.match((await it.visit('/about-us')).html, /<title>Two people<\/title>.*noindex.*Open/)
 })
 
 for (const command of ['dev', 'start']) test(`the preview has the website’s own styles and fonts, with wiblet ${command}`, async (t) => {

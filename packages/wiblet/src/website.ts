@@ -22,7 +22,8 @@ import { hasOldRows, oldRows } from './sqlite.ts'
 import { forOlderAdmin, type Block, type Params, type ScreenPlace } from './plugins.ts'
 import { above, UNDER, underOf } from './nest.ts'
 import { publishedMark, readDrafts, readPublished, writeDrafts, writePublished } from './published.ts'
-import { draw as drawPage, isWrittenInCode, placeById, placeByPath, type Place, type Published } from './render.ts'
+import { draw as drawPage, isWrittenInCode, placeById, placeByPath, settled, type Place, type Published } from './render.ts'
+import { asSaved } from './settings.ts'
 import { hide, showsOne, takeSecret } from './secrets.ts'
 import type { LocalSecrets } from './local-secrets.ts'
 import { settings, unset } from './unset.ts'
@@ -81,10 +82,14 @@ function withLabel(html: string, words: string) {
   return at < 0 ? html : html.slice(0, at) + label + html.slice(at)
 }
 
+/** What's published, as settings are kept now. */
+const asKept = (published: Published): Published => Object.fromEntries(Object.entries(published).map(([id, one]) => { const content = asSaved(one.content); return [id, content === one.content ? one : { ...one, content }] }))
+
 export function createWebsite({ load, key, data, changes = () => 0, address, env = settings, database: databaseUrl, throwaway, test, dev, local, older, secrets, styles = () => [], preview = true }: WebsiteOptions) {
   // Different whenever the code might be, so the admin knows to draw its preview again.
   const started = Date.now()
-  let published = readPublished(data)
+  const read = () => asKept(readPublished(data))
+  let published = read()
   let mark = publishedMark(data)
   /** On the draft website, what people haven't published yet, as if they had. */
   let drafts = test ? readDrafts(data) : {}
@@ -103,7 +108,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
   }
 
   const take = (next: Published) => {
-    published = next
+    published = asKept(next)
     mark = publishedMark(data)
     seen = withDrafts()
     shown = new Set(mediaIn([published, drafts]))
@@ -111,7 +116,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
   }
   const keep = (next: Published) => { writePublished(data, next); take(next) }
   /** On your own computer, wiblet pull may have just brought new content. */
-  const lookAgain = () => { if (dev && publishedMark(data) !== mark) take(readPublished(data)) }
+  const lookAgain = () => { if (dev && publishedMark(data) !== mark) take(read()) }
 
   /** What's set for the website that visitors mustn't see, as the code that ran last names it. */
   let hidden: Record<string, string | undefined> = {}
@@ -137,7 +142,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
   }
 
   /** Everything that visitors can see. */
-  const visiblePlaces = (site: Site, all = false, content = published) => [...Object.keys(site.pages).map((id) => placeById(site, id)!).filter((place) => all || content[place.id] || isWrittenInCode(place)), ...Object.keys(content).filter((id) => id.includes('/')).flatMap((id) => placeById(site, id, content) ?? [])]
+  const visiblePlaces = (site: Site, all = false, content = published) => [...Object.keys(site.pages).map((id) => placeById(site, id, content)!).filter((place) => all || content[place.id] || isWrittenInCode(place)), ...Object.keys(content).filter((id) => id.includes('/')).flatMap((id) => placeById(site, id, content) ?? [])]
 
   const addresses = openAddresses(data)
   let looked: { site: Site; published: Published } | undefined
@@ -165,7 +170,12 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
   /** Draws everything that visitors can see, and says what the code fails on. */
   async function check(site: Site, content = published, all = test) {
     const problems: { id: string; path: string; message: string; shows?: true }[] = []
+    const at = new Map<string, Place>()
     for (const place of visiblePlaces(site, all, content)) {
+      // Someone may have moved a page to where new code puts another one.
+      const other = at.get(place.path)
+      if (other) problems.push({ id: place.id, path: place.path, message: `“${place.title(content[place.id]?.content ?? {})}” and “${other.title(content[other.id]?.content ?? {})}” are both at ${place.path}. Give one of them another address, on its page in the admin or in the code.` })
+      at.set(place.path, place)
       // Visitors may be waiting.
       await new Promise((done) => setImmediate(done))
       try { tryOut(site, place, content[place.id]?.content ?? {}, content) } catch (error) { problems.push({ id: place.id, path: place.path, message: said(error), ...(error instanceof Shows && { shows: true }) }) }
@@ -295,7 +305,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     if (problems.length) return send(response, 422, { message: 'The content doesn’t fit the page’s fields.', problems })
 
     // The admin keeps a copy of what's live beside the process that draws drafts, and may have just changed it.
-    if (['preview', 'try'].includes(action) && publishedMark(data) !== mark) take(readPublished(data))
+    if (['preview', 'try'].includes(action) && publishedMark(data) !== mark) take(read())
     // How it would go for visitors if this were live: on the page itself, or on every page, because others may show it too.
     if (action === 'try') {
       const before = published
@@ -326,6 +336,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
 
     const { version, publishedAt, by, slug } = body
     const there = placeByPath(site, place.path, published)
+    if (action === 'publish' && Object.hasOwn(site.pluginAddresses ?? {}, place.path)) return send(response, 422, { message: `A plugin has a page at ${place.path}. Choose another address.` })
     if (action === 'publish' && there && there.id !== id && (published[there.id] || isWrittenInCode(there))) return send(response, 422, { message: `Another page is at ${place.path}. Change one of their addresses first.` })
     if (!version || !publishedAt || !by) return send(response, 422, { message: 'A release needs a version, a time and who published it.' })
     keep({ ...published, [id]: { version, publishedAt, by, content, ...(slug && { slug }), firstPublishedAt: now?.firstPublishedAt ?? now?.publishedAt ?? publishedAt } })
@@ -404,26 +415,31 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     response.writeHead(answer.status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', ...cors, ...(answer.allow && { allow: answer.allow }) }).end(answer.text)
   }
 
+  /** What's published, with what the drafts say of each page's settings. */
+  const withSettings = (site: Site, content: Published): Published => ({ ...content, ...Object.fromEntries(Object.keys(site.pages).flatMap((id) => { const draft = dev?.draft(id); return draft ? [[id, { version: 'draft', by: '', publishedAt: '', ...content[id], content: draft }]] : [] })) })
+
   const pathOf = (request: IncomingMessage) => readablePath(new URL(request.url ?? '/', 'http://website').pathname).replace(/(.)\/+$/, '$1')
 
-  async function show(request: IncomingMessage, response: ServerResponse, site: Site, { state, status }: { state?: Record<string, unknown>; status?: number } = {}) {
+  async function show(request: IncomingMessage, response: ServerResponse, given: Site, { state, status }: { state?: Record<string, unknown>; status?: number } = {}) {
     const url = new URL(request.url ?? '/', 'http://website')
     const path = pathOf(request)
-    const origin = originFor(site, request)
+    const origin = originFor(given, request)
     if (path === `/${searchKey(key)}.txt`) return void response.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }).end(searchKey(key))
     if (path === '/robots.txt' || path === '/sitemap.xml') {
       // With no trusted address, an empty sitemap and a sitemap-less robots.txt, rather than ones built from a Host anyone could send.
-      const words = path.endsWith('xml') ? (origin ? sitemap(site, seen, origin) : '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n</urlset>\n') : robots(origin)
+      const words = path.endsWith('xml') ? (origin ? sitemap(given, seen, origin) : '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n</urlset>\n') : robots(origin)
       return void response.writeHead(200, { 'content-type': path.endsWith('xml') ? 'application/xml; charset=utf-8' : 'text/plain; charset=utf-8', 'cache-control': 'no-cache' }).end(request.method === 'HEAD' ? undefined : words)
     }
-    lookForMoves(site)
+    lookForMoves(given)
+    // The person building the site sees where a draft puts each page too.
+    const asVisitors = !!dev && /(?:^|; )wiblet_see=published(?:;|$)/.test(request.headers.cookie ?? '')
+    const site = dev && !asVisitors ? settled(given, withSettings(given, seen)) : given
     const place = placeByPath(site, path, seen)
     const release = place && seen[place.id]
     const visible = place && (release || isWrittenInCode(place))
     const missing: Place = { id: '', path, fields: {}, start: {}, title: () => 'Page not found', component: site.notFound ?? (() => createElement('p', null, 'There is no page here.')) }
     // A visitor can't tell a page that isn't published from an address that never existed. The person building the site sees it, and every draft.
     // The corner of the local preview has a button for this.
-    const asVisitors = !!dev && /(?:^|; )wiblet_see=published(?:;|$)/.test(request.headers.cookie ?? '')
     const draft = place && !asVisitors ? dev?.draft(place.id) : undefined
     const early = (dev && !asVisitors || test) && place && (draft || !place.slug) && !visible
     const lead = visible || early ? undefined : addresses.find(path)
@@ -433,7 +449,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     const visit = { origin: what.id ? origin : undefined, query: url.search, ...(state && { state }) }
     const drawn = dev && !asVisitors ? drawWithFields(what.fields, (change) => draw(site, what, content, seen, change, visit)) : draw(site, what, content, seen, undefined, visit)
     const finished = plugins.finish(site, drawn, { path, title: what.title(content) })
-    const html = test ? withLabel(finished, what !== place || published[what.id] === release && release ? 'Draft website' : published[what.id] ? 'Draft website: this page has changes that aren’t live' : isWrittenInCode(what) ? 'Draft website' : 'Draft website: this page isn’t live yet') : finished
+    const html = test ? withLabel(finished, what !== place ? 'Draft website' : !published[what.id] && !isWrittenInCode(what) ? 'Draft website: this page isn’t live yet' : drafts[what.id] ? 'Draft website: this page has changes that aren’t live' : 'Draft website') : finished
     // By default no other site may show this one in a frame, which stops click-through tricks. A site that wants to be embedded lists the origins that may in its `embed`.
     const frame = site.embed?.length ? { 'content-security-policy': `frame-ancestors ${site.embed.join(' ')}` } : { 'content-security-policy': "frame-ancestors 'none'", 'x-frame-options': 'DENY' }
     response.writeHead(status ?? (visible || early) ? status ?? 200 : lead ? 410 : 404, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', ...frame })
@@ -485,7 +501,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     /** Pages that visitors can't see yet, by title. */
     unpublished: async () => {
       const site = await load()
-      return Object.keys(site.pages).map((id) => placeById(site, id)!).filter((place) => !isWrittenInCode(place) && !published[place.id]).map((place) => place.title(place.start))
+      return Object.keys(site.pages).map((id) => placeById(site, id, published)!).filter((place) => !isWrittenInCode(place) && !published[place.id]).map((place) => place.title(place.start))
     },
   }
 }

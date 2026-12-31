@@ -1,7 +1,7 @@
 // What search engines and share previews get for each page. It works with nothing filled in, from what the page already says. No files and no network.
-import { forPage, isOwn, richStart, shorten, tidy } from './content.ts'
+import { forPage, isContent, richStart, shorten, tidy } from './content.ts'
 import type { Content, Fields, Media, SectionOf, SeoDefaults, Site } from './index.ts'
-import { isWrittenInCode, parentsOf, placeById, type Place, type Published } from './render.ts'
+import { isWrittenInCode, parentsOf, placeById, settled, type Place, type Published } from './render.ts'
 
 export interface Seo { /** Only if someone wrote one. Otherwise the layout decides. */ title?: string; description?: string; picture?: { src: string; alt?: string; width?: number; height?: number }; hidden: boolean; structured?: Record<string, unknown> | false }
 
@@ -11,7 +11,7 @@ export function seoOf({ fields, seo }: { fields: Fields; seo?: SeoDefaults | ((c
   const written = (name: string) => (typeof values[name] === 'string' ? (values[name] as string).trim() : '')
   const coded = typeof seo === 'function' ? seo(values) : seo ?? {}
   // The page's own fields, and those of its sections.
-  const all = (fields: Fields, content: Content, values: Content): { kind: string; saved: unknown; shows: unknown }[] => Object.entries(fields).filter(([name]) => isOwn(name)).flatMap(([name, field]) => (field.kind === 'sections'
+  const all = (fields: Fields, content: Content, values: Content): { kind: string; saved: unknown; shows: unknown }[] => Object.entries(fields).filter(([name, field]) => isContent(name, field)).flatMap(([name, field]) => (field.kind === 'sections'
     ? (values[name] as SectionOf<any>[]).flatMap((one, index) => all(field.of[one.section as string]!.fields, (content[name] as Content[])[index]!, one.content))
     : [{ kind: field.kind, saved: content[name], shows: values[name] }]))
   const own = all(fields, content, values)
@@ -21,14 +21,15 @@ export function seoOf({ fields, seo }: { fields: Fields; seo?: SeoDefaults | ((c
   const picture = [values.seo_picture as Media | undefined, coded.picture ? { src: coded.picture } : undefined, ...pictures, sitePicture ? { src: sitePicture } : undefined].find((one) => one && !one.src.startsWith('data:'))
   const title = written('seo_title') || coded.title
   const description = written('seo_description') || coded.description || (longest && shorten(longest))
-  return { ...(title && { title }), ...(description && { description }), ...(picture && { picture }), hidden: values.seo_hidden === true || !!coded.hidden, ...(coded.structured !== undefined && { structured: coded.structured }) }
+  return { ...(title && { title }), ...(description && { description }), ...(picture && { picture }), /* What the code says once for all of them is what the box in the admin starts with. */ hidden: values.seo_hidden === true || typeof seo === 'function' && !!coded.hidden, ...(coded.structured !== undefined && { structured: coded.structured }) }
 }
 
 /** What people call an entry that's something to read. Anything else could be a person or a product, and only the code knows. */
 const READING = /\b(post|article|story|news|update|guide|tutorial|essay)\b/i
 
 /** Says what the page is in the way that search engines read. It only says what the page itself shows. */
-function structured(site: Site, place: Place, seo: Seo, title: string, content: Content, published: Published, origin: string) {
+function structured(given: Site, place: Place, seo: Seo, title: string, content: Content, published: Published, origin: string) {
+  const site = settled(given, published)
   const address = origin + place.path
   const release = published[place.id]
   const collection = place.slug ? Object.values(site.collections ?? {}).find((one) => place.id.startsWith(`${one.id}/`)) : undefined

@@ -3,6 +3,7 @@
 import { diff } from 'lib0/diff/patience'
 import type { Content, Field, Fields, ListField, SectionsField } from 'wiblet'
 import { fit, fitsIn, isMany, isPicked, itemFields, sameContent, tidy, type MediaChoice } from 'wiblet/content'
+import { asSaved, STARTS, startsOf } from 'wiblet/settings'
 import * as Y from 'yjs'
 import { lettersBefore, markdownIn, rewriteRich, richAround } from './rich.ts'
 
@@ -113,7 +114,8 @@ const wasIn = (saved: Content): Was => { try { return JSON.parse(String(saved[WA
 const isBlank = (value: unknown): boolean => value === undefined || value === null || value === '' || value === false || (Array.isArray(value) ? !value.length : typeof value === 'object' && Object.values(value).every(isBlank))
 
 /** What a saved draft says in the fields that the code has now. A field that's back to the kind it was says again what it said then. */
-export function recall(fields: Fields, saved: Content, start: Content): Content {
+export function recall(fields: Fields, given: Content, start: Content): Content {
+  const saved = asSaved(given)
   const was = wasIn(saved)
   const back = Object.entries(was).flatMap(([name, { value, instead }]) => { const field = Object.hasOwn(fields, name) ? fields[name] : undefined; return field && fitsIn(field, value) && (!fitsIn(field, saved[name]) || sameContent(fit(field, saved[name]), instead)) ? [[name, value]] : [] })
   return tidy(fields, { ...saved, ...Object.fromEntries(back) }, start)
@@ -129,6 +131,14 @@ export function remember(map: Shared, fields: Fields, saved: Content, content: C
   const words = Object.keys(was).length ? JSON.stringify(was) : ''
   const now = map.get(WAS)
   if (words ? !(now instanceof Y.Text) || now.toString() !== words : now !== undefined) { if (words) map.set(WAS, new Y.Text(words)); else map.delete(WAS) }
+}
+
+/** Notes in the draft what each setting starts with now, so it's known later which ones someone changed. */
+export function rememberStarts(map: Shared, fields: Fields, content: Content, saved: Content) {
+  const starts = startsOf(fields, content, saved)
+  const now = map.get(STARTS)
+  if (starts === undefined || now instanceof Y.Text && now.toString() === starts) return
+  map.set(STARTS, new Y.Text(starts))
 }
 
 function part<Kind extends Y.Text | Y.XmlFragment | Shared>(map: Shared, name: string, kind: new () => Kind): Kind {

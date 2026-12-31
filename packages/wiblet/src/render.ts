@@ -1,9 +1,10 @@
 // Works out what's at an address and draws it, from the site's code and what was published. No files and no network.
 import { createElement, type ComponentType } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { forPage, isOwn, isSlug, tidy } from './content.ts'
-import { PublishedEntries, type Collection, type Content, type Entry, type EntryInfo, type Fields, type Nesting, type Release, type SeoDefaults, type Site } from './index.ts'
+import { aboutPage, forPage, isContent, isOwn, isSlug, tidy } from './content.ts'
+import { PageAddresses, PublishedEntries, type Collection, type Content, type Entry, type EntryInfo, type Fields, type Nesting, type Page, type Release, type SeoDefaults, type Site } from './index.ts'
 import { above, inReadingOrder, underOf } from './nest.ts'
+import { isOnlyCode, isSetting, TITLE } from './settings.ts'
 import { VisitContext } from './plugins.ts'
 import { withHead } from './seo.ts'
 
@@ -11,6 +12,21 @@ import { withHead } from './seo.ts'
 export type Published = Record<string, Release & { firstPublishedAt?: string }>
 
 export interface Place { id: string; path: string; fields: Fields; start: Content; title: (content: Content) => string; component: ComponentType<any>; seo?: SeoDefaults | ((content: any) => SeoDefaults); slug?: string; /** Its collection is nested. */ nested?: Nesting }
+
+const settledFrom = new WeakMap<Site, Site>()
+const settledFor = new WeakMap<Published, { site: Site; now: Site }>()
+const NOTHING: Published = {}
+/** The site with what people have set in the admin in place of what the code says: what each page is called and where it is. One that's settled already stays as it is. */
+export function settled(site: Site, published: Published): Site {
+  if (settledFrom.has(site)) return site
+  const known = settledFor.get(published)
+  if (known?.site === site) return known.now
+  const pages = Object.fromEntries(Object.entries(site.pages).map(([id, page]) => { const content = Object.hasOwn(published, id) ? published[id]!.content : undefined; return [id, content ? { ...page, ...aboutPage(page, content) } : page] }))
+  const now: Site = { ...site, pages }
+  settledFrom.set(now, site)
+  settledFor.set(published, { site, now })
+  return now
+}
 
 const entryPlace = (collection: Collection<any>, slug: string, id = `${collection.id}/${slug}`, path = `${collection.path}/${slug}`): Place => ({
   ...collection,
@@ -24,8 +40,10 @@ const slugOf = (id: string, published: Published) => published[id]?.slug ?? id.s
 export const parentsOf = (id: string, published: Published) => above(id, (one) => { const under = underOf(published[one]?.content); return under !== undefined && Object.hasOwn(published, under) ? under : undefined })
 
 /** An entry keeps its id for good, so what points at it still does once its address has changed. */
-export function placeById(site: Site, id: string, published: Published = {}): Place | undefined {
-  if (Object.hasOwn(site.pages, id)) return { ...site.pages[id]!, id, title: () => site.pages[id]!.title }
+export function placeById(given: Site, id: string, published: Published = NOTHING): Place | undefined {
+  const site = settled(given, published)
+  // A draft may call it something else than visitors see.
+  if (Object.hasOwn(site.pages, id)) { const page = site.pages[id]!; return { ...page, id, title: (content) => (Object.hasOwn(content, TITLE) ? aboutPage(page, content).title : page.title) } }
   const [name = '', slug = '', ...rest] = id.split('/')
   if (!Object.hasOwn(site.collections ?? {}, name) || !isSlug(slug) || rest.length) return
   const collection = site.collections![name]!
@@ -41,7 +59,8 @@ function idAt(site: Site, path: string, published: Published) {
   return known!.places.get(path)
 }
 
-export function placeByPath(site: Site, path: string, published: Published): Place | undefined {
+export function placeByPath(given: Site, path: string, published: Published): Place | undefined {
+  const site = settled(given, published)
   const page = Object.keys(site.pages).find((id) => site.pages[id]!.path === path)
   if (page) return placeById(site, page)
   const nested = Object.values(site.collections ?? {}).find((one) => one.nested === true && path.startsWith(`${one.path}/`))
@@ -62,11 +81,14 @@ export function placeByPath(site: Site, path: string, published: Published): Pla
   return published[`${collection.id}/${slug}`]?.slug ? undefined : entryPlace(collection, slug)
 }
 
-/** A page with nothing to edit lives in the code, so it's public like the code is. Everything else waits to be published. */
-export const isWrittenInCode = (place: Place) => !place.slug && !Object.keys(place.fields).length
+/** A page with nothing to write on it lives in the code, so it's public like the code is. Everything else waits to be published. */
+export const isWrittenInCode = (place: Place) => !place.slug && isOnlyCode(place.fields)
 
-/** The page's own fields. The others are Wiblet's: the ones for search engines go in the head. */
-const own = (content: Content) => Object.fromEntries(Object.entries(content).filter(([name]) => isOwn(name)))
+/** What a page's code gets: its own fields, and its options beside them. The others are Wiblet's: the ones for search engines go in the head. */
+const forCode = (fields: Fields, content: Content) => {
+  const pick = (which: (name: string) => boolean) => Object.fromEntries(Object.entries(content).filter(([name]) => which(name)))
+  return { content: pick((name) => isContent(name, fields[name]!)), options: pick((name) => isOwn(name) && isSetting(fields[name])) }
+}
 
 /** Who a page is drawn for. */
 export interface Visit { /** Where visitors open the website. Without it, search engines get nothing. */ origin?: string | undefined; query?: string; /** What each plugin wants its components to show. */ state?: Record<string, unknown> }
@@ -74,7 +96,8 @@ export interface Visit { /** Where visitors open the website. Without it, search
 /** Each collection's entries, worked out once for as long as what's published stays the same. A page may list every one of them. */
 const lists = new WeakMap<Published, { site: Site; entries: Map<string, Entry[]> }>()
 
-export function draw(site: Site, place: Place, given: Content, published: Published, change = (content: Content) => content, { origin, query = '', state = {} }: Visit = {}) {
+export function draw(given: Site, place: Place, says: Content, published: Published, change = (content: Content) => content, { origin, query = '', state = {} }: Visit = {}) {
+  const site = settled(given, published)
   const info = ({ id, slug = '', path }: Place, nested?: { parent?: string; depth: number }): EntryInfo => {
     const release = published[id]
     return { id, slug, path, ...nested, ...(release && { publishedAt: release.publishedAt, firstPublishedAt: release.firstPublishedAt ?? release.publishedAt }) }
@@ -91,14 +114,16 @@ export function draw(site: Site, place: Place, given: Content, published: Publis
     .filter((id) => id.startsWith(`${name}/`))
     .map((id) => placeById(site, id, published))
     .filter((one) => one !== undefined)
-    .map((one) => ({ ...info(one), content: own(forPage(one.fields, tidy(one.fields, published[one.id]!.content, one.start, true))) }))
+    .map((one) => ({ ...info(one), ...forCode(one.fields, forPage(one.fields, tidy(one.fields, published[one.id]!.content, one.start, true))) }))
     // One that's only being looked at has no time yet.
     .sort((a, b) => (b.firstPublishedAt ?? '~').localeCompare(a.firstPublishedAt ?? '~'))
 
-  const content = tidy(place.fields, given, place.start, true)
+  const content = tidy(place.fields, says, place.start, true)
   /** Where the draft says it is, which may not be where visitors see it. */
   const nested = () => { const under = parentsOf(place.id, { ...published, [place.id]: { ...published[place.id]!, content } }); return { ...(under[0] && { parent: under[0] }), depth: under.length } }
-  const page = createElement(place.component, { content: own(change(forPage(place.fields, content))), ...(place.slug && { entry: info(place, site.collections?.[place.id.split('/')[0]!]?.nested ? nested() : undefined) }) })
-  const html = '<!doctype html>' + renderToStaticMarkup(createElement(VisitContext.Provider, { value: { path: place.path, query, state, addresses: site.pluginAddresses } }, createElement(PublishedEntries.Provider, { value: entries }, createElement(site.layout, { title: place.title(content), path: place.path, children: page }))))
+  const page = createElement(place.component, { ...forCode(place.fields, change(forPage(place.fields, content))), ...(place.slug && { entry: info(place, site.collections?.[place.id.split('/')[0]!]?.nested ? nested() : undefined) }) })
+  const code = settledFrom.get(site) ?? site
+  const addressOf = (page: Page) => { const id = Object.keys(code.pages).find((id) => code.pages[id] === page); return id === undefined ? page.path : id === place.id ? place.path : site.pages[id]!.path }
+  const html = '<!doctype html>' + renderToStaticMarkup(createElement(VisitContext.Provider, { value: { path: place.path, query, state, addresses: site.pluginAddresses } }, createElement(PublishedEntries.Provider, { value: entries }, createElement(PageAddresses.Provider, { value: addressOf }, createElement(site.layout, { title: place.title(content), path: place.path, children: page })))))
   return origin === undefined ? html : withHead(html, site, place, content, origin, published)
 }

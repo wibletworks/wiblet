@@ -1,6 +1,7 @@
 // One page on its own: what it says, what waits, how search engines see it and what it links to. All in words, for whoever looks before they change anything.
 import type { Content, Field } from 'wiblet'
-import { isMany, isOwn, itemFields, shorten } from 'wiblet/content'
+import { isContent, isMany, isOwn, itemFields, sameContent, shorten } from 'wiblet/content'
+import { isAbout, isSetting } from 'wiblet/settings'
 import { allOf, inside, livePath, open, overIn, siblings, titleIn, toFix, type Context, type PageSummary, type WebsiteStatus } from './operations.ts'
 import { changesIn, inWords, type FieldChange } from './publishing.ts'
 import type { LinkIdea, SeoPage, SeoProblem } from './seo.ts'
@@ -10,6 +11,8 @@ export interface PageOverview extends PageSummary {
   website: WebsiteStatus
   /** The words in each field of the draft, cut short. Pictures and other pages are named. */
   says: { field: string; label: string; words: string }[]
+  /** Its name, its address and its options. changed marks the ones that someone set. The others say what the code starts them with. */
+  settings: { field: string; label: string; words: string; changed?: true }[]
   /** What visitors would see that's different, field by field. It's empty if the page isn't live, because then all of it is new. */
   waiting: FieldChange[]
   /** What to fix before it can go live. */
@@ -51,9 +54,10 @@ export async function overview(context: Context, id: string): Promise<PageOvervi
   const named = (id: string) => ({ id, title: titleIn(context.store, nested!, id) })
   return {
     ...summary, website: status,
-    says: Object.entries(page.fields).filter(([name]) => isOwn(name)).map(([field, about]) => ({ field, label: about.label, words: shorten(saying(about, draft[field], titleOf), 320) })),
+    says: Object.entries(page.fields).filter(([name, one]) => isContent(name, one)).map(([field, about]) => ({ field, label: about.label, words: shorten(saying(about, draft[field], titleOf), 320) })),
+    settings: Object.entries(page.fields).flatMap(([field, about]) => (isSetting(about) && (isOwn(field) || isAbout(field)) ? [{ field, label: about.label, words: shorten(saying(about, draft[field], titleOf), 320), ...(!sameContent(draft[field], about.start) && { changed: true as const }) }] : [])),
     waiting: liveContent ? changesIn(page.fields, liveContent, draft, titleOf) : [],
-    toFix: summary.inCode ? [] : toFix(context, page, draft).map(({ field, message }) => ({ field, message, label: page.fields[field.split('.')[0]!]?.label ?? field })),
+    toFix: toFix(context, page, draft).map(({ field, message }) => ({ field, message, label: page.fields[field.split('.')[0]!]?.label ?? field })),
     ...(report.checkedAt && seen && { search: {
       ...(seen.written && { written: seen.written }), ...(seen.live && { live: seen.live }), ...(seen.words !== undefined && { words: seen.words }),
       problems: report.problems.filter((one) => one.page === id).map(({ key, message, field, ignored }) => ({ key, message, ...(field && { field }), ignored })),

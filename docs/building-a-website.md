@@ -155,8 +155,72 @@ TypeScript knows what `content` holds from the fields.
 
 - `start` is what the draft says before anyone edits it.
 - The name in `pages`, such as `about`, ties the page to its content. Keep it when you change the title or the path. The live website then sees that the page moved, and its old address leads to the new one.
-- A page with no `fields` works too. It’s public as soon as it’s in the code, and the admin lists it under **Edit in the code**. Give it a `source`, such as `source: 'src/pages/terms.tsx'`, and the admin and agents say which file to change. Write it from the top of the repository.
+- `title` and `path` are what the page starts with. People can give it another name and address in the admin, under **Settings** beside its form, and then theirs stay. [What goes where](#what-goes-in-the-code-and-what-in-the-admin) says how that works.
+- A page with no `fields` works too. Its words are in the code, so it’s public as soon as its code is, and its [settings](#options) are in the admin like any other page’s. The admin lists it under **Words in the code**. Give it a `source`, such as `source: 'src/pages/terms.tsx'`, and the admin and agents say which file has the words. Write it from the top of the repository.
 - By default no other website can show yours inside a frame, which stops click-through tricks. To let one, add `embed` to `defineSite` with the origins that may, such as `embed: ['https://partner.example']`.
+
+## What goes in the code, and what in the admin
+
+People who write, look after search or change how a page looks a little shouldn’t have to open the code. So the code says what there is, and the admin is where it’s changed. **Don’t put something in the code that the table gives to the admin.** Give it a field or an option.
+
+| What | Where |
+| --- | --- |
+| Words, pictures, links and lists on a page | The admin, in the page’s `fields`. The code’s `start` is only the first draft |
+| A page’s name and address | The admin. The code’s `title` and `path` are what they start with |
+| The title, description and picture for search and sharing, and whether search engines may have it | The admin. The code’s `seo` is what’s used until someone writes something |
+| A choice about how a page or an entry looks: a switch, a side, a colour, a number | The admin, in its `options` |
+| Posts, projects, people and anything else there are more of | The admin, as entries of a collection |
+| Redirects | The admin |
+| How it looks: the layout, components and styles | The code |
+| Which pages, collections, fields and options there are | The code |
+| The website’s name, menu and footer | The code |
+| Plugins, the website’s own API, and which websites may show it in a frame | The code |
+| Keys and secrets | The admin, under **Settings**, **Secrets** |
+
+**A setting goes along with the code until someone changes it.** That’s a page’s name, its address, whether search engines may have it, and its options. Change `title` in the code, and the page’s name changes with the next deploy, unless someone gave it another name in the admin. Then theirs stays, whatever the code says later. **Go back to “About”**, beside the setting, hands it back to the code.
+
+They’re drafts like everything else. They’re published, undone and kept in the page’s history with its words.
+
+## Options
+
+An option is something people choose about a page, beside what it says. Give a page or a collection `options`, from the same kinds of field:
+
+```tsx
+export default definePage({
+  title: 'About',
+  path: '/about',
+  options: {
+    wide: field.toggle({ label: 'Use the whole width' }),
+    side: field.choice({ label: 'Picture on', options: { left: 'The left', right: 'The right' } }),
+    band: field.colour({ label: 'Colour of the band', from: {
+      ink: { label: 'Ink', value: '#1c1c1f' },
+      sea: { label: 'Sea', value: '#246a73' },
+    } }),
+  },
+  start: { band: 'sea' },
+  component: ({ options }) => <main className={`band-${options.band}`} data-wide={options.wide}>…</main>,
+})
+```
+
+- **Your component gets `options`** beside `content`, and TypeScript knows them. `useEntries` gives each entry’s too.
+- **`start` says what each one starts with.** One that’s left out is off, empty, or the first of its choices.
+- **They work at once.** Nobody has to publish a page for its options to do what the code says, so a page with its words in the code can have them.
+- **They’re under Settings** beside the page’s form, and not in the form. Anything visitors read is better as one of the `fields`, because people can then type it on the page.
+- **`field.colour`** is a choice from your website’s own colours, with a dot of the chosen one beside it in the admin. The page gets its name, such as `sea`, so your stylesheet decides what that means.
+- **Any kind of field works,** except sections. An option can’t have the same name as one of the fields.
+
+## Links to a page
+
+People can move a page, so ask where it is:
+
+```tsx
+import { useAddress } from 'wiblet'
+import contact from './pages/contact.tsx'
+
+const Menu = () => <a href={useAddress(contact)}>Contact</a>
+```
+
+Use it in any component, and in the layout. A link with the address written in it still works after the page moves, because the old address leads to the new one, but it takes visitors the long way round.
 
 ## Fields
 
@@ -171,6 +235,7 @@ TypeScript knows what `content` holds from the fields.
 | `field.date` | A day such as `'2026-12-30'`, or `undefined` until there’s one |
 | `field.number` | A number, or `undefined` until there’s one |
 | `field.choice` | The name of one of its options |
+| `field.colour` | The name of one of your website’s own colours. See [Options](#options) |
 | `field.entry` | The id of one entry in a collection. See below |
 | `field.list` | A list of items, each with the same fields. An item can’t hold another list |
 | `field.sections` | Parts of the page that people add and put in order. See [Sections](#sections) |
@@ -523,7 +588,7 @@ export const people = defineCollection({
 ```
 
 - **What someone writes in the admin wins** over `seo`, and `seo` wins over the page’s own words.
-- **A page with no fields** has no form, so its code says everything: `seo: { title, description, picture, hidden }`.
+- **`seo: { title, description, picture, hidden }`** says it for a page once and for all. `hidden` is what the box in the admin starts with.
 - **What a page is** goes in too, as [schema.org](https://schema.org) data, so search engines can show more than a link. An entry that’s a post, an article, a story, news or a guide is an `Article` with its dates. Every page but the home page says where it is in the website, and the home page says whose website it is. For anything else, only your code knows:
 
 ```tsx
@@ -534,7 +599,7 @@ seo: (content) => ({ structured: { '@type': 'Event', name: content.title, startD
 - **`picture` in `defineSite`** is for pages that have none.
 - **Your layout’s own tags stay.** If it already has a description or a canonical, Wiblet doesn’t add another.
 
-Every page and collection with fields gets four more for this. Their names start with `seo_`, so yours can’t. Names that start with `nest_` are Wiblet’s too. Your component never sees them.
+Every page and collection gets four more fields for this. Their names start with `seo_`, so yours can’t. Names that start with `nest_`, and `page_title` and `page_address`, are Wiblet’s too. Your component never sees them.
 
 ## Let other programs read it
 
