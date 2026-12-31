@@ -143,12 +143,13 @@ The quickest way is to ask an agent that’s [connected](connecting-an-agent.md)
 
 > Build a dashboard in Wiblet that shows how our website is doing.
 
-It appears under **Dashboards**, and you see each change as the agent makes it. To do it yourself, press **New dashboard**, then **Change** and **Add something**.
+It appears under **Dashboards**, and you see each change as the agent makes it. To do it yourself, pick one of the three to start with, or press **New dashboard**. Then **Change** shows what you can add. Press a part to give it another title, make it a table or bars, move it or take it off.
 
 - **It’s always up to date.** A dashboard only says where each thing comes from. What it shows is looked up when you open it, and again every minute.
+- **Each title leads to where its numbers are from,** such as **Forms**. A chart can also be read as a table.
 - **It changes nothing.** It only shows things, so nobody can break the website with one.
-- **Going back:** under **Change**, **What it was before** has the last 30 changes. A dashboard that’s deleted stays in the list under **Deleted**.
-- **Private or shared:** everyone who can open the admin sees a dashboard, unless whoever made it presses **Make it private**. Then only they and their agents do. Once it’s shown to everyone again, nobody can go back to what was on it while it was private.
+- **Going back:** under **Change**, **Before** has the last 30 changes. A dashboard that’s deleted stays in the list under **Deleted**.
+- **Private or shared:** everyone who can open the admin sees a dashboard, unless whoever made it ticks **Only I see it** under **Change**, **Settings**. Then only they and their agents do. Once it’s shown to everyone again, nobody can go back to what was on it while it was private.
 
 ## Add a post
 
