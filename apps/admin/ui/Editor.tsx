@@ -152,7 +152,7 @@ export function Editor({ id, field, go, me, find, plugins = [] }: { id: string; 
   }
 
   const toFix = (panel: Panel) => problems.filter((one) => !isNest(one.field) && panelOf(page.fields, one.field) === panel).length
-  const tabs: [Panel, string, number][] = [...(page.inCode || page.part ? [] : [['content', 'Content', toFix('content')] satisfies [Panel, string, number]]), ['settings', 'Settings', toFix('settings')], ['search', 'Search', toFix('search') + (page.part ? 0 : seo?.advice.length ?? 0)], ['history', 'History', 0]]
+  const tabs: [Panel, string, number][] = [...(page.inCode || page.part ? [] : [['content', 'Content', toFix('content')] satisfies [Panel, string, number]]), ['settings', page.plugin ? 'Words' : 'Settings', toFix('settings')], ...(page.plugin ? [] : [['search', 'Search', toFix('search') + (page.part ? 0 : seo?.advice.length ?? 0)] satisfies [Panel, string, number]]), ['history', 'History', 0]]
   const open = panel ?? tabs[0]![0]
   /** Where it is in its collection isn't in the form. */
   const place = problems.find((one) => isNest(one.field))
@@ -216,7 +216,7 @@ export function Editor({ id, field, go, me, find, plugins = [] }: { id: string; 
   )
 }
 
-const Back = ({ page }: { page: Answer<'get_page'> }) => page.id === SITE ? null : page.part ? <a className="tool" href={`/collections/${page.id.slice(1)}`} aria-label="Back to the list" title="Back to the list"><Icon name="back" /></a> : <a className="tool" href={pagePath(page.id)} aria-label={`Back to ${page.title}`} title={`Back to ${page.title}`}><Icon name="back" /></a>
+const Back = ({ page }: { page: Answer<'get_page'> }) => page.id === SITE ? null : page.plugin ? <a className="tool" href={`/plugins/${page.plugin.name}${page.plugin.page?.to ? `/${page.plugin.page.to}` : ''}?${new URLSearchParams(page.plugin.page?.open)}`} aria-label={`Back to the ${page.plugin.what}`} title={`Back to the ${page.plugin.what}`}><Icon name="back" /></a> : page.part ? <a className="tool" href={`/collections/${page.id.slice(1)}`} aria-label="Back to the list" title="Back to the list"><Icon name="back" /></a> : <a className="tool" href={pagePath(page.id)} aria-label={`Back to ${page.title}`} title={`Back to ${page.title}`}><Icon name="back" /></a>
 
 /** Who else has the page open. */
 function Who({ others }: { others: Other[] }) {

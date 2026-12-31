@@ -5,6 +5,7 @@ import { call, type Answer, type ApiError } from './api.ts'
 import { ago, Art, exactly, Icon, Notice, useRepeating } from './parts.tsx'
 import { Picture } from './Picture.tsx'
 import { Table } from './Table.tsx'
+import { editPath } from './PagesTable.tsx'
 
 const isTime = (text: string) => /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(text)
 const said = (text: string, short = false) => (isTime(text) ? <time dateTime={text} title={exactly(text)}>{short ? ago(text) : exactly(text)}</time> : text)
@@ -33,7 +34,7 @@ export function PluginScreen({ plugin, page, at }: { plugin: Described; page: st
   return (
     <div className="list-screen">
       {head?.back && <p className="crumb"><Leading {...lead(head.back)}>{head.back.label}</Leading> <span aria-hidden="true">/</span> <span>{title}</span></p>}
-      <header><h1>{title}</h1>{head && (head.acts || head.out) && <div className="actions">{head.out?.map((one) => <Away key={one.label} out={one} />)}{head.acts?.map((one) => <Doing key={one.label} act={one} use={use} busy={busy} />)}</div>}</header>
+      <header><h1>{title}</h1>{head && (head.acts || head.out || head.edit) && <div className="actions">{head.edit && <a className="button" href={editPath(head.edit.page)}>{head.edit.label}</a>}{head.out?.map((one) => <Away key={one.label} out={one} />)}{head.acts?.map((one) => <Doing key={one.label} act={one} use={use} busy={busy} />)}</div>}</header>
       {head?.tabs && <nav className="views" aria-label={title}>{head.tabs.map((one) => <Leading key={one.label} current={!!one.current} {...lead(one)}>{one.label}{one.note && <span className="many">{one.note}</span>}</Leading>)}</nav>}
       <div className={box < 0 ? 'inside-tab plugin' : 'inside-tab plugin above'}>
         <Setup plugin={plugin} />

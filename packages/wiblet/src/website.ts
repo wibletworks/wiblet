@@ -306,7 +306,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     // It's for code that's about to go live. Nobody sees it before that, and the new code is only let in if it can draw it.
     if (!place && action === 'publish' && body.early) {
       const { version, publishedAt, by, slug } = body
-      if (!/^_?[a-z][\w-]{0,80}(\/[a-z0-9-]{1,80})?$/i.test(id) || !version || !publishedAt || !by) return send(response, 422, { message: 'A release needs a page, a version, a time and who published it.' })
+      if (!/^_?[a-z][\w-]{0,80}(\.[\w-]{1,80})?(\/[a-z0-9-]{1,80})?$/i.test(id) || !version || !publishedAt || !by) return send(response, 422, { message: 'A release needs a page, a version, a time and who published it.' })
       keep({ ...published, [id]: { version, publishedAt, by, content, ...(slug && { slug }), firstPublishedAt: publishedAt } })
       return send(response, 200, { version })
     }
@@ -342,11 +342,12 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     }
     // Drawing comes first, so content that breaks the page's code never goes live.
     let html: string
+    const visit = { origin: originFor(site, request), at: Date.now() }
     try {
       // In a nested collection the page shows where it is, so that goes by what this says.
       const beside = place.nested ? around : published
-      html = part ? !shows ? '' : action === 'preview' ? drawWithFields(part.fields, (change) => draw(site, shows.place, shows.content, around, undefined, { origin: originFor(site, request) }, change)) : tryOut(site, shows.place, shows.content, around)
-        : action === 'preview' ? drawWithFields(place.fields, (change) => draw(site, place, content, beside, change, { origin: originFor(site, request) })) : tryOut(site, place, content, beside)
+      html = part ? !shows ? '' : action === 'preview' ? drawWithFields(part.fields, (change) => draw(site, shows.place, shows.content, around, undefined, visit, { part: id, change })) : tryOut(site, shows.place, shows.content, around)
+        : action === 'preview' ? drawWithFields(place.fields, (change) => draw(site, place, content, beside, change, visit)) : tryOut(site, place, content, beside)
     } catch (error) {
       return send(response, 422, { message: `The page’s code failed with this content: ${said(error)}`, ...(unset.size && { unset: [...unset] }) })
     }
@@ -383,6 +384,8 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     database, env, mode: test ? 'test' : dev ? 'local' : 'live',
     address: (site) => address ?? site.address,
     name: (site) => settled(site, seen).name,
+    // On someone's own computer, forms go by the drafts that they see.
+    words: (site, part) => settled(site, dev ? withSettings(site, seen) : seen).said.words(part),
     pages: (site, hiddenToo) => (hiddenToo ? visiblePlaces(site, false, seen) : openPages(site, seen)).map((one) => ({ id: one.id, path: one.path, title: one.title(seen[one.id]?.content ?? one.start) })),
     content: (site) => visiblePlaces(site, false, seen).map((place) => { const release = seen[place.id]; const content = release?.content ?? place.start; return { id: place.id, path: place.path, title: place.title(content), content, ...(release && { publishedAt: release.publishedAt }) } }),
     // Drawing a page for a plugin goes the same way as for any visitor.
@@ -465,7 +468,7 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
     if (lead?.to) return void response.writeHead(301, { location: inHeader(url.search && !/[?#]/.test(lead.to) ? lead.to + url.search : lead.to), 'cache-control': 'no-cache' }).end()
     if (!visible && !early && !lead && !dev && request.method === 'GET') addresses.notFound(path, linkedFrom(request))
     const [what, content] = visible || early ? [place, draft ?? release?.content ?? {}] : [missing, {}]
-    const visit = { origin: what.id ? origin : undefined, query: url.search, ...(state && { state }) }
+    const visit = { origin: what.id ? origin : undefined, query: url.search, at: Date.now(), ...(state && { state }) }
     const drawn = dev && !asVisitors ? drawWithFields(what.fields, (change) => draw(site, what, content, seen, change, visit)) : draw(site, what, content, seen, undefined, visit)
     const finished = plugins.finish(given, drawn, { path, title: what.title(content) })
     const html = test ? withLabel(finished, what !== place ? 'Draft website' : !published[what.id] && !isWrittenInCode(what) ? 'Draft website: this page isn’t live yet' : drafts[what.id] ? 'Draft website: this page has changes that aren’t live' : 'Draft website') : finished

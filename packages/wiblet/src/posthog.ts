@@ -1,6 +1,6 @@
 // The PostHog plugin. It counts visits with PostHog's own script, and shows the numbers in the admin. Unless the code says otherwise it uses no cookies, and collects only which pages people open.
 import { createElement as h, Fragment } from 'react'
-import { definePlugin, type Block, type Cell, type Plugin, type PluginContext } from './index.ts'
+import { definePlugin, field, useWords, wordsId, type Block, type Cell, type Plugin, type PluginContext } from './index.ts'
 
 export interface PostHogOptions {
   /** Where the PostHog project is: its cloud in the EU or the US, or the address of one that you run yourself. */
@@ -10,7 +10,7 @@ export interface PostHogOptions {
    * 'ask' asks each visitor first. Whoever says no is counted without cookies.
    */
   cookies?: 'never' | 'ask'
-  /** What the question says, for cookies: 'ask'. */
+  /** What the question starts as, for cookies: 'ask'. People change it in the admin. */
   question?: { words: string; yes: string; no: string }
   /** Also collects what people click, with the words on it. */
   clicks?: boolean
@@ -126,6 +126,10 @@ export function posthog({ region, cookies = 'never', question = QUESTION, clicks
     { label: 'Cookies', value: cookies === 'ask' ? 'Only for the ones who say yes' : 'None' },
   ] }
 
+  const asks = cookies === 'ask'
+  /** The question, at the foot of the page. It stays hidden until the script in the head shows it. */
+  const box = (says: { words?: string; yes?: string; no?: string }, hidden = true) => h(Fragment, null, h('style', null, STYLE), h('div', { id: 'posthog-ask', role: 'region', 'aria-label': 'Cookies', hidden }, h('p', null, says.words), h('button', { type: 'button', 'data-answer': 'yes' }, says.yes), h('button', { type: 'button', 'data-answer': 'no' }, says.no)))
+
   return definePlugin({
     name: 'posthog',
     title: 'Visitors',
@@ -135,19 +139,26 @@ export function posthog({ region, cookies = 'never', question = QUESTION, clicks
       POSTHOG_PERSONAL_KEY: { title: 'Personal API key', label: 'a personal API key that can read queries, to show the numbers here', find: 'In PostHog, in your own settings, under Personal API keys. Only let it read queries, and only for this project.', ...at('user-api-keys'), optional: true, onlyLive: true },
       POSTHOG_PROJECT_ID: { title: 'Project number', label: 'the project’s number, to show the numbers here', find: 'In PostHog, in the project’s settings, under General.', ...at('project'), plain: true, optional: true, onlyLive: true },
     },
-    everyPage({ settings, mode }) {
+    ...(asks && { words: { question: {
+      what: 'question', title: 'About cookies', start: question,
+      fields: {
+        words: field.longText({ label: 'What it asks', help: 'Say what you collect, and that people are counted without cookies if they say no.' }),
+        yes: field.text({ label: 'Button for yes', max: 60 }), no: field.text({ label: 'Button for no', max: 60 }),
+      },
+      alone: () => box(useWords('posthog', 'question'), false),
+    } } }),
+    everyPage({ settings, mode, words }) {
       // Only real visits to the live website count.
       if (mode !== 'live' || !settings.POSTHOG_PROJECT_KEY) return {}
-      const asks = cookies === 'ask'
       return {
         head: h('script', { dangerouslySetInnerHTML: { __html: browser(settings.POSTHOG_PROJECT_KEY, config, `${files}/static/array.js`, asks) } }),
-        ...(asks && { end: h(Fragment, null, h('style', null, STYLE), h('div', { id: 'posthog-ask', role: 'region', 'aria-label': 'Cookies', hidden: true }, h('p', null, question.words), h('button', { type: 'button', 'data-answer': 'yes' }, question.yes), h('button', { type: 'button', 'data-answer': 'no' }, question.no))) }),
+        ...(asks && { end: box(words('question')) }),
       }
     },
     screens: {
       async menu(context) {
         const project = context.settings.POSTHOG_PROJECT_ID
-        const head: Block = { kind: 'head', title: 'Visitors', ...(project && app.startsWith('https://') && { out: [{ label: 'Open PostHog', href: `${app}/project/${encodeURIComponent(project)}` }] }) }
+        const head: Block = { kind: 'head', title: 'Visitors', ...(asks && { edit: { label: 'Change the cookie question', page: wordsId('posthog', 'question') } }), ...(project && app.startsWith('https://') && { out: [{ label: 'Open PostHog', href: `${app}/project/${encodeURIComponent(project)}` }] }) }
         const what: Block[] = [{ kind: 'heading', text: 'What it collects' }, about]
         if (!canRead(context)) return [head, ...(context.settings.POSTHOG_PROJECT_KEY ? [{ kind: 'notice' as const, title: 'The numbers are only in PostHog for now', text: 'Visits are being counted. To see them here too, it needs a personal API key and the project’s number.', secrets: true as const }] : []), ...what]
         const { views, visitors, days, pages, from, forms } = await numbers(context)

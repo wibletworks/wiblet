@@ -1,7 +1,7 @@
 // What a website's code imports: fields, pages, collections and the site itself.
 import { createContext, createElement, useContext, type ComponentType, type ReactNode } from 'react'
 import { API_KEY, checkApi, type ApiAccess } from './api-rules.ts'
-import { checkPlugins, type Plugin, type PluginDescription, type SettingDescription, type Settings } from './plugins.ts'
+import { checkPlugins, wordsId, type Plugin, type PluginDescription, type SettingDescription, type Settings, type Target } from './plugins.ts'
 
 export type { ApiAccess } from './api-rules.ts'
 export * from './plugins.ts'
@@ -84,7 +84,7 @@ export interface StartPicture { src: string; alt: string; width?: number; height
 type StartValue<F> = F extends SectionsField<infer S> ? { [K in keyof S]: { section: K } & Partial<StartOf<S[K]['fields']>> }[keyof S][] : F extends ListField<infer I> ? StartOf<I>[] : F extends RichTextField ? string : F extends MediaField ? StartPicture : F extends DateField ? `${number}-${number}-${number}` : NonNullable<ValueOf<F>>
 /** Fields that can start with nothing. */
 type CanWait = MediaField | DateField | NumberField | ChoiceField
-type StartOf<F> = { [K in keyof F as F[K] extends CanWait ? never : K]: StartValue<F[K]> } & { [K in keyof F as F[K] extends CanWait ? K : never]?: StartValue<F[K]> }
+export type StartOf<F> = { [K in keyof F as F[K] extends CanWait ? never : K]: StartValue<F[K]> } & { [K in keyof F as F[K] extends CanWait ? K : never]?: StartValue<F[K]> }
 export type Content = Record<string, unknown>
 
 /** Every picture from the library that the website's code uses. The admin sends these to the website. */
@@ -336,7 +336,7 @@ export function useShared<F extends Fields>(shared: Shared<F>): ContentOf<F> {
 
 export interface LayoutProps { title: string; path: string; /** What people call the website now. */ site: { name: string }; children: ReactNode }
 /** What's set about the whole website or a collection, as the admin gets it. */
-export interface Part { title: string; path: string; fields: Fields; start: Content }
+export interface Part { title: string; path: string; fields: Fields; start: Content; /** It's a part of a plugin, such as a form. */ plugin?: { name: string; words: string; what: string; called?: string; page?: Target } }
 export interface Site {
   /** What it starts as. People can change it in the admin, and the layout gets what it is now as site.name. */
   name: string
@@ -469,6 +469,10 @@ export function defineSite(site: Site): Site {
   const collections = Object.values(site.collections ?? {})
   for (const outer of collections) for (const inner of collections) if (outer.nested === true && inner.path.startsWith(`${outer.path}/`)) throw new Error(`The path of collection "${inner.id}" can’t be inside ${outer.path}, because collection "${outer.id}" is nested and may have an entry there`)
   checkPlugins(site)
+  for (const { name, words = {} } of site.plugins ?? []) for (const [one, { what, title, called, fields, start, page }] of Object.entries(words)) {
+    const own = Object.fromEntries(Object.entries<Field>(fields).map(([field, about]) => [field, { ...about, start: fit(about, start[field]) }]))
+    site.parts[wordsId(name, one)] = { ...partFrom(title, '/', own), plugin: { name, words: one, what, ...(called && { called }), ...(page && { page }) } }
+  }
   checkApi(site)
   // It's only for what needs a key. What anyone may ask for needs none.
   if (Object.values(site.api ?? {}).includes('key')) site.settings = { ...site.settings, [API_KEY]: { title: 'Website API key', label: 'a long key that you make up, for programs that use this website’s API', find: 'Make one up, of 24 letters or more, and give the same one to the program.', optional: true } }
@@ -529,6 +533,6 @@ export const describeSite = (site: Site): SiteDescription => ({
   name: site.name,
   pages: Object.entries(site.pages).map(([id, { title, path, fields, start, source }]) => ({ id, title, path, fields: described(fields), start, ...(source && { source }) })),
   collections: Object.values(site.collections ?? {}).map(({ id, title, item, path, titledBy, nested, fields, start }) => ({ id, title, item, path, titledBy, ...(nested && { nested }), fields: described(fields), start })),
-  parts: Object.entries(site.parts ?? {}).map(([id, { title, path, fields, start }]) => ({ id, title, path, fields: described(fields), start })),
+  parts: Object.entries(site.parts ?? {}).map(([id, { title, path, fields, start, plugin }]) => ({ id, title, path, fields: described(fields), start, ...(plugin && { plugin }) })),
   ...(inCode.size && { media: mediaInCode() }),
 })
