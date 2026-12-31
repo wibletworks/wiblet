@@ -60,14 +60,14 @@ export function posthog({ region, cookies = 'never', question = QUESTION, clicks
     disable_surveys: true, disable_web_experiments: true, mask_personal_data_properties: true,
   }
 
-  /** By question, for ten minutes, so opening the admin doesn't ask PostHog the same thing again and again. */
+  /** By question, for ten minutes, so opening the admin doesn't ask PostHog the same thing again and again. PostHog keeps answers for much longer by itself, so it's told to look again. */
   const asked = new Map<string, { at: number; rows: Promise<Row[]> }>()
   function ask({ settings }: PluginContext, query: string, values: Record<string, string> = {}) {
     const name = JSON.stringify([query, values])
     const known = asked.get(name)
     if (known && Date.now() - known.at < 10 * 60_000) return known.rows
     const rows = (async () => {
-      const response = await fetch(`${app}/api/projects/${encodeURIComponent(settings.POSTHOG_PROJECT_ID!)}/query/`, { method: 'POST', headers: { authorization: `Bearer ${settings.POSTHOG_PERSONAL_KEY}`, 'content-type': 'application/json' }, body: JSON.stringify({ name: 'wiblet', query: { kind: 'HogQLQuery', query, values } }), signal: AbortSignal.timeout(40_000) }).catch(() => undefined)
+      const response = await fetch(`${app}/api/projects/${encodeURIComponent(settings.POSTHOG_PROJECT_ID!)}/query/`, { method: 'POST', headers: { authorization: `Bearer ${settings.POSTHOG_PERSONAL_KEY}`, 'content-type': 'application/json' }, body: JSON.stringify({ name: 'wiblet', refresh: 'force_blocking', query: { kind: 'HogQLQuery', query, values } }), signal: AbortSignal.timeout(40_000) }).catch(() => undefined)
       if (!response) throw new Error('PostHog didn’t answer.')
       if (response.status === 401 || response.status === 403) throw new Error('PostHog didn’t take the key in POSTHOG_PERSONAL_KEY. It needs the permission to read queries, for the project in POSTHOG_PROJECT_ID.')
       if (response.status === 429) throw new Error('PostHog has been asked too much for now. Try again in a while.')

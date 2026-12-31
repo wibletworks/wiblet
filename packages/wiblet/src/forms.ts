@@ -622,7 +622,7 @@ export function forms({ forms: all, keepDays, api }: { /** Each form under its n
           const tries = recently(`tried ${form.id}`)
           if (tries.length > TRIES_PER_MINUTE) return back(BUSY, 429)
           lately.set(`tried ${form.id}`, tries)
-          if (await captcha.check(context, given.get('cf-turnstile-response')) === 'unproven') return back('We couldn’t tell that a person is sending this. What you wrote is still here. Wait for the check above the button, then send it again.', 422)
+          if (await captcha.check(context, given.get('cf-turnstile-response')) === 'unproven') return back('We couldn’t tell that a person is sending this. What you wrote is still here. Finish the check above the button, then send it again.', 422)
         }
         // Spam is counted by itself, so a flood of it doesn't keep people out.
         const counted = `${spam ? 'spam ' : ''}${form.id}`
