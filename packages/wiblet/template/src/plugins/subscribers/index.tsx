@@ -1,5 +1,5 @@
 // An example plugin: visitors leave their email address, and the admin keeps the list.
-import { definePlugin, useVisit, type PluginContext } from 'wiblet'
+import { definePlugin, defineWords, field, useVisit, useWords, type PluginContext } from 'wiblet'
 
 interface Subscriber { id: number; email: string; page: string; at: Date }
 
@@ -11,11 +11,23 @@ const list = ({ database }: PluginContext) => ({
   remove: async (id: number) => (await database`DELETE FROM subscribers WHERE id = ${id} RETURNING id`).length > 0,
 })
 
+/** What visitors read. People change it in the admin, and this is only what it says until they do. */
+const signUp = defineWords({
+  what: 'form', title: 'Subscribe',
+  fields: {
+    ask: field.text({ label: 'What it asks for' }),
+    button: field.text({ label: 'Button' }),
+    thanks: field.text({ label: 'What people read once they’re on the list' }),
+  },
+  start: { ask: 'Your email address', button: 'Subscribe', thanks: 'You’re on the list. Thank you.' },
+})
+
 export const subscribers = () => definePlugin({
   // It ties the plugin to its table and its addresses, so keep it.
   name: 'subscribers',
   title: 'Subscribers',
   about: 'Keeps the email addresses of people who want to hear from you',
+  words: { 'sign-up': signUp },
   // An owner fills this in, in the admin. It never goes in the code.
   settings: { SUBSCRIBERS_HOOK: { title: 'Webhook', label: 'an address that hears about each new subscriber', find: 'Slack calls it an incoming webhook. Whoever has it can post there, so it’s a secret.', optional: true, onlyLive: true } },
   // Never change one that’s been live. Add the next change to the end.
@@ -48,6 +60,7 @@ export const subscribers = () => definePlugin({
     async menu(context) {
       const [count, newest] = [await list(context).count(), await list(context).newest(200)]
       return [
+        { kind: 'head', title: 'Subscribers', edit: { label: 'Change the words', page: '_subscribers.sign-up' } },
         { kind: 'numbers', items: [{ label: 'Subscribers', value: String(count) }] },
         { kind: 'acts', items: count ? [{ label: 'Download a spreadsheet', tool: 'download' }] : [] },
         {
@@ -100,13 +113,14 @@ interface Shown { joined?: true; problem?: string; /** What they wrote, so they 
 /** The form. It goes on any page, and works without JavaScript. */
 export function Subscribe() {
   const { path, state, addressOf } = useVisit<Shown>('subscribers')
-  if (state?.joined) return <p id="subscribe" role="status">You’re on the list. Thank you.</p>
+  const { ask, button, thanks } = useWords('subscribers', 'sign-up', signUp)
+  if (state?.joined) return <p id="subscribe" role="status">{thanks}</p>
   return (
     <form id="subscribe" method="post" action={`${addressOf('join')}#subscribe`}>
       <input type="hidden" name="page" value={path} />
-      <label htmlFor="subscribe-email">Your email address</label>
+      <label htmlFor="subscribe-email">{ask}</label>
       <input id="subscribe-email" type="email" name="email" autoComplete="email" defaultValue={state?.email} required />
-      <button>Subscribe</button>
+      <button>{button}</button>
       {state?.problem && <p role="alert">{state.problem}</p>}
     </form>
   )

@@ -9,7 +9,7 @@ It’s built with Wiblet: React pages, whose words and pictures people edit in W
 | Design, layout, and which fields and options a page has | What they say |
 | What every page has, in `shared` in `src/layout.tsx` | The menu, the words in the footer, the website’s name and its icon |
 | The template of a collection | Its entries |
-| What a form asks | What visitors sent |
+| Which questions a form has | How they’re worded, and what visitors sent |
 | Which keys and settings there are | Their values |
 
 - To change the words, the name or the address of a page that exists, or the menu, change it in the admin or over MCP. In the code, `start`, `title` and `path` are only what it says until someone does.

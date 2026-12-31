@@ -1,6 +1,6 @@
 // The Forms plugin. Forms are written in the website's code, and work without JavaScript. What visitors send is kept beside the website, and the admin asks for it.
 import { createElement as h, type ComponentProps, type ReactNode } from 'react'
-import { definePlugin, sendsEmail, useVisit, type Block, type Cell, type Params, type Plugin, type PluginContext, type Screen } from './index.ts'
+import { definePlugin, field, sendsEmail, useVisit, useWords, wordsId, type Block, type Cell, type Content, type Fields, type Params, type Plugin, type PluginContext, type Screen } from './index.ts'
 
 interface Common { label: string; help?: string; optional?: true }
 export type FormField =
@@ -8,8 +8,9 @@ export type FormField =
   | Common & { kind: 'choice'; options: string[] }
   | Common & { kind: 'tick' }
 
+/** People change the title, the button, the thanks, and each question's label, help and choices in the admin. Here they're what each one starts as. */
 export interface FormOptions<Names extends string = string> {
-  /** What the admin calls it. */
+  /** What the admin and its emails call it. */
   title: string
   fields: Record<Names, FormField>
   button?: string
@@ -33,16 +34,47 @@ const drawnOn = new WeakMap<FormDefinition<any>, Set<string>>()
 /** The forms on the page that's being drawn. */
 let drawing = { path: '', forms: new Set<FormDefinition<any>>() }
 const THANKS = 'Thank you. We have it.'
+
+/** What people can write about a form in the admin. Which questions there are, and what kind each is, stays in the code. */
+function wordsOf({ title, fields, button = 'Send', thanks = THANKS }: FormOptions): { fields: Fields; start: Content } {
+  const asks = Object.entries(fields).map(([name, one]) => ({ name, one, called: one.label.length > 40 ? `${one.label.slice(0, 39).trimEnd()}…` : one.label }))
+  return {
+    fields: {
+      title: field.text({ label: 'Name of the form', help: 'For this admin and the emails about answers. Visitors don’t see it.', max: 80 }),
+      ...Object.fromEntries(asks.flatMap(({ name, one, called }) => [
+        [`ask_${name}`, field.text({ label: `Question “${called}”`, max: 300 })],
+        [`help_${name}`, field.text({ label: `Help with “${called}”`, max: 300, optional: true })],
+        ...(one.kind === 'choice' ? [[`choices_${name}`, field.list({ label: `Choices for “${called}”`, help: 'Answers from before keep the words that they were sent with.', item: 'choice', fields: { choice: field.text({ label: 'Choice', max: MOST.text }) } })] as const] : []),
+      ])),
+      button: field.text({ label: 'Button', max: 60 }),
+      thanks: field.longText({ label: 'What people read once they’ve sent it' }),
+    },
+    start: {
+      title, button, thanks,
+      ...Object.fromEntries(asks.flatMap(({ name, one }): [string, unknown][] => [[`ask_${name}`, one.label], [`help_${name}`, one.help ?? ''], ...(one.kind === 'choice' ? [[`choices_${name}`, one.options.map((choice) => ({ choice }))] as [string, unknown]] : [])])),
+    },
+  }
+}
+/** The form with what people wrote in place of what its code says. */
+const written = <Names extends string>(form: FormDefinition<Names>, says: Content): FormDefinition<Names> => ({
+  ...form, title: says.title as string, button: says.button as string, thanks: says.thanks as string,
+  fields: Object.fromEntries((Object.entries(form.fields) as [Names, FormField][]).map(([name, { help: _, ...one }]) => [name, { ...one, label: says[`ask_${name}`] as string, ...(says[`help_${name}`] ? { help: says[`help_${name}`] as string } : {}), ...(one.kind === 'choice' && { options: (says[`choices_${name}`] as { choice: string }[]).map(({ choice }) => choice) }) }])) as Record<Names, FormField>,
+})
 /** Everything a form needs, for drawing it your own way. <Form> uses this too. */
 export function useForm<Names extends string>(form: FormDefinition<Names>) {
-  const { path, query, state, addressOf } = useVisit<FormState>('forms')
+  const { path, query, state, at: now, addressOf } = useVisit<FormState>('forms')
   if (!form.id) throw new Error(`The form “${form.title}” isn’t in the website’s plugins yet. Add it with plugins: [forms({ forms: { … } })] in src/site.tsx`)
   if (drawing.path !== path) drawing = { path, forms: new Set() }
   drawing.forms.add(form)
+  const { fields, button = '', thanks = '' } = written(form, useWords('forms', form.id))
   const mine = state?.form === form.id ? state : undefined
   const at = `form-${form.id}`
   const away: ComponentProps<'div'>['style'] = { position: 'absolute', left: -9999, width: 1, height: 1, overflow: 'hidden' }
   return {
+    /** What the button says. */
+    button,
+    /** What someone reads once they've sent it. */
+    thanks,
     /** Whether this visitor has just sent it. */
     sent: !mine && query.get('sent') === form.id,
     /** What's wrong with all of it, if anything is. */
@@ -50,10 +82,10 @@ export function useForm<Names extends string>(form: FormDefinition<Names>) {
     form: { id: at, method: 'post', action: `${addressOf('send')}#${at}` } as const,
     /** Has to be inside the form. */
     hidden: h('div', { style: away, 'aria-hidden': true },
-      h('input', { type: 'hidden', name: '_form', value: form.id }), h('input', { type: 'hidden', name: '_page', value: path }), h('input', { type: 'hidden', name: '_at', value: Date.now() }),
+      h('input', { type: 'hidden', name: '_form', value: form.id }), h('input', { type: 'hidden', name: '_page', value: path }), h('input', { type: 'hidden', name: '_at', value: now }),
       h('label', null, 'Leave this empty', h('input', { name: '_more', tabIndex: -1, autoComplete: 'off' }))) as ReactNode,
     field(name: Names) {
-      const field = form.fields[name]
+      const field = fields[name]
       const [id, problem, value] = [`${at}-${name}`, mine?.problems[name], mine?.values[name]]
       const input = { id, name, required: !field.optional, ...((problem || field.help) && { 'aria-describedby': [field.help && `${id}-help`, problem && `${id}-problem`].filter(Boolean).join(' ') }), ...(problem && { 'aria-invalid': true }) }
       const typed = field.kind === 'choice' || field.kind === 'tick' ? {} : { maxLength: field.max ?? MOST[field.kind], ...(field.kind !== 'longText' && { type: { text: 'text', email: 'email', phone: 'tel' }[field.kind] }), autoComplete: field.autoComplete ?? { text: undefined, email: 'email', phone: 'tel', longText: undefined }[field.kind] }
@@ -64,8 +96,8 @@ export function useForm<Names extends string>(form: FormDefinition<Names>) {
 
 /** The form, with plain elements for the website's CSS to style. */
 export function Form<Names extends string>({ form, className }: { form: FormDefinition<Names>; className?: string }) {
-  const { sent, trouble, form: about, hidden, field } = useForm(form)
-  if (sent) return h('div', { id: about.id, className, role: 'status', 'data-form': 'sent' }, h('p', null, form.thanks ?? THANKS))
+  const { sent, trouble, button, thanks, form: about, hidden, field } = useForm(form)
+  if (sent) return h('div', { id: about.id, className, role: 'status', 'data-form': 'sent' }, h('p', null, thanks))
   return h('form', { ...about, className, 'data-form': form.id },
     trouble && h('p', { role: 'alert', 'data-form-trouble': true }, trouble),
     (Object.keys(form.fields) as Names[]).map((name) => {
@@ -77,7 +109,7 @@ export function Form<Names extends string>({ form, className }: { form: FormDefi
       return h('div', { key: name, 'data-field': one.kind }, one.kind === 'tick' ? [h('span', { key: 1 }, input), h('span', { key: 2 }, ' ', label)] : [h('span', { key: 1 }, label), one.help && h('p', { key: 2, id: `${one.id}-help` }, one.help), h('span', { key: 3 }, input)],
         one.kind === 'tick' && one.help && h('p', { id: `${one.id}-help` }, one.help), one.problem && h('p', { id: `${one.id}-problem`, 'data-problem': true }, one.problem))
     }),
-    hidden, h('button', { type: 'submit' }, form.button ?? 'Send'))
+    hidden, h('button', { type: 'submit' }, button))
 }
 
 interface Answer { id: string; form: string; page: string; at: string; values: Record<string, string>; spam: boolean; /** How telling someone about it went. */ email?: string }
@@ -187,11 +219,14 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
     taken.set(form, id)
     form.id = id
   }
-  const titles = Object.values(all).map(({ title }) => title.trim().toLowerCase())
+  /** Every form, with what people wrote in the admin in place of what the code says. */
+  const everyForm = (context: PluginContext) => Object.values(all).map((form) => written(form as FormDefinition, context.words(form.id)))
   /** What it's called beside the others. Two with the same title have their names from the code too. */
-  const called = ({ id, title }: FormDefinition) => (titles.filter((one) => one === title.trim().toLowerCase()).length > 1 ? `${title} (${id})` : title)
+  const called = (context: PluginContext, { id, title }: FormDefinition) => (everyForm(context).filter((one) => one.title.trim().toLowerCase() === title.trim().toLowerCase()).length > 1 ? `${title} (${id})` : title)
+  /** The addresses that a form was on when they were last drawn. */
+  const pathsWith = (id: string) => (isHere(id) ? drawnOn.get(all[id]!) : undefined)
   const isHere = (id: string) => Object.hasOwn(all, id)
-  const find = (id: unknown) => { const form = typeof id === 'string' && isHere(id) ? all[id]! : undefined; if (!form) throw new Error(`There’s no form called "${String(id)}". The forms are: ${Object.keys(all).join(', ')}.`); return form as FormDefinition }
+  const find = (context: PluginContext, id: unknown) => { const form = typeof id === 'string' && isHere(id) ? all[id]! as FormDefinition : undefined; if (!form) throw new Error(`There’s no form called "${String(id)}". The forms are: ${Object.keys(all).join(', ')}.`); return written(form, context.words(form.id)) }
   /** The forms with answers that the website's code doesn't have any more. */
   const removed = async (context: PluginContext) => (await answersIn(context).forms()).filter((id) => !isHere(id))
   /** What a form that was taken out of the code asked, as far as its answers say. */
@@ -205,9 +240,9 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
   }
   /** One in the code, or one that was there and has answers. */
   async function look(context: PluginContext, id: unknown) {
-    if (typeof id !== 'string' || isHere(id)) return find(id)
+    if (typeof id !== 'string' || isHere(id)) return find(context, id)
     const answers = await answersIn(context).list(id, false)
-    return answers.length ? rebuilt(id, answers) : find(id)
+    return answers.length ? rebuilt(id, answers) : find(context, id)
   }
   /** When each form was last sent, to stop a flood. */
   const lately = new Map<string, number[]>()
@@ -224,13 +259,13 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
     if (trouble) return void await answers.note(answer.id, trouble)
     const reply = Object.entries(form.fields).find(([, { kind }]) => kind === 'email')?.[0]
     try {
-      await email!.send({ to, subject: `${called(form)}: a new message`, text: `${inWords(form, answer)}\n\nSent from ${(context.site.address ?? '') + answer.page}`, key: `forms-${answer.id}`, ...(reply && answer.values[reply] && { replyTo: answer.values[reply] }) })
+      await email!.send({ to, subject: `${called(context, form)}: a new message`, text: `${inWords(form, answer)}\n\nSent from ${(context.site.address ?? '') + answer.page}`, key: `forms-${answer.id}`, ...(reply && answer.values[reply] && { replyTo: answer.values[reply] }) })
     } catch (error) { return void await answers.note(answer.id, (error as Error).message) }
     await answers.note(answer.id, EMAILED)
   }
 
   async function change(context: PluginContext, id: string, addresses: string[] | null, by: string) {
-    const form = find(id)
+    const form = find(context, id)
     const { changes: [last] } = await hearing(context, form)
     if (JSON.stringify(last?.addresses ?? null) !== JSON.stringify(addresses)) await context.database`INSERT INTO recipients (form, addresses, changed_by) VALUES (${form.id}, ${addresses && JSON.stringify(addresses)}, ${by})`
     return { form: form.id }
@@ -241,16 +276,18 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
   const lastDays = () => Array.from({ length: 30 }, (_, index) => new Date(Date.now() - (29 - index) * DAY).toISOString().slice(0, 10))
   const FORM_INPUT = { type: 'text', description: `The form’s name: ${Object.entries(all).map(([id, { title }]) => `${id} (${title})`).join(', ')}` } as const
   /** Every form in the website's code, and the ones that were, and how each is doing. Spam isn't counted. */
-  async function overview({ database, site }: PluginContext) {
+  async function overview(context: PluginContext) {
+    const { database, site } = context
     // Where it was sent from is what the visitor's browser said, so only pages that are there count.
     const there = new Set(site.pages({ hidden: true }).map(({ path }) => path))
     const rows = await database<{ form: string; answers: number; lately: number; last: Date; pages: string[] }>`SELECT form, count(*)::int AS answers, (count(*) FILTER (WHERE at >= ${firstDay()}))::int AS lately, max(at) AS last, array_agg(DISTINCT page) AS pages FROM answers WHERE NOT spam GROUP BY form`
     const byDay = new Map((await database<{ form: string; day: string; many: number }>`SELECT form, to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day, count(*)::int AS many FROM answers WHERE NOT spam AND at >= ${firstDay()} GROUP BY form, day`).map(({ form, day, many }) => [`${form} ${day}`, many]))
-    const every = [...Object.values(all).map((form) => ({ form: form.id, title: called(form) })), ...rows.filter(({ form }) => !isHere(form)).map(({ form }) => ({ form, title: readable(form), removed: true as const }))]
+    const every = [...everyForm(context).map((form) => ({ form: form.id, title: called(context, form) })), ...rows.filter(({ form }) => !isHere(form)).map(({ form }) => ({ form, title: readable(form), removed: true as const }))]
     return every.map((about) => { const { form } = about; const one = rows.find((row) => row.form === form); return { ...about, answers: one?.answers ?? 0, last30Days: one?.lately ?? 0, days: lastDays().map((day) => byDay.get(`${form} ${day}`) ?? 0), ...(one && { last: one.last.toISOString() }), pages: one?.pages.filter((path) => there.has(path)) ?? [] } })
   }
   /** How often each choice was made, and how many came each day. */
-  async function results({ database, site }: PluginContext, form: FormDefinition) {
+  async function results(context: PluginContext, form: FormDefinition) {
+    const { database, site } = context
     const [{ all: answers, lately }] = await database<{ all: number; lately: number }>`SELECT count(*)::int AS all, (count(*) FILTER (WHERE at >= ${firstDay()}))::int AS lately FROM answers WHERE form = ${form.id} AND NOT spam` as [{ all: number; lately: number }]
     const byDay = new Map((await database<{ day: string; many: number }>`SELECT to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day, count(*)::int AS many FROM answers WHERE form = ${form.id} AND NOT spam AND at >= ${firstDay()} GROUP BY day`).map(({ day, many }) => [day, many]))
     const picked = await database<{ field: string; value: string; many: number }>`SELECT field, value, count(*)::int AS many FROM answers, jsonb_each_text(answers.answers) AS one(field, value) WHERE form = ${form.id} AND NOT spam AND field = ANY(${Object.entries(form.fields).filter(([, { kind }]) => kind === 'choice' || kind === 'tick').map(([name]) => name)}) GROUP BY field, value ORDER BY many DESC`
@@ -261,7 +298,7 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
       else { const rest = from.find((one) => one.page === ELSEWHERE); if (rest) rest.answers += many; else from.push({ page: ELSEWHERE, answers: many }) }
     }
     return {
-      form: form.id, title: called(form), ...(!isHere(form.id) && { removed: true as const }), answers, last30Days: lately,
+      form: form.id, title: called(context, form), ...(!isHere(form.id) && { removed: true as const }), answers, last30Days: lately,
       days: lastDays().map((day) => ({ day, answers: byDay.get(day) ?? 0 })),
       /** Where it was sent from is what the visitor's browser said, so only pages that are there are named. */
       pages: from,
@@ -277,19 +314,19 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
   }
 
   /** The pages that a form is on. The website draws all of them before anyone sees this. */
-  const shownOn = ({ site }: PluginContext, form: FormDefinition) => site.pages({ hidden: true }).filter(({ path }) => drawnOn.get(form)?.has(path))
+  const shownOn = ({ site }: PluginContext, form: FormDefinition) => site.pages({ hidden: true }).filter(({ path }) => pathsWith(form.id)?.has(path))
   /** Which page an address is, to open it in the admin. */
   const pageAt = ({ site }: PluginContext, path: string): Cell => { const one = site.pages({ hidden: true }).find((one) => one.path === path); return one ? { text: one.title, page: one.id } : path }
   const inAll = (places: { title: string }[]) => (places.length > 2 ? `${places[0]!.title} and ${places.length - 1} more pages` : places.map(({ title }) => title).join(' and '))
   const addressIn = (form: FormDefinition) => Object.entries(form.fields).find(([, { kind }]) => kind === 'email')?.[0]
 
   /** Why nobody hears about these forms, or didn't about some of what came. */
-  async function troubles(context: PluginContext, forms = Object.values(all), /** Leads to the answers. */ linked = true): Promise<Block[]> {
+  async function troubles(context: PluginContext, forms = everyForm(context), /** Leads to the answers. */ linked = true): Promise<Block[]> {
     const own = await hearingAll(context)
     const told = forms.filter((form) => (own.get(form.id) ?? [form.notify ?? []].flat()).length)
     const why = context.use(sendsEmail) ? context.use(sendsEmail)!.trouble() : 'No plugin that sends email is set up.'
     // With many forms, naming each one would hide what matters.
-    const naming = (some: FormDefinition[], type: 'disjunction' | 'conjunction') => (some.length > 3 ? `${some.length} forms` : new Intl.ListFormat('en', { type }).format(some.map((form) => `“${called(form)}”`)))
+    const naming = (some: FormDefinition[], type: 'disjunction' | 'conjunction') => (some.length > 3 ? `${some.length} forms` : new Intl.ListFormat('en', { type }).format(some.map((form) => `“${called(context, form)}”`)))
     if (why) return told.length ? [{ kind: 'notice', title: `Nobody gets an email about ${naming(told, 'disjunction')}`, text: `${why} Every answer is still kept here.`, ...(context.use(sendsEmail) && { secrets: true }) }] : []
     const unsent = (await answersIn(context).unsent()).flatMap((one) => { const form = told.find(({ id }) => id === one.form); return form ? [{ ...one, form }] : [] })
     const missed = unsent.reduce((sum, one) => sum + one.many, 0)
@@ -304,8 +341,9 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
     const open = { form: form.id }
     const here = isHere(form.id)
     return [{
-      kind: 'head', title: called(form), ...((Object.keys(all).length > 1 || (await removed(context)).length > 0) && { back: { label: 'Forms', to: 'menu' } }),
+      kind: 'head', title: called(context, form), ...((Object.keys(all).length > 1 || (await removed(context)).length > 0) && { back: { label: 'Forms', to: 'menu' } }),
       tabs: [{ label: 'Answers', to: 'answers', open, note: answers.toLocaleString('en'), current: now === 'answers' }, ...(answers || now === 'results' ? [{ label: 'Results', to: 'results', open, current: now === 'results' }] : []), ...(here ? [{ label: 'Emails', to: 'emails', open, ...(!to.length && { note: 'Nobody' }), current: now === 'emails' }, { label: 'The form', to: 'form', open, current: now === 'form' }] : [])],
+      ...(here && { edit: { label: 'Change the words', page: wordsId('forms', form.id) } }),
       ...(page && { out: [{ label: 'See it on a page', href: `${page.path}#form-${form.id}` }] }),
       ...(answers && { acts: [{ label: 'Download a spreadsheet', tool: 'export_answers', input: { form: form.id } }, ...(here ? [] : [{ label: 'Delete its answers', tool: 'delete_answers', input: { form: form.id }, sure: `Delete all ${answers === 1 ? 'of it' : `${answers.toLocaleString('en')} answers`}? They’re gone for good. Download them first if you might need them.` }])] }),
     }, ...(here ? [] : [{ kind: 'notice' as const, title: 'This form isn’t in the website’s code any more', text: 'Nobody can send it now. What people sent is kept here until someone deletes it. If the form comes back under the same name, its answers are in place again.' }])]
@@ -336,7 +374,7 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
     if (every.length === 1) return answersPage(context, { ...params, form: every[0]!.form }, who)
     const own = await hearingAll(context)
     const rows = every.map((one) => {
-      const form = isHere(one.form) ? find(one.form) : undefined
+      const form = isHere(one.form) ? find(context, one.form) : undefined
       const [on, to] = [form ? shownOn(context, form) : [], form ? own.get(form.id) ?? [form.notify ?? []].flat() : []]
       const week = one.days.slice(-7).reduce((sum, day) => sum + day, 0)
       return {
@@ -367,10 +405,10 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
   const newestPage: Screen = async (context) => { const old = new Map(await Promise.all((await removed(context)).map(async (id) => [id, await look(context, id)] as const))); return [listHead('newest'), ...await troubles(context), {
     kind: 'list', one: 'answer', many: 'newest answers', empty: 'Nobody has sent anything yet', columns: [{ label: 'Answer' }, { label: 'Form', leaves: 'phone' }, { label: 'Sent from', leaves: 'early' }, { label: 'When', leaves: 'phone' }],
     rows: (await answersIn(context).newest(100)).flatMap((one) => {
-      const [form, from] = [isHere(one.form) ? find(one.form) : old.get(one.form), pageAt(context, one.page)]
+      const [form, from] = [isHere(one.form) ? find(context, one.form) : old.get(one.form), pageAt(context, one.page)]
       if (!form) return []
       const { title, text } = gistOf(form, one)
-      return [{ title: text || title, note: called(form), to: 'answers', open: { form: form.id, id: one.id }, cells: [called(form), typeof from === 'string' ? from : from.text, { text: one.at, quiet: true as const }] }]
+      return [{ title: text || title, note: called(context, form), to: 'answers', open: { form: form.id, id: one.id }, cells: [called(context, form), typeof from === 'string' ? from : from.text, { text: one.at, quiet: true as const }] }]
     }),
   }] }
 
@@ -436,7 +474,7 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
 
   const emailsPage: Screen = async (context, { form: wanted }, { owner }) => {
     if (!first) return nothing
-    const form = find(wanted ?? first)
+    const form = find(context, wanted ?? first)
     const { to, inCode, isOwn, changes } = await hearing(context, form)
     const [last] = changes
     const about: Block = { kind: 'details', items: [
@@ -468,9 +506,9 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
   /** What the form asks, for whoever wonders where an answer is from. */
   const formPage: Screen = async (context, { form: wanted }) => {
     if (!first) return nothing
-    const form = find(wanted ?? first)
+    const form = find(context, wanted ?? first)
     const on = shownOn(context, form)
-    const beside = on.length === 1 ? Object.values(all).filter((one) => one !== form && drawnOn.get(one)?.has(on[0]!.path)) : []
+    const beside = on.length === 1 ? everyForm(context).filter((one) => one.id !== form.id && pathsWith(one.id)?.has(on[0]!.path)) : []
     const kindOf = (field: FormField) => field.kind === 'choice' ? `One of ${field.options.length}` : { text: 'Text', email: 'Email address', phone: 'Phone number', longText: 'Long text', tick: 'A box to tick' }[field.kind] + (field.kind === 'text' || field.kind === 'longText' ? `, up to ${(field.max ?? MOST[field.kind]).toLocaleString('en')}` : '')
     return [
       ...await headOf(context, form, 'form'),
@@ -478,11 +516,11 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
         ...(on[0] ? [{ kind: 'page' as const, page: on[0].id, label: `It’s on ${on[0].title}`, at: `form-${form.id}` }] : []),
         { kind: 'heading', text: 'What it asks' },
         { kind: 'table', columns: ['Question', 'Kind', 'Needed'], rows: (Object.values(form.fields) as FormField[]).map((field) => ({ cells: [field.label, kindOf(field), field.optional ? 'No' : 'Yes'] })) },
-        { kind: 'text', text: 'It’s written in the website’s code. To change a question, change the code or ask an agent.' },
+        { kind: 'text', text: 'Change the words has each question, its help, its choices, the button and the thanks. Which questions there are, and which have to be answered, is in the website’s code.' },
       ], right: [{ kind: 'details', items: [
         ...(on.length ? [{ label: 'Shown on', value: inAll(on) }] : []),
-        ...(beside.length ? [{ label: 'On that page too', value: beside.map(called).join(', ') }] : []),
-        { label: 'Afterwards', value: `“${form.thanks ?? THANKS}”` },
+        ...(beside.length ? [{ label: 'On that page too', value: beside.map((one) => called(context, one)).join(', ') }] : []),
+        { label: 'Afterwards', value: `“${form.thanks}”` },
         { label: 'Taken for spam', value: 'A hidden box is filled in, or it’s sent within 2 seconds' },
         { label: 'Answers are kept', value: keepDays ? `For ${keepDays} days` : 'Until someone deletes them' },
       ] }] },
@@ -490,10 +528,11 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
   }
 
   /** Beside a page in the editor, for the forms that people have sent from it. */
-  const besidePage: Screen = async ({ database }, { path = '' }) => {
+  const besidePage: Screen = async (context, { path = '' }) => {
+    const { database } = context
     const sent = await database<{ form: string; many: number }>`SELECT form, count(*)::int AS many FROM answers WHERE page = ${path} AND NOT spam GROUP BY form ORDER BY form`
-    const rows = [...Object.values(all).filter((form) => drawnOn.get(form)?.has(path) && !sent.some((one) => one.form === form.id)).map(({ id }) => ({ form: id, many: 0 })), ...sent]
-    return rows.length ? [{ kind: 'heading', text: 'Forms on this page' }, { kind: 'table', columns: ['Form', 'Answers'], rows: rows.map(({ form, many }) => ({ cells: [{ text: isHere(form) ? called(find(form)) : `${readable(form)}, not in the code now`, to: 'answers', open: { form } }, many.toLocaleString('en')] })) }] : []
+    const rows = [...Object.values(all).filter((form) => pathsWith(form.id)?.has(path) && !sent.some((one) => one.form === form.id)).map(({ id }) => ({ form: id, many: 0 })), ...sent]
+    return rows.length ? [{ kind: 'heading', text: 'Forms on this page' }, { kind: 'table', columns: ['Form', 'Answers'], rows: rows.map(({ form, many }) => ({ cells: [{ text: isHere(form) ? called(context, find(context, form)) : `${readable(form)}, not in the code now`, to: 'answers', open: { form } }, many.toLocaleString('en')] })) }] : []
   }
 
   return definePlugin({
@@ -502,6 +541,10 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
     about: 'Forms, and their answers',
     uses: [sendsEmail],
     tables: TABLES,
+    words: Object.fromEntries(Object.entries(all).map(([id, form]) => [id, {
+      what: 'form', title: form.title, called: 'title', ...wordsOf(form), page: { to: 'form', open: { form: id } },
+      on: () => [...pathsWith(id) ?? []], alone: () => h(Form, { form }),
+    }])),
     screens: { menu, start: (context) => (context.mode === 'live' ? troubles(context) : []), page: besidePage },
     pages: { newest: { title: 'Newest answers', show: newestPage, inside: true }, answers: { title: 'Answers', show: answersPage, inside: true }, results: { title: 'Results', show: resultsPage, inside: true }, emails: { title: 'Emails', show: emailsPage, inside: true }, form: { title: 'The form', show: formPage, inside: true } },
     everyPage(context, { path }) {
@@ -522,7 +565,7 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
         if (request.method !== 'POST') return new Response('A form goes here.', { status: 405, headers: { allow: 'POST' } })
         const given = await request.formData().catch(() => undefined)
         const id = given?.get('_form')
-        const form = typeof id === 'string' && Object.hasOwn(all, id) ? all[id] as FormDefinition : undefined
+        const form = typeof id === 'string' && isHere(id) ? find(context, id) : undefined
         const page = String(given?.get('_page') ?? '/')
         if (!given || !form || page.length > 300 || !/^\/(?!\/)[^?#\\\s]*$/.test(page)) return new Response('That isn’t one of this website’s forms.', { status: 400 })
         const { values, problems } = read(form, given)
@@ -553,12 +596,12 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
     },
     data: {
       answers: { title: 'Answers to a form', description: 'How many people sent a form in the last 30 days, or all of the forms together.', gives: 'number', input: { form: { ...FORM_INPUT, optional: true } },
-        run: async (context, { form }) => ({ value: (await overview(context)).filter((one) => !form || one.form === find(form).id).reduce((sum, one) => sum + one.last30Days, 0), note: 'last 30 days' }) },
+        run: async (context, { form }) => ({ value: (await overview(context)).filter((one) => !form || one.form === find(context, form).id).reduce((sum, one) => sum + one.last30Days, 0), note: 'last 30 days' }) },
       each_day: { title: 'Answers each day', description: 'How many people sent a form on each of the last 30 days, in UTC, or all of the forms together.', gives: 'days', input: { form: { ...FORM_INPUT, optional: true } },
-        run: async (context, { form }) => { const some = (await overview(context)).filter((one) => !form || one.form === find(form).id); return { points: lastDays().map((day, index) => ({ at: day, value: some.reduce((sum, one) => sum + one.days[index]!, 0) })) } } },
+        run: async (context, { form }) => { const some = (await overview(context)).filter((one) => !form || one.form === find(context, form).id); return { points: lastDays().map((day, index) => ({ at: day, value: some.reduce((sum, one) => sum + one.days[index]!, 0) })) } } },
       choices: { title: 'What people chose', description: 'How often each choice of one question was picked. Only for questions with choices or a box to tick, which forms_results lists.', gives: 'rows', input: { form: FORM_INPUT, field: { type: 'text', description: 'The question’s name, which is field in forms_results' } },
         run: async (context, { form, field }) => {
-          const { choices } = await results(context, find(form))
+          const { choices } = await results(context, find(context, form))
           const one = choices.find((one) => one.field === field)
           if (!one) throw new Error(`“${String(field)}” isn’t a question with choices in that form. ${choices.length ? `There’s: ${choices.map(({ field }) => field).join(', ')}.` : 'It has none.'}`)
           return { columns: [one.label, 'Answers'], rows: one.picked.map(({ choice, answers }) => [choice, answers]) }
@@ -600,12 +643,12 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
       send_again: {
         title: 'Email an answer again', description: 'Sends the email about an answer again, to whoever gets them now. Use it when the first one failed.', level: 'publish',
         input: { id: { type: 'text', description: 'The answer’s id' } },
-        run: async (context, { id }) => { const answers = answersIn(context); const one = await answers.get(id); await tell(find(one.form), one, context); return answers.get(id) },
+        run: async (context, { id }) => { const answers = answersIn(context); const one = await answers.get(id); await tell(find(context, one.form), one, context); return answers.get(id) },
       },
       set_recipients: {
         title: 'Change who gets a form’s emails', description: 'Sends the emails about a form’s answers to these addresses from now on, whatever the website’s code says.', level: 'publish', onlyOwners: true,
         input: { form: { type: 'text', description: 'The form’s name' }, addresses: { type: 'text', description: 'The email addresses, with a comma between two' }, add: { type: 'toggle', description: 'Keeps the ones that get them now too', optional: true } },
-        run: async (context, { form, addresses, add }, by) => change(context, form, addressesFrom([...(add ? (await hearing(context, find(form))).to : []), String(addresses)].join(',')), by),
+        run: async (context, { form, addresses, add }, by) => change(context, form, addressesFrom([...(add ? (await hearing(context, find(context, form))).to : []), String(addresses)].join(',')), by),
       },
       stop_emails: { title: 'Email nobody about a form', description: 'Stops the emails about a form’s answers. The answers are still kept.', level: 'publish', onlyOwners: true, input: { form: { type: 'text', description: 'The form’s name' } }, run: (context, { form }, by) => change(context, form, [], by) },
       follow_code: { title: 'Email who the code says', description: 'Sends the emails about a form’s answers to the addresses in the website’s code again.', level: 'publish', onlyOwners: true, input: { form: { type: 'text', description: 'The form’s name' } }, run: (context, { form }, by) => change(context, form, null, by) },

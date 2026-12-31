@@ -4,8 +4,8 @@ import { createElement, Fragment } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { WebsiteDatabase } from './database.ts'
 import { readBody } from './http.ts'
-import type { Site } from './index.ts'
-import { routeAddress } from './plugins.ts'
+import type { Content, Site } from './index.ts'
+import { routeAddress, wordsId } from './plugins.ts'
 import type { Block, Gives, Params, Plugin, PluginContext, PluginDescription, PluginEvents, PublishedContent, ScreenPlace, Service, SettingDescription, Settings } from './plugins.ts'
 
 export interface PluginHostOptions {
@@ -15,6 +15,8 @@ export interface PluginHostOptions {
   address: (site: Site) => string | undefined
   /** What people call the website now. */
   name: (site: Site) => string
+  /** What people wrote for one of a plugin's parts, by the part's id. */
+  words: (site: Site, part: string) => Content
   pages: (site: Site, hiddenToo?: boolean) => { id: string; path: string; title: string }[]
   content: (site: Site) => PublishedContent[]
   /** Draws a page for a visitor, with what the plugins want shown there. */
@@ -51,7 +53,7 @@ function asPromised(gives: keyof Gives, answer: Partial<Gives['number'] & Gives[
   throw new Error(`This was meant to give ${{ number: 'a number', days: 'a number for each day', rows: 'columns, and rows of words and numbers that fit them' }[gives]}, and it didn’t. Its plugin’s code needs fixing.`)
 }
 
-export function openPlugins({ database, env, mode, address, name: nameOf, pages, content, page }: PluginHostOptions) {
+export function openPlugins({ database, env, mode, address, name: nameOf, words, pages, content, page }: PluginHostOptions) {
   /** What's still being done for visitors who have their answer already. */
   const busy = new Set<Promise<void>>()
   let last: { site: Site; contexts: Map<Plugin, PluginContext> } | undefined
@@ -74,6 +76,7 @@ export function openPlugins({ database, env, mode, address, name: nameOf, pages,
       emit(name, detail) { for (const one of site.plugins ?? []) { const hear = one.on?.[name] as ((detail: PluginEvents[typeof name], context: PluginContext) => void | Promise<void>) | undefined; if (hear) context.later(() => hear(detail, contextOf(site, one))) } },
       site: { get name() { return nameOf(site) }, address: address(site), pages: ({ hidden } = {}) => pages(site, hidden) },
       mode,
+      words: (name) => words(site, wordsId(plugin.name, name)) as any,
       addressOf: (route) => routeAddress(site.pluginAddresses, plugin.name, route),
       page: (request, path, state, status) => page(site, request, path, { [plugin.name]: state }, status),
       later(work) {

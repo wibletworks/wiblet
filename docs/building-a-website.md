@@ -180,11 +180,13 @@ People who write, look after search or change how a page looks a little shouldn�
 | A choice about how a page or an entry looks: a switch, a side, a colour, a number | The admin, in its `options` |
 | Posts, projects, people and anything else there are more of | The admin, as entries of a collection |
 | The menu, the footer, the words for a missing page, and anything else that’s on every page | The admin, in what’s [`shared`](#what-every-page-has). The code’s `start` is what they start with |
+| What a form asks and says: its questions, help, choices, button and thanks | The admin, on the form’s page under **Forms**. The code’s `defineForm` is what they start as |
+| Other words that a plugin shows visitors | The admin, if the plugin has them in its [`words`](writing-a-plugin.md#let-people-change-what-visitors-read) |
 | The website’s name, its icon, how page titles are made, the picture for sharing, and whether search engines may have any of it | The admin, under **Settings**, **Website**. The code’s `name`, `titles` and `picture` are what they start with |
 | A collection’s name, its address, and the options and search settings that all its entries start with | The admin, under **Settings** in its list. The code’s `title`, `path` and `start` are what they start with |
 | Redirects | The admin |
 | How it looks: the layout, components and styles | The code |
-| Which pages, collections, fields and options there are | The code |
+| Which pages, collections, fields, options and questions in a form there are | The code |
 | Plugins, the website’s own API, and which websites may show it in a frame | The code |
 | Keys and secrets | The admin, under **Settings**, **Secrets** |
 

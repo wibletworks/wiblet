@@ -69,12 +69,14 @@ A new website’s `AGENTS.md` has the same rules without the reasons, so a codin
 ## Forms
 
 - **Use the Forms plugin for what people send you.** It checks what comes, keeps spam apart, and shows the answers in the admin and to agents. [How to make one](plugins.md#forms).
+- **Take the button, the thanks and the questions from `useForm` if you lay a form out yourself.** People change them in the admin, and `defineForm` only has what they start as.
 - **Call `defineForm` once for each form, and give each a name in `forms({ forms: { … } })` that you keep.** The name ties the form to its answers.
 
 ## Plugins
 
 - **Name every key and setting in the plugin’s `settings`, and read it from `context.settings`.** The admin then asks an owner for it, on the plugin’s own page. From `process.env`, nobody would know it’s needed. Add `plain: true` if it isn’t a secret.
 - **Keep data in the plugin’s own `tables`, and only ever add a change at the end.** A build from before has to work with them too.
+- **Put what visitors read in the plugin’s `words`, and lead there from its screen.** People can then change a label or a button without you. [How it works](writing-a-plugin.md#let-people-change-what-visitors-read).
 - **Write each thing that can be done once, as one of its `tools`.** The buttons on its screens use them, and agents and the API get them by themselves.
 - **Whatever a screen shows, give it a tool that says the same.** An agent can’t see the screen.
 - **Set a tool’s `level` by the most it can do: `read` to look, `edit` for drafts and what visitors wrote about themselves, `publish` for what’s live or can’t be undone.** It’s how far an agent has to be let in.

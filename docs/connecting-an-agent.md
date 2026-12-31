@@ -69,7 +69,7 @@ To change a page, call these in order:
 3. `save_draft` with that `revision`, and only the fields to change.
 4. `publish_page` with the `revision` that `save_draft` gave back.
 
-The website’s name, icon, menu, footer and search settings are a page of their own with the id `_site`, and each collection’s are its id with a `_` before it, such as `_posts`. `list_pages` has them in `parts`. Have it ask you before it turns on `site_hidden`, because that takes the whole website out of search.
+The website’s name, icon, menu, footer and search settings are a page of their own with the id `_site`, and each collection’s are its id with a `_` before it, such as `_posts`. What a form says has the id `_forms.` and the form’s name. `list_pages` has all of them in `parts`. Have it ask you before it turns on `site_hidden`, because that takes the whole website out of search.
 
 To put several changes live, or newer code with its pages, use `waiting_changes` and then `publish_changes`. If the code would take addresses off the live website, it goes live only once the agent says how many with `takes_off`, and `code.takesOff` lists them. Have it ask you first.
 
