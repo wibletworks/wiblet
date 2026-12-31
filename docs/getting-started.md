@@ -265,7 +265,7 @@ What’s on every page starts with what the code says, and people can change it 
 
 You should see the new words in the menu on every page of the website.
 
-**From then on, that menu is what people made it.** A link that you add to `MENU` in the code later doesn’t show, so add it in the admin.
+**From then on, that menu is what people made it.** A link that you add to `MENU` in the code later doesn’t show by itself. The admin has both menus then, and asks which one to keep. Or add the link there.
 
 A page has settings too, beside its form: its name, its address and whatever else you give it in `options`. [What goes in the code, and what in the admin](building-a-website.md#what-goes-in-the-code-and-what-in-the-admin).
 
