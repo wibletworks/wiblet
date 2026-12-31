@@ -6,6 +6,8 @@ Its menu has the website’s name at the top, which opens the live website in a 
 
 On a server, it has an address of its own. On your own computer, `npm run dev` in the website’s folder starts one at `http://localhost:4700`. That one says **On this computer** under its name, and what you do there stays there.
 
+**Find anything**, or ⌘K (Ctrl K on Windows and Linux), opens any page, entry, dashboard, setting or person by its name, from anywhere. It can start a new entry too.
+
 The admin has a light look, Day, and a dark one, Ink. It follows your device until you pick one in your account, which opens from your name at the bottom of the menu. On your own computer it’s under **Settings**, **Look**. Your pick is only for that browser.
 
 ## Edit a page

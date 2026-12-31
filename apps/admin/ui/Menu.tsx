@@ -15,7 +15,7 @@ export function settingsOf(session: Session, site: Site | undefined) {
     ...(session.signIn ? [] : [['This browser', [['account', 'Look', 'columns'] as const]] as const])] as const
 }
 
-export function Menu({ site, session, at, signOut }: { site: Site | undefined; session: Session & { me: NonNullable<Session['me']> }; at: At; signOut: () => void }) {
+export function Menu({ site, session, at, find, signOut }: { site: Site | undefined; session: Session & { me: NonNullable<Session['me']> }; at: At; /** Opens the way to everything by name. */ find: () => void; signOut: () => void }) {
   const { path, collection, page, plugin, pluginPage } = at
   const [shown, show] = useState(false)
   /** Collections stay open or shut the way someone left them. */
@@ -33,10 +33,12 @@ export function Menu({ site, session, at, signOut }: { site: Site | undefined; s
     <div className="phone-bar">
       <button type="button" className="tool" aria-label="Menu" aria-expanded={shown} onClick={() => show(!shown)}><Icon name={shown ? 'close' : 'menu'} /></button>
       <img src="/mark.svg" alt="" width="24" height="24" /><strong>{website?.name ?? 'Wiblet'}</strong>
+      <button type="button" className="tool" aria-label="Find anything" onClick={find}><Icon name="search" /></button>
     </div>
     <aside data-shown={shown || undefined}>
       <a className="lockup" href="/"><Lockup /></a>
       {opens ? <a className="brand" href={website.url} target="_blank" rel="noreferrer" title="It opens in a new tab">{name}</a> : <div className="brand">{name}</div>}
+      <button type="button" className="find-all" onClick={find}><Icon name="search" /> Find anything <kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}</kbd></button>
       {settings ? (
         <nav aria-label="Settings">
           <a className="back" href="/"><Icon name="back" /> Settings</a>

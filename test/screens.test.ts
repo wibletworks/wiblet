@@ -1622,6 +1622,34 @@ test('an owner connects a repository, puts the whole website live, and goes back
   await page.sees('only connect one whose authors you trust')
 })
 
+test('everything can be found by its name, from anywhere', async (t) => {
+  const it = await install(t)
+  const { document, until, type, sees, press } = await openScreens(t, it.admin.url, '/media')
+  const key = (key: string, more: object = {}) => (document.activeElement ?? document.body).dispatchEvent(new (document.defaultView as any).KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...more }))
+  await press('Find anything Ctrl K')
+  const list = () => [...document.querySelectorAll('[role=option]')].map((one) => one.textContent)
+  const find = async (words: string) => { const box = await until('the box', () => document.querySelector<HTMLInputElement>('.finding input')); Object.getOwnPropertyDescriptor((document.defaultView as any).HTMLInputElement.prototype, 'value')!.set!.call(box, words); box.dispatchEvent(new (document.defaultView as any).Event('input', { bubbles: true })) }
+  await until('where to go', () => list().includes('PagesGo to'))
+  // What starts with it comes before what only has it, and entries are in it too.
+  await find('re')
+  await until('screens and entries', () => list()[0] === 'RedirectsSEO')
+  await find('no such thing')
+  await sees('Nothing by that name.')
+  await find('new post')
+  await until('what can be added', () => list()[0] === 'New postAdd')
+  key('Enter')
+  await until('the panel', () => document.querySelector('[role=dialog][aria-label="New post"]'))
+  assert.equal(document.location.pathname + document.location.search, '/collections/posts?new')
+  await type('Title', 'Found')
+  await press('Create post')
+  await sees('Not live yet')
+  key('k', { ctrlKey: true })
+  await find('found')
+  await until('the new post', () => list()[0] === 'FoundBlog')
+  key('Escape')
+  await until('it’s shut', () => !document.querySelector('.finding'))
+})
+
 test('the menu keeps collections under one entry, and what’s set up once in Settings', async (t) => {
   const it = await install(t)
   const { document, press, follow, sees, until } = await openScreens(t, it.admin.url, '/agents')

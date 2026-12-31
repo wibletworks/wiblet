@@ -5,11 +5,11 @@ import { PagesTable, editPath, type Listed } from './PagesTable.tsx'
 import { Art, Icon, Notice, OutOfDate, Panel, useLook, websiteTrouble } from './parts.tsx'
 import { MoveEntries, Under } from './Placing.tsx'
 
-export function CollectionScreen({ id, go }: { id: string; go: (path: string) => void }) {
+export function CollectionScreen({ id, adds, go }: { id: string; /** It opens with a new one to fill in. */ adds: boolean; go: (path: string) => void }) {
   const [list, setList] = useState<Answer<'list_entries'>>()
   const [failure, setFailure] = useState<ApiError>()
   /** What the new one goes under. Empty is the top. */
-  const [adding, setAdding] = useState<string>()
+  const [adding, setAdding] = useState(adds ? '' : undefined)
   const [moving, setMoving] = useState<Listed[]>()
   const { off, look } = useLook(() => call('list_entries', { collection: id }), setList, 5)
 
@@ -22,7 +22,7 @@ export function CollectionScreen({ id, go }: { id: string; go: (path: string) =>
       {website && !website.on && <Notice title={websiteTrouble(website)}><p>{website.message} You can still add and edit drafts.</p></Notice>}
       <OutOfDate off={off} />
       {failure && <Notice tone="stop" title="That didn’t work"><p>{failure.message}</p></Notice>}
-      {adding !== undefined && <NewEntry collection={collection!} entries={entries!} into={adding} done={(made) => (made ? go(editPath(made)) : setAdding(undefined))} />}
+      {adding !== undefined && collection && entries && <NewEntry collection={collection} entries={entries} into={adding} done={(made) => (made ? go(editPath(made)) : adds ? go(`/collections/${id}`) : setAdding(undefined))} />}
       {moving && <MoveEntries collection={collection!} entries={entries!} picked={moving} done={(moved) => { setMoving(undefined); if (moved) void look() }} />}
       <PagesTable key={id} id={`collection-${id}`} one={collection?.item ?? 'entry'} many={collection?.title.toLowerCase() ?? 'entries'} pages={list && [...entries!, ...deleted!.map((entry) => ({ ...entry, deleted: true as const }))]} go={go}
         more={collection?.nested && ((picked) => { const here = picked.filter((one) => !one.deleted); return <><button type="button" className="button" disabled={!here.length} onClick={() => setMoving(here)}>Move</button>{here.length === 1 && <button type="button" className="button" onClick={() => setAdding(here[0]!.id)}>Add one under it</button>}</> })}
