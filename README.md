@@ -55,6 +55,14 @@ npm run release -- 0.1.0
 
 A website’s `package.json` then has `"wiblet": "npm:@wibletworks/wiblet@^0.1.0"`, so its code still says `import { definePage } from 'wiblet'`, and `npx wiblet` still works. Nothing in a website or a guide changes with the longer name.
 
+Once they’re published, step 2 of [Getting started](docs/getting-started.md) can begin with this, in place of the template on GitHub:
+
+```sh
+npm create wiblet our-website
+cd our-website
+npm install
+```
+
 ## Guides
 
 - [Getting started](docs/getting-started.md)
