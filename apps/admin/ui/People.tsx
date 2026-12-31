@@ -142,13 +142,13 @@ function PersonPage({ person: { id, name, email, owner: owns, lastSeen, madeAt, 
     </>}>
       <h2>What {isMe ? 'you' : 'they'} changed</h2>
       <Changed key={name} by={name} twice={twice} none="Nothing yet." />
-      {changing && <ChangePerson id={id} name={name} email={owner ? email : undefined} isMe={isMe} shut={() => setChanging(false)} done={() => { if (isMe) location.reload(); else void look().then(() => setChanging(false)) }} />}
+      {changing && <ChangePerson id={id} name={name} email={owner ? email : undefined} by={connected ? session.provider : undefined} isMe={isMe} shut={() => setChanging(false)} done={() => { if (isMe) location.reload(); else void look().then(() => setChanging(false)) }} />}
     </OnePage>
   )
 }
 
 /** The name that someone's work shows under, and for an owner what they sign in with. */
-export function ChangePerson({ id, name: was, email: before, isMe, shut, done }: { id: string; name: string; /** Without it, only the name can change. */ email: string | undefined; isMe: boolean; shut: () => void; done: () => void }) {
+export function ChangePerson({ id, name: was, email: before, by, isMe, shut, done }: { id: string; name: string; /** Without it, only the name can change. */ email: string | undefined; /** The provider they sign in with, if it isn't a password. */ by?: string | undefined; isMe: boolean; shut: () => void; done: () => void }) {
   const [name, setName] = useState(was)
   const [email, setEmail] = useState(before ?? '')
   const [failure, setFailure] = useState<ApiError>()
@@ -159,7 +159,7 @@ export function ChangePerson({ id, name: was, email: before, isMe, shut, done }:
       <form onSubmit={save}>
         <div>
           <div className="field"><label htmlFor="person-name">Name</label><p className="help" id="person-name-help">What {isMe ? 'you' : 'they'} change shows under it from now on. Older versions of a page keep the name that they have.</p><input id="person-name" value={name} autoComplete="off" maxLength={60} aria-describedby="person-name-help" onChange={({ target }) => setName(target.value)} /></div>
-          {before !== undefined && <div className="field"><label htmlFor="person-email">Email</label><p className="help" id="person-email-help">{isMe ? 'You' : 'They'} sign in with this and {isMe ? 'your' : 'their'} password. The password stays the same.</p><input id="person-email" type="email" value={email} autoComplete="off" aria-describedby="person-email-help" onChange={({ target }) => setEmail(target.value)} /></div>}
+          {before !== undefined && <div className="field"><label htmlFor="person-email">Email</label><p className="help" id="person-email-help">{isMe ? 'You' : 'They'} {by ? `sign in with ${by}, and that stays the same. A password here, if ${isMe ? 'you' : 'they'} have one, goes with this address.` : `sign in with this and ${isMe ? 'your' : 'their'} password. The password stays the same.`}</p><input id="person-email" type="email" value={email} autoComplete="off" aria-describedby="person-email-help" onChange={({ target }) => setEmail(target.value)} /></div>}
           {failure && <p className="trouble" role="alert">{failure.message}</p>}
         </div>
         <div className="actions"><button type="submit" className="button main" disabled={busy || !name.trim() || name.trim() === was && (before === undefined || email.trim() === before)}>Save</button><button type="button" className="button" onClick={shut}>Cancel</button></div>
