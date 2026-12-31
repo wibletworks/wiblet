@@ -24,7 +24,14 @@ You need a server with Docker, and three addresses with something in front that 
 
 This puts everything on one server. [The website and the admin can also have one each](two-servers.md), and [Coolify has files of its own](coolify.md).
 
-Wiblet’s folder has a `compose.yaml` that runs all of it, and backs it up every day. Put the settings in a file called `.env` beside it:
+Get Wiblet’s folder on the server:
+
+```sh
+git clone https://github.com/wibletworks/wiblet.git
+cd wiblet
+```
+
+It has a `compose.yaml` that runs all of it, and backs it up every day. Put the settings in a file called `.env` beside it:
 
 ```sh
 WIBLET_SITE_KEY=…                                # From: openssl rand -base64 32
@@ -44,7 +51,7 @@ docker compose logs admin
 
 [The admin on a server](on-a-server.md) has the rest of its settings. Before you count on it, [copy the backups somewhere else](backups.md#copy-them-somewhere-else).
 
-To try it on your own computer first, run `npm run server` in Wiblet’s folder. That needs git but not Docker, and it keeps everything in `.wiblet/server`. The addresses are `http://localhost:4700`, `4800` and `4801`.
+To try it on your own computer first, run `npm install` and then `npm run server` in Wiblet’s folder. That needs git and Node 24 but not Docker, and it keeps everything in `.wiblet/server`. The addresses are `http://localhost:4700`, `4800` and `4801`.
 
 ## Connect the repository
 

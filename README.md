@@ -2,34 +2,55 @@
 
 A website builder on management rails. You build the website in React. People and agents run its content from Wiblet, and the website stays up on its own.
 
-This is a fresh start, built one usable piece at a time. So far:
+> **This is an alpha.** It works, and it’s young. Try it on something that you can afford to rebuild, and keep [backups](docs/backups.md). A new version can change how something works, and there’s no promise yet that a website from this one runs on the next without changes.
+
+```sh
+npm create wiblet
+```
+
+You need Node 24 or newer. That makes a website in a folder of its own, with a page, a blog, a form and a plugin to build from, and an admin that runs on your computer. [Getting started](docs/getting-started.md) goes from there to a live website.
+
+## What works
 
 - **Content:** pages, collections and media, edited by people or agents, together and at the same time
 - **Developers:** the whole website on your own computer, in React, with typed content and media
 - **Going live:** bring in a commit of the website’s git repository, see it on a draft website, and publish when you say so. The website runs apart from the admin
 - **SEO:** built in, with redirects by themselves and a check of the whole website
-- **Plugins:** Forms, Email, PostHog and Google Search Console
+- **Plugins:** Forms, Email, PostHog and Google Search Console, and your own
+- **Agents:** everything the admin can do, over MCP and an HTTP API, as far as you let them
 
-## Run it
+## What to know first
 
-You need Node 24 or newer.
+- **One Wiblet runs one website.** A second website needs a second Wiblet.
+- **Media is pictures only:** no video, PDF, SVG or photos straight from an iPhone yet. Forms take no files.
+- **Plugins aren’t kept apart from the website.** One can reach whatever the website’s own code can, so only add those that you trust.
+- **Little of it has been used for real.** It runs a small website on one server. It’s been tried in Chrome on a computer, and not in Safari, Firefox, on a phone or on Windows. Email, PostHog and Google Search Console have only met stand-ins for those services.
+- **Something wrong?** [Open an issue](https://github.com/wibletworks/wiblet/issues). If it’s about security, [report it in private](SECURITY.md).
+
+## The admin on a server
+
+The live website, the admin and a draft website run from this repository, with Docker:
+
+```sh
+git clone https://github.com/wibletworks/wiblet.git
+```
+
+[Deploying a website](docs/deploying.md) says what to put in its settings and how to start it. [On Coolify](docs/coolify.md) does the same there.
+
+## Work on Wiblet itself
+
+In this folder:
 
 ```sh
 npm install
 npm run dev
 ```
 
-Then open the admin at <http://localhost:4700> and the website at <http://localhost:4800>. Home shows the words that its code starts with. Visitors to a live website would only see it once you publish it in the admin.
+Then open the admin at <http://localhost:4700> and the website at <http://localhost:4800>. That’s Wiblet’s own docs website. Home shows the words that its code starts with. Visitors to a live website would only see it once you publish it in the admin.
 
-To build a website of your own, you don’t need this folder:
+To try a website of your own with the Wiblet that’s in this folder, make one with `npx wiblet init ~/Developer/my-website`. It gets its own copy as two files, and `npx wiblet update ~/Developer/my-website` gives it a newer one.
 
-```sh
-npm create wiblet
-```
-
-It starts with a page, a blog, a form and a plugin that work, to build yours from. It comes with an admin of its own for your computer. [Building a website](docs/building-a-website.md) says what to do next, and how to put one on a server.
-
-To try a website with the Wiblet that’s in this folder, make one with `npx wiblet init ~/Developer/my-website`. It gets its own copy as two files, and `npx wiblet update ~/Developer/my-website` gives it a newer one.
+[CONTRIBUTING.md](CONTRIBUTING.md) says how to help.
 
 ### On npm
 
@@ -52,7 +73,7 @@ A version is for good. npm never takes the same number twice, so a fix is always
 
 ### The starter’s own repository
 
-`wibletworks/wiblet-starter` has the same files, for a company that would rather start from a repository. They’re made from `packages/wiblet/template` here, so never change them there. After publishing a version, fill a clone of it again, look at what changed, and commit and push that:
+`wibletworks/wiblet-starter` has the same files, for anyone who would rather start from a repository. They’re made from `packages/wiblet/template` here, so never change them there. After publishing a version, fill a clone of it again, look at what changed, and commit and push that:
 
 ```sh
 npm run starter -- ../wiblet-starter 0.1.0
