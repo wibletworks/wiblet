@@ -140,12 +140,13 @@ export function Editor({ id, go, me, plugins = [] }: { id: string; go: (path: st
         <div className="actions">
           <Who others={others} />
           {page.canDiscard && <button type="button" className="button" onClick={() => void draft.discard()}>Discard changes</button>}
-          <button type="button" className="button main" disabled={upToDate || publishing} onClick={() => void publish()}>{publishing ? 'Publishing…' : upToDate ? 'Published' : 'Publish'}</button>
+          <button type="button" className="button main" disabled={upToDate || publishing || page.needsCode === 'all'} onClick={() => void publish()}>{publishing ? 'Publishing…' : upToDate ? 'Published' : 'Publish'}</button>
         </div>
       </header>
 
       <div className="messages">
         {!page.website.on && <Notice title={websiteTrouble(page.website)}><p>{page.website.message} You can keep editing, and your draft is saved.</p></Notice>}
+        {page.needsCode && !upToDate && <p className="note" role="status">{page.needsCode === 'some' ? 'Some of what’s new here needs code that’s only on draft. The rest can be published now.' : page.publishedAt ? 'What’s new here needs code that’s only on draft.' : 'This page’s code is only on draft.'} <a href="/deploy">Put that code live</a> first, and then publish it.</p>}
         {!draft.connected && <Notice tone={draft.busy ? 'stop' : 'warning'} title="The admin isn’t answering"><p>Check that it’s still running, and that you’re online. {draft.busy ? 'What you just typed is only in this tab, so keep it open. It’s sent as soon as the admin is back.' : 'You can keep typing here, and it’s sent as soon as the admin is back.'}</p></Notice>}
         {failure?.code === 'database_off' && draft.connected && <Notice tone={draft.busy ? 'stop' : 'warning'} title="The admin can’t reach its database"><p>{draft.busy ? 'What you just typed isn’t saved yet. Keep this tab open and the admin running, and it’s saved as soon as the database is back.' : 'You can keep typing here, and it’s saved as soon as the database is back.'} Visitors don’t notice any of this.</p>{held && <p>Nothing was published. Press Publish again once the database is back.</p>}</Notice>}
         {failure && failure.code !== 'website_off' && failure.code !== 'database_off' && draft.connected && <Notice tone="stop" title={failure.code === 'invalid' ? 'Not published' : 'That didn’t work'}><p>{failure.message}</p></Notice>}

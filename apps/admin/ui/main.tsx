@@ -116,8 +116,8 @@ function Admin({ session, changed, signOut }: { session: Session & { me: NonNull
         {website && (
           <div className="website">
             <strong>{website.name ?? 'Website'}</strong>
-            <span className="state" data-state={website.on ? 'live' : 'off'}>{website.on ? 'Website is on' : website.refused ? 'Website needs updating' : 'Website is off'}</span>
-            <a href={website.url} target="_blank" rel="noreferrer">Open the website <Icon name="external" /></a>
+            <span className="state" data-state={website.on && !website.notLive ? 'live' : 'off'}>{website.notLive ? 'Nothing is live yet' : website.on ? 'Website is on' : website.refused ? 'Website needs updating' : 'Website is off'}</span>
+            {!website.notLive && <a href={website.url} target="_blank" rel="noreferrer">Open the website <Icon name="external" /></a>}
           </div>
         )}
         {session.signIn && <div className="me"><Initials name={session.me.name} /><span>{session.me.name}</span><button type="button" className="plain" onClick={signOut}>Sign out</button></div>}
@@ -125,7 +125,7 @@ function Admin({ session, changed, signOut }: { session: Session & { me: NonNull
       <main>
         {/* A page that's open says what it means for the draft. */}
         {failure && !(editing && failure.code === 'database_off') && <Notice tone="stop" title="The admin has a problem"><p>{failure.message}</p></Notice>}
-        {path === '/deploy' && session.onServer ? <Deploy owner={session.me.owner} /> : path === '/secrets' ? <Secrets owner={session.me.owner} onServer={!!session.onServer} /> : path === '/agents' ? <Agents onServer={session.onServer} onlyHere={session.onlyHere} /> : /^\/seo(\/titles|\/redirects|\/plugins\/[\w-]+)?$/.test(path) ? <Seo path={path} search={search} go={go} owner={session.me.owner} plugins={site?.plugins.filter((one) => one.screens.includes('seo')) ?? []} /> : plugin ? <PluginScreen key={path} plugin={plugin} page={pluginPage} at={{ path, search, go }} /> : path === '/dashboards' ? <Dashboards go={go} /> : dashboard ? <DashboardScreen key={dashboard} id={dashboard} go={go} /> : path === '/media' ? <MediaScreen /> : path === '/people' ? <People session={session} changed={changed} signOut={signOut} /> : editing ? <Editor key={editing} id={editing} go={go} me={session.me} plugins={site?.plugins.filter((one) => one.screens.includes('page')).map((one) => one.name)} /> : collectionId ? <CollectionScreen key={collectionId} id={collectionId} go={go} /> : path === '/' ? <Pages site={site} retry={refresh} /> : (
+        {path === '/deploy' && session.onServer ? <Deploy owner={session.me.owner} site={site} /> : path === '/secrets' ? <Secrets owner={session.me.owner} onServer={!!session.onServer} /> : path === '/agents' ? <Agents onServer={session.onServer} onlyHere={session.onlyHere} /> : /^\/seo(\/titles|\/redirects|\/plugins\/[\w-]+)?$/.test(path) ? <Seo path={path} search={search} go={go} owner={session.me.owner} plugins={site?.plugins.filter((one) => one.screens.includes('seo')) ?? []} /> : plugin ? <PluginScreen key={path} plugin={plugin} page={pluginPage} at={{ path, search, go }} /> : path === '/dashboards' ? <Dashboards go={go} /> : dashboard ? <DashboardScreen key={dashboard} id={dashboard} go={go} /> : path === '/media' ? <MediaScreen /> : path === '/people' ? <People session={session} changed={changed} signOut={signOut} /> : editing ? <Editor key={editing} id={editing} go={go} me={session.me} plugins={site?.plugins.filter((one) => one.screens.includes('page')).map((one) => one.name)} /> : collectionId ? <CollectionScreen key={collectionId} id={collectionId} go={go} /> : path === '/' ? <Pages site={site} retry={refresh} onServer={!!session.onServer} /> : (
           <div className="screen"><h1>There’s nothing at this address</h1><p><a href="/">Go to your pages</a></p></div>
         )}
       </main>

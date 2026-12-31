@@ -154,7 +154,7 @@ test('what would break the website is found before it’s published', async (t) 
 test('without a copy of the live code it says so, and code that was put there by hand draws its own', async (t) => {
   const { drawing, lose, website } = await open(t)
   lose()
-  await assert.rejects(drawing.tryOut('posts/one', post('Fine')), /no copy of the code that’s live/)
+  await assert.rejects(drawing.tryOut('posts/one', post('Fine')), /no copy of the website’s code here/)
   const other = openDrawing({ website: { ...website, running: async () => undefined }, live: () => ({}), packed: () => '', data: realpathSync(mkdtempSync(join(tmpdir(), 'wiblet-none-'))), key, env: {}, limits: { page: 1, everything: 1, memory: 1, quiet: 1 } })
   assert.equal(await other.preview('posts/one', post('Fine')), undefined)
 })

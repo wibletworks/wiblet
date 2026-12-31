@@ -20,7 +20,7 @@ The website and the admin are two programs. The website runs on its own, with it
 - **The admin shows what the website says,** not what it guesses: which build is live, which ones it can go back to, whether it’s up, and which pages have failed for visitors.
 - **A new build proves itself on the website’s side.** It starts beside the one that’s running and draws every published page before it takes over.
 - **They can be on two servers.** Between them, everything goes over HTTPS.
-- **The draft website is the same program,** run beside the admin, private, and filled with what’s live and every draft.
+- **The draft website is the same program,** run beside the admin, private, and filled with what’s live and every draft. The admin shows the pages and fields of the code that’s on it.
 
 ## The website’s data
 
@@ -66,7 +66,8 @@ Each step gets used on Wiblet’s own docs website before the next one starts.
    - **Done:** many entries at once, from an agent or a JSON file with its pictures, checked before anything is saved
    - **Done:** deploying from the website’s git repository: a push to `main` updates the draft website, and going live is a separate step
    - **Done:** agents and scripts can read the website’s code on the server, as it is in git. Only the repository changes it
-   - **Done:** drafts drawn beside the admin with the live code, and every publish tried out there first
+   - **Done:** connecting a repository is the only step: Wiblet builds it and fills the admin with its pages, before anything is live
+   - **Done:** drafts drawn beside the admin with the code on draft, and every publish tried out there first
    - **Done:** the admin’s own Postgres database, apart from the website’s
    - **Done:** secrets that an owner sets in the admin, for the draft website and the live one
    - **Done:** a setup for each server, with a backup every day and a way to put it back

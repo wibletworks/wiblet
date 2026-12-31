@@ -19,6 +19,8 @@ import type { Store } from './store.ts'
 import { connectWebsite, type Website } from './website.ts'
 
 export interface Repository { address: string; branch: string; /** Where the website is in it, if that isn't the top. */ folder: string }
+/** A repository that an owner asked for, and that Wiblet isn't let into yet. */
+export interface Asked extends Repository { /** When they asked. */ waiting: string; /** It has stopped trying. */ late?: true }
 /** A page that the code fails on, with what's live. */
 export interface PageProblem { /** The page or entry. */ id?: string; path: string; message: string }
 export interface Build {
@@ -29,17 +31,22 @@ export interface Build {
   committedAt: string
   startedAt: string
   state: 'building' | 'failed' | 'ready'
+  /** What it's busy with, while it's building. */
+  doing?: 'code' | 'packages' | 'build' | 'draft'
   /** The end of what the build said, if it failed. */
   log?: string
   /** What went wrong on the draft website. */
   problems?: PageProblem[]
 }
 export interface Place { url: string; /** Which build it runs. */ now?: string; /** Why it can't be used. */ trouble?: string; /** What has gone wrong for visitors since it started. */ faults?: Fault[] }
-export interface Deploys { repository?: Repository; /** For a private repository: what lets Wiblet read it. */ key?: string; /** Why the repository can't be read. */ trouble?: string; test?: Place & { /** Lets a browser in, for five minutes. */ link: string }; live: Place; builds: Build[] }
+export interface Deploys { repository?: Repository; /** The repository that was asked for, while Wiblet waits to be let in. It carries on by itself once its key is there. */ asked?: Asked; /** For a private repository: what lets Wiblet read it. */ key?: string; /** Why the repository can't be read. */ trouble?: string; test?: Place & { /** Lets a browser in, for five minutes. */ link: string }; live: Place; builds: Build[] }
 
 const MINUTE = 60_000
 /** How often the repository is asked for its newest commit. */
 const LOOK = MINUTE
+/** And how often one that's waiting for its key is, for how long. After that, an address that someone mistyped could have become somebody else's repository. */
+const LOOK_SOON = 5000
+const WAITS = 60 * MINUTE
 const SLOWEST = 15 * MINUTE
 const KEPT = 5
 const LOG = 6000
@@ -59,7 +66,7 @@ export const overSsh = (address: string) => { const url = URL.parse(address); re
 /** The line that matters of what git said, unless all it said is that Wiblet may not read this. */
 function gitSaid(words: string) {
   const lines = words.split('\n').map((one) => one.trim()).filter(Boolean)
-  if (lines.some((one) => /Permission denied|could not read Username|not found|does not exist|Authentication failed/i.test(one))) return ''
+  if (lines.some((one) => /Permission denied|could not read Username|not found|does not exist|does not appear to be a git|Authentication failed/i.test(one))) return ''
   return ` Git said: ${lines.find((one) => /^(fatal|error|ssh):/i.test(one)) ?? lines.at(-1)}`
 }
 
@@ -84,6 +91,7 @@ export interface DeployOptions {
 export function openDeploys({ store, media, website, data, test, here, changed, drafts }: DeployOptions) {
   const limit = (name: string, otherwise: number) => Number(process.env[name]) || otherwise
   const repository = () => store.kept<Repository>('repository')
+  const asked = () => { const one = store.kept<Asked>('repository_asked'); return one && { ...one, ...(Date.now() - Date.parse(one.waiting) > WAITS && { late: true as const }) } }
   /** The newest comes first. */
   const builds = () => store.kept<Build[]>('builds') ?? []
   const setBuild = (id: string, more: Partial<Build>) => store.keep('builds', builds().map((one) => (one.id === id ? { ...one, ...more } : one)))
@@ -153,18 +161,32 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
     if (branch && !/^[\w][\w./-]*$/.test(branch)) throw new Problem('invalid', 'That isn’t a branch’s name.')
     const folder = (given.folder ?? '').trim().replace(/^[./]+|\/+$/g, '')
     if (folder && !/^[\w.-]+(\/[\w.-]+)*$/.test(folder) || folder.split('/').some((part) => part === '.' || part === '..')) throw new Problem('invalid', 'Give the folder from the top of the repository, such as sites/main.')
-    await makeKey()
+    delete trouble.repository
+    const key = await makeKey()
+    try { await take({ address, branch: branch ?? '', folder }) } catch (error) {
+      if (!(error instanceof Trouble)) throw error
+      const why = gitSaid(error.message)
+      // It may only need its key there. A website that's connected already stays as it is until the new one can be read.
+      if (why || !key || repository()) throw new Problem('invalid', `Wiblet can’t read that repository. Check the address. If it’s private, add Wiblet’s key to it, then try again.${why}`)
+      store.keep('repository_asked', { address, branch: branch ?? '', folder, waiting: new Date().toISOString() } satisfies Asked)
+      again()
+    }
+  }
+  /** Connects a repository if Wiblet can read it, and starts on its newest commit. */
+  async function take({ address, branch, folder }: Repository) {
     let said = ''
     for (const one of [address, overSsh(address)]) {
       if (!one) continue
       try {
-        const found = await newest(one, branch)
+        const found = await newest(one, branch || undefined)
         if (!found) throw new Problem('invalid', branch ? `The repository has no branch called “${branch}”.` : 'The repository has no commits yet.')
         const before = repository()
         store.keep('repository', { address: one, branch: found.branch, folder } satisfies Repository)
+        store.keep('repository_asked', undefined)
         // What another repository built has nothing to do with this one.
         if (before && (before.address !== one || before.folder !== folder)) await forget()
         trouble = {}
+        changed()
         void look()
         return
       } catch (error) {
@@ -172,10 +194,24 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
         said ||= error.message
       }
     }
-    throw new Problem('invalid', `Wiblet can’t read that repository. Check the address. If it’s private, add Wiblet’s key to it, then try again.${gitSaid(said)}`)
+    throw new Trouble(said)
+  }
+  /** Tries the one that waits for its key. */
+  async function tryAsked() {
+    const one = asked()
+    if (!one || one.late || repository()) return
+    await take(one).catch((error: unknown) => {
+      if (error instanceof Trouble) return
+      if (!(error instanceof Problem)) throw error
+      // It can be read now, so what's wrong is something for the owner to change.
+      store.keep('repository_asked', undefined)
+      trouble.repository = error.message
+      changed()
+    })
   }
   async function forget() {
     store.keep('builds', undefined)
+    store.keep('on_draft', undefined)
     rmSync(code, { recursive: true, force: true })
     getting.clear()
     await clear()
@@ -190,13 +226,13 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
 
   async function build(from: Repository, commit: string) {
     const id = `${new Date().toISOString().replaceAll(/\D/g, '').slice(0, 14)}-${commit.slice(0, 7)}`
-    const one: Build = { id, commit, message: '', author: '', committedAt: new Date().toISOString(), startedAt: new Date().toISOString(), state: 'building' }
+    const one: Build = { id, commit, message: '', author: '', committedAt: new Date().toISOString(), startedAt: new Date().toISOString(), state: 'building', doing: 'code' }
     store.keep('builds', [one, ...builds()])
     changed()
     let log = ''
     const heard = (words: string) => { log = (log + words).slice(-LOG) }
     const step = (name: string, args: string[], cwd: string) => { heard(`\n$ ${name} ${args.join(' ')}\n`); return command(name, args, cwd, SLOWEST, heard) }
-    const finish = (state: Build['state'], problems?: PageProblem[]) => { setBuild(id, { state, ...(state === 'failed' && { log: log.replaceAll(/\u001b\[[\d;]*m/g, '').trim() }), ...(problems?.length && { problems }) }); changed() }
+    const finish = (state: Build['state'], problems?: PageProblem[]) => { setBuild(id, { state, doing: undefined, ...(state === 'failed' && { log: log.replaceAll(/\u001b\[[\d;]*m/g, '').trim() }), ...(problems?.length && { problems }) }); changed() }
     try {
       // Nothing else is using it, so a lock is only left over from something that was stopped.
       for (const name of ['shallow.lock', 'index.lock']) rmSync(join(code, '.git', name), { force: true })
@@ -213,14 +249,19 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
       // Packages may be for the whole repository, or only for the website's folder.
       const top = [folder, code].find((one) => existsSync(join(one, 'package-lock.json')))
       if (!top) throw new Trouble('There’s no package-lock.json. Run npm install in the website’s folder, and commit that file.')
+      const doing = (what: Build['doing']) => { setBuild(id, { doing: what }); changed() }
+      doing('packages')
       await step('npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund'], top)
+      doing('build')
       await step('npm', ['run', 'build'], folder)
       const out = join(folder, 'dist')
       if (!existsSync(join(out, 'server.js'))) throw new Trouble('The build finished, but it made no dist/server.js. Its build command has to run wiblet build.')
       const about = JSON.parse(readFileSync(join(out, 'package.json'), 'utf8')) as { wiblet?: object }
       writeFileSync(join(out, 'package.json'), JSON.stringify({ ...about, wiblet: { ...about.wiblet, commit, message, author, from: whichCode(from) } satisfies BuildAbout }, null, 2))
       await command('tar', ['-czf', packed(id), '-C', out, '.'])
+      doing('draft')
       const { problems } = await send(testing, id)
+      store.keep('on_draft', id)
       await fillBuild()
       finish('ready', (await testing?.check()) ?? problems)
     } catch (error) {
@@ -268,7 +309,9 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
   async function fillPublished(to: Website, again: boolean) {
     const versions = JSON.stringify(store.liveVersions())
     if (versions === filled && !again) return
-    const published = await website.everything(Object.keys(store.liveVersions())).catch(() => undefined)
+    // Before anything is live there's nothing to ask for, and the drafts still show.
+    const ids = Object.keys(store.liveVersions())
+    const published = ids.length ? await website.everything(ids).catch(() => undefined) : {}
     if (!published) return
     for (const id of new Set(mediaIn(published))) await sendMedia(to, media, id)
     await to.fill(published, await website.addresses().catch(() => ({ redirects: [], missing: [] })))
@@ -302,21 +345,24 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
       // It keeps what its plugins need here, and never sees the live website's.
       const own = process.env.WIBLET_TEST_DATABASE_URL || (local ??= await startLocalDatabase(join(data, 'test-database'))).url
       host = await startHost({ key: testKey, data: join(data, 'test'), port: test.port, host: test.host, test: test.address, passes, env: { ...env, ...standIns(process.env), WIBLET_DATABASE_URL: own, ...(own === local?.url && { WIBLET_DATABASE_THROWAWAY: '1' }) } })
-      testing = connectWebsite(host.url.replace('localhost', '127.0.0.1'), testKey, test.address)
+      testing = connectWebsite(host.url.replace('localhost', '127.0.0.1'), testKey, test.address, true)
       delete trouble.test
       drafted = undefined
       // After the admin was put back from a backup, which leaves out what this website runs.
-      const last = builds().find((one) => one.state === 'ready')
-      if (last && existsSync(packed(last.id)) && !(await testing.builds()).now) await send(testing, last.id).then(() => fillTest(true), () => undefined)
+      const last = onDraft()
+      if (last && existsSync(packed(last)) && !(await testing.builds()).now) await send(testing, last).then(() => fillTest(true), () => undefined)
     } catch (error) {
       trouble.test = (error as { code?: string }).code === 'EADDRINUSE' ? `The draft website can’t start, because something else is using port ${test.port}.` : `The draft website can’t start. ${(error as Error).message}`
     }
   }
 
+  /** The build that the draft website runs, whether or not it's running now. */
+  const onDraft = () => (repository() ? store.kept<string>('on_draft') ?? builds().find((one) => one.state === 'ready')?.id : undefined)
   /** Looks for a new commit, builds it, and keeps the draft website's content up to date. One at a time. */
   function look(rebuild = false): Promise<void> {
     const next = (working ?? Promise.resolve()).then(async () => {
       if (stopped) return
+      await tryAsked()
       await openTest()
       const from = repository()
       if (!from) return
@@ -326,7 +372,10 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
         if (!found) trouble.repository = `The repository has no branch called “${from.branch}” any more.`
         else {
           delete trouble.repository
-          if (rebuild || builds()[0]?.commit !== found.commit) await build(from, found.commit)
+          // A backup of the admin leaves out the builds, so there may be none to run any more.
+          const was = onDraft()
+          const lost = !!was && !existsSync(packed(was)) && !!testing && !(await testing.builds()).now
+          if (rebuild || lost || builds()[0]?.commit !== found.commit) await build(from, found.commit)
         }
       } catch (error) {
         if (!(error instanceof Trouble)) throw error
@@ -365,13 +414,20 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
     website, live: () => store.liveVersions(), packed, data: join(data, 'drafts'), key: randomBytes(32).toString('base64url'), env: { ...clean(), ...standIns(process.env) } as NodeJS.ProcessEnv, secrets: () => testSecrets.values(),
     limits: { page: limit('WIBLET_PREVIEW_TIMEOUT', 8000), everything: limit('WIBLET_TRY_TIMEOUT', MINUTE), memory: limit('WIBLET_PREVIEW_MEMORY', 512), quiet: limit('WIBLET_PREVIEW_IDLE', MINUTE) },
   })
-  const again = () => { timer = setTimeout(() => void look().finally(() => { if (!stopped) again() }), LOOK); timer.unref() }
+  const again = () => { clearTimeout(timer); const one = asked(); timer = setTimeout(() => void look().finally(() => { if (!stopped) again() }), one && !one.late ? LOOK_SOON : LOOK); timer.unref() }
   void look()
   again()
 
   const about = async (one: Website | undefined): Promise<HostState & { trouble?: string }> => { try { return await one!.builds() } catch (error) { return { builds: [], trouble: error instanceof Problem ? error.message : 'It isn’t running.' } } }
   return {
     connect,
+    /** The build that drafts are drawn with. */
+    onDraft,
+    /** What the code on draft has. It's "away" while that can't be asked, and nothing if there's no code on draft. */
+    async site() {
+      if (!onDraft()) return
+      try { const { site, codeVersion } = await testing!.describe(); return { site, codeVersion, from: testing! } } catch { return 'away' as const }
+    },
     /** The website's files, as they are in the commit that one of its websites runs. */
     async listSource(on: 'draft' | 'live', inside?: string) { const { commit, folder, about } = await codeOf(on); return { ...about, ...await source.list(commit, folder, inside) } },
     async readSource(on: 'draft' | 'live', path: string, from?: number) { const { commit, folder, about } = await codeOf(on); return { ...about, ...await source.read(commit, folder, path, from) } },
@@ -388,16 +444,16 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
       changed()
       return problems
     },
-    async disconnect() { store.keep('repository', undefined); await host?.stop(); await local?.stop(); host = testing = local = undefined; await working; await forget(); trouble = {} },
+    async disconnect() { store.keep('repository', undefined); store.keep('repository_asked', undefined); await host?.stop(); await local?.stop(); host = testing = local = undefined; await working; await forget(); trouble = {} },
     async state(owner: boolean): Promise<Deploys> {
-      const from = repository()
+      const [from, waits] = [repository(), asked()]
       const [live, testNow, faults] = await Promise.all([about(website), testing ? about(testing) : undefined, website.describe().then((one) => one.faults, () => undefined)])
       const key = owner ? await makeKey() : undefined
       const known = builds()
       // The live website may run one that has gone from here.
       const others = live.builds.filter((one) => !known.some(({ id }) => id === one.id)).map((one): Build => ({ id: one.id, commit: one.commit ?? '', message: one.message ?? '', author: one.author ?? '', committedAt: one.builtAt ?? '', startedAt: one.builtAt ?? '', state: 'ready' }))
       return {
-        ...(from && { repository: from }), ...(key && { key }), ...(trouble.repository && { trouble: trouble.repository }),
+        ...(from ? { repository: from } : waits && { asked: waits }), ...(key && { key }), ...(trouble.repository && { trouble: trouble.repository }),
         ...(from && test && { test: { url: test.address, link: testLink(test.address, passes()), ...(testNow?.now && { now: testNow.now }), ...((trouble.test ?? testNow?.trouble) && { trouble: trouble.test ?? testNow!.trouble! }) } }),
         live: { url: website.url, ...(live.now && { now: live.now }), ...(live.trouble && { trouble: live.trouble }), ...(faults && { faults }) },
         builds: [...known, ...others],

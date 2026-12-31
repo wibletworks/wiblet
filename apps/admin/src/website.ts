@@ -15,7 +15,7 @@ export function isPrivate(address: string) {
 }
 
 /** People may open it at another address than the admin does. */
-export function connectWebsite(at: string, key: string, url = at) {
+export function connectWebsite(at: string, key: string, url = at, /** Only people the admin sends can open its pages. */ isDraft = false) {
   type Released = Release & { firstPublishedAt?: string }
   type Tried = HostState & { problems: { path: string; message: string }[] }
   async function ask(action: string, options: RequestInit = {}, seconds = 10) {
@@ -126,7 +126,7 @@ export function connectWebsite(at: string, key: string, url = at) {
     /** A picture file in the website's code. */
     startPicture: async (src: string) => {
       let response: Response
-      try { response = await fetch(src.startsWith('data:') ? src : at + src, { signal: AbortSignal.timeout(60_000) }) } catch { return }
+      try { response = await fetch(src.startsWith('data:') ? src : at + src, { ...(!src.startsWith('data:') && isDraft && { headers: { authorization: `Bearer ${key}` } }), signal: AbortSignal.timeout(60_000) }) } catch { return }
       return response.ok ? Buffer.from(await response.arrayBuffer()) : undefined
     },
     /** Shows a website that runs from its code what's being done in the admin. */
