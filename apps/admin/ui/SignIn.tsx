@@ -68,10 +68,21 @@ export function Elsewhere({ name, why = {}, apart = false, children, plain = fal
   </>
 }
 
+const Forgot = ({ onServer, off }: { onServer: true | undefined; /** Nobody signs in with a password here now. */ off: boolean }) => <p role="status">Ask an owner. They can {off && 'turn passwords on and '}make you a link on the <strong>People</strong> screen. If there’s nobody to ask, run <code>{onServer ? 'node apps/admin/src/main.ts password' : 'npx wiblet password'}</code> in {onServer ? 'Wiblet’s folder on the server' : 'the website’s folder'}.</p>
+
 /** With over, it goes on top of what someone was doing when they were signed out, so nothing they typed is lost. */
-export function SignIn({ session: { passwords, provider, problem, onServer, nobodyYet }, done, over = false }: { session: Session; done: (session: Session) => void; over?: boolean }) {
+export function SignIn({ session: { passwords, provider, problem, onServer, nobodyYet, same }, done, over = false }: { session: Session; done: (session: Session) => void; over?: boolean }) {
   const [forgot, setForgot] = useState(false)
   if (nobodyYet) return <Door title="Nobody has an account yet"><p>Wiblet’s log on the server has a link to make the first one. If it’s more than 7 days old, start Wiblet again for a new one.</p></Door>
+  if (same) return (
+    <Door title={`Connect ${provider} to your account`}>
+      <p>There’s already an account here with <strong>{same}</strong>. Type its Wiblet password once to show that it’s yours. After that, {provider} is enough.</p>
+      <AccountForm key={same} parts={['password']} action="Connect and sign in" send={async ({ password }) => done(await door('join_up', { password }))}>
+        <button type="button" className="button" onClick={() => void door('join_up').then(done)}>Go back</button>
+      </AccountForm>
+      {forgot ? <Forgot onServer={onServer} off={!passwords} /> : <button type="button" className="plain" onClick={() => setForgot(true)}>Forgot your password?</button>}
+    </Door>
+  )
   return (
     <Door title={over ? 'Sign in again' : 'Sign in'}>
       {over && <p>You were signed out. What you were doing is still here.</p>}
@@ -84,7 +95,7 @@ export function SignIn({ session: { passwords, provider, problem, onServer, nobo
           {!forgot && <button type="button" className="plain" onClick={() => setForgot(true)}>Forgot your password?</button>}
         </AccountForm>
       )}
-      {forgot && <p role="status">Ask an owner. They can make you a link on the <strong>People</strong> screen. If there’s nobody to ask, run <code>{onServer ? 'node apps/admin/src/main.ts password' : 'npx wiblet password'}</code> in {onServer ? 'Wiblet’s folder on the server' : 'the website’s folder'}.</p>}
+      {forgot && <Forgot onServer={onServer} off={!passwords} />}
     </Door>
   )
 }

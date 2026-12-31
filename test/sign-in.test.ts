@@ -4,6 +4,7 @@ import { createServer } from 'node:http'
 import { test, type TestContext } from 'node:test'
 import Provider from 'oidc-provider'
 import { WebSocket } from 'ws'
+import { openAdminDatabase } from '../apps/admin/src/database.ts'
 import { browser } from './browser.ts'
 import { install } from './install.ts'
 
@@ -160,56 +161,88 @@ async function startProvider(t: TestContext, back: string) {
   return { issuer, as }
 }
 
-test('people sign in with an account they have elsewhere, but only the ones who may', async (t) => {
+test('people sign in with an account they have elsewhere, whoever that lets in', async (t) => {
   const it = await install(t)
   const sam = await owner(it)
   const { back } = (await (await sam.go('/api/sign_in_settings')).json()) as any
   assert.equal(back, `${it.admin.url}/signed-in`)
   const { issuer, as } = await startProvider(t, back)
-  const setting = { name: 'Authentik', issuer: `${issuer}/`, clientId: 'wiblet', clientSecret: 'a-secret-for-tests', domains: '' }
+  const setting = { name: 'Authentik', issuer: `${issuer}/`, clientId: 'wiblet', clientSecret: 'a-secret-for-tests' }
   assert.match((await sam.post('sign_in_settings', { ...setting, issuer: `${issuer}/nothing` })).body.message, /couldn’t read the provider’s settings/)
   assert.match((await sam.post('sign_in_settings', { ...setting, issuer: 'http://example.com' })).body.message, /https/)
   const saved = await sam.post('sign_in_settings', setting)
-  assert.deepEqual([saved.status, saved.body.provider], [200, { name: 'Authentik', issuer, clientId: 'wiblet', domains: '' }], 'and the secret stays in')
+  assert.deepEqual([saved.status, saved.body.provider], [200, { name: 'Authentik', issuer, clientId: 'wiblet', everyone: true }], 'and the secret stays in')
 
-  // The provider knows them, and Wiblet doesn't.
-  as.now = { sub: 'kim', email: 'kim@example.com', email_verified: true, name: 'Kim Park' }
+  // Whoever the provider lets in can join. It says that no address is verified, as Authentik does, and that's fine.
+  as.now = { sub: 'kim', email: 'kim@example.com', email_verified: false, name: 'Kim Park' }
   const kim = browser(it)
-  const refused = await kim.elsewhere()
-  assert.deepEqual([refused.me, /Ask an owner for an invite/.test(refused.problem)], [undefined, true])
-  assert.equal((await kim.me()).problem, undefined, 'said once')
-  const { link } = (await sam.post('invite_person', { name: 'Kim' })).body
-  assert.deepEqual([(await kim.elsewhere({ token: tokenOf(link) })).me.name, (await kim.me()).me.connected], ['Kim Park', true])
+  const joined = await kim.elsewhere()
+  assert.deepEqual([joined.me.name, joined.me.owner, joined.me.connected], ['Kim Park', false, true], 'and never as an owner')
   await kim.post('sign_out')
-  assert.equal((await kim.elsewhere()).me.name, 'Kim Park', 'and from then on by itself')
+  assert.equal((await kim.elsewhere()).me.id, joined.me.id, 'and from then on as the same person')
+  as.now = { sub: 'kim', email: 'new-address@example.com', name: 'Kim Park' }
+  assert.equal((await browser(it).elsewhere()).me.id, joined.me.id, 'whatever happens to the address')
+  as.now = { sub: 'lou', email: 'lou@example.com', name: 'Agent' }
+  assert.equal((await browser(it).elsewhere()).me.name, 'lou', 'nobody can pass for the agent')
+  as.now = { sub: 'nobody' }
+  assert.match((await browser(it).elsewhere()).problem, /didn’t give Wiblet your email address/)
   assert.equal((await browser(it).post('sign_in', { email: 'kim@example.com', password: '' })).status, 401, 'no password isn’t an empty one')
 
-  // Someone can say that Sam's address is theirs. Only a provider that has checked it is believed.
-  as.now = { sub: 'eve', email: 'sam@example.com', email_verified: false }
+  // Someone can say that Sam's address is theirs, so it takes Sam's password to be Sam.
+  as.now = { sub: 'eve', email: 'Sam@example.com', email_verified: true }
   const eve = browser(it)
   const claimed = await eve.elsewhere()
-  assert.deepEqual([claimed.me, /isn’t verified/.test(claimed.problem)], [undefined, true])
-  as.now = { sub: 'eve', email: 'sam@example.com' }
-  assert.equal((await eve.elsewhere()).me, undefined)
+  assert.deepEqual([claimed.me, claimed.same, claimed.problem], [undefined, 'sam@example.com', undefined])
+  assert.equal((await browser(it).me()).same, undefined, 'only in the browser that came back')
+  assert.equal((await eve.post('join_up', { password: 'not the right one' })).status, 401)
+  assert.equal((await eve.go('/api/list_pages')).status, 401)
+  assert.equal((await eve.post('join_up')).body.same, undefined, 'and goes back')
+  assert.equal((await eve.post('join_up', { password: PASSWORD })).status, 401, 'which ends it')
+  // Nor can anyone be Kim, who has no password to show.
+  as.now = { sub: 'eve', email: 'kim@example.com' }
+  assert.match((await browser(it).elsewhere()).problem, /already uses kim@example.com/)
 
-  // Sam connects an account whose address Wiblet can't trust, by being signed in here already.
+  // Sam shows that the account is theirs once, with the address that the provider has.
   assert.match((await sam.post('sign_in_settings', { passwords: false })).body.message, /yourself first/)
-  as.now = { sub: 'sam', email: 'sam@elsewhere.com', email_verified: false }
-  const connected = await sam.elsewhere({ connect: true })
-  assert.deepEqual([connected.me.name, connected.me.connected], ['Sam Lee', true])
-  as.now = { sub: 'kim', email: 'kim@example.com', email_verified: true }
+  as.now = { sub: 'sam', email: 'sam@example.com', email_verified: false }
+  const again = browser(it)
+  assert.equal((await again.elsewhere()).same, 'sam@example.com')
+  const connected = (await again.post('join_up', { password: PASSWORD })).body
+  assert.deepEqual([connected.me.name, connected.me.owner, connected.me.connected], ['Sam Lee', true, true])
+  assert.equal((await browser(it).elsewhere()).me.name, 'Sam Lee')
+  // Or connects another one, by being signed in here already.
+  as.now = { sub: 'sam-2', email: 'sam@elsewhere.com' }
+  assert.equal((await sam.elsewhere({ connect: true })).me.id, connected.me.id)
+  as.now = { sub: 'kim', email: 'kim@example.com' }
   assert.match((await sam.elsewhere({ connect: true })).problem, /already belongs to someone else/)
 
-  // A rule lets in everyone with a checked address at one place, and nobody whose address only looks like it.
-  await sam.post('sign_in_settings', { ...setting, clientSecret: '', domains: '@Example.com' })
-  as.now = { sub: 'lou', email: 'lou@example.com', email_verified: true, name: 'Agent' }
-  assert.equal((await browser(it).elsewhere()).me.name, 'lou', 'nobody can pass for the agent')
-  for (const [sub, email, email_verified] of [['a', 'a@notexample.com', true], ['b', 'b@example.com.evil.com', true], ['c', 'c@example.com', false]] as const) { as.now = { sub, email, email_verified }; assert.equal((await browser(it).elsewhere()).me, undefined, email) }
+  // Someone who was removed stays out, with another address too, until an invite.
+  assert.equal((await sam.post('remove_person', { person: joined.me.id })).status, 200)
+  for (const email of ['kim@example.com', 'other@example.com']) { as.now = { sub: 'kim', email }; assert.match((await browser(it).elsewhere()).problem, /took you off/) }
+  as.now = { sub: 'kim-again', email: 'kim@example.com' }
+  assert.match((await browser(it).elsewhere()).problem, /took you off/)
+  const { link } = (await sam.post('invite_person', { name: 'Kim' })).body
+  assert.equal((await browser(it).elsewhere({ token: tokenOf(link) })).me.name, 'Kim')
+  assert.equal((await browser(it).elsewhere()).me.name, 'Kim', 'and is back')
+
+  // Being invited back with a password counts too, and what was known about someone is kept if they're removed again.
+  const kimAgain = (await browser(it).elsewhere()).me.id
+  await sam.post('remove_person', { person: kimAgain })
+  const back2 = (await sam.post('invite_person', { name: 'Kim' })).body.link
+  const withPassword = (await browser(it).post('join', { token: tokenOf(back2), name: 'Kim', email: 'kim@example.com', password: PASSWORD })).body
+  assert.equal((await browser(it).elsewhere()).same, 'kim@example.com')
+  await sam.post('remove_person', { person: withPassword.me.id })
+  assert.match((await browser(it).elsewhere()).problem, /took you off/)
 
   // Without passwords there's one way in, and turning it off again needs a password first.
   assert.equal((await sam.post('sign_in_settings', { passwords: false })).status, 200)
   assert.match((await browser(it).post('sign_in', { email: 'sam@example.com', password: PASSWORD })).body.message, /with Authentik here/)
   assert.equal((await sam.post('new_password_link', { person: connected.me.id })).status, 422)
+  // Whoever has an account here can still connect it.
+  as.now = { sub: 'sam-3', email: 'sam@example.com' }
+  const third = browser(it)
+  assert.equal((await third.elsewhere()).same, 'sam@example.com')
+  assert.equal((await third.post('join_up', { password: PASSWORD })).body.me.id, connected.me.id)
   // Someone who says no, over there, comes back with nothing.
   as.now = undefined
   assert.match((await browser(it).elsewhere()).problem, /didn’t let you in/)
@@ -226,4 +259,21 @@ test('people sign in with an account they have elsewhere, but only the ones who 
   const moved = await startProvider(t, back)
   assert.equal((await sam.post('sign_in_settings', { ...setting, issuer: moved.issuer })).body.passwords, true)
   assert.equal((await browser(it).post('sign_in', { email: 'sam@example.com', password: PASSWORD })).status, 200)
+})
+
+test('one that was set up when people needed an invite stays that way until an owner opens it', async (t) => {
+  const it = await install(t)
+  const sam = await owner(it)
+  const { back } = (await (await sam.go('/api/sign_in_settings')).json()) as any
+  const { issuer, as } = await startProvider(t, back)
+  await sam.post('sign_in_settings', { name: 'Authentik', issuer, clientId: 'wiblet', clientSecret: 'a-secret-for-tests' })
+  // As an older Wiblet saved it.
+  const database = openAdminDatabase(await it.placeOf('admin'))
+  t.after(database.stop)
+  await database.ask`UPDATE sign_in SET provider = ${JSON.stringify({ name: 'Authentik', issuer, clientId: 'wiblet', clientSecret: 'a-secret-for-tests', domains: ['example.com'] })}`
+  as.now = { sub: 'kim', email: 'kim@example.com', email_verified: true }
+  assert.match((await browser(it).elsewhere()).problem, /Ask an owner for an invite/)
+  assert.equal((await (await sam.go('/api/sign_in_settings')).json() as any).provider.everyone, false)
+  assert.equal((await sam.post('sign_in_settings', { everyone: true })).body.provider.everyone, true)
+  assert.equal((await browser(it).elsewhere()).me.name, 'kim')
 })

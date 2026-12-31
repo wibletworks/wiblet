@@ -79,7 +79,7 @@ export function People({ session, changed, signOut }: { session: Session; change
 function HowTo({ connected }: { connected: boolean }) {
   const id = useId()
   const [now, setNow] = useState<SignInSettings>()
-  const [typed, setTyped] = useState<Record<'name' | 'issuer' | 'clientId' | 'clientSecret' | 'domains', string>>()
+  const [typed, setTyped] = useState<Record<'name' | 'issuer' | 'clientId' | 'clientSecret', string>>()
   const [failure, setFailure] = useState<ApiError>()
   const [busy, setBusy] = useState(false)
   useEffect(() => { signInSettings().then(setNow, setFailure) }, [])
@@ -101,27 +101,27 @@ function HowTo({ connected }: { connected: boolean }) {
   return (
     <section className="howto">
       <h2>How people sign in</h2>
-      {!typed && <p>{provider ? <>With <strong>{provider.name}</strong>{now.passwords ? ', or with an email address and password' : ''}. {provider.domains ? <>Anyone there with a verified address at {provider.domains} can make an account. Everyone else needs an invite.</> : 'Each person needs an invite.'}</> : 'With an email address and password. If your team already has accounts in Authentik or another OpenID Connect provider, they can use those.'}</p>}
-      <details className="uris" open={!!typed || !provider}>
-        <summary>What the provider asks for</summary>
-        <p className="help">Make an OpenID Connect application there with a confidential client, and give it these. Wiblet has no logout address to give.</p>
+      {!typed && <p>{provider ? <>With <strong>{provider.name}</strong>{now.passwords ? ', or with an email address and password' : ''}. {provider.everyone ? `Everyone that ${provider.name} lets in can join.` : 'Each person needs an invite.'}</> : 'With an email address and password. If your team already has accounts in Authentik or another OpenID Connect provider, they can use those.'}</p>}
+      {provider && !provider.everyone && !typed && <Notice title={`People still need an invite with ${provider.name}`}><p>Wiblet can leave it to {provider.name} who gets in. Then everyone that it lets in can join, edit and publish. Nobody becomes an owner that way. Check who may use Wiblet there first.</p><button type="button" className="button" disabled={busy} onClick={() => change({ everyone: true })}>Let everyone in</button></Notice>}
+      <div className="uris">
+        <h3>Give these to {provider?.name ?? 'your provider'}</h3>
         <dl>
-          {([['Redirect URI', now.back, 'It has to match exactly.'], ['Launch URL', new URL('/', now.back).href, 'Some providers call it the home page. It’s optional.'], ['Scopes', 'openid profile email']] as [string, string, string?][]).map(([name, value, help]) => <div key={name}><dt>{name}</dt><dd><code>{value}</code>{help && <span className="help">{help}</span>}</dd><Copy text={value} label={name === 'Scopes' ? 'Copy' : `Copy ${name}`} /></div>)}
+          {([['Redirect URI', now.back, 'It has to match exactly.'], ['Launch URL', new URL('/', now.back).href, 'Optional. Some call it the home page.'], ['Scopes', 'openid profile email'], ['Logout URI', undefined, 'Leave it empty. Wiblet has none.']] as [string, string | undefined, string?][]).map(([name, value, help]) => <div key={name}><dt>{name}</dt><dd>{value && <code>{value}</code>}{help && <span className="help">{help}</span>}</dd>{value && <Copy text={value} label={`Copy ${name}`} />}</div>)}
         </dl>
-      </details>
+      </div>
       {failure && <p className="trouble" role="alert">{failure.message}</p>}
       {typed ? (
         <form className="new" onSubmit={(event) => { event.preventDefault(); change(typed) }}>
+          <p><strong>Everyone that the provider lets in can join, edit and publish.</strong> Choose there who may use Wiblet. With one where anybody can have an account, such as Google, that would be anybody.</p>
           {box('name', 'What people call it', 'It goes on the button, such as Continue with Authentik.')}
           {box('issuer', 'Address', 'The provider calls this the issuer. In Authentik it’s https://, your Authentik address, then /application/o/ and the application’s slug.', { type: 'url', inputMode: 'url' })}
           {box('clientId', 'Client ID')}
           {box('clientSecret', 'Client secret', provider ? 'Leave it empty to keep the one you have.' : undefined, { type: 'password', autoComplete: 'new-password' })}
-          {box('domains', 'Who can come in without an invite', 'Leave it empty for nobody. Or give the end of their email addresses, such as example.com. The provider has to say that the address is verified.')}
           <div className="actions"><button type="submit" className="button main" disabled={busy}>{busy ? 'Trying it…' : 'Save'}</button><button type="button" className="button" onClick={() => { setTyped(undefined); setFailure(undefined) }}>Cancel</button></div>
         </form>
       ) : (
         <div className="actions">
-          <button type="button" className="button" onClick={() => setTyped({ name: '', issuer: '', clientId: '', domains: '', ...provider, clientSecret: '' })}>{provider ? `Change ${provider.name}` : 'Set up a provider'}</button>
+          <button type="button" className="button" onClick={() => setTyped({ name: '', issuer: '', clientId: '', ...provider, clientSecret: '' })}>{provider ? `Change ${provider.name}` : 'Set up a provider'}</button>
           {provider && now.passwords && connected && <button type="button" className="button" disabled={busy} onClick={() => change({ passwords: false })}>Turn off passwords</button>}
           {provider && !now.passwords && <button type="button" className="button" disabled={busy} onClick={() => change({ passwords: true })}>Turn on passwords</button>}
           {provider && now.passwords && <button type="button" className="button" disabled={busy} onClick={() => change({ remove: true })}>Stop using {provider.name}</button>}
