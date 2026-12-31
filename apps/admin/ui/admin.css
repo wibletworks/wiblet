@@ -1120,6 +1120,7 @@ ul.facts > li { display: flex; flex-wrap: wrap; align-items: center; justify-con
 .beside-door > .help { margin-top: 10px; }
 /* How far an agent gets in, with what that means beside it. */
 .how-far { display: grid; gap: 20px 32px; }
+.how-far .levels { align-content: start; }
 .with-that h2 { font-size: inherit; font-weight: 600; }
 .with-that .can { margin-top: 8px; }
 @media (min-width: 760px) {
