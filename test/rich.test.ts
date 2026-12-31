@@ -38,11 +38,11 @@ a * a
 ---
 
 | What | Cost |
-| :- | -: |
+| :--- | ---: |
 | **Hall** hire | $90 a\\|b |
 | [Chairs](/chairs) | |
 
-The end.`
+**\`one\` and *two* go together.** The end.`
 
 /** The same letters each time, in no order anyone would write them. */
 function madeUp(seed: number) {
