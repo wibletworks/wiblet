@@ -276,7 +276,8 @@ export async function startHost({ key, data: place, port, host, test, passes = (
     const secret = /^\/_wiblet\/secrets(?:\/([^/]+))?$/.exec(url.pathname)
     if (secret) return answerSecrets(request, response, url, secret[1])
     const bridge = url.pathname.startsWith('/_wiblet/') && url.pathname !== '/_wiblet/open'
-    if (test && !bridge && !admit(request, response, url)) return
+    // The admin reads the pictures that the code starts with.
+    if (test && !bridge && !(url.pathname !== '/_wiblet/open' && sameKey(request.headers.authorization, key)) && !admit(request, response, url)) return
     if (bridge && !sameKey(request.headers.authorization, key)) return send(response, 401, { message: 'The admin’s key doesn’t match this website’s key.' })
     if (bridge) {
       await changing

@@ -42,9 +42,9 @@ To try it on your own computer first, run `npm run server` in Wiblet’s folder.
 
 ## Connect the repository
 
-An owner opens **Deploy** in the admin and gives the repository’s address.
+An owner opens **Deploy** in the admin and gives the repository’s address. That’s the only step. Wiblet gets the newest commit, builds it, starts the draft website, and fills the admin with the website’s pages, collections and starting words. The screen shows how far it is. Visitors see nothing until you put it live.
 
-- **A private repository** needs Wiblet’s key first. The screen shows it. On GitHub, add it under **Settings**, **Deploy keys**, and leave **Allow write access** off. The key can only read that one repository.
+- **A private repository** needs Wiblet’s key. The screen shows it, with a link to where GitHub takes it. Leave **Allow write access** off. The key can only read that one repository. Wiblet keeps checking for an hour, and carries on by itself once the key is there.
 - **The branch** is the repository’s main one unless you say.
 - **The folder** is only for a website that isn’t at the top of its repository.
 
@@ -62,13 +62,20 @@ An agent can do all of this too, except connect a repository. It can also read t
 
 **To go back,** put an older build live from the list. The website keeps its last few builds. The content stays as it is now.
 
-A new page shows on the draft website with the words its code starts with. It appears in the admin once its code is live, and visitors see it once someone publishes it.
+## The admin follows the code on draft
+
+The pages and fields in the admin are the ones in the code on draft, and previews are drawn with it. So you can write a new page before its code is live.
+
+- **A page or field that’s only in the newer code** waits for that code. The page says so, and can be published once the code is live. Everything else can still be published at any time, whatever is on draft.
+- **A page that the code on draft doesn’t have** isn’t in the admin. Visitors still see it until that code goes live, and **Pages** says which ones those are.
+- **Nothing that people wrote is lost.** Words in a page, a field or a section that the code doesn’t have stay in the draft, out of sight. They’re back when you go back to code that has it.
+- **Plugins** are in the admin once they’re live, because they work with what visitors send.
 
 ## Nothing is published that would break the website
 
-The admin’s server draws the drafts, with the code that’s live and a copy of what’s live. The live website never draws one.
+The admin’s server draws the drafts, with the code on draft and a copy of what’s live. The live website never draws one.
 
-When someone presses **Publish**, Wiblet tries it out there first. It draws the page as visitors would get it, and then every other page, because others may show it too. If any of them fails, never finishes or runs out of memory, nothing is published, and the message says which page and why. A page that was broken already doesn’t stop you from publishing others.
+When someone presses **Publish**, Wiblet tries it out there first, with the code that’s live. It draws the page as visitors would get it, and then every other page, because others may show it too. If any of them fails, never finishes or runs out of memory, nothing is published, and the message says which page and why. A page that was broken already doesn’t stop you from publishing others.
 
 That happens in a process of its own, with limits on its time and memory. The code there can only open its own files, and it gets none of Wiblet’s settings, nor the live website’s.
 
@@ -80,7 +87,7 @@ Some code can’t draw a page without a setting, such as a shop’s address. Wib
 
 A test value can also be in the settings that the admin is started with, with `WIBLET_STAND_IN_` in front of its name, such as `WIBLET_STAND_IN_SHOP_URL=https://shop.example`. That one wins. With Docker, `admin.env` beside `compose.yaml` is a place for it.
 
-Wiblet needs its own copy of the live code for this, which it keeps from when it built it. If that’s ever lost, it says so, and putting a build live brings it back.
+Wiblet needs its own copy of both for this, which it keeps from when it built them. If that’s ever lost, it says so, and putting a build live brings it back.
 
 ## When something goes wrong
 

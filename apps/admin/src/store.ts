@@ -60,8 +60,12 @@ export async function openStore(keeping: Keeping) {
       save(`kept ${name}`, 'INSERT INTO kept VALUES ($1, $2) ON CONFLICT (name) DO UPDATE SET says = excluded.says', [name, says])
     },
     keptNames: (start: string) => [...kept.keys()].filter((name) => name.startsWith(start)),
+    /** What people work with here. On a server that's what the code on draft has, and everywhere else it's the website itself. */
     website: () => kept.get('website') as SiteDescription | undefined,
     saveWebsite: (site: SiteDescription) => store.keep('website', site),
+    /** What the live website's code has, which may be older. There's none while no code is live. */
+    liveSite: () => (kept.has('live_site') ? kept.get('live_site') as SiteDescription | null ?? undefined : store.website()),
+    saveLiveSite: (site: SiteDescription | undefined) => store.keep('live_site', site ?? null),
 
     draft: (page: string): Draft | undefined => drafts.get(page),
     saveDraft(page: string, draft: Draft) {

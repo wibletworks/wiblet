@@ -49,6 +49,7 @@ export function openDrawing({ website, live, packed, data: place, key, env, secr
   mkdirSync(content, { recursive: true })
   let running: Running & { id: string; with: string } | undefined
   let filled: string | undefined
+  let before: string | undefined
   let quiet: ReturnType<typeof setTimeout> | undefined
   let stopped = false
   /** One drawing at a time, so one that's stuck takes nobody else's with it. They wait for it to be stopped instead. */
@@ -60,26 +61,28 @@ export function openDrawing({ website, live, packed, data: place, key, env, secr
   async function unpack(id: string) {
     const folder = join(code, id)
     if (existsSync(join(folder, 'server.js'))) return folder
-    if (!existsSync(packed(id))) throw new Problem('invalid', 'Wiblet has no copy of the code that’s live, so it can’t draw this or try it out before it’s published. Open Deploy and put a build live. What visitors see stays as it is.')
+    if (!existsSync(packed(id))) throw new Problem('invalid', 'Wiblet has no copy of the website’s code here any more, so it can’t draw this or try it out before it’s published. Open Deploy, build it again and put it live. What visitors see stays as it is.')
     const next = mkdtempSync(join(code, '.new-'))
     const tar = spawn('tar', ['-xzf', '-', '-C', next, '--no-same-owner'], { stdio: ['pipe', 'ignore', 'ignore'] })
     const ended = new Promise<number | null>((done, failed) => { tar.once('exit', done); tar.once('error', failed) })
     await pipeline(createReadStream(packed(id)), tar.stdin).catch(() => undefined)
-    if (await ended || !existsSync(join(next, 'server.js'))) { rmSync(next, { recursive: true, force: true }); throw new Problem('invalid', 'Wiblet’s copy of the code that’s live is broken. Open Deploy and build it again.') }
+    if (await ended || !existsSync(join(next, 'server.js'))) { rmSync(next, { recursive: true, force: true }); throw new Problem('invalid', 'Wiblet’s copy of the website’s code is broken. Open Deploy and build it again.') }
     renameSync(next, folder)
-    for (const name of readdirSync(code)) if (name !== id) rmSync(join(code, name), { recursive: true, force: true })
+    // It goes back and forth between the code on draft and the live one.
+    for (const name of readdirSync(code)) if (name !== id && name !== before) rmSync(join(code, name), { recursive: true, force: true })
     return folder
   }
 
   /** The live code, running here with what's live. */
   async function ready(id: string) {
     const versions = JSON.stringify(live())
-    if (versions !== filled) { writePublished(content, await website.everything(Object.keys(live()))); filled = versions }
+    if (versions !== filled) { const ids = Object.keys(live()); writePublished(content, ids.length ? await website.everything(ids) : {}); filled = versions }
     const values = secrets()
+    if (running && running.id !== id) before = running.id
     if (running?.id !== id || running.with !== JSON.stringify(values)) end()
     if (running) return running
     const folder = await unpack(id)
-    const one = await startBuild({ folder, data: content, key, env: { ...env, WIBLET_SITE_ADDRESS: website.url }, secrets: values, test: true, drafts: limits.memory }).catch((error: Error) => { throw new Problem('invalid', `The code that’s live didn’t start here, so it can’t draw this. ${error.message}`) })
+    const one = await startBuild({ folder, data: content, key, env: { ...env, WIBLET_SITE_ADDRESS: website.url }, secrets: values, test: true, drafts: limits.memory }).catch((error: Error) => { throw new Problem('invalid', `The website’s code didn’t start here, so it can’t draw this. ${error.message}`) })
     if (stopped) { one.child.kill('SIGKILL'); throw new Problem('invalid', 'Wiblet is stopping.') }
     running = { ...one, id, with: JSON.stringify(values) }
     one.child.once('exit', () => { if (running?.child === one.child) running = undefined })
@@ -106,8 +109,9 @@ export function openDrawing({ website, live, packed, data: place, key, env, secr
   }
 
   /** Runs this after everything that's waiting. It's undefined for a website whose code was put there by hand, because nothing here has that. */
-  function next<Answer>(work: (id: string) => Promise<Answer>): Promise<Answer | undefined> {
+  function next<Answer>(work: (id: string) => Promise<Answer>, build?: string): Promise<Answer | undefined> {
     const mine = last.then(async () => {
+      if (build) return work(build)
       const now = await website.running()
       if (!now) return
       if (!now.build) throw new Problem('website_refused', 'No code has been put live there yet.')
@@ -120,11 +124,12 @@ export function openDrawing({ website, live, packed, data: place, key, env, secr
   const asked = new Map<string, Promise<{ html: string } | undefined>>()
 
   return {
-    preview(page: string, draft: Content) {
-      const what = JSON.stringify([page, draft, live(), secrets()])
+    /** Draws a draft with the code of this build, or else with what's live. */
+    preview(page: string, draft: Content, build?: string) {
+      const what = JSON.stringify([page, draft, build, live(), secrets()])
       const known = asked.get(what)
       if (known) return known
-      const drawn = next((id) => ask<{ html: string }>(id, 'preview', { page, content: draft }, limits.page, 'The page didn’t finish drawing.'))
+      const drawn = next((id) => ask<{ html: string }>(id, 'preview', { page, content: draft }, limits.page, 'The page didn’t finish drawing.'), build)
       asked.set(what, drawn)
       void drawn.catch(() => undefined).finally(() => asked.delete(what))
       return drawn

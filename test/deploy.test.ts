@@ -198,9 +198,15 @@ export const list = definePage({ title: 'Notes', path: '/notes', fields: {}, sta
   assert.equal((await ask('put_live', { build: one })).live.now, one)
   assert.match(await (await fetch(live.url)).text(), /id="one"[^>]*>Published words/)
 
+  // The admin draws drafts with the code on draft, so a page that it breaks can't be seen there until it's mended.
+  assert.match((await me.post('preview_page', { page: 'home' })).body.message, /reading 'thing'/)
+  repo.commit('Mend it', (code) => sticky(code.replace('<h1>', '<h1 id="two">')))
+  await ask('build_now')
+  await it.admin.deploys!.idle()
+
   // A draft that the live code never finishes can't be published, and the live website never hears of it.
   let page = await ask('get_page', { page: 'home' })
-  assert.match((await ask('preview_page', { page: 'home' })).html, /id="one"[^>]*>Published words/)
+  assert.match((await ask('preview_page', { page: 'home' })).html, /id="two"[^>]*>Published words/)
   page = await ask('save_draft', { page: 'home', revision: page.revision, changes: { heading: 'Never ends' } })
   assert.match((await me.post('preview_page', { page: 'home' })).body.message, /didn’t finish drawing/)
   const refused = me.post('publish_page', { page: 'home', revision: page.revision })
@@ -217,7 +223,7 @@ export const list = definePage({ title: 'Notes', path: '/notes', fields: {}, sta
   it.admin = await start()
   await it.admin.deploys!.idle()
   now = await ask('deploys')
-  assert.deepEqual([now.builds.length, now.live.now, now.builds[0].state], [5, one, 'ready'], 'the newest commit isn’t built twice')
+  assert.deepEqual([now.builds.length, now.live.now, now.builds[0].state], [6, one, 'ready'], 'the newest commit isn’t built twice')
   assert.equal(now.test.now, now.builds[0].id)
 
   await ask('disconnect_repository')
@@ -235,4 +241,91 @@ test('a repository’s address never has a secret in it', () => {
   assert.throws(() => repositoryAddress('https://token@github.com/you/website', false), /Leave the password/)
   assert.throws(() => repositoryAddress('https://you:token@github.com/you/website', false), /Leave the password/)
   for (const one of ['ext::sh -c id', '--upload-pack=id', 'file:///etc', '/etc', 'http://github.com/you/website', '']) assert.throws(() => repositoryAddress(one, false), /isn’t a repository/)
+})
+
+test('connecting a repository fills the admin by itself, before anything is live', async (t) => {
+  const it = await install(t)
+  const repo = repository(t)
+  writeFileSync(join(repo.folder, '.gitignore'), 'node_modules\ndist\n')
+  writeFileSync(join(repo.folder, 'src/notes.tsx'), `import { defineCollection, definePage, field } from 'wiblet'
+export const notes = defineCollection({ title: 'Notes', item: 'note', path: '/notes', fields: { title: field.text({ label: 'Title' }) }, titledBy: 'title', start: { title: 'A note' }, component: ({ content }) => <h1>{content.title}</h1> })
+export const team = definePage({ title: 'Team', path: '/team', fields: { names: field.text({ label: 'Names' }) }, start: { names: 'Just us' }, component: ({ content }) => <h1>{content.names}</h1> })
+`)
+  const site = join(repo.folder, 'src/site.tsx')
+  const plain = readFileSync(site, 'utf8')
+  const full = `import { notes, team } from './notes.tsx'\n${plain.replace('pages: { home }', 'collections: { notes },\n  pages: { home, team }')}`
+  mkdirSync(join(repo.folder, 'public'), { recursive: true })
+  writeFileSync(join(repo.folder, 'public/boat.png'), await sharp({ create: { width: 40, height: 20, channels: 3, background: '#246' } }).png().toBuffer())
+  const withBoat = (code: string) => code.replace(/start: \{/, "start: { photo: { src: '/boat.png', alt: 'A boat' },")
+  const push = async (message: string, code: string, home?: (code: string) => string) => { writeFileSync(site, code); repo.commit(message, home); await ask('build_now'); await it.admin.deploys!.idle() }
+  writeFileSync(site, full)
+  repo.commit('Begin', withBoat)
+
+  const live = await startHost({ key, data: join(repo.place, 'live'), port: 0 })
+  t.after(() => live.stop())
+  const [port, testPort] = [await freePort(), await freePort()]
+  await it.admin.stop()
+  it.admin = await it.openAdmin(live.url, undefined, key, undefined, { port, address: `http://localhost:${port}`, deploys: { data: join(repo.place, 'server'), test: { address: `http://localhost:${testPort}`, port: testPort } } })
+  const me = browser(it)
+  await me.post('join', { token: it.admin.firstLink!.split('#')[1], name: 'Jo', email: 'jo@example.com', password: 'correct horse battery' })
+  const ask = async (name: string, input: object = {}) => { const { status, body } = await me.post(name, input); assert.equal(status, 200, body.message); return body }
+  const nothing = await ask('list_pages')
+  assert.deepEqual([nothing.pages, nothing.website.on, nothing.website.notLive], [[], true, true])
+
+  // Wiblet isn't let in yet, so it says what for, and carries on by itself once it is.
+  const locked = join(repo.place, 'locked')
+  mkdirSync(locked)
+  const waits = await ask('connect_repository', { address: locked })
+  assert.deepEqual([waits.repository, waits.asked.address, /^ssh-ed25519 /.test(waits.key)], [undefined, locked, true])
+  repo.git('clone', '-q', repo.folder, locked)
+  for (let tries = 0; !(await ask('deploys')).repository; tries++) { assert.ok(tries < 100); await new Promise((done) => setTimeout(done, 100)) }
+  assert.equal((await ask('deploys')).asked, undefined)
+  await ask('disconnect_repository')
+
+  await ask('connect_repository', { address: repo.folder })
+  await it.admin.deploys!.idle()
+  const { pages, collections, website } = await ask('list_pages')
+  assert.deepEqual([pages.map(({ id, state, needsCode }: any) => [id, state, needsCode]), collections.map(({ id }: any) => id), website.notLive], [[['home', 'not_published', 'all'], ['team', 'not_published', 'all']], ['notes'], true])
+  // It starts with what the code says, pictures too, and shows on the draft website as it's changed.
+  const home = await ask('get_page', { page: 'home' })
+  assert.match(home.draft.photo.id, /^boat-[0-9a-f]{12}-40x20\.png$/)
+  assert.match((await ask('preview_page', { page: 'home' })).html, /<h1/)
+  await ask('save_draft', { page: 'team', revision: 0, changes: { names: 'Jo and Sam' } })
+  const tester = browser(it)
+  await tester.go((await ask('deploys')).test.link)
+  const until = async (path: string, what: RegExp) => { for (let tries = 0; ; tries++) { const html = await (await tester.go(`http://localhost:${testPort}${path}`)).text(); if (what.test(html)) return; assert.ok(tries < 200, html); await new Promise((done) => setTimeout(done, 30)) } }
+  await until('/team', /Jo and Sam/)
+  const publish = async (page: string) => me.post('publish_page', { page, revision: (await ask('get_page', { page })).revision })
+  assert.match((await publish('team')).body.message, /Put the code on draft live first/)
+
+  const [{ id: first }] = (await ask('deploys')).builds
+  await ask('put_live', { build: first })
+  assert.equal((await publish('team')).body.state, 'live')
+  assert.equal((await publish('home')).body.state, 'live')
+  assert.match(await (await fetch(`${live.url}/team`)).text(), /Jo and Sam/)
+
+  // Newer code with one more field and a new page, without the old one. People can write for it before it's live, and go on publishing what live can show.
+  const more = (code: string) => withBoat(code).replace('fields: {', "fields: { extra: field.text({ label: 'Extra' }),").replace("start: { photo", "start: { extra: 'More', photo").replace('<h1>', '<p id="extra">{content.extra}</p><h1>')
+  await push('Add more', full.replace('home, team', 'home').replace("import { notes, team }", 'import { notes }').replace('collections: { notes }', "collections: { notes: { ...notes, title: 'Our notes' } }"), more)
+  const next = await ask('list_pages')
+  assert.deepEqual([next.pages.map(({ id, state }: any) => [id, state]), next.leaving], [[['home', 'live']], [{ id: 'team', title: 'Team', path: '/team' }]])
+  assert.match(await (await fetch(`${live.url}/team`)).text(), /Jo and Sam/, 'visitors still see it')
+  let page = await ask('get_page', { page: 'home' })
+  page = await ask('save_draft', { page: 'home', revision: page.revision, changes: { extra: 'Only new code has this' } })
+  assert.deepEqual([page.state, page.needsCode], ['changed', 'all'])
+  assert.match((await publish('home')).body.message, /needs code that isn’t live yet/)
+  await ask('save_draft', { page: 'home', revision: page.revision, changes: { heading: 'Both have this' } })
+  page = (await publish('home')).body
+  assert.deepEqual([page.state, page.needsCode], ['changed', 'all'], 'the rest still waits')
+  assert.match(await (await fetch(live.url)).text(), /Both have this/)
+  assert.match((await ask('preview_page', { page: 'home' })).html, /Only new code has this/)
+
+  // Back to code without the field, an edit there, and on again: nothing that anyone wrote is lost.
+  await push('Take it out', full, withBoat)
+  page = await ask('get_page', { page: 'home' })
+  assert.deepEqual([page.state, Object.keys(page.fields).includes('extra')], ['live', false])
+  await ask('save_draft', { page: 'home', revision: page.revision, changes: { heading: 'Changed in between' } })
+  assert.equal((await ask('get_page', { page: 'team' })).draft.names, 'Jo and Sam')
+  await push('Put it back', full, more)
+  assert.deepEqual((({ extra, heading }) => [extra, heading])((await ask('get_page', { page: 'home' })).draft), ['Only new code has this', 'Changed in between'])
 })

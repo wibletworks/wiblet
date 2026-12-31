@@ -72,7 +72,7 @@ export function PageList({ pages }: { pages: PageSummary[] }) {
             <span className="when">
               {page.state !== 'live' && page.editedAt ? <span title={exactly(page.editedAt)}>Edited by {page.editedBy}, {ago(page.editedAt)}</span>
                 : page.publishedAt ? <span title={exactly(page.publishedAt)}>Published by {page.publishedBy}, {ago(page.publishedAt)}</span>
-                : page.state === 'code' ? 'Visitors can see it' : 'Visitors can’t see it yet'}
+                : page.state === 'code' && !page.needsCode ? 'Visitors can see it' : 'Visitors can’t see it yet'}
             </span>
           </a>
         </li>

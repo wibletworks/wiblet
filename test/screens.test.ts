@@ -948,16 +948,22 @@ test('an owner connects a repository, and sees why it doesn’t build', async (t
   await page.type('Repository', 'not an address')
   await page.press('Connect')
   await page.sees('That isn’t a repository’s address.')
+  // One that it isn't let into.
+  mkdirSync(join(it.folder, 'locked'))
+  await page.type('Repository', join(it.folder, 'locked'))
+  await page.press('Connect')
+  await page.sees('Let Wiblet into the repository')
+  await page.sees('ssh-ed25519')
+  await page.sees('carries on by itself')
+  await page.press('Use another address')
   await page.type('Repository', repository)
   await page.press('Connect')
-  await page.sees('Nothing yet')
-  await page.sees('Didn’t build')
+  await page.sees('The website didn’t build')
   await page.sees('it has no src/site.tsx')
   // This website runs from its code, so nothing can be sent to it.
   await page.sees('runs a build that was copied there by hand')
-  await page.press('Disconnect')
-  await page.press('Disconnect it')
-  await page.sees('If the repository is private')
+  await page.press('Use another repository')
+  await page.sees('Before you connect it')
 })
 
 test('an owner sets a secret, hears why one doesn’t work, and never sees it again', async (t) => {
