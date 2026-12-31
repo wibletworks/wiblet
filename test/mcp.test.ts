@@ -91,9 +91,11 @@ test('an agent is told what went wrong and can put it right', async (t) => {
 test('an agent can read the guides', async (t) => {
   const it = await install(t)
   const { client, use } = await connect(it.admin.url, keys.agent)
-  const { guides } = (await use('read_guide')).body
+  const { guides, urls } = (await use('read_guide')).body
   assert.deepEqual(guides, ['backups', 'build-it-for-wiblet', 'building-a-website', 'connecting-an-agent', 'coolify', 'deploying', 'getting-started', 'moving-a-website', 'on-a-server', 'plugins', 'signing-in', 'two-servers', 'using-the-admin', 'using-the-api', 'writing-a-plugin'])
-  assert.match((await use('read_guide', { name: 'connecting-an-agent' })).body.markdown, /^# /)
+  const one = (await use('read_guide', { name: 'connecting-an-agent' })).body
+  assert.match(one.markdown, /^# /)
+  assert.deepEqual([one.url, Object.keys(urls)], [urls['connecting-an-agent'], guides])
   assert.equal((await use('read_guide', { name: '../README' })).failed, true)
   await client.close()
 })

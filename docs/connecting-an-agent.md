@@ -121,7 +121,7 @@ To put several changes live, or newer code with its pages, use `waiting_changes`
 | `change_dashboard` | Changes some parts of a dashboard and leaves the rest | No |
 | `delete_dashboard` | Takes a dashboard away | No |
 | `restore_dashboard` | Brings back a deleted dashboard, or what one was before | No |
-| `read_guide` | Gives these guides | No |
+| `read_guide` | Gives these guides as they are in your version, each with a link to the newest one on wibletworks.com | No |
 | `live_content` | Gives what visitors see of every page and entry at once | No |
 | `deploys` | Lists the branch’s commits, and which one is in Wiblet and which is live | No |
 | `get_commit` | Gives the files that a commit changed, and what bringing it in would add, change and hide | No |

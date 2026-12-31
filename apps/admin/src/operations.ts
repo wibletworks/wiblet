@@ -1860,19 +1860,22 @@ export const operations = {
   }),
   read_guide: operation({
     title: 'Read Wiblet’s guides',
-    description: 'Gives one of Wiblet’s own guides, in Markdown. Leave out the name to list them.',
+    description: 'Gives one of Wiblet’s own guides, in Markdown. Leave out the name to list them. The words here match this install. Each guide’s url is where people can read it, on Wiblet’s website, which has the newest version. Send people that link, and go by the words here.',
     input: { name: z.string().optional().describe('The name of a guide') },
     reads: true,
     run: async ({ guides }, input) => {
       const names = readdirSync(guides).filter((file) => file.endsWith('.md')).map((file) => file.slice(0, -3)).sort()
-      if (!input.name) return { guides: names }
+      if (!input.name) return { guides: names, urls: Object.fromEntries(names.map((name) => [name, guideUrl(name)])) }
       if (!names.includes(input.name)) throw new Problem('not_found', `There is no guide called "${input.name}". The guides are: ${names.join(', ')}.`)
-      return { name: input.name, markdown: readFileSync(join(guides, `${input.name}.md`), 'utf8') }
+      return { name: input.name, url: guideUrl(input.name), markdown: readFileSync(join(guides, `${input.name}.md`), 'utf8') }
     },
   }),
 }
 export type Operations = typeof operations
 export type OperationName = keyof Operations
+
+/** Where people read a guide, on the website in sites/docs. A test opens each one there. */
+const guideUrl = (name: string) => `https://wibletworks.com/guides/${name}`
 
 /** How far someone has to be let in to do it. */
 export const levelOf = (operation: object): Level => ('goesLive' in operation ? 'publish' : 'reads' in operation ? 'read' : 'edit')

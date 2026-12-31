@@ -114,6 +114,9 @@ test('the docs website has every guide, every link in it goes somewhere, and it 
     for (const link of pages.get(path)!.querySelectorAll('a[href^="/"]')) queue.push(link.getAttribute('href')!.split('#')[0]!)
   }
   for (const file of readdirSync(join(root, 'docs'))) if (file.endsWith('.md')) assert.ok(pages.has(`/guides/${file.slice(0, -3)}`), file)
+  // The address that agents get for each guide is one of these.
+  const { guides: names, urls } = (await it.call('read_guide', {})).body as { guides: string[]; urls: Record<string, string> }
+  for (const name of names) { const { origin, pathname } = new URL(urls[name]!); assert.ok(origin === 'https://wibletworks.com' && pages.has(pathname) && pathname.endsWith(`/${name}`), name) }
   for (const [path, page] of pages) for (const link of page.querySelectorAll('a[href*="#"]')) {
     const [to, id] = link.getAttribute('href')!.split('#')
     if (!to || to.startsWith('/')) assert.ok((to ? pages.get(to) : page)?.getElementById(id!), `${path} links to ${to}#${id}`)
