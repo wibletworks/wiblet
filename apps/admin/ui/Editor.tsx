@@ -7,6 +7,7 @@ import { Address, Form, OneField } from './Fields.tsx'
 import { join, say } from './live.ts'
 import { Preview, type OnPage, type Spot } from './Preview.tsx'
 import { ago, exactly, Icon, initials, Notice, State, useRepeating, websiteTrouble } from './parts.tsx'
+import { pagePath } from './PagesTable.tsx'
 import { PluginPart } from './Plugin.tsx'
 import { Search } from './Search.tsx'
 import { SharedDraft, type Other } from './shared-draft.ts'
@@ -130,7 +131,7 @@ export function Editor({ id, go, me, plugins = [] }: { id: string; go: (path: st
     <div className="editor" data-view={view}>
       <header>
         <div className="title">
-          {page.collection && <a className="tool" href={`/collections/${page.collection}`} aria-label="Back to the list" title="Back to the list"><Icon name="back" /></a>}
+          <Back page={page} />
           <h1>{page.title}</h1>
           <State state={page.state === 'live' && !upToDate ? 'changed' : page.state} />
           <span className="saving" role="status" data-failed={!draft.connected || undefined}>
@@ -177,6 +178,8 @@ export function Editor({ id, go, me, plugins = [] }: { id: string; go: (path: st
   )
 }
 
+const Back = ({ page }: { page: Answer<'get_page'> }) => <a className="tool" href={pagePath(page.id)} aria-label={`Back to ${page.title}`} title={`Back to ${page.title}`}><Icon name="back" /></a>
+
 /** Who else has the page open. */
 function Who({ others }: { others: Other[] }) {
   const more = others.length - 4
@@ -196,7 +199,7 @@ function CodePage({ page }: { page: Answer<'get_page'> }) {
   return (
     <div className="editor">
       <header>
-        <div className="title"><h1>{page.title}</h1><State state={page.state} /></div>
+        <div className="title"><Back page={page} /><h1>{page.title}</h1><State state={page.state} /></div>
         <a className="button" href={page.url} target="_blank" rel="noreferrer">Open it <Icon name="external" /></a>
       </header>
       <div className="messages">
@@ -259,7 +262,7 @@ function TakeDown({ page, draft, done }: { page: Answer<'get_page'>; draft: Shar
   </>
 }
 
-function History({ id, stamp, restore }: { id: string; stamp: string | undefined; restore: (version: string) => void }) {
+export function History({ id, stamp, restore }: { id: string; stamp: string | undefined; restore: (version: string) => void }) {
   const [answer, setAnswer] = useState<Answer<'page_history'>>()
   const [failure, setFailure] = useState<ApiError>()
   useEffect(() => { call('page_history', { page: id }).then(setAnswer, setFailure) }, [id, stamp])

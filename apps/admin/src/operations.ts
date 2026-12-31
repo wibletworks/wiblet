@@ -12,6 +12,7 @@ import { z } from 'zod'
 import { makeCopies, preparePicture, readPicture, sendMedia } from './media.ts'
 import { blocksInput, deleteDashboard, getData, listDashboards, listData, restoreDashboard, saveDashboard, showDashboard } from './dashboards.ts'
 import type { Deployments } from './deploys.ts'
+import { overview } from './overview.ts'
 import type { People } from './people.ts'
 import { reaches, type Level } from './access.ts'
 import { Problem } from './problem.ts'
@@ -192,7 +193,7 @@ function leaving({ store }: Context, site: SiteDescription | undefined) {
 /** The same page or collection as the live website's code has it. */
 const onLive = (store: Store, { id, collection }: Item): PageDescription | CollectionDescription | undefined => (collection ? store.liveSite()?.collections?.find((one) => one.id === collection.id) : store.liveSite()?.pages.find((one) => one.id === id))
 /** Where visitors find it now, which the code in Wiblet may have changed. */
-function livePath(store: Store, item: Item) { const there = onLive(store, item)?.path; return there === undefined ? item.path : item.collection ? there + item.path.slice(item.collection.path.length) : there }
+export function livePath(store: Store, item: Item) { const there = onLive(store, item)?.path; return there === undefined ? item.path : item.collection ? there + item.path.slice(item.collection.path.length) : there }
 /** What a list says that the code in Wiblet has no place for: whole sections, and fields inside its items. */
 function unseen(there: Field, here: Field | undefined, value: unknown) {
   const [whole, inside]: [string[], string[]] = [[], []]
@@ -258,6 +259,9 @@ export const entryItem = (collection: CollectionDescription, id: string, slug: s
 const entriesOf = (context: Context, collection: CollectionDescription, deleted = false) =>
   context.store.entries(collection.id).filter((entry) => !!entry.deletedAt === deleted).map((entry) => describe(context, entryItem(collection, entry.id, entry.slug)).summary)
 
+/** The ids in the list that a page or an entry is in, in its order. */
+export const siblings = ({ store }: Pick<Context, 'store'>, site: SiteDescription, { collection }: Item) => (collection ? store.entries(collection.id).filter((entry) => !entry.deletedAt) : site.pages).map(({ id }) => id)
+
 /** What every draft says that isn't what visitors see. */
 export function openDrafts(context: Pick<Context, 'store' | 'website'>): Record<string, Content> {
   const site = context.store.website()
@@ -280,7 +284,7 @@ function findCollection(site: SiteDescription, id: string, { older }: Partial<We
   return collection
 }
 
-async function open(context: Context, id: string, needsWebsite = false) {
+export async function open(context: Context, id: string, needsWebsite = false) {
   const { status, site, code } = await knownSite(context)
   if (needsWebsite && !status.on) throw new Problem(status.refused ? 'website_refused' : 'website_off', status.message!)
   let item: Item | undefined = site.pages.find((one) => one.id === id)
@@ -354,8 +358,8 @@ const movedTo = ({ store }: Pick<Context, 'store'>, id: string) => { const slug 
 function wentLive({ deploys, seo }: Context, paths: string[], again = false) { deploys?.published(again); seo.soon(paths) }
 
 /** Every page and entry, for looking at the website as a whole. */
-export async function everything(context: Context): Promise<SeoItem[]> {
-  const { site } = await knownSite(context)
+export const everything = async (context: Context) => allOf(context, (await knownSite(context)).site)
+export function allOf(context: Context, site: SiteDescription): SeoItem[] {
   const items: Item[] = [...site.pages, ...(site.collections ?? []).flatMap((one) => context.store.entries(one.id).filter((entry) => !entry.deletedAt).map((entry) => entryItem(one, entry.id, entry.slug)))]
   return items.map((item) => {
     const { summary: { id, title, state, publishedAt }, draft, liveContent } = describe(context, item)
@@ -696,6 +700,13 @@ export const operations = {
     input: { page },
     reads: true,
     run: (context, input) => details(context, input.page),
+  }),
+  page_overview: operation({
+    title: 'Look a page over',
+    description: 'Gives one page in short, for a look before you change anything: what each field says, what’s waiting to go live and what to fix first, how search engines see it, and which pages link to it and which it links to. Use get_page to edit it.',
+    input: { page },
+    reads: true,
+    run: (context, input) => overview(context, input.page),
   }),
   save_draft: operation({
     title: 'Save a draft',

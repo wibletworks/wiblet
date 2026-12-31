@@ -6,6 +6,7 @@ import { Approve } from './Approve.tsx'
 import { CollectionScreen } from './CollectionScreen.tsx'
 import { Dashboards, DashboardScreen } from './Dashboards.tsx'
 import { Repository } from './Repository.tsx'
+import { Details } from './Details.tsx'
 import { Editor } from './Editor.tsx'
 import { MediaScreen } from './Media.tsx'
 import { Menu, settingsOf } from './Menu.tsx'
@@ -87,7 +88,7 @@ function Admin({ session, changed, signOut }: { session: Session & { me: NonNull
   useRepeating(refresh, 5)
   useEffect(refresh, [path])
 
-  const pageId = /^\/pages\/([^/]+)$/.exec(path)?.[1]
+  const [, pageId, edits] = /^\/pages\/([^/]+)(\/edit)?$/.exec(path) ?? []
   const editing = pageId && decodeURIComponent(pageId)
   const collectionId = /^\/collections\/([^/]+)$/.exec(path)?.[1] ?? (editing && editing.includes('/') ? editing.split('/')[0] : undefined)
   const dashboard = /^\/dashboards\/([^/]+)$/.exec(path)?.[1]
@@ -100,8 +101,8 @@ function Admin({ session, changed, signOut }: { session: Session & { me: NonNull
       <Menu site={site} session={session} signOut={signOut} at={{ path: path === '/settings' ? `/settings/${setting}` : path, collection: collectionId, page: editing, plugin, pluginPage }} />
       <main>
         {/* A page that's open says what it means for the draft. */}
-        {failure && !(editing && failure.code === 'database_off') && <Notice tone="stop" title="The admin has a problem"><p>{failure.message}</p></Notice>}
-        {/^\/publish(\/commits)?$/.test(path) ? <Publish path={path} onServer={!!session.onServer} /> : setting === 'repository' && session.onServer ? <Repository owner={session.me.owner} site={site} /> : setting === 'plugins' && site ? <Plugins plugins={site.plugins} /> : setting === 'secrets' ? <Secrets owner={session.me.owner} onServer={!!session.onServer} /> : setting === 'agents' ? <Agents onServer={session.onServer} onlyHere={session.onlyHere} /> : /^\/seo(\/titles|\/redirects|\/plugins\/[\w-]+)?$/.test(path) ? <Seo path={path} search={search} go={go} owner={session.me.owner} plugins={site?.plugins.filter((one) => one.screens.includes('seo')) ?? []} /> : plugin ? <PluginScreen key={path} plugin={plugin} page={pluginPage} at={{ path, search, go }} /> : path === '/dashboards' ? <Dashboards go={go} /> : dashboard ? <DashboardScreen key={dashboard} id={dashboard} go={go} /> : path === '/media' ? <MediaScreen /> : setting === 'people' ? <People session={session} changed={changed} signOut={signOut} /> : editing ? <Editor key={editing} id={editing} go={go} me={session.me} plugins={site?.plugins.filter((one) => one.screens.includes('page')).map((one) => one.name)} /> : collectionId ? <CollectionScreen key={collectionId} id={collectionId} go={go} /> : path === '/' ? <Pages site={site} retry={refresh} onServer={!!session.onServer} go={go} /> : (
+        {failure && !(edits && failure.code === 'database_off') && <Notice tone="stop" title="The admin has a problem"><p>{failure.message}</p></Notice>}
+        {/^\/publish(\/commits)?$/.test(path) ? <Publish path={path} onServer={!!session.onServer} /> : setting === 'repository' && session.onServer ? <Repository owner={session.me.owner} site={site} /> : setting === 'plugins' && site ? <Plugins plugins={site.plugins} /> : setting === 'secrets' ? <Secrets owner={session.me.owner} onServer={!!session.onServer} /> : setting === 'agents' ? <Agents onServer={session.onServer} onlyHere={session.onlyHere} /> : /^\/seo(\/titles|\/redirects|\/plugins\/[\w-]+)?$/.test(path) ? <Seo path={path} search={search} go={go} owner={session.me.owner} plugins={site?.plugins.filter((one) => one.screens.includes('seo')) ?? []} /> : plugin ? <PluginScreen key={path} plugin={plugin} page={pluginPage} at={{ path, search, go }} /> : path === '/dashboards' ? <Dashboards go={go} /> : dashboard ? <DashboardScreen key={dashboard} id={dashboard} go={go} /> : path === '/media' ? <MediaScreen /> : setting === 'people' ? <People session={session} changed={changed} signOut={signOut} /> : editing ? edits ? <Editor key={editing} id={editing} go={go} me={session.me} plugins={site?.plugins.filter((one) => one.screens.includes('page')).map((one) => one.name)} /> : <Details id={editing} go={go} site={site} /> : collectionId ? <CollectionScreen key={collectionId} id={collectionId} go={go} /> : path === '/' ? <Pages site={site} retry={refresh} onServer={!!session.onServer} go={go} /> : (
           <div className="screen"><h1>There’s nothing at this address</h1><p><a href="/">Go to your pages</a></p></div>
         )}
       </main>
