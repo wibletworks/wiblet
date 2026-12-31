@@ -50,7 +50,7 @@ export function email({ from, replyTo, api = API }: {
     return { now: changes[0]?.sender ?? from, isOwn: !!changes[0]?.sender, changes }
   }
 
-  const trouble = ({ settings, mode }: PluginContext) => (mode === 'test' ? 'The draft website doesn’t send email.' : settings.RESEND_API_KEY ? undefined : 'RESEND_API_KEY isn’t set for the website.')
+  const trouble = ({ settings, mode }: PluginContext) => (mode === 'test' ? 'The draft website doesn’t send email.' : settings.RESEND_API_KEY ? undefined : 'The Resend API key isn’t set for the website.')
 
   async function send(context: PluginContext, { to, subject, text, replyTo: answer = replyTo, key = crypto.randomUUID() }: Email) {
     const recipients = [to].flat()
@@ -76,7 +76,7 @@ export function email({ from, replyTo, api = API }: {
     title: 'Email',
     about: 'Sends email through Resend',
     tables: TABLES,
-    settings: { RESEND_API_KEY: { label: 'an API key from Resend that can send' } },
+    settings: { RESEND_API_KEY: { title: 'Resend API key', label: 'an API key from Resend that can send', find: 'In Resend, under API keys. Sending access is enough.', link: 'https://resend.com/api-keys', onlyLive: true } },
     offers: [offer(sendsEmail, (context) => ({ trouble: () => trouble(context), send: (one) => send(context, one) }))],
     screens: {
       settings: async (context, _, { owner }) => { const { now, isOwn, changes } = await sender(context); return [

@@ -49,6 +49,7 @@ export function posthog({ region, cookies = 'never', question = QUESTION, clicks
   if (recordings && cookies !== 'ask') throw new Error('The PostHog plugin can only record visits of people who said yes. Set cookies to \'ask\' as well, or leave recordings off')
   const [takes, app, files] = cloud ? [`https://${region}.i.posthog.com`, `https://${region}.posthog.com`, `https://${region}-assets.i.posthog.com`] : [region, region, region]
 
+  const at = (settings: string) => (app.startsWith('https://') ? { link: `${app}/settings/${settings}` } : {})
   // Everything that PostHog could collect is said here, so nothing starts because someone changed a setting over there.
   const config = {
     api_host: takes, ui_host: app, defaults: '2026-08-30',
@@ -130,9 +131,9 @@ export function posthog({ region, cookies = 'never', question = QUESTION, clicks
     title: 'Visitors',
     about: 'Counts visits, without cookies',
     settings: {
-      POSTHOG_PROJECT_KEY: { label: 'the project’s API key from PostHog, which starts with phc_', public: true },
-      POSTHOG_PERSONAL_KEY: { label: 'a personal API key that can read queries, to show the numbers here', optional: true },
-      POSTHOG_PROJECT_ID: { label: 'the project’s number, to show the numbers here', optional: true },
+      POSTHOG_PROJECT_KEY: { title: 'Project API key', label: 'the project’s API key from PostHog, which starts with phc_', find: 'In PostHog, in the project’s settings, under General. Visitors’ browsers get it too, so it isn’t a secret.', ...at('project'), public: true, onlyLive: true },
+      POSTHOG_PERSONAL_KEY: { title: 'Personal API key', label: 'a personal API key that can read queries, to show the numbers here', find: 'In PostHog, in your own settings, under Personal API keys. Only let it read queries, and only for this project.', ...at('user-api-keys'), optional: true, onlyLive: true },
+      POSTHOG_PROJECT_ID: { title: 'Project number', label: 'the project’s number, to show the numbers here', find: 'In PostHog, in the project’s settings, under General.', ...at('project'), plain: true, optional: true, onlyLive: true },
     },
     everyPage({ settings, mode }) {
       // Only real visits to the live website count.
@@ -148,7 +149,7 @@ export function posthog({ region, cookies = 'never', question = QUESTION, clicks
         const project = context.settings.POSTHOG_PROJECT_ID
         const head: Block = { kind: 'head', title: 'Visitors', ...(project && app.startsWith('https://') && { out: [{ label: 'Open PostHog', href: `${app}/project/${encodeURIComponent(project)}` }] }) }
         const what: Block[] = [{ kind: 'heading', text: 'What it collects' }, about]
-        if (!canRead(context)) return [head, ...(context.settings.POSTHOG_PROJECT_KEY ? [{ kind: 'notice' as const, title: 'The numbers are only in PostHog for now', text: 'Visits are being counted. To see them here too, set POSTHOG_PERSONAL_KEY and POSTHOG_PROJECT_ID for the website.', secrets: true as const }] : []), ...what]
+        if (!canRead(context)) return [head, ...(context.settings.POSTHOG_PROJECT_KEY ? [{ kind: 'notice' as const, title: 'The numbers are only in PostHog for now', text: 'Visits are being counted. To see them here too, it needs a personal API key and the project’s number.', secrets: true as const }] : []), ...what]
         const { views, visitors, days, pages, from, forms } = await numbers(context)
         if (!views) return [head, { kind: 'empty', art: 'magnifier', title: 'No visits in the last 30 days', text: `New ones take a few minutes to show. ${cookies === 'never' ? 'If people have been here in the last 30 days, turn on cookieless tracking in the PostHog project’s settings, under Web analytics. PostHog leaves these visits out until then.' : ''}`.trim() }, ...what]
         const named = (path: string): Cell => { const one = context.site.pages({ hidden: true }).find((one) => one.path === path); return one ? { text: one.title, page: one.id } : path }

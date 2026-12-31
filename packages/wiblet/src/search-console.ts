@@ -202,7 +202,7 @@ export function searchConsole({ property, api }: {
     title: 'Google',
     about: 'What people search on Google',
     tables: ['CREATE TABLE pages (path text PRIMARY KEY, at timestamptz NOT NULL, shown boolean NOT NULL, says text NOT NULL, read timestamptz, instead text)'],
-    settings: { GOOGLE_SEARCH_KEY: { label: 'the key of a Google service account that can see the website in Search Console' } },
+    settings: { GOOGLE_SEARCH_KEY: { title: 'Google service account key', label: 'the key of a Google service account that can see the website in Search Console', find: 'In Google Cloud, under Service accounts. Make a key as JSON, and paste everything that’s in the file.', link: 'https://console.cloud.google.com/iam-admin/serviceaccounts', onlyLive: true } },
     screens: {
       async seo(context, { show = '' }) {
         if (!ready(context)) return [{ kind: 'text', text: 'This shows what people searched for on Google when they found the website, and which pages Google has. The guide about plugins says how to get the key.' }]
@@ -268,5 +268,5 @@ export function searchConsole({ property, api }: {
     },
   })
 
-  function use(context: PluginContext) { if (!ready(context)) throw new Error('GOOGLE_SEARCH_KEY isn’t set for the website.'); return context }
+  function use(context: PluginContext) { if (!ready(context)) throw new Error('The Google service account key isn’t set for the website.'); return context }
 }

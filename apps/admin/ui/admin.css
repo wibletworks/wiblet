@@ -962,6 +962,28 @@ tr:is(:hover, :focus-within, [data-ticked]) .to-edit .button { opacity: 1; }
 .feed small { display: block; color: var(--soft); font-size: 13px; }
 ul.facts > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 10px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13.5px; }
 .facts.narrow, .narrow { max-width: 680px; }
+/* A plugin's settings: what each one is on the left, and what it says on the right. */
+.needs-set { margin-bottom: 30px; }
+.needs-set > h2 { margin-bottom: 10px; }
+.needs-set > :is(p, .notice) { margin: 0 0 12px; }
+.needs-set > .last { margin-top: 12px; }
+.setting { display: grid; grid-template-columns: minmax(150px, 230px) minmax(0, 1fr); gap: 6px 28px; padding: 14px 0; border-top: 1px solid var(--line); }
+.needs-set > h2 + .setting { border-top: 2px solid var(--ink); }
+.setting[data-draft] { border-top-style: dashed; }
+.setting :is(label, strong) { font-weight: 600; }
+.setting label span { color: var(--soft); font-weight: 400; }
+.setting p { margin: 0; }
+.setting .help { margin: 4px 0 0; }
+.setting .help:empty { display: none; }
+.setting .help a { white-space: nowrap; }
+.setting .line { display: flex; align-items: start; gap: 6px; }
+.setting .line > :is(input, textarea, .held) { flex: 1; min-width: 0; margin: 0; }
+.setting .line > .button { flex: none; min-height: 40px; }
+.setting textarea.hidden-words { resize: none; }
+.setting .held { min-height: 40px; padding: 8px 11px; border: 1px solid var(--line); border-radius: var(--radius-panel); color: var(--soft); font: 13px/22px var(--mono); overflow-wrap: anywhere; }
+.setting .asking { display: grid; gap: 10px; padding-left: 12px; border-left: 3px solid var(--wait); }
+.setting .asking .actions { padding: 0; border: 0; }
+.setting .wrong { margin-top: 8px; color: var(--stop); }
 .end-act { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; max-width: 760px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
 .end-act > div:first-child { flex: 1 1 200px; }
 .end-act strong { font-weight: 600; }
@@ -1107,6 +1129,9 @@ ul.facts > li { display: flex; flex-wrap: wrap; align-items: center; justify-con
   .editor[data-only=page] .panel { flex: none; }
 }
 @media (max-width: 760px) {
+  .setting { grid-template-columns: minmax(0, 1fr); }
+  .setting .line { flex-wrap: wrap; }
+  .setting .line > :is(input, textarea, .held) { flex: 1 1 100%; }
   .connecting, .is-ready { grid-template-columns: minmax(0, 1fr); }
   .connecting { padding: 24px 16px 48px; }
   .connecting .waits { min-height: 0; }

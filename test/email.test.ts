@@ -43,12 +43,12 @@ test('a form tells someone by email, through whatever sends it', async (t) => {
   assert.ok(!screen.includes('re_secret') && !screen.includes('Is Friday free'), 'neither the key nor what an email said')
   assert.equal((await site.tool('email', 'send_test', { to: 'not an address' })).status, 422)
   const about = await (await fetch(`${site.url}/_wiblet/site`, { headers: { authorization: 'Bearer key' } })).text()
-  assert.match(about, /"RESEND_API_KEY","label":"an API key from Resend that can send","set":true/)
+  assert.match(about, /"RESEND_API_KEY","label":"an API key from Resend that can send","title":"Resend API key",[^{}]*"set":true/)
   assert.ok(!about.includes('re_secret'))
 })
 
 test('answers are kept when email isn’t set up, and the admin says so', async (t) => {
-  for (const [plugins, why] of [[[], 'No plugin that sends email is set up.'], [[email({ from: 'a@b.example', api: 'http://127.0.0.1:9' })], 'RESEND_API_KEY isn’t set']] as const) {
+  for (const [plugins, why] of [[[], 'No plugin that sends email is set up.'], [[email({ from: 'a@b.example', api: 'http://127.0.0.1:9' })], 'The Resend API key isn’t set']] as const) {
     const site = await openWebsite(t, [forms({ forms: { contact: contact() } }), ...plugins], {})
     await fill(site.url)
     await until(async () => !!(await site.tool('forms', 'list_answers', { form: 'contact' })).body.answer.answers[0]?.email)

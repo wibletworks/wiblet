@@ -352,7 +352,8 @@ export function defineSite(site: Site): Site {
   for (const outer of collections) for (const inner of collections) if (outer.nested === true && inner.path.startsWith(`${outer.path}/`)) throw new Error(`The path of collection "${inner.id}" can’t be inside ${outer.path}, because collection "${outer.id}" is nested and may have an entry there`)
   checkPlugins(site)
   checkApi(site)
-  if (site.api) site.settings = { ...site.settings, [API_KEY]: { label: 'a long key that you make up, for programs that use this website’s API', optional: true } }
+  // It's only for what needs a key. What anyone may ask for needs none.
+  if (Object.values(site.api ?? {}).includes('key')) site.settings = { ...site.settings, [API_KEY]: { title: 'Website API key', label: 'a long key that you make up, for programs that use this website’s API', find: 'Make one up, of 24 letters or more, and give the same one to the program.', optional: true } }
   for (const path of Object.keys(site.pluginAddresses ?? {})) {
     const page = Object.keys(site.pages).find((id) => site.pages[id]!.path === path)
     if (page) throw new Error(`The address ${path} in pluginAddresses is where page "${page}" is. Change one of them`)

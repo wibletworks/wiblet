@@ -1,11 +1,11 @@
-// The keys and other settings that the website needs, and whether each one is set. What one says goes in here once, and never comes back.
+// The keys and other settings that the website's own code needs, and whether each one is set. A plugin's are on the plugin's own page. What one says goes in here once, and never comes back.
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { SecretRow } from '../src/operations.ts'
 import { call, type Answer, type ApiError } from './api.ts'
 import { ago, exactly, Notice, OutOfDate, Panel, useLook, Who } from './parts.tsx'
 import { Table, type Column } from './Table.tsx'
 
-type Where = 'test' | 'live'
+export type Where = 'test' | 'live'
 const PLACES = { test: 'Draft', live: 'Live' } as const
 const HOME = '/settings/secrets'
 const isMissing = (one: SecretRow) => one.for.length > 0 && !one.optional && (!one.live.from || !!one.live.lost)
@@ -16,7 +16,12 @@ function stands(one: SecretRow, where: Where, onServer: boolean): [string, strin
   if (now.from) return ['live', now.in ? `Set in ${now.in === '.env' ? now.in : 'the terminal'}` : now.from === 'server' && onServer ? 'Set on the server' : 'Set']
   return [one.optional || where === 'test' ? 'off' : 'changed', one.optional || where === 'test' ? 'Not set' : 'Missing']
 }
-const State = ({ one, where, onServer }: { one: SecretRow; where: Where; onServer: boolean }) => { const [colour, said] = stands(one, where, onServer); return <span className="state" data-state={colour}>{said}</span> }
+export const State = ({ one, where, onServer }: { one: SecretRow; where: Where; onServer: boolean }) => { const [colour, said] = stands(one, where, onServer); return <span className="state" data-state={colour}>{said}</span> }
+
+/** Why nothing can be set from here, if so. */
+export const cannotSet = ({ canSet, folder }: { canSet: boolean; folder?: string }, onServer: boolean): ReactNode => !canSet && (onServer ? 'This website’s server can’t take them from here. Set them in the settings it’s started with, or update its Wiblet and run it with Wiblet’s website image.'
+  : folder ? <>This website’s Wiblet is older and can’t take them from here. In Wiblet’s folder, run <code>npx wiblet update {folder}</code>. Until then, write each one in a file called <code>.env</code> in the website’s folder, such as <code>SHOP_KEY=…</code>, and start it again.</>
+  : <>This is the finished website that <code>npm start</code> runs, and it gets them as it starts. To change one, stop it, run <code>npm run dev</code>, and set it here.</>)
 
 export function Secrets({ owner, onServer, name, go }: { owner: boolean; onServer: boolean; /** The key whose panel is open. */ name: string | undefined; go: (path: string) => void }) {
   const [list, setList] = useState<Answer<'list_secrets'>>()
@@ -27,12 +32,10 @@ export function Secrets({ owner, onServer, name, go }: { owner: boolean; onServe
   const act = (work: Promise<Answer<'set_secret'>>, said: string) => { setBusy(true); setFailure(undefined); setDone(undefined); void work.then((now) => { setList(now); setDone({ said, problems: now.problems }); if (location.pathname.startsWith(`${HOME}/`)) go(HOME) }, setFailure).finally(() => setBusy(false)) }
   if (!list) return <div className="list-screen"><header><h1>Secrets</h1></header>{off ? <div className="over-table"><Notice tone="stop" title="The website isn’t answering"><p>{off.message} Nothing you set before is lost.</p></Notice></div> : <Table id="secrets" one="key" many="keys" tight rows={undefined} columns={[]} views={[{ key: 'all', label: 'All', has: () => true }]} name={() => ''} words={() => ''} open={() => undefined} go={go} empty={null} />}</div>
 
-  const { secrets, canSet, hasTest, folder, trouble } = list
+  const { secrets, canSet, hasTest, folder, trouble, elsewhere } = list
   const missing = secrets.filter(isMissing)
   const open = name ? secrets.find((one) => one.name === name) : undefined
-  const cannot = !canSet && (onServer ? 'This website’s server can’t take them from here. Set them in the settings it’s started with, or update its Wiblet and run it with Wiblet’s website image.'
-    : folder ? <>This website’s Wiblet is older and can’t take them from here. In Wiblet’s folder, run <code>npx wiblet update {folder}</code>. Until then, write each one in a file called <code>.env</code> in the website’s folder, such as <code>SHOP_KEY=…</code>, and start it again.</>
-    : <>This is the finished website that <code>npm start</code> runs, and it gets them as it starts. To change one, stop it, run <code>npm run dev</code>, and set it here.</>)
+  const cannot = cannotSet(list, onServer)
   type Row = SecretRow & { id: string }
   const columns: Column<Row>[] = [
     { key: 'name', label: 'Key', by: (one) => one.name, show: (one) => <div className="names"><div><a className="path" href={`${HOME}/${one.name}`} tabIndex={-1}>{one.name}</a><small><State one={one} where="live" onServer={onServer} /></small></div></div> },
@@ -50,8 +53,9 @@ export function Secrets({ owner, onServer, name, go }: { owner: boolean; onServe
         {trouble && folder && <Notice tone="stop" title="The website’s code doesn’t run"><p className="said-by">{trouble}</p></Notice>}
         {missing.length > 0 && <Notice title={`The ${folder ? '' : 'live '}website still needs ${missing.length === 1 ? 'one' : missing.length}`}><p>{missing.slice(0, 3).map((one, index) => <span key={one.name}>{index > 0 && ', '}{one.for.join(' and ')} can’t work without <code>{one.name}</code></span>)}.</p>{owner && canSet && <a className="button" href={`${HOME}/${missing[0]!.name}`}>Set {missing.length > 1 ? 'the first' : 'it'}</a>}</Notice>}
         {secrets.length > 0 && cannot ? <p>{cannot}</p> : !owner && secrets.length > 0 && <p>Only an owner can set them.</p>}
+        {elsewhere.map((one) => <p key={one.name}><code>{one.name}</code> is on <a href={`/settings/plugins/${one.plugin}`}>the page of {one.title}</a>, because that plugin needs it too.</p>)}
       </div>
-      {secrets.length === 0 ? <None trouble={!!trouble} cannot={cannot} onServer={onServer} /> : <Table<Row> id="secrets" one="key" many="keys" tight rows={secrets.map((one) => ({ ...one, id: one.name })).sort((a, b) => Number(isMissing(b)) - Number(isMissing(a)))} columns={columns} views={[{ key: 'all', label: 'All', has: () => true }, { key: 'missing', label: 'Missing', has: isMissing }]} name={(one) => one.name} words={(one) => `${one.name} ${one.label} ${one.for.join(' ')}`} open={(one) => `${HOME}/${one.name}`} go={go} empty={null} />}
+      {secrets.length === 0 ? <None trouble={!!trouble} cannot={cannot} onServer={onServer} /> : <Table<Row> id="secrets" one="key" many="keys" tight rows={secrets.map((one) => ({ ...one, id: one.name })).sort((a, b) => Number(isMissing(b)) - Number(isMissing(a)) || Number(!a.for.length) - Number(!b.for.length))} columns={columns} views={[{ key: 'all', label: 'All', has: () => true }, { key: 'missing', label: 'Missing', has: isMissing }, ...(secrets.some((one) => !one.for.length) ? [{ key: 'left', label: 'Not used now', has: (one: Row) => !one.for.length }] : [])]} name={(one) => one.name} words={(one) => `${one.name} ${one.label} ${one.for.join(' ')}`} open={(one) => `${HOME}/${one.name}`} go={go} empty={null} />}
       {open && <Panel title={open.name} shut={() => { if (busy) return; setFailure(undefined); go(HOME) }}><One key={open.name} one={open} places={hasTest ? ['live', 'test'] : ['live']} here={!!folder} may={(where) => owner && open[where]?.from !== 'server' && (where === 'test' || canSet)} left={!!trouble} onServer={onServer} busy={busy} failure={failure} act={act} forget={() => setFailure(undefined)} /></Panel>}
     </div>
   )
@@ -60,10 +64,10 @@ export function Secrets({ owner, onServer, name, go }: { owner: boolean; onServe
 /** Nothing asks for a key, so this says how one gets here. */
 const None = ({ trouble, cannot, onServer }: { trouble: boolean; cannot: ReactNode; onServer: boolean }) => (
   <div className="inside-tab">
-    <h2 className="large under-title">{trouble ? 'Once its code runs, what it needs shows here' : 'Nothing needs a key right now'}</h2>
-    <p>A key lets the website use something of yours, such as Resend for email. When a plugin or the code needs one, it’s listed here.</p>
+    <h2 className="large under-title">{trouble ? 'Once its code runs, what it needs shows here' : 'The website’s own code needs no keys'}</h2>
+    <p>This is for keys that the website’s code asks for itself, such as the one for a shop’s stock list. A plugin’s keys are on the plugin’s own page.</p>
     <ol className="three">
-      <li><strong>The code asks</strong><p className="help">{onServer ? 'You bring in a commit' : 'The code gets a plugin'} that adds, say, Email. Its key shows up here as missing.</p></li>
+      <li><strong>The code asks</strong><p className="help">{onServer ? 'You bring in a commit' : 'Someone changes the code'} that names a key. It shows up here as missing.</p></li>
       <li><strong>You paste it once</strong><p className="help">{onServer ? 'It goes straight to the website’s own server, encrypted.' : 'It stays on this computer.'} Nobody can read it again, and no agent can either.</p></li>
       <li><strong>The website uses it</strong><p className="help">You can put in a new one or take it out at any time.</p></li>
     </ol>
@@ -81,6 +85,7 @@ function One({ one, places, here, may, left, onServer, busy, failure, act, forge
   useEffect(() => { if (!open && back.current) { document.getElementById(`at-${back.current}`)?.focus(); back.current = undefined } }, [open])
   return (
     <div className="in">
+      {one.plain && one.says?.live && <p>It says <code>{one.says.live}</code>. This one isn’t a secret.</p>}
       <p>{one.for.length > 0 ? `${one.for.join(' and ')} ${one.for.length > 1 ? 'need' : 'needs'} it: ${one.label}.` : `${one.label}.`}{one.optional && ' The website works without it.'}</p>
       {places.map((where) => {
         const now = one[where] ?? {}

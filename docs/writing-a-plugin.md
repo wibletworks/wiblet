@@ -27,7 +27,7 @@ export const waitingList = () => definePlugin({
   name: 'waiting-list',
   title: 'Waiting list',
   about: 'Keeps the names of people who want a place',
-  settings: { WAITING_LIST_TO: { label: 'the address that hears about each new person', optional: true } },
+  settings: { WAITING_LIST_TO: { title: 'Who hears', label: 'the address that hears about each new person', optional: true, plain: true } },
   uses: [sendsEmail],
   tables: ['CREATE TABLE people (id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY, email text NOT NULL UNIQUE, at timestamptz NOT NULL DEFAULT now())'],
 
@@ -148,7 +148,7 @@ Only `name` and `title` are needed. The name has small letters, numbers and dash
 | `screens`, `pages` | Shows something in the admin. [More](#show-something-in-the-admin) |
 | `tools` | Does something for people and agents. [More](#tools) |
 | `data` | Gives numbers, charts and lists for people’s dashboards. [More](#data-for-dashboards) |
-| `settings` | Names the [keys and other settings](plugins.md#settings-and-secrets) that it needs, with a `label` that says what each one is. The admin asks an owner for them, and says when one is missing unless it’s `optional`. If visitors may see one, such as a key for the browser, add `public: true`, or a page that shows it can’t go live. If you made a plugin like that before there was a `public`, add it before the next deploy |
+| `settings` | Names the [keys and other settings](plugins.md#settings-and-secrets) that it needs, with a `label` that says what each one is. They show as fields on the plugin’s page under **Settings**, **Plugins**, and it says when one is missing unless it’s `optional`. Add a short `title`, such as “Shop API key”, and say in `find` where someone gets it, with a `link` to that page if there is one. If one isn’t a secret, such as an account’s number, add `plain: true`: the admin then shows what it says, and agents can read and change it. If the draft website never uses one, add `onlyLive: true`, and the admin only asks for the live one’s. If visitors may see one, such as a key for the browser, add `public: true`, or a page that shows it can’t go live. If you made a plugin like that before there was a `public`, add it before the next deploy |
 | `tables`, `reads` | Keeps things in [the website’s database](#the-database) |
 | `offers`, `uses`, `needs` | Lets plugins [work together](#work-with-other-plugins) |
 | `on` | Hears about something on the website: `on: { form_sent: ({ form, page }, context) => … }` |
@@ -309,7 +309,7 @@ Wiblet then checks nothing about who sent it, so your code has to:
 - **Is it true?** For something that matters, such as an amount, ask the service for it instead of believing the message.
 - **Can it wait?** Answer at once, and do slow work in `context.later`.
 
-To try it, set `SHOP_SECRET` to `secret` under **Settings**, **Secrets** in the admin, and sign a request the same way. Change the address to your own plugin’s:
+To try it, set `SHOP_SECRET` to `secret` on the plugin’s page, under **Settings**, **Plugins** in the admin, and sign a request the same way. Change the address to your own plugin’s:
 
 ```sh
 body='{"id":"1"}'
@@ -335,7 +335,7 @@ These are the blocks:
 | --- | --- |
 | `heading`, `text` | `text` |
 | `head` | `title`, and optionally `back`, `tabs`, `acts` and `out`. It takes the place of the plugin’s name at the top, so put it first |
-| `notice` | `title`, and optionally `text`, `tone`, which is `warning` or `stop`, a `link` with a `label` and what to `open`, and `secrets: true` for a button to where keys are set |
+| `notice` | `title`, and optionally `text`, `tone`, which is `warning` or `stop`, a `link` with a `label` and what to `open`, and `secrets: true` for a button to the page of the plugin that waits for a key |
 | `empty` | For a screen with nothing on it yet: `title`, `text`, and optionally `steps` for what to do first, each with a `title`, a `text`, `done`, and a `link` or something that leads `out` |
 | `numbers` | `items`, each with a `label`, a `value` and optionally a `note` |
 | `details` | `items`, each with a `label` and a `value` |
@@ -476,7 +476,7 @@ plugins: [
 ],
 ```
 
-Then set `WAITING_LIST_TO` to `you@example.com` under **Settings**, **Secrets** in the admin, and join the list. The email shows in the terminal.
+Then set `WAITING_LIST_TO` to `you@example.com` on the plugin’s page, under **Settings**, **Plugins** in the admin, and join the list. The email shows in the terminal.
 
 For another service, let your plugin take its address as an option, such as `shop({ api: 'http://localhost:9000' })`, and run a small server there that answers like the real one. Do nothing that others can see when `context.mode` is `test`.
 

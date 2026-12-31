@@ -150,6 +150,8 @@ export interface Waiting {
   publishing?: Publishing
   /** The last time. */
   last?: Publishing & { canUndo: boolean }
+  /** One page that someone published by itself since then, from its editor. */
+  since?: { id: string; title: string; by: string; at: string }
   website: WebsiteStatus
 }
 
@@ -194,7 +196,11 @@ export async function waiting(context: Context): Promise<Waiting> {
     }
   })
   const [last] = records(store)
+  const [newest] = await store.releases(1)
+  const alone = newest && !last?.running && newest.at > (last?.undone?.at ?? last?.at ?? '') && !records(store).some((one) => [...one.pages.map(({ version }) => version), ...one.undone?.versions ?? []].includes(newest.version))
+  const itsPage = alone ? [...site.pages, ...entryItems(store, site)].find(({ id }) => id === newest.page) : undefined
   return {
+    ...(alone && { since: { id: newest.page, title: itsPage ? describe(context, itsPage).summary.title : newest.page, by: newest.by, at: newest.at } }),
     ...(code && { code: { ...code, ...compareCode(store, store.liveSite(), site), takesOff: code.first ? [] : await takesOff(context, site) } }), ...(building && { building }), changes, website: status,
     ...(last && (last.running ? { publishing: last } : { last: { ...last, canUndo: canUndo(last) } })),
   }

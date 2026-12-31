@@ -60,7 +60,7 @@ docker compose up -d --build
 docker compose logs admin
 ```
 
-From there it’s the same as on one server: [connect the repository, look at the draft website and put it live](deploying.md#connect-the-repository). Keys that the website’s code needs go [under Secrets](plugins.md#settings-and-secrets), so you don’t have to sign in to the website’s server for them.
+From there it’s the same as on one server: [connect the repository, look at the draft website and put it live](deploying.md#connect-the-repository). Keys go [in the admin’s Settings](plugins.md#settings-and-secrets), so you don’t have to sign in to the website’s server for them.
 
 ## HTTPS
 

@@ -98,6 +98,6 @@ test('the numbers show in the admin, for the whole website and for a page', asyn
   assert.match(JSON.stringify(refused.body), /needs the permission to read queries/)
   assert.ok(!JSON.stringify(refused.body).includes('phx_secret'))
   const unset = await openWebsite(t, [posthog({ region: stand })], KEY)
-  assert.match(JSON.stringify((await unset.screen('posthog')).body), /set POSTHOG_PERSONAL_KEY and POSTHOG_PROJECT_ID/)
+  assert.match(JSON.stringify((await unset.screen('posthog')).body), /it needs a personal API key and the project’s number/)
   assert.deepEqual((await unset.screen('posthog', 'page', { path: '/' })).body.blocks, [])
 })

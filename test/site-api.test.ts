@@ -132,6 +132,7 @@ test('it says what’s in it, and that’s how it is', async (t) => {
 })
 
 test('the site’s code is told what can’t be in it', () => {
+  assert.equal(make({ pages: 'anyone' }).settings, undefined, 'what anyone may ask for needs no key')
   const settings = make({ pages: 'key' }).settings!
   assert.deepEqual([settings.WEBSITE_API_KEY!.optional, make(undefined).settings], [true, undefined])
   assert.throws(() => make({ gigs: 'anyone' }), /“gigs”, which isn’t there\. It can have: pages, gear, stock\/count/)

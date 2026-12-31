@@ -167,13 +167,23 @@ export const definePlugin = (plugin: Plugin): Plugin => plugin
 export type Settings = Record<string, {
   /** What it is, for whoever has to find it, such as "an API key from Resend that can send". */
   label: string
+  /** What people call it, such as "Resend API key". Without this, the admin shows its name. */
+  title?: string
+  /** Where someone gets it, such as "In Resend, under API keys". */
+  find?: string
+  /** The page to get it from, which starts with https://. */
+  link?: string
+  /** It isn't a secret, such as an account's number. The admin shows what it says, and agents can read and change it. What's public counts as this too. */
+  plain?: true
+  /** The draft website never uses it, so the admin only asks for the live one's. */
+  onlyLive?: true
   /** The website works without it. */
   optional?: true
   /** Visitors may see it. Anything else that turns up on a page stops that page from going live. */
   public?: true
 }>
-/** Whether one is there. Never what it says. */
-export interface SettingDescription { name: string; label: string; optional?: true; set: boolean }
+/** Whether one is there. What it says is only here if it isn't a secret. */
+export interface SettingDescription { name: string; label: string; title?: string; find?: string; link?: string; optional?: true; plain?: true; onlyLive?: true; value?: string; set: boolean }
 
 /** What the admin knows about a plugin. */
 export interface PluginDescription {
@@ -184,7 +194,7 @@ export interface PluginDescription {
   pages?: { name: string; title: string; inside?: true }[]
   tools: Record<string, Omit<Tool, 'run'>>
   data?: Record<string, DataDescription>
-  /** Whether each setting is there. Never what it says. */
+  /** Whether each setting is there. What it says is only here if it isn't a secret. */
   settings: SettingDescription[]
   /** What it reads that isn't its own. */
   reads?: string[]
@@ -192,6 +202,7 @@ export interface PluginDescription {
 
 /** Finds what's wrong with a website's plugins, in words that say what to do. */
 function checkSettings(whose: string, settings: Settings = {}) {
+  for (const [name, { link }] of Object.entries(settings)) if (link !== undefined && !/^https:\/\/[^\s/]+\S*$/.test(link)) throw new Error(`${whose} says to get ${name} from "${link}". A link starts with https://`)
   for (const name of Object.keys(settings)) if (!isSecretName(name)) throw new Error(`${whose} has a setting called "${name}". A name has capital letters, numbers and underscores, such as SHOP_KEY, and can’t be one that Wiblet, Node or Postgres uses itself`)
 }
 /** Each one leads to a route that's there, and no route has two, so a plugin always knows which one to link to. */

@@ -11,6 +11,8 @@ const said = (text: string, short = false) => (isTime(text) ? <time dateTime={te
 
 /** Where visitors open the website, for what leads there. */
 export const WebsiteAt = createContext<string | undefined>(undefined)
+/** The website's plugins, for one that can't work until another has its key. */
+export const PluginsHere = createContext<Described[]>([])
 
 type Described = Answer<'list_pages'>['plugins'][number]
 
@@ -46,9 +48,11 @@ export function PluginScreen({ plugin, page, at }: { plugin: Described; page: st
 }
 
 /** Says which settings a plugin still needs. */
-export function Setup({ plugin: { title, settings } }: { plugin: Described }) {
-  const missing = settings.filter((one) => !one.set && !one.optional)
-  return missing.length > 0 && <Notice title={`${title} isn’t set up yet`}><p>It needs {missing.map(({ name, label }, index) => <span key={name}>{index > 0 && ', and '}<code>{name}</code>, {label}</span>)}. Set {missing.length > 1 ? 'them' : 'it'} under <a href="/settings/secrets">Secrets</a>.</p></Notice>
+const missingOf = ({ settings }: Described) => settings.filter((one) => !one.set && !one.optional)
+export function Setup({ plugin }: { plugin: Described }) {
+  const { name: whose, title } = plugin
+  const missing = missingOf(plugin)
+  return missing.length > 0 && <Notice title={`${title} isn’t set up yet`}><p>It needs {missing.map(({ name, label }, index) => <span key={name}>{index > 0 && ', and '}{label}</span>)}.</p><a className="button" href={`/settings/plugins/${whose}?set=${missing[0]!.name}`}>Set up {title}</a></Notice>
 }
 
 const NONE: Params = {}
@@ -93,7 +97,7 @@ function usePart({ plugin, place, page, at, params: always = NONE }: Asked) {
     } catch (error) { setFailure(error as ApiError); return false } finally { setBusy(false) }
   }
   const back = Object.keys(params).length > 0 && <Leading className="button" {...lead({})}>Go back</Leading>
-  return { blocks, page: shown?.page, key: shown?.key, failure, busy, lead, use, back }
+  return { blocks, page: shown?.page, key: shown?.key, failure, busy, lead, use, back, plugin }
 }
 export function PluginPart({ quiet, ...asked }: Asked & { /** Shows nothing until there's something to show. */ quiet?: boolean }) {
   const part = usePart(asked)
@@ -110,10 +114,10 @@ export function PluginPart({ quiet, ...asked }: Asked & { /** Shows nothing unti
 /** Picking another one keeps the list, and where someone was in it. */
 const listOf = ({ label, list, filters }: Block & { kind: 'mailbox' }) => JSON.stringify([label, list ?? filters?.find((one) => one.current)?.open])
 /** Bars that follow each other sit side by side where there's room. */
-function Pieces({ blocks, part: { key, lead, use, busy } }: { blocks: Block[]; part: Pick<Part, 'key' | 'lead' | 'use' | 'busy'> }) {
+function Pieces({ blocks, part: { key, lead, use, busy, plugin } }: { blocks: Block[]; part: Pick<Part, 'key' | 'lead' | 'use' | 'busy'> & { plugin: string | undefined } }) {
   const groups: Block[][] = []
   for (const block of blocks) if (block.kind === 'bars' && groups.at(-1)?.[0]?.kind === 'bars') groups.at(-1)!.push(block); else groups.push([block])
-  return groups.map((group, index) => { const pieces = group.map((block, at) => <Piece key={block.kind === 'mailbox' ? listOf(block) : `${key} ${index} ${at}`} block={block} lead={lead} use={use} busy={busy} />); return group.length > 1 ? <div key={`${key} ${index}`} className="side-by-side">{pieces}</div> : pieces })
+  return groups.map((group, index) => { const pieces = group.map((block, at) => <Piece key={block.kind === 'mailbox' ? listOf(block) : `${key} ${index} ${at}`} block={block} lead={lead} use={use} busy={busy} plugin={plugin} />); return group.length > 1 ? <div key={`${key} ${index}`} className="side-by-side">{pieces}</div> : pieces })
 }
 
 function save({ name, text }: { name: string; text: string }) {
@@ -136,12 +140,20 @@ function Away({ out: { label, href }, main }: { out: Out; main?: boolean }) {
   return to ? <a className={main ? 'button main' : 'button'} href={to} {...(!mail && { target: '_blank', rel: 'noreferrer' })}>{label} <Icon name="external" /></a> : null
 }
 
-export interface PieceProps { lead: Lead; use: (tool: string, input?: Record<string, unknown>) => Promise<boolean>; busy: boolean }
-export function Piece({ block, lead, use, busy }: PieceProps & { block: Block }) {
+/** Leads to the page of whichever plugin waits for a key: this one, or another that it uses. */
+function SetUp({ own }: { own: string | undefined }) {
+  const all = useContext(PluginsHere)
+  const mine = all.find(({ name }) => name === own)
+  const to = mine?.settings.some((one) => !one.set) ? mine : all.find((one) => missingOf(one).length > 0)
+  return <a className="button" href={to ? `/settings/plugins/${to.name}?set=${(missingOf(to)[0] ?? to.settings.find((one) => !one.set))?.name ?? ''}` : '/settings/plugins'}>{to ? `Set up ${to.title}` : 'See the plugins'}</a>
+}
+
+export interface PieceProps { /** The plugin that says it. */ plugin?: string | undefined; lead: Lead; use: (tool: string, input?: Record<string, unknown>) => Promise<boolean>; busy: boolean }
+export function Piece({ block, lead, use, busy, plugin }: PieceProps & { block: Block }) {
   if (block.kind === 'heading') return <h2>{block.text}</h2>
   if (block.kind === 'text') return <p>{said(block.text)}</p>
   if (block.kind === 'head') return <h2>{block.title}</h2>
-  if (block.kind === 'notice') return <Notice tone={block.tone ?? 'warning'} title={block.title}>{block.text && <p>{block.text}</p>}{block.link && <Leading className="button" {...lead(block.link)}>{block.link.label}</Leading>}{block.secrets && <a className="button" href="/settings/secrets">See the website’s keys</a>}</Notice>
+  if (block.kind === 'notice') return <Notice tone={block.tone ?? 'warning'} title={block.title}>{block.text && <p>{block.text}</p>}{block.link && <Leading className="button" {...lead(block.link)}>{block.link.label}</Leading>}{block.secrets && <SetUp own={plugin} />}</Notice>
   if (block.kind === 'numbers') return <dl className="numbers">{block.items.map((one) => <div key={one.label} data-plain={!one.note || undefined}><dt>{one.label}</dt><dd>{one.value}</dd>{one.note && <dd className="when">{one.note}</dd>}</div>)}</dl>
   if (block.kind === 'links') return <nav className="tabs" aria-label={block.label}>{block.items.map((one) => <Leading key={one.label} current={!!one.current} {...lead(one)}>{one.label}</Leading>)}</nav>
   if (block.kind === 'details') return <Facts items={block.items} />
@@ -150,7 +162,7 @@ export function Piece({ block, lead, use, busy }: PieceProps & { block: Block })
   if (block.kind === 'list') return null
   if (block.kind === 'rows') return <Each block={block} lead={lead} use={use} busy={busy} />
   if (block.kind === 'mailbox') return <Mailbox block={block} lead={lead} use={use} busy={busy} />
-  if (block.kind === 'beside') return <div className="side-by-side" data-facts={block.facts}><div className="plugin"><Pieces blocks={block.left} part={{ key: 'left', lead, use, busy }} /></div><div className="plugin"><Pieces blocks={block.right} part={{ key: 'right', lead, use, busy }} /></div></div>
+  if (block.kind === 'beside') return <div className="side-by-side" data-facts={block.facts}><div className="plugin"><Pieces blocks={block.left} part={{ key: 'left', lead, use, busy, plugin }} /></div><div className="plugin"><Pieces blocks={block.right} part={{ key: 'right', lead, use, busy, plugin }} /></div></div>
   if (block.kind === 'page') return <Shown page={block} named />
   if (block.kind === 'acts') return <div className="actions after">{block.items.map((one) => <Doing key={one.label} act={one} use={use} busy={busy} />)}</div>
   if (block.kind === 'form') return <Asking block={block} use={use} busy={busy} />

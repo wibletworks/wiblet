@@ -33,7 +33,7 @@ class Refusal extends Problem {
   status: number
   constructor(message: string, status: number, problems?: ContentProblem[], unset?: string[]) { super('invalid', message + advice(unset), problems); this.status = status }
 }
-const advice = (unset: string[] = []) => (unset.length ? `\n\nDrafts are drawn with test values, and its code looked for ${unset.join(', ')}, which ${unset.length > 1 ? 'have' : 'has'} none. You can still publish this, because the live website tries it with its own first. To see drafts of it, give ${unset[0]} a test value on the Secrets screen. It’s there once the website’s code lists it in its settings.` : '')
+const advice = (unset: string[] = []) => (unset.length ? `\n\nDrafts are drawn with test values, and its code looked for ${unset.join(', ')}, which ${unset.length > 1 ? 'have' : 'has'} none. You can still publish this, because the live website tries it with its own first. To see drafts of it, give ${unset[0]} a test value in Settings, on its plugin’s page or under Secrets. It’s there once the website’s code lists it in its settings.` : '')
 
 /** What a page looks like: its styles, fonts and pictures. Scripts and pages of the website's never come from the admin's address. */
 const LOOKS: Record<string, string> = { '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.otf': 'font/otf', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.avif': 'image/avif', '.gif': 'image/gif', '.ico': 'image/x-icon' }

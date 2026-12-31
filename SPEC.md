@@ -34,7 +34,7 @@ The admin has another Postgres database, for drafts, history, people and agents.
 
 ## Secrets
 
-The website’s code and its plugins say which keys and settings they need, by name. An owner gives each one a value in the admin, one for the draft website and one for the live one, and it goes over the Bridge to the website that uses it.
+The website’s code and its plugins say which keys and settings they need, by name. An owner gives each one a value in the admin, one for the draft website and one for the live one, and it goes over the Bridge to the website that uses it. A plugin’s are fields on the plugin’s own page, and only what the website’s own code asks for is under Secrets.
 
 - **It’s kept where it’s used:** on that website’s own server, encrypted with a key worked out from the one the Bridge uses. The admin keeps no copy of a live one, and nothing can ask for one back.
 - **It works without a deploy.** The website’s code starts again with it and draws every page before it takes over.

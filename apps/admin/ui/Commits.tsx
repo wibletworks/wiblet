@@ -27,7 +27,7 @@ export function Troubles({ now, latest }: { now: Deploys; /** What went wrong wi
     {now.notBroughtIn && now.notBroughtInCommit !== latest && <Notice tone="stop" title="That commit isn’t in Wiblet"><p className="said-by">{now.notBroughtIn}</p></Notice>}
     {test?.trouble && <Notice title="The draft website isn’t running"><p>{test.trouble}</p></Notice>}
     {live.trouble && <Notice title="Something is wrong with the live website"><p>{live.trouble}</p></Notice>}
-    {here?.problems && <Notice title={here.problems.length === 1 ? 'A page fails on the draft website' : 'Some pages fail on the draft website'}><p>{here.problems.map(({ path }) => path).join(', ')}: {here.problems[0]!.message} If it needs a key or another setting, give it a test value under <a href="/settings/secrets">Secrets</a>.</p></Notice>}
+    {here?.problems && <Notice title={here.problems.length === 1 ? 'A page fails on the draft website' : 'Some pages fail on the draft website'}><p>{here.problems.map(({ path }) => path).join(', ')}: {here.problems[0]!.message} If it needs a key or another setting, give it a test value for the draft website, on <a href="/settings/plugins">its plugin’s page</a> or under <a href="/settings/secrets">Secrets</a>.</p></Notice>}
     {live.faults && <Notice title={`${live.faults.length === 1 ? 'A page has' : 'Some pages have'} failed for visitors`}>{live.faults.slice(0, 3).map((one) => <p key={one.path}><code>{one.path}</code> {one.message}. {one.count > 1 && `${one.count} times, last `}{ago(one.at)}</p>)}</Notice>}
   </>
 }

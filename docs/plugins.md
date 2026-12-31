@@ -36,25 +36,28 @@ Each plugin only gets its own tables there. One that reads another’s says so i
 
 ### Settings and secrets
 
-A plugin that needs a secret, such as a key for sending email, says so in its code, and the admin asks for it. The website’s own code [can do the same](building-a-website.md#ask-for-a-key-or-a-setting). **Never put one in the code or in the content.**
+A plugin’s keys and settings are on its own page, under **Settings**, **Plugins**. Each one says where to find it. An owner pastes it there, once. That’s the same on a server and [on your own computer](#on-your-own-computer). **Never put a key in the code or in the content.**
 
-An owner opens **Settings**, **Secrets** in the admin and pastes the value. That’s the same on a server and [on your own computer](#on-your-own-computer).
+If a plugin is taken out of the website’s code, its settings go too. Its key is kept in case it comes back. To remove it, open **Secrets**, then **Not used now**.
+
+The website’s own code [can ask for keys too](building-a-website.md#ask-for-a-key-or-a-setting). Those are under **Settings**, **Secrets**. If the code and a plugin ask for the same name, it’s one value, and it’s on the plugin’s page. Secrets says so.
 
 On a server, the website starts again with it by itself, and draws every page first. If that breaks a page, nothing changes and the screen says why. Visitors notice nothing.
 
-- **The draft website and the live one each have their own.** Use a test key or a made-up value for the draft one, because code that nobody has looked at yet runs there. Drafts are drawn with the test value too.
+- **The draft website and the live one each have their own.** Wiblet’s own plugins only use theirs on the live one, so they ask for one. Use a test key or a made-up value for the draft one, because code that nobody has looked at yet runs there. Drafts are drawn with the test value too.
 - **Nobody can read it again.** The admin only shows whether it’s set, who set it and when, and it keeps no copy. An agent can see which ones are missing, and can’t set one.
-- **To change or stop one,** press **Replace** or **Remove**. It works at once, with no deploy. [Going back to an older build](deploying.md#go-back-to-an-older-commit) keeps what’s set now.
+- **Some settings aren’t secret,** such as the number of a PostHog project. Those show what they say, and an agent that may publish can change them with `change_plugin_setting`.
+- **To change or stop one,** press **Replace** or **Take it out**. It works at once, with no deploy. [Going back to an older build](deploying.md#go-back-to-an-older-commit) keeps what’s set now.
 
 If you’d rather not use the admin, set it in the settings of the website’s own server, not the admin’s, and start the website again. With Wiblet’s `compose.yaml`, that’s a file called `website.env` beside it, which git leaves out. What’s set there always wins. The admin then says **Set on the server**, and can’t change it.
 
 ### On your own computer
 
-Set them under **Settings**, **Secrets** in the admin that `npm run dev` starts. The website’s code runs again with a new one at once. They’re only for this computer: nothing sends them to a server, and `npx wiblet pull` doesn’t bring the server’s here. Use test keys.
+Set them in the same places, in the admin that `npm run dev` starts. The website’s code runs again with a new one at once. They’re only for this computer: nothing sends them to a server, and `npx wiblet pull` doesn’t bring the server’s here. Use test keys.
 
 - **`npm start` has them too.** It gets them as it starts, so to change one, stop it and set it while `npm run dev` is running.
 - **A `.env` file still works,** in the website’s folder, with a line for each, such as `RESEND_API_KEY=…`. Only `npm run dev` reads it.
-- **`.env` wins over the admin, and the terminal wins over both.** The Secrets screen says **Set in .env** or **Set in the terminal**. To move one into the admin, take its line out of `.env`, then set it there.
+- **`.env` wins over the admin, and the terminal wins over both.** The admin says **Set in .env** or **Set in the terminal** beside it. To move one into the admin, take its line out of `.env`, then set it there.
 - **If a package that you installed reads one by itself** as it starts, start the website again after you change it.
 
 ### Where secrets are kept
@@ -64,7 +67,7 @@ They’re in a file called `secrets.json` in the website’s data folder, encryp
 On your own computer, that folder is `.wiblet` in the website’s folder, which git leaves out. The key is in there too, in `keys.json`. So a value doesn’t show by accident when you or an agent open a file, but anyone who can read the whole folder could work it out.
 
 - **A stolen copy of that folder or of a database** gives nothing away, as long as `WIBLET_SITE_KEY` isn’t stored with it. The database has none of them in it.
-- **If you change `WIBLET_SITE_KEY`,** each one has to be set again. The website runs without them until then, and the Secrets screen says so.
+- **If you change `WIBLET_SITE_KEY`,** each one has to be set again. The website runs without them until then, and the admin asks for each one again.
 - **On the way there,** they only travel over HTTPS, or inside one server. The admin refuses to send one to an `http://` address that others could listen in on.
 - **Messages and logs** leave out any that has 8 letters or more, and a page that would show one of those to visitors can’t go live. A shorter one would match too many ordinary words, so don’t use one that short.
 - **The website’s code can read them, because it uses them.** So can code that anyone puts live, plugins included. Only connect a repository whose authors you trust, and only let an agent publish if you’d trust it with that. A plugin is given only the ones it names, but nothing stops it from looking for others, so only add plugins you trust.
@@ -161,7 +164,7 @@ This sends email for other plugins, through [Resend](https://resend.com).
 
 1. In Resend, add the domain that you’ll send from, and add the DNS records that it shows to your domain. Wait until Resend says it’s **verified**. Until then it only sends to your own address.
 2. Make an API key there that can only send, and only for that domain.
-3. Set `RESEND_API_KEY` to it, [under Secrets](#settings-and-secrets).
+3. Paste it on the page of **Email**, under **Settings**, **Plugins**. It’s called `RESEND_API_KEY`.
 4. Add the plugin:
 
 ```tsx
@@ -180,7 +183,7 @@ plugins: [forms({ forms: { contact } }), email({ from: 'The Harbour <hello@examp
 This counts visits to the live website with [PostHog](https://posthog.com). It uses no cookies, and collects only which pages people open and which forms they send, never what they write.
 
 1. In PostHog, open the project’s settings. Under **Web analytics**, turn on **cookieless tracking**. Until that’s on, PostHog drops every visit.
-2. Set `POSTHOG_PROJECT_KEY` [under Secrets](#settings-and-secrets) to the project’s API key, which starts with `phc_`.
+2. Paste the project’s API key, which starts with `phc_`, on the page of **Visitors**, under **Settings**, **Plugins**. It’s called `POSTHOG_PROJECT_KEY`.
 3. Add the plugin, with where your project is: `'eu'`, `'us'`, or the address of a PostHog that you run yourself.
 
 ```ts
@@ -193,7 +196,7 @@ Nothing is counted on the draft website, on a developer’s computer or in the a
 
 ### See the numbers in the admin
 
-Set two more, and **Visitors** in the admin’s menu shows the last 30 days: how many came, the pages they opened most and where they came from. Each page then says how often it was opened on each day.
+Set two more on the same page, and **Visitors** in the admin’s menu shows the last 30 days: how many came, the pages they opened most and where they came from. Each page then says how often it was opened on each day.
 
 - `POSTHOG_PERSONAL_KEY`: a personal API key from your PostHog account, with only the permission to read queries, for only this project.
 - `POSTHOG_PROJECT_ID`: the project’s number, from its settings.
@@ -224,7 +227,7 @@ Search Console is free. Wiblet’s other SEO tools work the same without it. It 
 2. In [Google Cloud](https://console.cloud.google.com), make a project, find **Google Search Console API** and turn it on.
 3. In that project, make a **service account**. It needs no roles. Under its **Keys**, add a new key of the kind **JSON**. A file downloads.
 4. In Search Console, open the website’s property, then **Settings** and **Users and permissions**. Add the service account’s address, which ends in `iam.gserviceaccount.com`, as a **Restricted** user. If **In Google** later says that the key isn’t allowed, change it to **Full**.
-5. Set `GOOGLE_SEARCH_KEY` [under Secrets](#settings-and-secrets) to everything that’s in the file. Then delete the file, because anyone who has it can read your numbers.
+5. Paste everything that’s in the file on the page of **Google Search Console**, under **Settings**, **Plugins**. It’s called `GOOGLE_SEARCH_KEY`. Then delete the file, because anyone who has it can read your numbers.
 
 If you use `.env`, which takes one line for each setting, this gives the same as one line:
 
