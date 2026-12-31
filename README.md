@@ -24,7 +24,7 @@ You need Node 24 or newer. That makes a website in a folder of its own, with a p
 - **One Wiblet runs one website.** A second website needs a second Wiblet.
 - **Media is pictures only:** no video, PDF, SVG or photos straight from an iPhone yet. Forms take no files.
 - **Plugins aren’t kept apart from the website.** One can reach whatever the website’s own code can, so only add those that you trust.
-- **Little of it has been used for real.** It runs two small websites, Wiblet’s own docs among them. It’s been tried in Chrome on a computer, and not in Safari, Firefox, on a phone or on Windows. Email, the captcha, PostHog and Google Search Console have only met stand-ins for those services.
+- **Little of it has been used for real.** It runs two small websites, Wiblet’s own docs among them. It’s been tried in Chrome on a computer, and not in Safari, Firefox, on a phone or on Windows. Email, PostHog and the captcha have run on one website each with a real account, and Google Search Console only against a stand-in.
 - **Something wrong?** [Open an issue](https://github.com/wibletworks/wiblet/issues). If it’s about security, [report it in private](SECURITY.md).
 
 ## The admin on a server
