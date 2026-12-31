@@ -999,13 +999,29 @@ test('a first start without a website says what to do', async (t) => {
   assert.deepEqual([answer.status, answer.body.pages, answer.body.website.on], [200, [], false])
 })
 
-test('a website that runs from its code says where its settings go, and nothing that isn’t so there', async (t) => {
+test('secrets are set in the admin on your own computer too, and it says when .env wins', async (t) => {
   const it = await install(t)
   await it.site.stop()
-  it.site = await startSite({ root: join(import.meta.dirname, '../sites/docs'), port: Number(new URL(it.site.url).port), key: keys.site, data: it.folder, watch: true })
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'wiblet-mine-')))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  mkdirSync(join(root, 'src'))
+  symlinkSync(join(import.meta.dirname, '../node_modules'), join(root, 'node_modules'))
+  writeFileSync(join(root, 'package.json'), '{"name":"mine","type":"module"}')
+  writeFileSync(join(root, '.env'), 'SHOP_NAME=The shop\n')
+  writeFileSync(join(root, 'src/site.tsx'), "import { defineSite } from 'wiblet'\nexport default defineSite({ name: 'Mine', layout: ({ children }) => <html><body>{children}</body></html>, pages: {}, settings: { SHOP_KEY: { label: 'the key' }, SHOP_NAME: { label: 'the name' } } })\n")
+  it.site = await startSite({ root, port: Number(new URL(it.site.url).port), key: keys.site, watch: true })
   const screen = await openScreens(t, it.admin.url, '/secrets')
-  await screen.sees('Write each one on a line of its own in a file called .env')
-  assert.doesNotMatch(screen.document.body.textContent!, /encrypted|live website/)
+  await screen.sees('The website still needs one')
+  await screen.sees('Set in .env')
+  await screen.sees('To set it here, take it out of there')
+  await screen.sees('is never sent to a server')
+  assert.ok(!screen.button('Replace SHOP_NAME'))
+  await screen.press('Set SHOP_KEY')
+  await screen.type('New value', 'good-key-12345')
+  await screen.press('Set it')
+  await screen.sees('SHOP_KEY is set.')
+  await screen.sees('by You, just now')
+  assert.doesNotMatch(screen.document.body.innerHTML, /key-12345|on the server|live website|Draft/)
 })
 
 test('someone who’s writing hears once that the admin’s database is off, and what that means for their words', async (t) => {

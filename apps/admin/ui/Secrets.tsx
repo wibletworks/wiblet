@@ -7,7 +7,7 @@ import { ago, exactly, Notice, useRepeating } from './parts.tsx'
 type Where = 'test' | 'live'
 const PLACES = { test: 'Draft', live: 'Live' } as const
 
-export function Secrets({ owner }: { owner: boolean }) {
+export function Secrets({ owner, onServer }: { owner: boolean; onServer: boolean }) {
   const [list, setList] = useState<Answer<'list_secrets'>>()
   /** Why the list didn't load, and why a change didn't work. */
   const [off, setOff] = useState<ApiError>()
@@ -31,20 +31,21 @@ export function Secrets({ owner }: { owner: boolean }) {
     const now = one[where] ?? {}
     const isOpen = open?.name === one.name && open.where === where
     const mayChange = owner && now.from !== 'server' && (where === 'test' || canSet)
-    const [colour, said] = now.lost ? ['failed', 'Set it again'] : now.from ? ['live', now.from === 'server' && !folder ? 'Set on the server' : 'Set'] : [one.optional || where === 'test' ? 'off' : 'changed', 'Not set']
+    const [colour, said] = now.lost ? ['failed', 'Set it again'] : now.from ? ['live', now.in ? `Set in ${now.in === '.env' ? now.in : 'the terminal'}` : now.from === 'server' && onServer ? 'Set on the server' : 'Set'] : [one.optional || where === 'test' ? 'off' : 'changed', 'Not set']
+    const its = folder ? one.name : `${one.name}, ${PLACES[where]}`
     return (
-      <div className="place" key={where} id={`${one.name} ${where}`} tabIndex={-1} role="group" aria-label={`${one.name}, ${PLACES[where]}`}>
+      <div className="place" key={where} id={`${one.name} ${where}`} tabIndex={-1} role="group" aria-label={its}>
         {hasTest && <span>{PLACES[where]}</span>}
         <span className="state" data-state={colour}>{said}</span>
-        <span className="when">{now.lost ? 'The website’s key changed, so it can’t be read' : now.from === 'admin' && now.at && <span title={exactly(now.at)}>by {now.by}, {ago(now.at)}</span>}</span>
+        <span className="when">{now.lost ? 'The website’s key changed, so it can’t be read' : now.from === 'server' ? now.at ? 'That one wins over the one set here' : now.in === '.env' && 'To set it here, take it out of there' : now.at && <span title={exactly(now.at)}>by {now.by}, {ago(now.at)}</span>}</span>
         {mayChange && !isOpen && <div className="actions">
-          {one.for.length > 0 && <button type="button" className="button" disabled={busy} aria-label={`${now.from ? 'Replace' : 'Set'} ${one.name}, ${PLACES[where]}`} onClick={() => begin({ name: one.name, where, what: 'set' })}>{now.from ? 'Replace' : 'Set'}</button>}
-          {now.from && <button type="button" className="button" disabled={busy} aria-label={`Remove ${one.name}, ${PLACES[where]}`} onClick={() => begin({ name: one.name, where, what: 'remove' })}>Remove</button>}
+          {one.for.length > 0 && <button type="button" className="button" disabled={busy} aria-label={`${now.from ? 'Replace' : 'Set'} ${its}`} onClick={() => begin({ name: one.name, where, what: 'set' })}>{now.from ? 'Replace' : 'Set'}</button>}
+          {now.from && <button type="button" className="button" disabled={busy} aria-label={`Remove ${its}`} onClick={() => begin({ name: one.name, where, what: 'remove' })}>Remove</button>}
         </div>}
-        {isOpen && open.what === 'set' && <Value one={one} where={where} busy={busy} cancel={close} send={(value) => act(call('set_secret', { name: one.name, where, value }), `${one.name} is set for ${where}.`)} />}
+        {isOpen && open.what === 'set' && <Value one={one} where={where} here={!!folder} busy={busy} cancel={close} send={(value) => act(call('set_secret', { name: one.name, where, value }), `${one.name} is set${folder ? '' : ` for ${where}`}.`)} />}
         {isOpen && open.what === 'remove' && <div className="asking">
           <p className="help">{one.for.length ? `${one.for.join(' and ')} ${one.for.length > 1 ? 'stop' : 'stops'} having it at once. ` : ''}Wiblet keeps no copy, so to bring it back you need the value again.</p>
-          <div className="actions"><button type="button" className="button stop" disabled={busy} onClick={() => act(call('remove_secret', { name: one.name, where }), `${one.name} is removed from ${where}.`)}>{busy ? 'Removing…' : 'Remove it'}</button><button type="button" className="button" autoFocus disabled={busy} onClick={close}>Cancel</button></div>
+          <div className="actions"><button type="button" className="button stop" disabled={busy} onClick={() => act(call('remove_secret', { name: one.name, where }), `${one.name} is removed${folder ? '' : ` from ${where}`}.`)}>{busy ? 'Removing…' : 'Remove it'}</button><button type="button" className="button" autoFocus disabled={busy} onClick={close}>Cancel</button></div>
         </div>}
         {isOpen && failure && <Notice tone="stop" title="That wasn’t changed"><p className="said-by">{failure.message}</p></Notice>}
       </div>
@@ -56,9 +57,10 @@ export function Secrets({ owner }: { owner: boolean }) {
       {off && <Notice tone="stop" title="This may be out of date"><p>{off.message}</p></Notice>}
       {done && (done.problems.length ? <Notice title={done.said}><p>The website still doesn’t work everywhere. It may need another one too.</p>{done.problems.slice(0, 3).map((one) => <p key={one.path} className="said-by">{one.path && <><code>{one.path}</code> </>}{one.message}</p>)}</Notice> : <p className="after" role="status">{done.said}</p>)}
       {missing.length > 0 && <Notice title={`The ${folder ? '' : 'live '}website still needs ${missing.length === 1 ? 'one' : missing.length}`}><p>{missing.map((one, index) => <span key={one.name}>{index > 0 && ', '}<code>{one.name}</code></span>)}</p></Notice>}
-      <p>These are the keys and other settings that the website’s code and its plugins ask for.{!folder && ' Each one is kept on the website’s own server, encrypted. Once it’s set, nobody can read it here again.'}</p>
-      {folder ? <p className="after">This website runs from its code on your computer, so set them there. Write each one on a line of its own in a file called <code>.env</code> in <code>{folder}</code>, such as <code>SHOP_KEY=…</code>, and start the website again.</p>
-        : !canSet ? <p className="after">This website’s server can’t take them from here. Set them in the settings it’s started with, or update its Wiblet and run it with Wiblet’s website image.</p>
+      <p>These are the keys and other settings that the website’s code and its plugins ask for.{folder ? <> Each one stays on this computer, in the website’s <code>.wiblet</code> folder, and is never sent to a server. Once it’s set, nobody can read it here again.</> : onServer && ' Each one is kept on the website’s own server, encrypted. Once it’s set, nobody can read it here again.'}</p>
+      {!canSet ? <p className="after">{onServer ? 'This website’s server can’t take them from here. Set them in the settings it’s started with, or update its Wiblet and run it with Wiblet’s website image.'
+        : folder ? <>This website’s Wiblet is older and can’t take them from here. In Wiblet’s folder, run <code>npx wiblet update {folder}</code>. Until then, write each one in a file called <code>.env</code> in the website’s folder, such as <code>SHOP_KEY=…</code>, and start it again.</>
+        : <>This is the finished website that <code>npm start</code> runs, and it gets them as it starts. To change one, stop it, run <code>npm run dev</code>, and set it here.</>}</p>
         : !owner && <p className="after">Only an owner can set them.</p>}
       {secrets.length === 0 ? <p className="after">The website doesn’t ask for any yet.</p> : (
         <ul className="secrets">
@@ -74,13 +76,13 @@ export function Secrets({ owner }: { owner: boolean }) {
   )
 }
 
-function Value({ one, where, busy, send, cancel }: { one: SecretRow; where: Where; busy: boolean; send: (value: string) => void; cancel: () => void }) {
+function Value({ one, where, here, busy, send, cancel }: { one: SecretRow; where: Where; /** The website runs from its code on this computer. */ here: boolean; busy: boolean; send: (value: string) => void; cancel: () => void }) {
   const [value, setValue] = useState('')
   const submit = (event: FormEvent) => { event.preventDefault(); if (value.trim()) send(value) }
   return (
     <form className="asking field" onSubmit={submit}>
-      <label htmlFor="secret">New value for {PLACES[where]}</label>
-      <p className="help" id="secret-help">{where === 'test' ? 'Use a test key or a made-up value, because code that nobody has looked at yet runs there. Drafts are drawn with it too.' : 'The website starts again with it by itself, and visitors notice nothing.'}</p>
+      <label htmlFor="secret">New value{!here && ` for ${PLACES[where]}`}</label>
+      <p className="help" id="secret-help">{where === 'test' ? 'Use a test key or a made-up value, because code that nobody has looked at yet runs there. Drafts are drawn with it too.' : here ? 'The website’s code runs again with it by itself. It’s only for this computer, so a test key is best.' : 'The website starts again with it by itself, and visitors notice nothing.'}</p>
       {/* Hidden like a password, but a key can have several lines. No browser or writing helper should keep it or send it anywhere. */}
       <textarea id="secret" className="hidden-words" rows={1} value={value} autoFocus required autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} data-gramm="false" data-1p-ignore data-lpignore="true" aria-describedby="secret-help" onChange={({ target }) => setValue(target.value)} />
       <div className="actions"><button type="submit" className="button main" disabled={busy || !value.trim()}>{busy ? 'Trying it…' : one[where]?.from ? 'Replace it' : 'Set it'}</button><button type="button" className="button" disabled={busy} onClick={cancel}>Cancel</button></div>

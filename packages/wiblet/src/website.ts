@@ -22,7 +22,8 @@ import { hasOldRows, oldRows } from './sqlite.ts'
 import type { Params, ScreenPlace } from './plugins.ts'
 import { publishedMark, readDrafts, readPublished, writeDrafts, writePublished } from './published.ts'
 import { draw as drawPage, isWrittenInCode, placeById, placeByPath, type Place, type Published } from './render.ts'
-import { hide, showsOne } from './secrets.ts'
+import { hide, showsOne, takeSecret } from './secrets.ts'
+import type { LocalSecrets } from './local-secrets.ts'
 import { settings, unset } from './unset.ts'
 
 /** An address the way a header can carry it. */
@@ -54,6 +55,8 @@ export interface WebsiteOptions {
   preview?: boolean
   /** Whether its code has changed since it was built, if this is a build that someone is trying beside its code. */
   older?: (() => boolean) | undefined
+  /** Where an owner's secrets are kept, if the website runs from its code. On a server that's up to host.ts. */
+  secrets?: LocalSecrets | undefined
   /** On your own computer only. */
   dev?: {
     /** Finishes each page, with where it stands. */
@@ -77,7 +80,7 @@ function withLabel(html: string, words: string) {
   return at < 0 ? html : html.slice(0, at) + label + html.slice(at)
 }
 
-export function createWebsite({ load, key, data, changes = () => 0, address, env = settings, database: databaseUrl, throwaway, test, dev, local, older, styles = () => [], preview = true }: WebsiteOptions) {
+export function createWebsite({ load, key, data, changes = () => 0, address, env = settings, database: databaseUrl, throwaway, test, dev, local, older, secrets, styles = () => [], preview = true }: WebsiteOptions) {
   // Different whenever the code might be, so the admin knows to draw its preview again.
   const started = Date.now()
   let published = readPublished(data)
@@ -181,6 +184,23 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
   function linkedFrom({ headers }: IncomingMessage) {
     const from = headers.referer && URL.canParse(headers.referer) ? new URL(headers.referer) : undefined
     return from?.host === headers.host ? from?.pathname : undefined
+  }
+
+  /** Says which secrets are set, and takes in a new one. It never gives one back. The code may not even run without one, so this doesn't wait for it. */
+  async function bridgeSecrets(request: IncomingMessage, response: ServerResponse, { about, onServer, set }: LocalSecrets) {
+    if (!sameKey(request.headers.authorization, key)) return send(response, 401, { message: 'The admin’s key doesn’t match this website’s key.' })
+    const url = new URL(request.url!, 'http://website')
+    const name = url.pathname.split('/')[3]
+    if (!name && request.method === 'GET') return send(response, 200, { secrets: about((url.searchParams.get('names') ?? '').split(',')) })
+    if (!name || request.method !== 'POST') return send(response, 404, { message: 'This website doesn’t know that request.' })
+    const { value: given, by = 'Someone' } = await readJson(request, 1_000_000).catch(() => ({})) as { value?: unknown; by?: string }
+    const one = takeSecret(name, given)
+    if ('wrong' in one) return send(response, 422, { message: one.wrong })
+    if (one.value !== undefined && onServer(name)) return send(response, 422, { message: `${name} is set in ${about([name])[name]?.in === '.env' ? 'the website’s .env' : 'the terminal that the website was started from'}, and that wins. Take it out there first.` })
+    set(name, one.value, String(by).slice(0, 200))
+    // Someone who's building the website may want to see what's wrong, so this one stays either way.
+    const problems = await known().then((site) => check(site, seen, true), (error: unknown) => [{ path: '', message: said(error) }])
+    send(response, 200, { secrets: about([name]), problems: problems.map(({ path, message }) => ({ path, message: hide(message, { [name]: one.value }) })) })
   }
 
   async function bridge(request: IncomingMessage, response: ServerResponse, action: string) {
@@ -405,6 +425,8 @@ export function createWebsite({ load, key, data, changes = () => 0, address, env
       const [, own, picture] = /^\/(_wiblet\/)?media\/([^/?]+)/.exec(request.url ?? '') ?? []
       try {
         lookAgain()
+        secrets?.look()
+        if (secrets && /^\/_wiblet\/secrets(?=[/?]|$)/.test(request.url ?? '')) return await bridgeSecrets(request, response, secrets)
         if (own) return await bridgeMedia(request, response, picture!)
         if (action) return await bridge(request, response, action)
         if (request.url?.startsWith('/_plugins/')) { const site = await known(); return await plugins.answer(site, request, response, originFor(site, request) ?? requestOrigin(request)) }

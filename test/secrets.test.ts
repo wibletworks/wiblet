@@ -1,12 +1,13 @@
 // Keys and other settings that an owner gives the website from the admin: kept on its own server, used by its code, and never given back.
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { defineSite } from 'wiblet'
 import { startHost } from 'wiblet/host'
 import { hide, isSecretName, openSecrets } from 'wiblet/secrets'
+import { startSite } from 'wiblet/site'
 import { connectWebsite, isPrivate } from '../apps/admin/src/website.ts'
 import { browser } from './browser.ts'
 import { freePort, install } from './install.ts'
@@ -226,4 +227,87 @@ test('an owner sets one for test and another for live, and nobody else can', asy
   assert.equal((await sam.post('set_secret', { name: 'SHOP_KEY', where: 'live', value: 'mine' })).status, 403)
   assert.match((await me.post('set_secret', { name: 'OTHER_KEY', where: 'live', value: 'x' })).body.message, /Nothing on the website asks for OTHER_KEY/)
   assert.match((await ask('remove_secret', { name: 'SHOP_KEY', where: 'test' })).secrets[0].test.from ?? 'gone', /gone/)
+})
+
+/** A small website that runs from its code, with an admin. */
+async function atHome(t: TestContext, dotEnv?: string) {
+  const root = folder(t)
+  mkdirSync(join(root, 'src'))
+  symlinkSync(join(import.meta.dirname, '../node_modules'), join(root, 'node_modules'))
+  writeFileSync(join(root, 'package.json'), '{"name":"shop","type":"module"}')
+  writeFileSync(join(root, 'src/site.tsx'), `import { definePage, defineSite, field } from 'wiblet'
+import { shop } from './shop.ts'
+const settings = { SHOP_KEY: { label: 'the shop’s key' }, SHOP_CITY: { label: 'where it is', optional: true, public: true } }
+const page = definePage({ title: 'Home', path: '/', fields: { title: field.text({ label: 'Title' }) }, start: { title: 'Hello' }, component: ({ content }) => <h1>{content.title} {shop} {process.env.SHOP_CITY ?? 'nowhere'}</h1> })
+export default defineSite({ name: 'Shop', layout: ({ children }) => <html><head><title>Shop</title></head><body>{children}</body></html>, pages: { home: page }, settings })
+`)
+  // It's read as the code starts, and not when a page is drawn.
+  writeFileSync(join(root, 'src/shop.ts'), `const key = process.env.SHOP_KEY
+if (key === 'bad-key-12345') throw new Error('The shop said no to ' + key)
+export const shop = key ? 'has a key of ' + key.length : 'has none'
+`)
+  if (dotEnv) writeFileSync(join(root, '.env'), dotEnv)
+  const it = await install(t)
+  await it.admin.stop()
+  const open = async () => { const site = await startSite({ root, port: 0, key }); t.after(site.stop); return site }
+  const site = await open()
+  it.admin = await it.openAdmin(site.url, undefined, key)
+  const page = async () => /<h1[^>]*>(.*?)<\/h1>/s.exec(await (await fetch(site.url)).text())?.[1]?.replaceAll(/<!--.*?-->/g, '')
+  const list = async () => Object.fromEntries((await it.call('list_secrets')).body.secrets.map((one: any) => [one.name, one.live]))
+  return { it, root, site, open, page, list, set: (name: string, value: string) => it.call('set_secret', { name, where: 'live', value }) }
+}
+
+test('on your own computer, a secret from the admin works at once and stays there', async (t) => {
+  const { it, root, site, open, page, list, set } = await atHome(t)
+  assert.equal(await page(), 'Hello has none nowhere')
+  assert.deepEqual(await list(), { SHOP_KEY: {}, SHOP_CITY: {} })
+  assert.equal((await set('SHOP_KEY', 'good-key-12345')).status, 200)
+  assert.equal(await page(), 'Hello has a key of 14 nowhere')
+  assert.deepEqual([(await list()).SHOP_KEY.from, (await list()).SHOP_KEY.by], ['admin', 'You'])
+  assert.ok(!everything(join(root, '.wiblet')).includes('good-key') && !JSON.stringify((await it.call('list_secrets')).body).includes('good-key'))
+  // Nobody gets at them without the key, and no agent can set one.
+  assert.equal((await fetch(`${site.url}/_wiblet/secrets?names=SHOP_KEY`)).status, 401)
+  assert.equal((await fetch(`${site.url}/_wiblet/secrets/SHOP_KEY`, { method: 'POST', body: '{"value":"x"}' })).status, 401)
+  assert.equal((await fetch(`${site.url}/.wiblet/secrets.json`)).status, 403)
+
+  // The code may not run with it. It stays, so whoever builds the website can see why, and can still take it back.
+  const bad = await set('SHOP_KEY', 'bad-key-12345')
+  assert.deepEqual([bad.status, bad.body.problems], [200, [{ path: '', message: 'The shop said no to [SHOP_KEY]' }]])
+  const gone = await it.call('remove_secret', { name: 'SHOP_KEY', where: 'live' })
+  assert.deepEqual([gone.status, gone.body.problems, await page()], [200, [], 'Hello has none nowhere'])
+  assert.equal((await set('NODE_OPTIONS', 'x')).status, 404)
+
+  // It's still there after a restart, and nothing of it is left in the environment before that.
+  await set('SHOP_KEY', 'good-key-12345')
+  await site.stop()
+  assert.equal(process.env.SHOP_KEY, undefined)
+  const again = await open()
+  assert.match(await (await fetch(again.url)).text(), /has a key of 14/)
+})
+
+test('a .env still works and wins, and taking a line out of it works at once', async (t) => {
+  process.env.SHOP_CITY = 'Sydney'
+  t.after(() => { delete process.env.SHOP_CITY })
+  const { it, root, site, page, list, set } = await atHome(t, 'SHOP_KEY=from-the-file\nSHOP_CITY=Hornsby\nWIBLET_SOMETHING=1\n')
+  assert.equal(await page(), 'Hello has a key of 13 Sydney')
+  assert.deepEqual(await list(), { SHOP_KEY: { from: 'server', in: '.env' }, SHOP_CITY: { from: 'server', in: 'terminal' } })
+  const [file, terminal] = [await set('SHOP_KEY', 'mine-is-longer-1'), await set('SHOP_CITY', 'Perth')]
+  assert.deepEqual([file.status, file.body.message, terminal.body.message], [422, 'SHOP_KEY is set in the website’s .env, and that wins. Take it out there first.', 'SHOP_CITY is set in the terminal that the website was started from, and that wins. Take it out there first.'])
+  const write = (words: string, at: number) => { writeFileSync(join(root, '.env'), words); utimesSync(join(root, '.env'), at, at) }
+  write('OTHER=1\n', 1000)
+  assert.equal(await page(), 'Hello has none Sydney')
+  assert.equal((await set('SHOP_KEY', 'mine-is-longer-1')).status, 200)
+  assert.equal(await page(), 'Hello has a key of 16 Sydney')
+  // Put back in the file, it wins again, and the admin says that there are two.
+  write('SHOP_KEY=from-the-file\n', 2000)
+  assert.equal(await page(), 'Hello has a key of 13 Sydney')
+  const { from, in: where, by } = (await list()).SHOP_KEY
+  assert.deepEqual([from, where, by], ['server', '.env', 'You'])
+  // The website still follows its code.
+  writeFileSync(join(root, 'src/shop.ts'), "export const shop = 'is open'\n")
+  for (let tries = 0; tries < 50 && await page() !== 'Hello is open Sydney'; tries++) await new Promise((done) => setTimeout(done, 100))
+  assert.equal(await page(), 'Hello is open Sydney')
+  await site.stop()
+  assert.deepEqual([process.env.SHOP_KEY, process.env.WIBLET_SOMETHING, process.env.SHOP_CITY], [undefined, undefined, 'Sydney'])
+  await it.admin.stop()
 })

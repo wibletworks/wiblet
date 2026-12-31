@@ -5,6 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { openSecrets } from 'wiblet/secrets'
 import { addPackages, freePort, install, startAlone } from './install.ts'
 
 const root = join(import.meta.dirname, '..')
@@ -70,6 +71,12 @@ test('a new website runs, checks, builds and is edited in Wiblet from its own fo
   await tried.stop()
   const told = await startAlone(t, ['--env-file=.env', own, 'start'], { WIBLET_SITE_PORT: '0' }, folder)
   assert.doesNotMatch(told.said(), /\.env/)
+  await told.stop()
+  // One that's set in the admin is there without the file.
+  openSecrets({ data: join(folder, '.wiblet'), key: JSON.parse(readFileSync(join(folder, '.wiblet/keys.json'), 'utf8')).site, env: {} }).prepare('MAIL_KEY', 'sealed_secret', 'You')()
+  const kept = await startAlone(t, [own, 'start'], { WIBLET_SITE_PORT: '0' }, folder)
+  assert.match(kept.said(), /so these aren’t set: PEM_KEY, SHOP_KEY\./)
+  assert.doesNotMatch(kept.said(), /_secret/)
   // It can make another website too, from the copy it was given.
   execFileSync(process.execPath, [own, 'init', join(place, 'second')])
   assert.ok(existsSync(join(place, 'second/wiblet.tgz')))

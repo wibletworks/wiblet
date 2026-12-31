@@ -526,7 +526,7 @@ export default defineSite({
 const stock = await fetch('https://shop.example/stock', { headers: { authorization: `Bearer ${process.env.SHOP_KEY}` } })
 ```
 
-The admin then asks an owner for each one, and [the website gets it from there](plugins.md#settings-and-secrets). On your own computer, it goes in `.env`, which only `npm run dev` reads.
+The admin then asks an owner for each one, and [the website gets it from there](plugins.md#settings-and-secrets). That goes for [the admin on your own computer](plugins.md#on-your-own-computer) too.
 
 - **`label`** says what it is, for whoever has to find it.
 - **`optional`** means that the website works without it, so nobody is told that it’s missing.

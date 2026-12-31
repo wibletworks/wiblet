@@ -1,5 +1,5 @@
 // Runs a website on your own computer, from its source, and shows each change to the code on the pages that are open. build.ts makes the live one.
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join, relative, resolve, sep } from 'node:path'
 import { createLogger, createServer as createVite, isCSSRequest, searchForWorkspaceRoot, type EnvironmentModuleNode, type ViteDevServer } from 'vite'
@@ -7,6 +7,7 @@ import { faultOf, faultPage, openWork, previewPlugin, watchCode, withInfo, type 
 import { listen } from './http.ts'
 import type { Site } from './index.ts'
 import { startLocalDatabase } from './local-database.ts'
+import { openLocalSecrets } from './local-secrets.ts'
 import { createWebsite } from './website.ts'
 
 export interface SiteOptions {
@@ -41,15 +42,18 @@ async function stylesOf(vite: ViteDevServer) {
 }
 
 export async function startSite({ root, port, key, data = join(root, '.wiblet'), watch = true }: SiteOptions) {
-  // Settings for plugins, such as a key for sending email. Git leaves this file out.
-  if (watch && existsSync(join(root, '.env'))) process.loadEnvFile(join(root, '.env'))
+  let changes = 0
+  let runAgain = () => {}
+  // Settings for plugins, such as a key for sending email.
+  const secrets = openLocalSecrets({ root, data, key, dotEnv: watch, changed: () => { changes++; runAgain() } })
   // Someone who'd rather have a server of their own can name it.
   const local = process.env.WIBLET_DATABASE_URL ? undefined : await startLocalDatabase(join(data, 'database'))
   const server = createServer()
   if (watch) process.env.WIBLET_CODE_ROOT = root
   // Of all that Wiblet keeps beside the code, only what's published changes a page. The databases and pictures are many files, and a Mac without fsevents looks at each one ten times a second.
   const published = join(data, 'published.json')
-  const ignored = [(file: string) => { const path = resolve(file); return path !== published && [data + sep, join(root, 'dist') + sep, join(root, 'dist-next-')].some((start) => path.startsWith(start)) }]
+  // A change to .env is seen by local-secrets.ts. Vite would start itself again for one.
+  const ignored = [(file: string) => { const path = resolve(file); return path === join(root, '.env') || path !== published && [data + sep, join(root, 'dist') + sep, join(root, 'dist-next-')].some((start) => path.startsWith(start)) }]
   const logger = createLogger('warn')
   // The website says this itself, once.
   const say = logger.error
@@ -70,8 +74,9 @@ export async function startSite({ root, port, key, data = join(root, '.wiblet'),
   const work = openWork(root, (news) => vite.ws.send('wiblet:work', news), () => vite.ws.clients.size)
   if (watch) vite.ws.on('wiblet:drawn', (page: Drawn) => work.drew(page))
   let close = async () => {}
-  const stop = async () => { work.stop(); for (const one of settling.values()) clearTimeout(one); await vite.close(); server.closeAllConnections(); await new Promise((done) => server.close(done)); await close(); await local?.stop() }
-  let changes = 0
+  const stop = async () => { work.stop(); for (const one of settling.values()) clearTimeout(one); await vite.close(); server.closeAllConnections(); await new Promise((done) => server.close(done)); await close(); await local?.stop(); secrets.stop() }
+  // The code may have read them as it started, so all of it runs again.
+  runAgain = () => { vite.environments.ssr.moduleGraph.invalidateAll(); vite.ws.send('wiblet:changed', {}) }
   let imported: string[] = []
   const change = watch ? watchCode(root) : undefined
   // Word of a save can come while the file is only half written, and Vite's watcher leaves out a second save within 50 ms, such as an editor tidying the code. So each file gets a moment, and if it was saved again in that time, everyone hears of it again.
@@ -94,6 +99,7 @@ export async function startSite({ root, port, key, data = join(root, '.wiblet'),
       key,
       data,
       database: local?.url ?? process.env.WIBLET_DATABASE_URL,
+      secrets,
       changes: () => changes,
       styles: () => imported,
       load: async () => {

@@ -135,7 +135,7 @@ export default defineSite({
 
 Each name is `pages`, one of your [collections](building-a-website.md#collections), or a plugin’s name, a `/` and one of its [tools](writing-a-plugin.md#tools). `'anyone'` is for everyone, and other websites can ask for it in a visitor’s browser. `'key'` needs the website’s key.
 
-**To set the key,** make up a long one, of 24 characters or more, such as with `openssl rand -hex 32`. An owner puts it in `WEBSITE_API_KEY` under **Secrets** in the admin. On your own computer it goes in the website’s `.env`. Never put it in a web page: a page’s own code can only use what’s for `'anyone'`.
+**To set the key,** make up a long one, of 24 characters or more, such as with `openssl rand -hex 32`. An owner puts it in `WEBSITE_API_KEY` under **Secrets** in the admin. Never put it in a web page: a page’s own code can only use what’s for `'anyone'`.
 
 | Ask for | And you get |
 | --- | --- |
