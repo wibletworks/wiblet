@@ -210,6 +210,7 @@ function Effect({ about, row }: { about: Answer<'get_commit'> | undefined; row: 
       {would?.hides.map(({ id, title, fields }) => line(`hides ${id}`, 'warning', <>“{title}” won’t show {fields.join(', ')}</>))}
       {!!would?.adds.length && line('adds', 'add', <>Adds {names(would.adds)}</>)}
       {would?.gains.map(({ id, title, fields }) => line(`gains ${id}`, 'add', <>“{title}” gets {fields.join(', ')}</>))}
+      {would?.says.map(({ id, title, fields }) => line(`says ${id}`, 'pages', <>“{title}” has new words from the code: {fields.join(', ')}</>))}
       {changed.length > 0 && line('changed', 'pages', <>{back ? 'Takes back changes to' : 'Changes'} {count(changed.length, 'page')}: {some}</>)}
       {!back && fromHere && fromHere.ahead > 1 && line('others', 'history', <>The {fromHere.ahead - 1} before it {fromHere.ahead === 2 ? 'comes' : 'come'} with it, because each one builds on the last</>)}
       {would ? line('kept', 'check', would.takesAway.length || would.hides.length ? 'What people wrote is kept' : 'No page or field goes away, so nothing that people wrote is hidden')

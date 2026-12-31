@@ -9,7 +9,7 @@ import type { PageDetails } from '../src/operations.ts'
 import type { Me } from '../src/people.ts'
 import { ySyncPluginKey } from 'y-prosemirror'
 import { richChanged } from '../src/rich.ts'
-import { addItem, contentOf, cursorAt, emptyView, moveItem, placeOfCursor, read, SAY, type, write, writeField, type Here, type Splice, type View } from '../src/shared.ts'
+import { addItem, choose, contentOf, cursorAt, emptyView, isAsked, moveItem, placeOfCursor, read, SAY, type, write, writeField, type Here, type Splice, type View } from '../src/shared.ts'
 import type { ApiError, call as Call } from './api.ts'
 import type { join as Join, say as Say } from './live.ts'
 
@@ -163,7 +163,11 @@ export class SharedDraft {
   /** Chooses something else, such as another picture, entry or day. */
   set({ slots }: View, path: string, value: MediaChoice | string | number | boolean) { const slot = slots.get(path); if (slot) this.#mine(() => writeField(slot.map, slot.name, slot.field, value)) }
   /** Puts a setting back to what the code starts it with. */
-  reset(name: string) { const field = this.page?.fields[name]; if (field && isSetting(field)) { this.step(); this.#mine(() => write(contentOf(this.doc), this.page!.fields, { [name]: field.start })) } }
+  reset(name: string) { const field = this.page?.fields[name]; if (field && isSetting(field)) { this.step(); this.#mine(() => choose(contentOf(this.doc), this.page!.fields, name, field.start, true)) } }
+  /** What the code says now in a field where someone wrote their own words, until someone chooses. */
+  newWords(name: string) { const one = this.page?.newInCode?.find(({ field }) => field === name); return one && isAsked(contentOf(this.doc), this.view.content, name, one.words) ? one : undefined }
+  /** Chooses between those and the words in the draft. */
+  settleWords(name: string, take: boolean) { const one = this.newWords(name); if (one) { this.step(); this.#mine(() => choose(contentOf(this.doc), this.page!.fields, name, one.words, take)); this.step() } }
   // Each of these is a step of its own for undo, however quickly it's done.
   /** Adds one to a list, or a section of some kind. */
   add({ lists }: View, path: string, section?: string) {

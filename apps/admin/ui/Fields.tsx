@@ -27,9 +27,30 @@ interface OneProps<F, V> { field: F; value: V; at: string; editing: Editing }
 
 export function OneField(props: OneProps<Field, unknown> & { /** Shows the media library at once. */ shelf?: boolean }) {
   const { field, value, at, editing: { draft } } = props
-  if (!isSetting(field) || sameContent(value, field.start)) return <Box {...props} />
-  return <div className="setting"><Box {...props} /><button type="button" className="plain" aria-label={`${field.label}: go back to ${startIn(field)}`} onClick={() => draft.reset(at)}>Go back to {startIn(field)}</button></div>
+  // Only a field of the page itself has words in the code.
+  if (at.includes('.')) return <Box {...props} />
+  const one = draft.newWords(at)
+  const settle = (from: Element, take: boolean) => { draft.settleWords(at, take); from.closest('.whole')?.querySelector<HTMLElement>('input, textarea, select, [contenteditable], button')?.focus() }
+  // The box stays the same one whatever's under it, so nobody loses the cursor while they type.
+  return (
+    <div className="whole">
+      <Box {...props} />
+      {one ? <NewWords said={one.said} label={field.label} kind={field.kind} choose={settle} />
+        : isSetting(field) && !sameContent(value, field.start) && <button type="button" className="plain" aria-label={`${field.label}: go back to ${startIn(field)}`} onClick={() => draft.reset(at)}>Go back to {startIn(field)}</button>}
+    </div>
+  )
 }
+/** Says that the code has other words now for a field that someone changed here. Nothing changes until someone chooses, and nothing waits for it. */
+function NewWords({ said, label, kind, choose }: { said: string; label: string; kind: Field['kind']; choose: (from: Element, take: boolean) => void }) {
+  return (
+    <div className="says-now" role="group" aria-label={`${label}: the code says something new`}>
+      <p>The code says something new here. Yours stays until you choose.</p>
+      <p className="said">{said || <span className="when">Nothing</span>}</p>
+      <div className="actions"><button type="button" className="button small" onClick={({ currentTarget }) => choose(currentTarget, false)}>Keep ours</button><button type="button" className="button small" onClick={({ currentTarget }) => choose(currentTarget, true)}>{takeIt(kind)}</button></div>
+    </div>
+  )
+}
+export const takeIt = (kind: Field['kind']) => (/ext$/.test(kind) || kind === 'link' ? 'Take the new words' : 'Take the new one')
 /** What a setting started with, in a few words. */
 function startIn(field: Field & { start: unknown }): string {
   const { start } = field

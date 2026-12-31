@@ -43,7 +43,7 @@ export interface CodeChanges {
   says: (Place & { fields: string[] })[]
 }
 /** Somewhere that Wiblet keeps someone's own words, while the code has new ones since they wrote them. */
-export interface WordsAsked { id: string; title: string; path: string; revision: number; field: string; label: string; ours: string; code: string }
+export interface WordsAsked { id: string; title: string; path: string; revision: number; field: string; label: string; kind: Field['kind']; ours: string; code: string }
 /** One time that someone pressed Publish. */
 export interface Publishing {
   id: string
@@ -126,8 +126,8 @@ export function compareCode(store: Store, before: SiteDescription | undefined, a
       const next = after.pages.find(({ id }) => id === one.id)
       const saved = here ? store.draft(one.id) ?? store.live(one.id) : store.live(one.id)
       if (!next || !saved && !here && !isOnlyCode(one.fields)) return []
-      const [was, now, isTheirs] = [startMarks(one), startMarks(next), changedIn(asSaved(saved?.content ?? {}))]
-      const fields = Object.keys(now).filter((name) => was[name] !== undefined && was[name] !== now[name] && !isTheirs(name)).map((name) => next.fields[name]!.label)
+      const [was, now, isTheirs, isWritten] = [startMarks(one), startMarks(next), changedIn(asSaved(saved?.content ?? {})), changedIn(asSaved(store.draft(one.id)?.content ?? {}))]
+      const fields = Object.keys(now).filter((name) => was[name] !== undefined && was[name] !== now[name] && !isTheirs(name) && !isWritten(name)).map((name) => next.fields[name]!.label)
       const its = to.pages.find(({ id }) => id === one.id)!
       return fields.length ? [{ ...place(its), fields }] : []
     }),
@@ -182,7 +182,8 @@ function itemsWaiting(context: Context, site: SiteDescription) {
 export const wasTakenDown = (store: Store, id: string) => { const [last] = records(store); return store.everLive(id) && !(last?.undone && last.pages.some((one) => one.id === id && !one.before)) }
 /** How much is waiting, for the menu. What someone took down on purpose doesn't count. */
 export const pagesWaiting = (context: Context, site: SiteDescription) => itemsWaiting(context, site).filter(({ summary }) => summary.state === 'changed' || !summary.takenDown).length
-export const countWaiting = async (context: Context, site: SiteDescription) => pagesWaiting(context, site) + (await context.deploys?.waiting() ? 1 : 0)
+/** How much there is to do on the Publish page: changes that aren't live, and words to choose between. */
+export const countWaiting = async (context: Context, site: SiteDescription) => pagesWaiting(context, site) + site.pages.reduce((sum, page) => sum + describe(context, page).asks.length, 0) + (await context.deploys?.waiting() ? 1 : 0)
 
 export async function waiting(context: Context): Promise<Waiting> {
   const { store, deploys } = context
@@ -214,7 +215,7 @@ export async function waiting(context: Context): Promise<Waiting> {
   })
   const asks = site.pages.flatMap((page): WordsAsked[] => {
     const { summary: { id, title, path }, draft, revision, asks } = describe(context, page)
-    return asks.map(({ field, label, words }) => { const [ours, code] = aroundChange(inWords(page.fields[field]!, draft[field], titleOf), inWords(page.fields[field]!, words, titleOf)); return { id, title, path, revision, field, label, ours, code: ours === code ? `${code}${code ? ', changed' : 'Changed'}` : code } })
+    return asks.map(({ field, label, words }) => { const [ours, code] = aroundChange(inWords(page.fields[field]!, draft[field], titleOf), inWords(page.fields[field]!, words, titleOf)); return { id, title, path, revision, field, label, kind: page.fields[field]!.kind, ours, code: ours === code ? `${code}${code ? ', changed' : 'Changed'}` : code } })
   })
   const [last] = records(store)
   const [newest] = await store.releases(1)

@@ -77,6 +77,7 @@ Each step gets used on Wiblet’s own docs website before the next one starts.
    - **Done:** a setup for each server, with a backup every day and a way to put it back
 9. Nobody needs the code for a setting:
    - **Done:** each page’s name, address, search words and the options that a developer offers, in the admin, the API and MCP. The code says what each one starts with, and the admin wins once someone changes it
+   - **Done:** the same rule for a page’s words, field by field. When the code has new words for one that someone changed, both are kept and people choose
    - Next: the website’s own name, icon, menus and footer, what a collection starts its entries with, and each form’s wording
 10. SEO:
    - **Done:** titles, descriptions, share pictures, the sitemap and robots.txt from the page’s own words, with advice before publishing. Canonical links and the sitemap use the website’s configured address, not the one a request carries, and are left out until an address is set

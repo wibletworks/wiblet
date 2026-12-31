@@ -1,12 +1,13 @@
 // Everything that visitors don't see yet, code and content together. A short overview first, and one button that puts it live.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Deploys } from '../src/deploys.ts'
-import type { ChangeWaiting, Publishing } from '../src/publishing.ts'
+import type { ChangeWaiting, Publishing, WordsAsked } from '../src/publishing.ts'
 import { call, type Answer, type ApiError } from './api.ts'
 import { Commit, Commits, commitPath, Sha, words } from './Commits.tsx'
 import { editPath, pagePath } from './PagesTable.tsx'
 import { FIELD, pathsOf } from './page-typing.ts'
 import { Picture } from './Picture.tsx'
+import { takeIt } from './Fields.tsx'
 import { ready } from './Preview.tsx'
 import { Addresses, ago, Art, count, exactly, Fact, Icon, Notice, Opens, OutOfDate, useLook, websiteTrouble, Who } from './parts.tsx'
 
@@ -56,7 +57,7 @@ const Loading = () => <div className="inside-tab" aria-busy="true"><div classNam
 function WaitingChanges({ deploys, onServer, seeing, go, site }: { deploys: Deploys | undefined; onServer: boolean; seeing: string | undefined; go: (path: string) => void; site: Site }) {
   const [latest, setNow] = useState<Waiting>()
   const [failure, setFailure] = useState<ApiError>()
-  const [busy, setBusy] = useState<'publish' | 'undo' | 'toss'>()
+  const [busy, setBusy] = useState<'publish' | 'undo' | 'toss' | 'choose'>()
   const [asking, setAsking] = useState(false)
   /** The addresses that someone was shown, and pressed Publish. */
   const [sure, setSure] = useState<string>()
@@ -82,7 +83,7 @@ function WaitingChanges({ deploys, onServer, seeing, go, site }: { deploys: Depl
     if (went?.size) { choose((was) => Object.fromEntries(Object.entries(was).filter(([id]) => !went.has(id)))); setOnly((was) => { const rest = was?.filter((id) => !went.has(id)); return rest?.length ? rest : undefined }) }
     setNow(answer)
   }
-  const { off } = useLook(() => call('waiting_changes', {}), take, 3, busy === 'undo' || busy === 'toss')
+  const { off } = useLook(() => call('waiting_changes', {}), take, 3, !!busy && busy !== 'publish')
   const now = held ?? latest
   if (!now || !latest) return off ? <Notice tone="stop" title="This didn’t load"><p>{off.message}</p></Notice> : <><div className="waiting" aria-busy="true" /><div className="waiting" /></>
 
@@ -108,7 +109,7 @@ function WaitingChanges({ deploys, onServer, seeing, go, site }: { deploys: Depl
   /** What visitors can open now and couldn't after this. What goes along may have some of the addresses. */
   const lost = takesCode ? code.takesOff.filter(({ back }) => !going.some(({ id }) => id === back)) : []
   const keepable = lost.filter(({ back }) => back && byId.has(back))
-  const act = (what: 'publish' | 'undo' | 'toss', work: Promise<Waiting>) => { setBusy(what); setFailure(undefined); work.then((answer) => { if (what !== 'toss') { first.current.clear(); everything(); ticks = { chosen: {}, only: undefined, tossed: [] }; setDid(what === 'publish' ? (answer.publishing ?? answer.last)?.id : undefined) } take(answer) }, setFailure).finally(() => { setBusy(undefined); setAsking(false); hold(undefined) }) }
+  const act = (what: 'publish' | 'undo' | 'toss' | 'choose', work: Promise<Waiting>) => { setBusy(what); setFailure(undefined); work.then((answer) => { if (what === 'publish' || what === 'undo') { first.current.clear(); everything(); ticks = { chosen: {}, only: undefined, tossed: [] }; setDid(what === 'publish' ? (answer.publishing ?? answer.last)?.id : undefined) } take(answer) }, setFailure).finally(() => { setBusy(undefined); setAsking(false); hold(undefined) }) }
   const publish = (withCode = takesCode) => { hold(now); send(withCode); act('publish', call('publish_changes', { ...(withCode && { build: code!.build }), pages: going.map(({ id, revision }) => ({ page: id, revision })), ...(withCode && lost.length > 0 && { takes_off: lost.length }) })) }
   /** Where a row has got to, while it all goes live. The code goes first, because the pages need it. */
   const got = (id: string, on: boolean): ReactNode => {
@@ -120,6 +121,8 @@ function WaitingChanges({ deploys, onServer, seeing, go, site }: { deploys: Depl
   }
   const toss = (one: ChangeWaiting) => act('toss', call('discard_draft', { page: one.id, revision: one.revision }).then(({ discarded, revision }) => { first.current.delete(one.id); return call('waiting_changes', {}).then((answer) => { setTossed((was) => [...was.filter(({ id }) => id !== one.id), { id: one.id, title: one.title, revision, content: discarded }]); return answer }) }))
   const untoss = ({ id, revision, content }: (typeof tossed)[number]) => act('toss', call('save_draft', { page: id, revision, changes: content }).then(() => { first.current.delete(id); setTossed((was) => was.filter((one) => one.id !== id)); return call('waiting_changes', {}) }))
+  const settle = (one: WordsAsked, keep: 'ours' | 'code') => act('choose', call('choose_words', { page: one.id, revision: one.revision, field: one.field, keep }).then(() => { first.current.delete(one.id); return call('waiting_changes', {}) }))
+  const asks = now.asks.length > 0 && <Asks all={now.asks} busy={!!busy || !!publishing} settle={settle} />
   const firstTime = !!code?.first
   const nothing = !code && !changes.length
 
@@ -174,6 +177,7 @@ function WaitingChanges({ deploys, onServer, seeing, go, site }: { deploys: Depl
       {liveNow('It’s live', <p role="status">{last.by} published {goneLive(last)}. {nothing ? 'Nothing else is waiting.' : `${count(changes.length + (code ? 1 : 0), 'change')} ${changes.length + (code ? 1 : 0) === 1 ? 'stays' : 'stay'} here, waiting.`}</p>, 'runner', <><a className="button main" href={website.url} target="_blank" rel="noreferrer">Open the website <Icon name="external" /></a>{!nothing && <button type="button" className="button" onClick={() => setDid(undefined)}>See what’s waiting</button>}{undo}</>)}
     </> : nothing ? <>
       {liveNow('Nothing is waiting', <p>{website.notLive ? 'Nothing is live yet, and there’s nothing to publish either.' : 'Visitors see everything that’s in here. When someone edits a page or brings in a commit, it waits here until you publish it.'}</p>, 'pages', website.notLive ? <a className="button main" href="/settings/repository">Connect the repository</a> : <><a className="button" href="/">Edit a page</a>{undo}</>)}
+      {asks}
       <InGit deploys={deploys} building={building} />
     </> : <div className="with-sum">
      <div>
@@ -211,10 +215,12 @@ function WaitingChanges({ deploys, onServer, seeing, go, site }: { deploys: Depl
           </>}>
           {code.adds.length > 0 && <p>Adds {list(code.adds.map(({ title }) => `“${title}”`))}.</p>}
           {code.gains.length > 0 && <p>New fields: {code.gains.map(({ title, fields }) => `${list(fields)} on “${title}”`).join(', ')}.</p>}
-          {!code.adds.length && !code.gains.length && <p>The pages and their fields stay the same. It may still change how they look.</p>}
+          {code.says.length > 0 && <p>New words: {code.says.map(({ title, fields }) => `${list(fields)} on “${title}”`).join(', ')}. Nobody changed them in Wiblet, so they come with the code.</p>}
+          {!code.adds.length && !code.gains.length && !code.says.length && <p>The pages and their fields stay the same. It may still change how they look.</p>}
           {code.commits.length > 0 && <ul className="inside">{code.commits.map((one) => <li key={one.commit}><a href={commitPath(one)}>{one.message}</a> <span className="when">{one.author}, {ago(one.committedAt)}</span></li>)}</ul>}
         </Row>
       </ul> : onServer && website.on && <p className="help">Visitors have the same code as this.</p>}
+      {asks}
       <InGit deploys={deploys} building={building} />
      </div>
      <section className="sum" aria-label="What goes live">
@@ -255,6 +261,21 @@ function Row({ id, on, fixed, tick, open, flip, title, said, who, warns, childre
       {(warns || open) && <div className="in" id={`in-${id}`}>{warns}{open && children}</div>}
     </li>
   )
+}
+
+/** Where the code has new words, and someone wrote their own in Wiblet. Whatever's published now, those stay until someone chooses. */
+function Asks({ all, busy, settle }: { all: WordsAsked[]; busy: boolean; settle: (one: WordsAsked, keep: 'ours' | 'code') => void }) {
+  return <>
+    <h2 id="asks">New words in the code <small>{count(all.length, 'field')}</small></h2>
+    <p className="help">Someone wrote their own words in Wiblet here, and the code has new ones since. Yours stay until you choose, and publishing doesn’t wait for it.</p>
+    <ul className="changes asks" aria-labelledby="asks">{all.map((one) => (
+      <li key={`${one.id} ${one.field}`}>
+        <p><strong>{one.title}</strong>, <a href={editPath(one.id, one.field)}>{one.label}</a></p>
+        <dl><div><dt>Ours</dt><dd>{one.ours || <span className="when">Nothing</span>}</dd></div><div><dt>In the code</dt><dd>{one.code || <span className="when">Nothing</span>}</dd></div></dl>
+        <div className="actions"><button type="button" className="button" disabled={busy} aria-label={`Keep ours: ${one.label} on ${one.title}`} onClick={() => settle(one, 'ours')}>Keep ours</button><button type="button" className="button" disabled={busy} aria-label={`${takeIt(one.kind)}: ${one.label} on ${one.title}`} onClick={() => settle(one, 'code')}>{takeIt(one.kind)}</button></div>
+      </li>
+    ))}</ul>
+  </>
 }
 
 /** What's in git and not in Wiblet yet. It isn't something to publish. */

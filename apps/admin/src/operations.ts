@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { CollectionDescription, Content, Field, Fields, Local, PageDescription, PluginDescription, Release, SiteDescription, Tool } from 'wiblet'
-import { aboutPage, asKept, everyField, isContent, isMany, isSafeHref, isSeo, isSlug, isStartPicture, itemFields, mediaAt, mediaIn, mediaSize, publishProblems, richIn, sameContent, shapeProblems, slugFrom, tidy, withStarts, type ContentProblem } from 'wiblet/content'
+import { aboutPage, asKept, everyField, isContent, isMany, isSafeHref, isSeo, isSlug, isStartPicture, itemFields, mediaAt, mediaIn, mediaSize, publishProblems, richIn, sameContent, shapeProblems, shorten, slugFrom, tidy, withStarts, type ContentProblem } from 'wiblet/content'
 import type { SecretState } from 'wiblet/secrets'
 import { mediaCheck, type openMedia } from 'wiblet/media'
 import { above, inReadingOrder, isNest, ORDER, UNDER, underOf } from 'wiblet/nest'
@@ -20,7 +20,7 @@ import { overview } from './overview.ts'
 import type { People } from './people.ts'
 import { reaches, type Level } from './access.ts'
 import { Problem } from './problem.ts'
-import { compareCode, countWaiting, sayTakesOff, takesOff, pagesWaiting, publishChanges, undoPublish, waiting, wasTakenDown, wentLive as listPublishes } from './publishing.ts'
+import { compareCode, countWaiting, inWords, sayTakesOff, takesOff, pagesWaiting, publishChanges, undoPublish, waiting, wasTakenDown, wentLive as listPublishes } from './publishing.ts'
 import { recall } from './shared.ts'
 import type { SeoCheck, SeoItem } from './seo.ts'
 import type { MediaRow, Store } from './store.ts'
@@ -63,7 +63,7 @@ export type PageState = 'not_published' | 'changed' | 'live'
 export interface PageSummary { id: string; collection?: string; /** In a nested collection, the id of the entry that this one is under in the draft, and how many it's under. */ parent?: string; depth?: number; title: string; path: string; url: string; state: PageState; /** Its words are all in the website's code, so only its settings can be changed here. */ inCode?: true; /** Visitors saw it once, and someone took it down. */ takenDown?: true; /** The file that it's written in. */ source?: string; /** What the fields are called whose words aren't live yet, for a page that's live. */ changed?: string[]; editedBy?: string; editedAt?: string; publishedBy?: string; publishedAt?: string; /** What waits to be published needs code that's in Wiblet and not live yet: all of it, or some of the fields. */ needsCode?: 'all' | 'some' }
 export interface Choice { id: string; title: string; published: boolean }
 /** The code's words for a field that someone changed here, if the code had others when they did. */
-export interface NewWords { field: string; label: string; words: unknown }
+export interface NewWords { field: string; label: string; words: unknown; /** The same, the way that someone reads it. */ said: string }
 export interface PageDetails extends PageSummary {
   /** What the code says now in fields where Wiblet keeps someone's own words, until someone chooses. It's in the way of nothing. */
   newInCode?: NewWords[]
@@ -196,8 +196,13 @@ export async function look(context: Context) {
   return { status, site: hereIs(store), code: here?.code ?? {} }
 }
 
+const known = new WeakMap<object, Record<string, string>>()
 /** What the code says in each field, as it's noted beside content. */
-export const startMarks = ({ fields, start }: Pick<PageDescription, 'fields' | 'start'>): Record<string, string> => Object.fromEntries(Object.entries(fields).filter(([name]) => !isNest(name)).map(([name, field]) => [name, markOf(isSetting(field) ? field.start : asKept(field, start[name]))]))
+export function startMarks(page: Pick<PageDescription, 'fields' | 'start'>): Record<string, string> {
+  const marks = known.get(page) ?? Object.fromEntries(Object.entries(page.fields).filter(([name]) => !isNest(name)).map(([name, field]) => [name, markOf(isSetting(field) ? field.start : asKept(field, page.start[name]))]))
+  known.set(page, marks)
+  return marks
+}
 /** The fields that were saved before Wiblet kept whose words those are. */
 const unsaid = ({ fields }: PageDescription, content: Content) => { const its = whose(content); return Object.keys(fields).filter((name) => { const { theirs, against } = its(name); return theirs && against === undefined && !isNest(name) }) }
 
@@ -214,31 +219,43 @@ function noteWhose(context: Context, reached: boolean) {
     // It may still say what the live code says, while newer code waits here.
     const there = live.find(({ id }) => id === page.id)
     const marks = there && startMarks(there)
-    const known = names.filter((name) => marks?.[name] === markOf(content[name]))
-    store.saveDraft(page.id, { ...draft!, content: { ...content, [STARTS]: withStarts(page.fields, content, withMarks(content, Object.fromEntries(known.map((name) => [name, marks![name]!]))), page.start)[STARTS] } })
+    const same = names.filter((name) => marks?.[name] === markOf(content[name]))
+    store.saveDraft(page.id, { ...draft!, content: { ...content, [STARTS]: withStarts(page.fields, content, withMarks(content, Object.fromEntries(same.map((name) => [name, marks![name]!]))), page.start)[STARTS] } })
   }
   const now = noting.get(store) ?? { done: Promise.resolve(), refused: new Set<string>() }
   noting.set(store, now)
-  const next = reached ? live.filter((page) => { const one = store.live(page.id); return one && !now.refused.has(one.version) && unsaid(page, asSaved(one.content)).length }) : []
+  /** Fields that the draft handed back to the code, now that the live code says so too. */
+  const handed = (page: PageDescription, content: Content) => {
+    const draft = store.draft(page.id)
+    const [isTheirs, wasTheirs] = [changedIn(asSaved(draft?.content ?? {})), changedIn(content)]
+    return draft ? Object.entries(startMarks(page)).filter(([name, mark]) => wasTheirs(name) && draft.content[name] !== undefined && !isTheirs(name) && markOf(content[name]) === mark && markOf(draft.content[name]) === mark) : []
+  }
+  const next = reached ? live.filter((page) => {
+    const one = store.live(page.id)
+    const content = one && asSaved(one.content)
+    // The website takes only what its code has a place for. Words from a field that's gone may come back with older code, so those are left alone.
+    return content && !now.refused.has(one.version) && Object.keys(content).every((name) => name === STARTS || Object.hasOwn(page.fields, name)) && (unsaid(page, content).length || handed(page, content).length)
+  }) : []
   if (!next.length) return
   // This waits for its turn on each page, and whoever has that turn now may be waiting for this look.
   now.done = now.done.then(async () => {
-    for (const page of next) await amend(context, page.id, (content) => withStarts(page.fields, asSaved(content), asSaved(content), page.start)).catch((error: unknown) => {
+    for (const page of next) await amend(context, page, (content) => { const saved = asSaved(content); return withMarks({ ...saved, ...Object.fromEntries(unsaid(page, saved).map((name) => [name, asKept(page.fields[name]!, saved[name])])) }, Object.fromEntries(handed(page, saved))) }).catch((error: unknown) => {
       if (!(error instanceof Problem)) throw error
       if (error.code !== 'website_off') now.refused.add(store.live(page.id)?.version ?? '')
     })
   }).catch((error: unknown) => console.error(error))
 }
-/** Says more about what's live, with nothing that visitors would notice. */
-const amend = (context: Context, page: string, change: (content: Content) => Content) => inTurn(context, page, async () => {
-  const one = context.store.live(page)
+/** Says more about what's live, with nothing that visitors would notice. It's still the same version. */
+const amend = (context: Context, page: PageDescription, change: (content: Content) => Content) => inTurn(context, page.id, async () => {
+  const one = context.store.live(page.id)
   if (!one) return
-  const content = change(one.content)
+  const next = change(one.content)
+  const content = withStarts(page.fields, tidy(page.fields, next, page.start), next, page.start)
   if (sameContent(content, one.content)) return
-  await context.website.publish(page, { ...one, content, ...movedTo(context, page) })
-  context.store.amend(page, content)
+  await context.website.publish(page.id, { ...one, content, ...movedTo(context, page.id) })
+  context.store.amend(page.id, { ...one.content, ...content })
 })
-/** Before other code goes live. Where someone has words of their own in a draft, and the code has new ones, visitors keep what they see now, and whoever looks after the draft chooses. Where a draft took the code's words, the live page goes along with the code from here on too. It gives back how to undo it. */
+/** Before other code goes live. Where someone has words of their own in a draft, and the code has new ones, visitors keep what they see now, and whoever looks after the draft chooses. It gives back how to undo it. */
 export async function holdWords(context: Context, next: SiteDescription) {
   const { store } = context
   await noting.get(store)?.done
@@ -249,13 +266,17 @@ export async function holdWords(context: Context, next: SiteDescription) {
       const [draft, live, after] = [store.draft(page.id), store.live(page.id), next.pages.find(({ id }) => id === page.id)]
       if (!draft || !live || !after) continue
       const [now, then, isTheirs, wasTheirs] = [startMarks(page), startMarks(after), changedIn(asSaved(draft.content)), changedIn(asSaved(live.content))]
-      const both = Object.keys(now).filter((name) => then[name] !== undefined)
-      const held = both.filter((name) => isTheirs(name) && !wasTheirs(name) && now[name] !== then[name])
-      const taken = both.filter((name) => !isTheirs(name) && wasTheirs(name) && markOf(live.content[name]) === then[name])
-      if (!held.length && !taken.length) continue
+      const held = Object.keys(now).filter((name) => then[name] !== undefined && isTheirs(name) && !wasTheirs(name) && now[name] !== then[name])
+      if (!held.length) continue
       const says = tidy(page.fields, asSaved(live.content), page.start)
-      await amend(context, page.id, (content) => withMarks({ ...content, ...Object.fromEntries(held.map((name) => [name, says[name]])) }, Object.fromEntries([...held.map((name) => [name, `=${now[name]}`]), ...taken.map((name) => [name, then[name]])])))
-      undo.push(() => amend(context, page.id, () => live.content))
+      try {
+        await amend(context, page, (content) => withMarks({ ...content, ...Object.fromEntries(held.map((name) => [name, says[name]])) }, Object.fromEntries(held.map((name) => [name, `=${now[name]}`]))))
+        undo.push(() => amend(context, page, () => live.content))
+      } catch (error) {
+        // A page that's in trouble already doesn't keep the code from going live.
+        if (!(error instanceof Problem) || error.code === 'website_off') throw error
+        console.error(`Wiblet couldn’t note what “${page.title}” says now: ${error.message}`)
+      }
     }
   } catch (error) { await takeBack(); throw error }
   return takeBack
@@ -359,7 +380,7 @@ export function describe({ store, website }: Pick<Context, 'store' | 'website'>,
     ...(live && { publishedBy: live.by, publishedAt: live.publishedAt }),
   }
   const kept = asSaved((saved ?? live)?.content ?? {})
-  return { summary, draft, revision: saved?.revision ?? 0, before, liveContent, /** Where the code has other words now than when someone changed them here. */ asks: Object.entries(item.fields).flatMap(([name, field]): NewWords[] => {
+  return { summary, draft, revision: saved?.revision ?? 0, before, liveContent, /** Where the code has other words now than when someone changed them here. */ asks: Object.entries(item.fields).flatMap(([name, field]): Omit<NewWords, 'said'>[] => {
     if (kept[name] === undefined || item.collection && !isSetting(field)) return []
     const words = isSetting(field) ? field.start : asKept(field, item.start[name])
     return asksAbout({ ...kept, [name]: draft[name] }, name, words) ? [{ field: name, label: field.label, words }] : []
@@ -472,7 +493,7 @@ async function details(context: Context, id: string): Promise<PageDetails> {
   if (Object.keys(page.fields).length) context.together.remember(id, page.fields, () => describe(context, page).draft)
   const picks = everyField(page.fields).flatMap(([name, field]) => (field.kind === 'entry' && !isNest(name) ? [field.collection] : []))
   const choices = Object.fromEntries([...new Set(picks)].map((name) => [name, entriesOf(context, findCollection(site, name)).map(({ id, title, state }) => ({ id, title, published: state === 'live' || state === 'changed' }))]))
-  return { ...summary, revision, fields: page.fields, draft, ...(asks.length && { newInCode: asks }), canDiscard: !sameContent(draft, before), mustFixToPublish: toFix(context, page, draft), ...((all, live) => all + live > 0 && { under: { all, live } })(page.collection ? below(context.store, page.collection, id).length : 0, page.collection ? liveBelow(context.store, page.collection, id).length : 0), ...(liveContent && { unpublished: Object.keys(page.fields).filter((field) => !sameContent(draft[field], liveContent[field])).map((field) => ({ field, live: liveContent[field], draft: draft[field] })) }), ...(code && { code }), choices, website: status }
+  return { ...summary, revision, fields: page.fields, draft, ...(asks.length && { newInCode: asks.map((one) => ({ ...one, said: shorten(inWords(page.fields[one.field]!, one.words, (other) => { const its = [...site.pages, ...entryItems(context.store, site)].find(({ id }) => id === other); return its ? describe(context, its).summary.title : other }), 400) })) }), canDiscard: !sameContent(draft, before), mustFixToPublish: toFix(context, page, draft), ...((all, live) => all + live > 0 && { under: { all, live } })(page.collection ? below(context.store, page.collection, id).length : 0, page.collection ? liveBelow(context.store, page.collection, id).length : 0), ...(liveContent && { unpublished: Object.keys(page.fields).filter((field) => !sameContent(draft[field], liveContent[field])).map((field) => ({ field, live: liveContent[field], draft: draft[field] })) }), ...(code && { code }), choices, website: status }
 }
 
 const saysOf = (said: string[] | undefined) => said && { shows: said.find((one) => one) ?? '', ...(said.some((one) => !one) && { undescribed: true as const }) }

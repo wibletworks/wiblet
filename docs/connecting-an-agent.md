@@ -98,6 +98,7 @@ To put several changes live, or newer code with its pages, use `waiting_changes`
 | `list_redirects` | Lists where old addresses lead, and what visitors didn’t find | No |
 | `add_redirect` | Sends visitors on from an address that has no page | Yes |
 | `remove_redirect` | Removes a redirect | Yes |
+| `choose_words` | Keeps a page’s own words, or takes the code’s new ones, in the draft | No |
 | `discard_draft` | Puts the draft back to what is live | No |
 | `page_history` | Lists the versions that have been live | No |
 | `restore_version` | Puts an earlier version in the draft | No |
@@ -138,6 +139,7 @@ The website’s [plugins](plugins.md) add their own, with the plugin’s name in
 > **An agent never handles a secret.** If one is missing, ask an owner to set it, on the plugin’s page under **Settings**, **Plugins**, or under **Settings**, **Secrets** for the website’s own code. Don’t ask for the value. Code that needs a new one [lists it in the site’s settings](building-a-website.md#ask-for-a-key-or-a-setting).
 
 - **Settings are fields with a `start`.** `page_title` is what a page is called, `page_address` is where it is, `seo_hidden` keeps it out of search engines, and the others are options that the page’s code offers, such as a switch or a colour. Read them with `get_page`, change them with `save_draft` and publish them like any other field. `start` is what the code says. A setting follows the code until someone changes it, and again once you send its `start`. So don’t ask for a change in the code for one of these.
+- **`newInCode` in `get_page`** lists fields that someone changed here, where the website’s code has something else to say since. Both are kept until someone chooses with `choose_words`: `ours` or `code`. It’s a person’s choice, so ask before you take the code’s words over theirs. Nothing waits for it. A field that nobody changed says what the code says, and goes along with it. [The whole rule](building-a-website.md#when-both-have-something-to-say).
 - **A page with `inCode`** has its words in the website’s code. If it has a `source`, that’s the file to change in the website’s repository. Its settings and what search engines get are changed here, like any other page’s.
 - **Entries work like pages.** Give an entry’s id, such as `posts/first-post`, to any tool that takes a `page`. To add one, call `create_entry`, then `save_draft` and `publish_page` with what it gives back. For many, use `save_entries` and `publish_pages`, or [a JSON file](moving-a-website.md#bring-many-entries-at-once).
 - **To point at an entry**, use an id from the `choices` that `get_page` gives. An empty value means none. An entry that isn’t published can’t be shown, and `mustFixToPublish` says so.

@@ -73,6 +73,8 @@ const about = await wiblet('get_page', { page: 'about' })
 await wiblet('save_draft', { page: 'about', revision: about.revision, changes: { page_address: '/about-us', band: 'ink', page_title: about.fields.page_title.start } })
 ```
 
+If the website’s code has new words for a field that someone changed, `get_page` has it in `newInCode` and `waiting_changes` in `asks`. Send `choose_words` with the `page`, its `revision`, the `field`, and `keep` as `ours` or `code`. [Which ones visitors get meanwhile](building-a-website.md#when-both-have-something-to-say).
+
 Every page has them, and every entry has its options and what search engines get.
 
 ## Read the website’s code
