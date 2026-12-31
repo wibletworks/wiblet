@@ -456,6 +456,7 @@ export const Above = ({ entry }: { entry: EntryInfo }) => <nav>{useParents(guide
 - `useEntries` gives a nested collection in reading order: each entry, then everything under it. So the one before and the one after are its neighbours in that list. Each has a `depth`, and the id of its `parent`.
 - Where an entry is belongs to its draft, like its words. Visitors see it move once it’s published, and undoing that puts it back.
 - An entry can only go live once the one it’s under is. Search engines get the ones above it as its breadcrumbs.
+- A template that shows its own collection, such as a menu in a guide, needs a type for its content that doesn’t come from the collection: `ContentOf<typeof fields>`, with the fields in a constant of their own.
 - You can add `nested` to a collection that has entries already. They all start at the top. With `true`, no other collection can have a path inside this one’s.
 
 ## Show entries on other pages
