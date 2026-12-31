@@ -67,7 +67,7 @@ async function signIn(address: string, name: string, level: Level, say: (link: s
   const about = await reach(address, '/.well-known/oauth-protected-resource/mcp')
   const { resource, resource_name } = await about.json().catch(() => ({})) as { resource?: string; resource_name?: string }
   if (!about.ok || resource_name !== 'Wiblet') throw new ConnectProblem(`There’s no Wiblet admin at ${address}, or it’s too old for this. Give the address that you open the admin at.`)
-  if (resource !== `${address}/mcp`) throw new ConnectProblem(`Wiblet there goes by another address, ${new URL(resource!).origin}. Use that one.`)
+  if (resource !== `${address}/mcp`) throw new ConnectProblem(`Wiblet there goes by another address. Use this one: ${new URL(resource!).origin}`)
 
   let back: (query: URLSearchParams) => void
   const answered = new Promise<URLSearchParams>((done) => { back = done })

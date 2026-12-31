@@ -2,7 +2,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import type { Act, Block, Cell, ListCell, Out, Params, ScreenPlace, ShownPage, Target } from 'wiblet'
 import { call, type Answer, type ApiError } from './api.ts'
-import { ago, Art, exactly, Icon, Notice, useRepeating } from './parts.tsx'
+import { ago, Art, Copy, exactly, Icon, Notice, useRepeating } from './parts.tsx'
 import { Picture } from './Picture.tsx'
 import { Table } from './Table.tsx'
 import { editPath } from './PagesTable.tsx'
@@ -188,7 +188,7 @@ function Inside({ cell, lead }: { cell: Cell; lead: Lead }) {
   return cell.quiet ? <span className="when">{said(cell.text, true)}</span> : said(cell.text, true)
 }
 
-const Facts = ({ items }: { items: { label: string; value: string }[] }) => <dl className="facts">{items.map((one) => <div key={one.label}><dt>{one.label}</dt><dd>{said(one.value)}</dd></div>)}</dl>
+const Facts = ({ items }: { items: { label: string; value: string; copy?: true }[] }) => <dl className="facts">{items.map((one) => <div key={one.label}><dt>{one.label}</dt>{one.copy ? <dd className="to-copy"><code>{one.value}</code><Copy text={one.value} label="Copy" /></dd> : <dd>{said(one.value)}</dd>}</div>)}</dl>
 
 /** A page of the website, as visitors have it. */
 function Shown({ page: { page, label, at }, named }: { page: ShownPage; /** Says what it is under it too. */ named?: true }) {

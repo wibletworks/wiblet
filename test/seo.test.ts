@@ -182,7 +182,7 @@ test('search engines are told about each change once an owner says so', async (t
   await new Promise((done) => setTimeout(done, 4500))
   assert.deepEqual([told.length, told[0].host, told[0].urlList], [1, 'www.example.com', ['https://www.example.com/blog/one', 'https://www.example.com/blog/two']])
   assert.equal((await it.visit(new URL(told[0].keyLocation).pathname)).html, told[0].key)
-  assert.match((await it.call('seo_report')).body.telling.last.trouble, /couldn’t read https:\/\/www\.example\.com\/[0-9a-f]{32}\.txt/)
+  assert.match((await it.call('seo_report')).body.telling.last.trouble, /couldn’t read the file .* https:\/\/www\.example\.com\/[0-9a-f]{32}\.txt$/)
 })
 
 test('content that breaks a page’s SEO never goes live, and one odd link doesn’t stop the check', async (t) => {

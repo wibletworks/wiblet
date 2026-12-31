@@ -20,7 +20,7 @@ export function Approve({ session: { me, signIn } }: { session: Session & { me: 
   }
   if (!asking || !typed) return <Door title={failure ? 'That agent can’t connect' : 'Asking the agent…'}>{failure && <><p>{failure.message}</p><p><a href="/">Go to Wiblet</a></p></>}</Door>
   return (
-    <Door title={`Let ${asking.name} in?`} beside={<div className="with-that"><h2>With that, it can</h2><CanDo level={typed.level} /></div>}>
+    <Door title={`Let ${asking.name} in?`} wide>
       <p>It wants to {asking.level === 'read' ? 'look at this website’s content' : 'work on this website'} for you{signIn && <>, <strong>{me.name}</strong></>}. You can remove it under Settings, Agents at any time.</p>
       <form className="account" onSubmit={(event: FormEvent) => { event.preventDefault(); answer({ answer: 'yes', ...typed }) }}>
         <div className="field">
@@ -29,7 +29,10 @@ export function Approve({ session: { me, signIn } }: { session: Session & { me: 
           <input id={id} value={typed.name} required maxLength={60} autoComplete="off" aria-describedby={id + 'help'} onChange={({ target }) => setTyped({ ...typed, name: target.value })} />
           {asking.others.includes(typed.name.trim()) && <p className="help" role="status">You already have one called that, and this takes its place. Give it another name to keep both.</p>}
         </div>
-        <LevelPicker value={typed.level} most={asking.level} change={(level) => setTyped({ ...typed, level })} />
+        <div className="how-far">
+          <LevelPicker value={typed.level} most={asking.level} change={(level) => setTyped({ ...typed, level })} />
+          <div className="with-that"><h2>With that, it can</h2><CanDo level={typed.level} /></div>
+        </div>
         {asking.here
           ? <p className="help">{asking.from ? <>It says it’s from <strong>{asking.from}</strong>.</> : 'Wiblet can’t check who made it.'} Only go on if you just started this yourself. You’ll go back to it on your own computer.</p>
           : <Notice title={`You’ll go to ${asking.backTo}`}><p>That isn’t on your own computer. Only go on if you know it, and just started this yourself there.</p></Notice>}

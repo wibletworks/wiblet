@@ -276,7 +276,9 @@ import { searchConsole } from 'wiblet/search-console'
 plugins: [searchConsole()],
 ```
 
-**If Search Console says “email not found” in step 4,** wait a few hours and try again. Since April 2026, Google can take a while to recognise a new service account.
+Copy only the address, with no full stop or space after it. Once the key is in, the **Google** tab shows it with a **Copy** button for as long as Google doesn’t let the key in.
+
+**If Search Console says “email not found”, or that the address isn’t valid,** wait a few hours and try again. Since April 2026, Google can take a while to recognise a new service account.
 
 It finds the property from the website’s address. If you have more than one and it picks the wrong one, name it: `searchConsole({ property: 'sc-domain:example.com' })`.
 
