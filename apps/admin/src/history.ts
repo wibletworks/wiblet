@@ -48,6 +48,23 @@ export function openHistory({ folder, command }: { folder: string; command: Comm
       const touch = new Set((await git('log', '--first-parent', '--format=%H', 'now', '--', ...paths(inside))).split('\n'))
       return all.map((one) => (touch.has(one.commit) ? one : { ...one, outside: true as const }))
     },
+    /** The files that a commit changed. Nothing if it's too long ago to know. */
+    async files(commit: string): Promise<{ path: string; did: 'added' | 'changed' | 'removed' }[] | undefined> {
+      if (!await has(commit)) return
+      const [before] = (await git('log', '-1', '--format=%P', commit, '--')).trim().split(' ')
+      // At the end of what's here, every file would look like a new one.
+      if (!before && /^parent /m.test((await git('cat-file', 'commit', commit)).split('\n\n')[0]!)) return
+      // Only names, because what was in the files isn't here.
+      const said = (await git('diff-tree', '-r', '-z', '--no-renames', '--no-commit-id', '--name-status', '--root', ...(before ? [before] : []), commit, '--')).split('\0')
+      return Array.from({ length: Math.floor(said.length / 2) }, (_, index) => ({ path: said[index * 2 + 1]!, did: ({ A: 'added', D: 'removed' } as const)[said[index * 2]!] ?? 'changed' }))
+    },
+    /** How far one commit is from another, and which files are different. Nothing if either is too long ago to know. */
+    async apart(from: string, to: string): Promise<{ ahead: number; behind: number; files: string[] } | undefined> {
+      if (!await has(from) || !await has(to)) return
+      const many = async (range: string) => Number(await git('rev-list', '--count', '--first-parent', range, '--'))
+      const [ahead, behind, said] = await Promise.all([many(`${from}..${to}`), many(`${to}..${from}`), git('diff-tree', '-r', '-z', '--no-renames', '--name-only', from, to, '--')])
+      return { ahead, behind, files: said.split('\0').filter(Boolean) }
+    },
     /** What one commit has and another hasn't, and the other way round. Nothing if either is too long ago to know. */
     between(from: string, to: string): Promise<{ adds: Commit[]; drops: Commit[] } | undefined> {
       // Every open screen asks every few seconds, and what lies between two commits doesn't change.

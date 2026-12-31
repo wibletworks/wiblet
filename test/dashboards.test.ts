@@ -39,7 +39,7 @@ test('an agent builds a dashboard from what there is, and it shows what’s so n
   const wrong = async (blocks: object[], says: RegExp) => { const { status, body } = await it.call('save_dashboard', { dashboard: made.id, revision: 1, blocks }); assert.equal(status, 422, JSON.stringify(body)); assert.match(body.message, says) }
   await wrong([{ show: 'chart', data: 'forms/answers' }], /Number 1 on the dashboard is a chart, and forms\/answers gives one number\. It can be: number/)
   await wrong([{ show: 'number', data: 'forms/nothing' }], /no data called "forms\/nothing"/)
-  await wrong([{ show: 'chart', data: 'forms/each_day' }], /forms\/each_day: form: /)
+  await wrong([{ show: 'table', data: 'forms/choices' }], /forms\/choices: form: /)
   await wrong([{ show: 'number', data: 'forms/answers', input: { other: 1 } }], /other/)
   await wrong([{ show: 'text' }], /needs text and no data/)
   assert.equal((await it.call('save_dashboard', { blocks: [] })).status, 422, 'a new one needs a title')

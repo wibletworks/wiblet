@@ -1,8 +1,8 @@
 // The repository that the website's code comes from: connecting it, the first build, and letting go of it.
 import { useState, type FormEvent } from 'react'
-import type { Build, Deploys } from '../src/deploys.ts'
+import type { Deploys } from '../src/deploys.ts'
 import { call, type Answer, type ApiError } from './api.ts'
-import { DOING } from './Commits.tsx'
+import { Steps } from './Commits.tsx'
 import { Copy, count, Icon, Notice, OutOfDate, useLook } from './parts.tsx'
 
 export function Repository({ owner, site }: { owner: boolean; site: Answer<'list_pages'> | undefined }) {
@@ -72,16 +72,6 @@ export function Repository({ owner, site }: { owner: boolean; site: Answer<'list
           : <button type="button" className="button" onClick={() => setAsking(true)}>Disconnect</button>}</div></li>}
       </ul>
     </div>
-  )
-}
-
-function Steps({ doing, started }: { doing: Build['doing']; started: boolean }) {
-  const at = DOING.findIndex(([name]) => name === doing)
-  return (
-    <ol className="steps" aria-live="polite">
-      <li data-state={started ? 'done' : 'now'}>Find the newest commit</li>
-      {DOING.map(([name, words], index) => <li key={name} data-state={!started || index > at ? undefined : index < at ? 'done' : 'now'}>{words}</li>)}
-    </ol>
   )
 }
 

@@ -15,6 +15,7 @@ import { freePort, install } from './install.ts'
 import { repository } from './repository.ts'
 
 const key = 'a-key-that-is-long-enough'
+const wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
 
 test('a push goes to test, and live is its own step', async (t) => {
   const it = await install(t)
@@ -66,6 +67,9 @@ export const list = definePage({ title: 'Notes', path: '/notes', fields: {}, sta
   const [{ id: one }] = now.builds
   assert.deepEqual([now.test.now, now.live.now], [one, undefined], 'nothing goes live by itself')
   const tester = browser(it)
+  // The menu's own link asks for one when it's pressed, and only lets in someone who's signed in.
+  const opened = async (from?: typeof me) => { const response = await (from?.go ?? fetch)(`${it.admin.url}/open-draft`, { redirect: 'manual' }); return [response.status, response.headers.get('location')] }
+  assert.deepEqual([(await opened(me))[0], String((await opened(me))[1]).startsWith((await ask('list_pages')).website.draft), await opened()], [303, true, [303, '/publish']])
   await tester.go((await ask('deploys')).test.link)
   const onTest = async (path = '/') => (await tester.go(`http://localhost:${testPort}${path}`)).text()
   assert.match(await onTest(), /id="one"/)
@@ -423,6 +427,11 @@ export const team = definePage({ title: 'Team', path: '/team', fields: { names: 
   assert.deepEqual([now.last.code.message, now.last.pages.map(({ id }: any) => id), /Someone changed the draft/.test(now.last.left[0].message)], ['Say more', ['about'], true])
   assert.deepEqual([/All about it/.test(await seen('/about') as string), /id="newer"/.test(await seen('/') as string), await seen('/team')], [true, true, 404])
 
+  // What went live before: this one, and the ones before it.
+  const { publishes } = await ask('list_publishes')
+  assert.deepEqual([publishes[0].id, publishes[0].code.commit, publishes[0].pages, publishes[0].canUndo, publishes[1].canUndo], [now.last.id, newest, [{ id: 'about', title: 'About', first: true }], true, undefined])
+  assert.ok(publishes.some((one: any) => one.code?.commit !== newest && one.pages.some(({ id }: any) => id === 'home')))
+
   // All of it back, and none of the words are gone.
   now = await ask('undo_publish', { publish: now.last.id })
   assert.deepEqual([(await ask('deploys')).live.now, await seen('/about'), /Jo<\/h1><p>Some words/.test(await seen('/team') as string)], [first, 404, true])
@@ -442,6 +451,17 @@ export const team = definePage({ title: 'Team', path: '/team', fields: { names: 
   await ask('undo_publish', { publish: (await ask('waiting_changes')).last.id })
   assert.doesNotMatch(await seen('/') as string, /Newest words/)
   assert.equal((await ask('get_page', { page: 'home' })).draft.heading, 'Newest words')
+
+  // Other code changes what search engines find, so the live website is read again, and once more after going back.
+  const checked = async (was: string) => { for (const stop = Date.now() + 40_000; Date.now() < stop; await wait(300)) { const { checkedAt } = await ask('seo_report'); if (checkedAt > was) return checkedAt } }
+  const once = (await ask('check_site')).checkedAt
+  now = await ask('waiting_changes')
+  now = await ask('publish_changes', { build: now.code.build, pages: [] })
+  assert.deepEqual([now.last.code.message, now.last.pages], ['Fewer kinds', []])
+  const twice = await checked(once)
+  assert.ok(twice, 'it’s checked after only code went live')
+  await ask('undo_publish', { publish: now.last.id })
+  assert.ok(await checked(twice), 'and after that was undone')
 })
 
 test('the admin and the draft website have the commit that someone brought in, and a push changes neither', async (t) => {
@@ -460,7 +480,7 @@ test('the admin and the draft website have the commit that someone brought in, a
   const commit = (message: string, id?: string, more = (code: string) => code) => { if (id) writeFileSync(home, more(code.replace('<h1>', `<h1 id="${id}">`))); else writeFileSync(join(top, 'other', `${message}.txt`), message); git('add', '-A'); git('commit', '-q', '-m', message); return git('rev-parse', 'HEAD') }
   const one = commit('One', 'one')
   commit('Elsewhere')
-  const two = commit('Two', 'two', (code) => code.replace('fields: {', "fields: { extra: field.text({ label: 'Extra' }),").replace('start: {', "start: { extra: 'More',"))
+  const two = commit('Two', 'two', (code) => code.replace('fields: {', "fields: { extra: field.text({ label: 'Extra' }),").replace('start: {', "source: 'site/src/pages/home.tsx', start: { extra: 'More',"))
   const live = await startHost({ key, data: join(repo.place, 'live'), port: 0 })
   t.after(() => live.stop())
   const [port, testPort] = [await freePort(), await freePort()]
@@ -491,6 +511,13 @@ test('the admin and the draft website have the commit that someone brought in, a
   assert.equal((await ask('list_pages')).newCommits, 1)
   const waits = await ask('waiting_changes')
   assert.deepEqual([waits.code, waits.changes.length], [undefined, 1], 'nobody brought it in, so it isn’t waiting to be published')
+
+  // What one commit changed, by its files, and the pages among them.
+  const about = await ask('get_commit', { commit: three.slice(0, 8) })
+  assert.deepEqual([about.message, about.files, about.howMany, about.pages.map(({ id }: any) => id), about.would], ['Three', [{ path: 'site/src/pages/home.tsx', did: 'changed' }], 1, ['home'], undefined])
+  const begun = await ask('get_commit', { commit: one })
+  assert.deepEqual([begun.files.every(({ path }: any) => path.startsWith('site/')), begun.outside > 0], [true, true], 'what else is in the repository is only counted')
+  assert.equal((await me.post('get_commit', { commit: 'f'.repeat(40) })).status, 404)
 
   // An older one, which was never built, so nobody can say yet what it would change.
   assert.equal((await ask('bring_in_commit', { commit: one.slice(0, 8), check: true })).would, undefined)
