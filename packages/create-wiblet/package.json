@@ -2,8 +2,15 @@
   "name": "create-wiblet",
   "version": "0.0.1",
   "private": true,
-  "description": "Starts a website on Wiblet",
+  "description": "Starts a website on Wiblet: pages in React, with an admin for everyone else",
   "license": "MIT",
+  "keywords": [
+    "wiblet",
+    "cms",
+    "react",
+    "website",
+    "create"
+  ],
   "type": "module",
   "engines": {
     "node": ">=24"

@@ -61,7 +61,7 @@ In the other website, `npm install` the file that makes. `node_modules/wiblet/do
 
 The guides are in `node_modules/wiblet/docs`. Start with `building-a-website.md`. `build-it-for-wiblet.md` has the rules that keep a website easy to run, and `deploying.md` says how to put this on a server.
 
-`wiblet.tgz` and `wiblet-admin.tgz` are this website’s own copy of Wiblet and its admin, because Wiblet isn’t on npm yet. Commit them with the code. For a newer Wiblet, replace both files and run:
+`wiblet.tgz` and `wiblet-admin.tgz` are this website’s own copy of Wiblet and its admin, because it was made from Wiblet’s own folder and not with `npm create wiblet`. Commit them with the code. For a newer Wiblet, replace both files and run:
 
 ```sh
 npm install ./wiblet.tgz ./wiblet-admin.tgz

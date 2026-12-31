@@ -1,5 +1,7 @@
 # Wiblet’s admin
 
-Where people and agents edit a Wiblet website. In a website’s folder, `npm run dev` starts it beside the website, for this computer only. On a server, it runs from Wiblet’s own folder.
+Where people and agents edit a [Wiblet](https://www.npmjs.com/package/create-wiblet) website. You don’t install this by itself. `npm create wiblet` makes a website that has it, and `npm run dev` in that website’s folder starts the two together, for that computer only.
 
-It’s a program of its own, under the AGPL. The website only talks to it over HTTP, and nothing of it ends up in a live website. `source` has the code that this was made from.
+It’s a program of its own, under AGPL-3.0-only. The website only talks to it over HTTP, and nothing of it ends up in a live website. `source` has the code that this was made from.
+
+On a server, the admin runs from Wiblet’s own repository, and not from this package.

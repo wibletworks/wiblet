@@ -6,7 +6,7 @@ Starts a website on Wiblet, with a page, a blog, a form and a plugin to build fr
 npm create wiblet
 ```
 
-It asks three things: which folder, what the website is called, and where its admin is if there’s one on a server already. To say them yourself:
+It asks three things: which folder, what the website is called, and where its admin is if your company has one on a server already. To say them yourself:
 
 ```sh
 npm create wiblet my-website -- --name "My website" --admin https://admin.example.com

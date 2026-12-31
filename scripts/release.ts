@@ -18,7 +18,9 @@ export async function release(version: string, out: string) {
     const packages: [string, string][] = [[ON_NPM.wiblet, makePackage(join(work, 'wiblet'))], [ON_NPM['@wiblet/admin'], packAdmin(join(work, 'admin'))], ['create-wiblet', await packStarter(join(work, 'create'))]]
     return packages.map(([name, folder]) => {
       const file = join(folder, 'package.json')
-      writeFileSync(file, `${JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')) as object, name, version }, null, 2)}\n`)
+      const { devDependencies: _, ...about } = JSON.parse(readFileSync(file, 'utf8')) as { devDependencies?: object }
+      // Without access, npm would try to keep the ones with an @ private.
+      writeFileSync(file, `${JSON.stringify({ ...about, name, version, publishConfig: { access: 'public' } }, null, 2)}\n`)
       const [made] = JSON.parse(execFileSync('npm', ['pack', folder, '--json', '--ignore-scripts', '--pack-destination', out], { cwd: work, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })) as { filename: string; size: number }[]
       return { name, file: join(out, made!.filename), size: made!.size }
     })
@@ -36,5 +38,5 @@ if (import.meta.main) {
   if (existsSync(out) && readdirSync(out).length) stop(`${out} already has something in it. Empty it, or name another folder after the version.`)
   const made = await release(version, out)
   const at = (file: string) => { const near = relative(process.env.INIT_CWD ?? '.', file); return near.startsWith('..') ? file : `./${near}` }
-  console.log(`Made ${made.length} packages. Nothing is on npm yet.\n\nPublishing can’t be taken back, and everyone can then read what’s inside. To do it, in this order:\n\n${made.map(({ file }) => `  npm publish ${at(file)} --access public`).join('\n')}\n\nThen this works for anyone:  npm create wiblet`)
+  console.log(`Made ${made.length} packages. Nothing is on npm yet.\n\nPublishing can’t be taken back, and everyone can then read what’s inside. To do it, in this order:\n\n${made.map(({ file }) => `  npm publish ${at(file)}`).join('\n')}\n\nThen this works for anyone:  npm create wiblet@latest\n\nThe starter’s repository can have it too:  npm run starter -- <a clone of it> ${version}`)
 }

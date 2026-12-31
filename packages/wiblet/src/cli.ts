@@ -9,6 +9,7 @@ import { addressOf, copyContent, lastCopy, saveAddress } from './connect.ts'
 import { addressFrom, ConnectProblem } from './given.ts'
 import { importEntries } from './import.ts'
 import { adminIn, init, update, updateRules } from './init.ts'
+import { ON_NPM } from './new.ts'
 import { addMedia, listMedia, mediaInCode, useMedia } from './library.ts'
 import { localKeys } from './keys.ts'
 import { openSecrets, sayLost } from './secrets.ts'
@@ -44,7 +45,7 @@ const port = process.env.WIBLET_SITE_PORT ?? '4800'
 const adminPort = process.env.WIBLET_ADMIN_PORT ?? '4700'
 
 if (Number(process.versions.node.split('.')[0]) < 24) stop(`Wiblet needs Node 24 or newer. This is ${process.version}.`)
-if (['dev', 'connect', 'pull', 'media', 'import', 'build', 'check', 'password', 'start'].includes(command!) && !existsSync(join(root, 'src/site.tsx'))) stop('There’s no website in this folder, because it has no src/site.tsx. Go to the website’s folder, or make a new one with: wiblet init my-website')
+if (['dev', 'connect', 'pull', 'media', 'import', 'build', 'check', 'password', 'start'].includes(command!) && !existsSync(join(root, 'src/site.tsx'))) stop('There’s no website in this folder, because it has no src/site.tsx. Go to the website’s folder, or make a new one with: npm create wiblet')
 
 const from = (address: string, why = `copy the website’s content from ${new URL(address).host}`) => ({ root, data, address, say: (link: string) => console.log(`\nTo ${why}, let this computer in. If your browser doesn’t open, go to:\n\n  ${link}\n`) })
 /** Brings what's live to this computer, and says what came. */
@@ -61,7 +62,7 @@ const plainly = async (what: () => Promise<void>) => { try { await what() } catc
 /** Which Wiblet the website belongs to, or why that can't be read. */
 const belongsTo = () => { try { return addressOf(root) } catch (error) { return stop(`The wiblet address in package.json is wrong. ${(error as Error).message}`) } }
 
-const NO_ADMIN = existsSync(join(root, 'wiblet.tgz')) ? `This website has no admin of its own yet. To add one, run this in Wiblet’s folder:  npx wiblet update ${JSON.stringify(root)}` : 'This website has no admin of its own. To edit its content on this computer, run npm run dev in Wiblet’s folder.'
+const NO_ADMIN = existsSync(join(root, 'wiblet.tgz')) ? `This website has no admin of its own yet. To add one, run this in Wiblet’s folder:  npx wiblet update ${JSON.stringify(root)}` : `This website has no admin of its own. To add one:  npm install --save-dev @wiblet/admin@npm:${ON_NPM['@wiblet/admin']}`
 /** Stops here if the website's port is taken, or the admin's. */
 async function needPorts(admin: unknown) {
   if (admin && port === adminPort && port !== '0') stop(`The website and its admin can’t both have port ${port}. Give one of them another, such as: WIBLET_ADMIN_PORT=${Number(port) + 10}`)
