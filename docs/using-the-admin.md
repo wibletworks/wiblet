@@ -72,9 +72,16 @@ Press **Publish**. The page is live straight away. If something still needs fixi
 
 ## Publish everything at once
 
-**Publish** in the menu lists everything that visitors don’t see yet, with a number beside it for how much there is. What you’ve ticked is added up beside the list, with what still needs fixing. Each page says who changed it and when. Open one to see what each field said and says now.
+**Publish** in the menu lists everything that visitors don’t see yet, with a number beside it for how much there is. What you’ve ticked is added up beside the list, with what still needs fixing. Each page says who changed it and when.
 
-- **Everything is ticked** unless it still needs fixing, or someone took it down before. Untick what should wait, and press the button at the top.
+Press one to open it in place, with what each field said and says now. From there:
+
+- **See before and after** puts the page that visitors have beside the one they’d get, with a line around what’s different. The arrows and **Next change** go through all of them, and the box at the bottom says whether this one goes live.
+- **Edit** opens the page.
+- **Discard these changes** puts the draft back to what’s live. **Undo** gives them back until you publish or leave the screen.
+
+
+- **Everything is ticked** unless it still needs fixing, or someone took it down before. Untick what should wait, and press the button beside the list.
 - **On a server, the code is in the list too,** if what’s in Wiblet isn’t live yet, with its commits, the pages it adds, and what visitors would no longer see. A page that needs that code can only go live with it.
 - **A page that shows another one,** such as a featured post, needs that one live too.
 - **If one can’t go live,** it stays as it was and the list says why. The others still go. If the code can’t, nothing does.

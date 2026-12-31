@@ -390,11 +390,15 @@ export const team = definePage({ title: 'Team', path: '/team', fields: { names: 
   const [{ id: first }] = (await ask('deploys')).builds
   const about = "import { definePage, field } from 'wiblet'\nconst about = definePage({ title: 'About', path: '/about', fields: { words: field.text({ label: 'Words' }) }, start: { words: 'All about it' }, component: ({ content }) => <h1>{content.words}</h1> })\n"
   await push('Tidy up', about + plain.replace("import { definePage", '//').replace('pages: { home }', 'pages: { home, about }'))
-  const newest = await push('Say more', about + plain.replace('pages: { home }', 'pages: { home, about }'), (code) => code.replace('<h1>', '<h1 id="newer">'))
+  const newest = await push('Say more', about + plain.replace('pages: { home }', 'pages: { home, about }'), (code) => code.replace('<h1>', '<h1 id="newer">').replace('fields: {', "fields: { extra: field.text({ label: 'Extra', optional: true }),").replace(/start: \{/, "start: { extra: '',"))
   await change('home', { heading: 'Newer words' })
   now = await ask('waiting_changes')
   assert.deepEqual([now.code.commit, now.code.commits.map(({ message }: any) => message), now.code.adds.map(({ id }: any) => id), now.code.takesAway.map(({ id }: any) => id), now.code.goesBack], [newest, ['Say more', 'Tidy up'], ['about'], ['team', 'notes'], undefined])
   assert.deepEqual(now.changes.map(({ id, needsCode }: any) => [id, needsCode]), [['home', undefined], ['about', 'all']])
+  // The page before and after: each with its own words, its own fields and its own code.
+  const [before, after] = [(await ask('preview_page', { page: 'home', live: true })).html, (await ask('preview_page', { page: 'home' })).html]
+  assert.deepEqual([before, after].map((html) => [html.includes('Newer words'), html.includes('id="newer"')]), [[false, false], [true, true]])
+  assert.equal((await me.post('preview_page', { page: 'about', live: true })).status, 422)
   // A page of its own can go without the code, and one that needs the code can't.
   now = await ask('publish_changes', { pages: [everything(now).pages[1]] })
   assert.match(now.last.left[0].message, /needs code|code that’s live/)

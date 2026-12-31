@@ -1387,10 +1387,33 @@ test('someone looks over what’s waiting, leaves one out, publishes the rest an
   await it.call('save_draft', { page: 'home', revision: (await it.call('get_page', { page: 'home' })).body.revision, changes: { heading: 'New words' } })
   const { document, press, sees, until, box, follow } = await openScreens(t, it.admin.url, '/publish')
   await sees('1 page needs fixing first')
-  await sees('Changed')
-  assert.match(document.querySelector('del')!.textContent!, /\w/)
+  await sees('Heading changed')
+  const row = (title: string) => [...document.querySelectorAll<HTMLElement>('.opens')].find((one) => one.querySelector('strong')!.textContent === title)!
+  assert.equal(document.querySelector('del'), null, 'a row is shut until someone presses it')
+  row('Home').click()
+  await until('what changed', () => /\w/.test(document.querySelector('del')?.textContent ?? ''))
   assert.equal(document.querySelector('ins')!.textContent, 'New words')
-  const tick = (id: string) => document.getElementById(`tick-${id}`) as HTMLInputElement
+  const tick = (id: string) => document.querySelector<HTMLInputElement>(`[aria-label="Publish ${id === 'home' ? 'Home' : 'Not ready'}"]`)!
+
+  // Before and after, side by side, with what differs marked. The post isn't live, so there's nothing before it.
+  await follow('See before and after')
+  const drawn = (label: string) => document.querySelector(`iframe[title="${label}"]`)?.getAttribute('srcdoc') ?? ''
+  await until('both pages', () => drawn('Live now') && drawn('After you publish'))
+  assert.ok(!drawn('Live now').includes('New words') && drawn('After you publish').includes('New words'))
+  await press('Next change')
+  await sees('Visitors can’t see this page yet.')
+  await sees('The others can go without it.')
+  await follow('Back to the list')
+  await until('the list', () => document.querySelector('.changes'))
+
+  // Discarding is one press, and so is taking that back.
+  if (!document.querySelector('ins')) row('Home').click()
+  await press('Discard these changes')
+  await sees('says what visitors see again')
+  assert.equal((await it.call('get_page', { page: 'home' })).body.state, 'live')
+  await press('Undo')
+  await until('the words are back', async () => (await it.call('get_page', { page: 'home' })).body.draft.heading === 'New words')
+  await until('Home is waiting again', () => tick('home'))
   // A post with nothing in it has to be fixed first, so it can't be ticked.
   assert.deepEqual([tick('home').checked, tick(post.id).checked, tick(post.id).disabled], [true, false, true])
   tick('home').click()
@@ -1406,9 +1429,9 @@ test('someone looks over what’s waiting, leaves one out, publishes the rest an
   await sees('undid the last publish')
   const { body } = await it.call('get_page', { page: 'home' })
   assert.deepEqual([body.state, body.draft.heading], ['changed', 'New words'])
-  document.querySelector<HTMLAnchorElement>('a[aria-label="Open Home"]')!.click()
-  await sees('Waiting to go live')
-  await follow('Edit page')
+  await until('Home is waiting', () => row('Home'))
+  if (!document.querySelector('a[aria-label="Edit Home"]')) row('Home').click()
+  ;(await until('its buttons', () => document.querySelector<HTMLAnchorElement>('a[aria-label="Edit Home"]'))).click()
   await until('the page opens', () => box('Heading'))
 })
 
