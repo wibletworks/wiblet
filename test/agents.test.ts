@@ -96,7 +96,21 @@ test('an agent signs in, does what it was let in for, and is gone once it’s re
 
   const { agents } = (await (await me.go('/api/agents')).json()) as any
   assert.deepEqual(agents.map(({ name, level, kind, lastUsed }: any) => [name, level, kind, !!lastUsed]).sort(), [['Agent', 'publish', 'token', false], ['My Codex', 'edit', 'signed_in', true]])
-  const left = await me.post('agents', { remove: agents.find(({ name }: any) => name === 'My Codex').id })
+
+  // It can have another name, and do more or less, without connecting again. An agent can't do that itself.
+  const { id } = agents.find(({ name }: any) => name === 'My Codex')
+  const change = async (name: string, level: string) => (await me.post('agents', { change: id, name, level })).body.agents.find((each: any) => each.id === id)
+  assert.equal((await change('Codex at work', 'publish')).name, 'Codex at work')
+  assert.ok((await client.listTools()).tools.some(({ name }) => name === 'publish_page'))
+  const again = await use(client, 'get_page', { page: 'home' })
+  assert.equal((await use(client, 'save_draft', { page: 'home', revision: again.revision, changes: { note: 'By the same one' } })).editedBy, 'Codex at work')
+  assert.equal((await change('Codex at work', 'read')).level, 'read')
+  assert.match((await client.callTool({ name: 'save_draft', arguments: { page: 'home', revision: 0, changes: {} } }).catch((error) => error.message) as any).content?.[0]?.text ?? 'refused', /refused|not found|only look/)
+  assert.equal((await me.post('agents', { change: id, name: ' ', level: 'read' })).status, 422)
+  assert.equal((await me.post('agents', { change: 'nobody', name: 'X', level: 'read' })).status, 404)
+  assert.equal((await fetch(`${it.admin.url}/api/agents`, { method: 'POST', headers: { authorization: `Bearer ${one.kept.tokens.access_token}`, 'content-type': 'application/json' }, body: JSON.stringify({ change: id, name: 'Me', level: 'publish' }) })).status, 404)
+
+  const left = await me.post('agents', { remove: id })
   assert.equal(left.body.agents.length, 1)
   assert.equal((await post(it, one.kept.tokens.access_token)).status, 401)
   const refresh = await fetch(`${it.admin.url}/oauth/token`, { method: 'POST', body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: one.kept.tokens.refresh_token!, client_id: one.kept.client!.client_id }) })
@@ -195,6 +209,22 @@ test('agents and tokens belong to people once they sign in', async (t) => {
   const nightly = (await mine(sam)).find(({ name }: any) => name === 'Nightly check')
   assert.equal((await kim.post('agents', { remove: nightly.id })).status, 404)
   assert.ok(!JSON.stringify(await mine(sam)).includes(token), 'a token is only shown once')
+
+  // An owner can hold back someone else's, and only whoever it works for can let it do more.
+  const codex = (await mine(kim))[0]
+  assert.equal((await kim.post('agents', { change: nightly.id, name: 'Mine now', level: 'read' })).status, 404)
+  assert.equal((await sam.post('agents', { change: codex.id, name: 'Codex', level: 'edit' })).status, 200)
+  const more = await sam.post('agents', { change: codex.id, name: 'Codex', level: 'publish' })
+  assert.deepEqual([more.status, more.body.message], [403, 'Only Kim Park can let it do more. You can let it do less.'])
+  assert.equal((await kim.post('agents', { change: codex.id, name: 'Kim’s Codex', level: 'publish' })).status, 200)
+  // What it did before is still its, and so it is once Kim has another name.
+  const did = async (by: string) => (await sam.post('list_changes', { by })).body.changes.map(({ by, id }: any) => [by, id])
+  assert.deepEqual([await did('Codex for Kim Park'), await did('Kim’s Codex for Kim Park')], [[], [['Kim’s Codex for Kim Park', 'home']]])
+  assert.equal((await kim.post('change_person', { person: (await kim.me()).me.id, name: 'Kim Lee' })).body.name, 'Kim Lee')
+  assert.deepEqual(await did('Kim’s Codex for Kim Lee'), [['Kim’s Codex for Kim Lee', 'home']])
+  // Another one that takes the old name starts with nothing.
+  await kim.post('agents', { name: 'Codex', level: 'publish' })
+  assert.deepEqual(await did('Codex for Kim Lee'), [])
 
   // What someone connected goes when they do.
   await sam.post('remove_person', { person: (await kim.me()).me.id })

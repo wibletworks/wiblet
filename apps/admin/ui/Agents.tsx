@@ -2,7 +2,7 @@
 import { useId, useState, type FormEvent } from 'react'
 import { agents, call, type AgentList, type ApiError } from './api.ts'
 import type { Level } from '../src/access.ts'
-import { ago, Copy, exactly, Fact, Icon, Notice, OutOfDate, useLook } from './parts.tsx'
+import { ago, Copy, exactly, Fact, Icon, Notice, OutOfDate, Panel, useLook } from './parts.tsx'
 import { CanDo, Changed, failed, Gone, isAway, Ladder, lastly, never, OnePage, Remove, type Change } from './Settings.tsx'
 import { Table, type Column } from './Table.tsx'
 
@@ -44,7 +44,7 @@ export function Agents({ onServer = false, onlyHere = false, one, go }: { onServ
   if (list && (first && !one || one === 'new')) return <ConnectOne list={list} none={first && !one} done={() => { setFirst(false); go(HOME.path) }} onServer={onServer} onlyHere={onlyHere} look={look} go={go} />
   if (list && one) {
     const agent = list.agents.find(({ id }) => id === one)
-    return agent ? <AgentPage key={agent.id} agent={agent} twice={list.agents.filter((each) => nameOf(each) === nameOf(agent)).length > 1} gone={() => { void look(); go(HOME.path) }} /> : <Gone up={HOME} what="That agent isn’t here" />
+    return agent ? <AgentPage key={agent.id} agent={agent} look={look} twice={list.agents.filter((each) => nameOf(each) === nameOf(agent)).length > 1} gone={() => { void look(); go(HOME.path) }} /> : <Gone up={HOME} what="That agent isn’t here" />
   }
   type Row = Agent & { last?: Change | undefined }
   const rows = list?.agents.map((agent): Row => ({ ...agent, last: latest.find(({ by }) => by === nameOf(agent)) })).sort((a, b) => (b.lastUsed ?? '').localeCompare(a.lastUsed ?? ''))
@@ -67,22 +67,44 @@ export function Agents({ onServer = false, onlyHere = false, one, go }: { onServ
   )
 }
 
-function AgentPage({ agent, twice, gone }: { agent: Agent; twice: boolean; gone: () => void }) {
+function AgentPage({ agent, look, twice, gone }: { agent: Agent; look: () => Promise<void>; twice: boolean; gone: () => void }) {
   const { id, name, level, person, kind, madeAt, lastUsed } = agent
   const [failure, setFailure] = useState<ApiError>()
   const [busy, setBusy] = useState(false)
+  const [changing, setChanging] = useState(false)
   return (
-    <OnePage up={HOME} title={name} beside={person && <span className="when">for {person.name}</span>} notices={failed(failure)} about={<>
+    <OnePage up={HOME} title={name} beside={person && <span className="when">for {person.name}</span>} notices={failed(failure)} actions={<button type="button" className="button" onClick={() => setChanging(true)}>Change</button>} about={<>
       <h2 className="first">What it can do</h2>
       <Ladder level={level} />
       <CanDo level={level} />
-      <p className="help after">To change this, remove it and connect it again.</p>
       <dl className="facts after"><Fact name="Connected">{exactly(madeAt)}, {kind === 'token' ? 'with a token' : 'by signing in'}</Fact><Fact name="Last here">{lastUsed ? <span title={exactly(lastUsed)}>{ago(lastUsed)}</span> : 'Not yet'}</Fact></dl>
       <Remove title={`Remove ${name}`} about="It stops at once. What it changed stays." sure={`Remove ${name}`} busy={busy} run={() => { setBusy(true); agents({ remove: id }).then(gone, (error) => { setFailure(error); setBusy(false) }) }} />
     </>}>
       <h2>What it changed</h2>
-      <Changed by={nameOf(agent)} twice={twice} none={lastUsed ? 'Nothing. It only looked.' : 'Nothing yet.'} />
+      <Changed key={nameOf(agent)} by={nameOf(agent)} twice={twice} none={lastUsed ? 'Nothing. It only looked.' : 'Nothing yet.'} />
+      {changing && <ChangeAgent agent={agent} shut={() => setChanging(false)} done={() => { void look().then(() => setChanging(false)) }} />}
     </OnePage>
+  )
+}
+
+function ChangeAgent({ agent: { id, name: was, level: before, kind }, shut, done }: { agent: Agent; shut: () => void; done: () => void }) {
+  const [name, setName] = useState(was)
+  const [level, setLevel] = useState(before)
+  const [failure, setFailure] = useState<ApiError>()
+  const [busy, setBusy] = useState(false)
+  const save = (event: FormEvent) => { event.preventDefault(); setBusy(true); setFailure(undefined); agents({ change: id, name, level }).then(done, (error) => { setFailure(error); setBusy(false) }) }
+  return (
+    <Panel title={`Change ${was}`} shut={shut}>
+      <form onSubmit={save}>
+        <div>
+          <div className="field"><label htmlFor="agent-name">Name</label><input id="agent-name" value={name} autoComplete="off" maxLength={60} onChange={({ target }) => setName(target.value)} /></div>
+          <LevelPicker value={level} change={setLevel} />
+          <p className="help">{kind === 'token' ? 'The token stays the same.' : 'It stays connected.'} What it can do changes at once. It may need a new session before it knows.</p>
+          {failure && <p className="trouble" role="alert">{failure.message}</p>}
+        </div>
+        <div className="actions"><button type="submit" className="button main" disabled={busy || !name.trim() || name.trim() === was && level === before}>Save</button><button type="button" className="button" onClick={shut}>Cancel</button></div>
+      </form>
+    </Panel>
   )
 }
 

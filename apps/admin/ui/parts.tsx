@@ -134,6 +134,9 @@ export function useRepeating(work: () => void, seconds: number) {
 }
 
 /** Adding something slides in over the list that it goes in. Escape shuts it, and so does a press beside it. */
+/** Opens what a part of a page is folded shut in, or there'd be nothing to see. */
+export const unfold = (part: Element) => { for (let around: Element | null = part; around; around = around.parentElement) if (around.matches('details, dialog')) around.setAttribute('open', '') }
+
 export function Panel({ title, shut, children }: { title: string; shut: () => void; children: ReactNode }) {
   const box = useRef<HTMLElement>(null)
   const latest = useRef(shut)

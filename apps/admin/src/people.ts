@@ -233,6 +233,10 @@ export function openPeople(ask: Database, left: (id: string) => void = () => {})
       check({ name })
       return makeLink(name.trim(), by)
     },
+    async changeInvite(id: string, name: string) {
+      check({ name })
+      if (!(await ask`UPDATE links SET name = ${name.trim()} WHERE id = ${id} AND person IS NULL AND expires_at > now() RETURNING id`).length) throw new Problem('not_found', 'That invite has already been used or cancelled.')
+    },
     async cancelInvite(id: string) {
       if (!(await ask`DELETE FROM links WHERE id = ${id} AND person IS NULL RETURNING id`).length) throw new Problem('not_found', 'That invite has already been used or cancelled.')
     },
@@ -258,6 +262,14 @@ export function openPeople(ask: Database, left: (id: string) => void = () => {})
       if (person) left(person)
       return session
     },
+    change: (id: string, { name, email }: { name?: string | undefined; email?: string | undefined }) => alone(async (ask) => {
+      check({ ...(name !== undefined && { name }), ...(email !== undefined && { email }) })
+      const before = await person(ask, id)
+      if (email !== undefined && (await ask`SELECT FROM people WHERE email = ${tidyEmail(email)} AND id <> ${id}`).length) throw new Problem('invalid', 'Someone already signs in with that email address.')
+      if (name !== undefined) await ask`UPDATE people SET name = ${name.trim()} WHERE id = ${id}`
+      if (email !== undefined) await ask`UPDATE people SET email = ${tidyEmail(email)} WHERE id = ${id}`
+      return { before, now: await person(ask, id) }
+    }),
     async remove(id: string) {
       const gone = await alone(async (ask) => {
         const found = await person(ask, id)

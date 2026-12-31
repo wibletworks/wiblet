@@ -99,6 +99,7 @@ To put several changes live, or newer code with its pages, use `waiting_changes`
 | `ignore_problem` | Leaves a problem out of the report | No |
 | `list_redirects` | Lists where old addresses lead, and what visitors didn’t find | No |
 | `add_redirect` | Sends visitors on from an address that has no page | Yes |
+| `change_redirect` | Changes where a redirect leads, or which address it’s for | Yes |
 | `remove_redirect` | Removes a redirect | Yes |
 | `choose_words` | Keeps a page’s own words, or takes the code’s new ones, in the draft | No |
 | `discard_draft` | Puts the draft back to what is live | No |
@@ -109,6 +110,7 @@ To put several changes live, or newer code with its pages, use `waiting_changes`
 | `list_media` | Lists the pictures, and which pages use each one | No |
 | `add_media` | Adds a picture to the library | No |
 | `describe_media` | Says what a picture shows on one page, in its draft | No |
+| `rename_media` | Gives a picture another name in the library | No |
 | `delete_media` | Deletes a picture that nothing uses | No |
 | `undelete_media` | Brings a deleted picture back | No |
 | `list_dashboards` | Lists the [dashboards](using-the-admin.md#build-a-dashboard) | No |

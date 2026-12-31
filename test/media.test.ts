@@ -187,6 +187,13 @@ test('an agent says what a picture shows, on each page by itself, in fields and 
   const uses = async () => ((await it.call('list_media')).body.media as any[]).find(({ id }) => id === added.id).usedOn.map((use: any) => [use.title, use.shows, !!use.undescribed])
   assert.deepEqual((await uses()).sort(), [['One', '', true], ['Two', 'The ferry', false]])
 
+  // Another name is only for whoever looks for it. Its address stays, and so does the page.
+  const renamed = await agent(it, 'rename_media', { media: added.id, name: ' The  ferry ' })
+  assert.deepEqual([renamed.body.name, renamed.body.id], ['The ferry', added.id])
+  assert.equal((await it.call('rename_media', { media: added.id, name: ' ' })).status, 422)
+  await it.admin.stop()
+  it.admin = await it.openAdmin(it.site.url)
+  assert.equal((await it.call('list_media')).body.media.find(({ id }: any) => id === added.id).name, 'The ferry')
   const { body } = await agent(it, 'describe_media', { media: added.id, page: one.id, shows: '  The [last] ferry\ncoming in ' })
   assert.deepEqual(body.usedOn.find((use: any) => use.id === one.id).shows, 'The [last] ferry coming in')
   assert.deepEqual((await uses()).sort(), [['One', 'The [last] ferry coming in', false], ['Two', 'The ferry', false]])
@@ -198,6 +205,6 @@ test('an agent says what a picture shows, on each page by itself, in fields and 
   // Saying the same again changes nothing, and a page without it says so.
   assert.equal((await agent(it, 'describe_media', { media: added.id, page: one.id, shows: 'The [last] ferry coming in' })).failed, false)
   const wrong = await agent(it, 'describe_media', { media: added.id, page: 'home', shows: 'A ferry' })
-  assert.deepEqual([wrong.failed, wrong.body.message], [true, '“ferry” isn’t on that page, or it’s only decoration there, which needs no words.'])
+  assert.deepEqual([wrong.failed, wrong.body.message], [true, '“The ferry” isn’t on that page, or it’s only decoration there, which needs no words.'])
   assert.equal((await it.call('get_page', { page: two.id })).body.draft.picture.alt, 'The ferry')
 })

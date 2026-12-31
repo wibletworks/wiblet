@@ -87,7 +87,7 @@ await wiblet('publish_page', { page: '_site', revision: named.revision })
 
 A form’s words have the id `_forms.` and the form’s name, such as `_forms.contact`. [Its fields](plugins.md#change-what-a-form-says) are the questions, the button and the thanks.
 
-None of these can be taken down. `add_redirect` and `remove_redirect` are the only ones here that visitors notice at once.
+None of these can be taken down. `add_redirect`, `change_redirect` and `remove_redirect` are the only ones here that visitors notice at once.
 
 ## Read the website’s code
 
