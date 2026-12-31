@@ -563,6 +563,17 @@ export const publish = (context: Context, page: string, revision: number) => inT
   if (now.summary.state !== 'live') await goLive(context, now.page, forLive(context, now.page, now.draft))
 })
 
+/** Sends the website something that only the code about to go live can show, so visitors get both in the same moment. Nothing comes back if it has to wait until after that. */
+export const publishEarly = (context: Context, page: string, revision: number, soon: (id: string) => boolean) => inTurn(context, page, async () => {
+  const { store, website, media } = context
+  const now = await open(context, page, true)
+  if (now.summary.inCode || store.live(page) || onLive(store, now.page) || now.revision !== revision || toFix(context, now.page, now.draft, soon).length) return
+  const one: Release = { version: randomUUID(), publishedAt: new Date().toISOString(), by: context.by, content: now.draft, ...movedTo(context, page) }
+  for (const id of new Set(mediaIn(one.content))) await sendMedia(website, media, id)
+  await website.publishEarly(page, one)
+  return { arrived: () => { store.addVersion(page, one); store.setLive(page, one); wentLive(context, one.content.seo_hidden === true ? [] : [livePath(store, now.page)]) }, takeBack: () => website.takeDown(page) }
+})
+
 interface Given { slug: string; /** The address of the one it goes under, after the collection's. Empty is the top. */ under?: string | undefined; content: Content }
 /** Characters, of all the entries together. */
 const MOST_AT_ONCE = 3_000_000
