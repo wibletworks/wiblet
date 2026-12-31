@@ -890,20 +890,35 @@ test('someone fixes what the check of the website finds, from one place', async 
   const it = await install(t)
   const saved = (await it.call('save_draft', { page: 'home', revision: 0, changes: { start: { label: 'Start', href: '/lost' } } })).body
   await it.call('publish_page', { page: 'home', revision: saved.revision })
-  const { document, press, sees, until } = await openScreens(t, it.admin.url, '/seo')
+  const { document, press, sees, type, until } = await openScreens(t, it.admin.url, '/seo')
   await press('Check now')
+  // What there is to do is put together by what it is, and opens in place.
+  await until('the broken link', () => [...document.querySelectorAll<HTMLElement>('.tasks .opens')].find((one) => one.textContent!.includes('A link leads nowhere')))
+  ;[...document.querySelectorAll<HTMLElement>('.tasks .opens')].find((one) => one.textContent!.includes('A link leads nowhere'))!.click()
   await sees('It links to /lost, and there’s no page there.')
-  const first = await until('a problem', () => document.querySelector<HTMLButtonElement>('.addresses li button'))
-  first.click()
+  await press('Ignore: Home. It links to /lost, and there’s no page there.')
+  await until('it leaves the list', () => !document.querySelector('.tasks')?.textContent?.includes('A link leads nowhere'))
+  // Ignoring one doesn't make it fine.
+  assert.ok(!document.querySelector('.fine')!.textContent!.includes('No links are broken'))
+  ;(await until('everything to do', () => document.querySelector<HTMLAnchorElement>('.views a[href="/seo/to-do"]'))).click()
   await sees('Ignored (1)')
+  ;(await until('the pages', () => document.querySelector<HTMLAnchorElement>('.views a[href="/seo/pages"]'))).click()
+  await until('Home, with how long its title is', () => [...document.querySelectorAll('.rows tr')].some((row) => /Home/.test(row.textContent!) && /\d+ of 60/.test(row.textContent!)))
   ;(await until('the titles', () => document.querySelector<HTMLAnchorElement>('a[href="/seo/titles"]'))).click()
   const box = await until('the title', () => document.querySelector<HTMLInputElement>('input[aria-label="Title of Home"]'))
   assert.equal(box.placeholder, 'Wiblet docs')
-  box.focus()
-  box.value = 'Wiblet, the docs'
-  box.blur()
+  await type('Title', 'Wiblet, the docs')
+  // What it would look like changes with it.
+  await until('the result', () => document.querySelector('.serp strong')?.textContent === 'Wiblet, the docs')
+  box.dispatchEvent(new (document.defaultView as unknown as { FocusEvent: typeof FocusEvent }).FocusEvent('focusout', { bubbles: true }))
   await press('Publish the change')
   await until('it is live', async () => (await it.visit()).html.includes('<title>Wiblet, the docs</title>'))
+  // Someone else's words aren't written over by only going into a box and out again.
+  await it.call('save_seo', { pages: [{ page: 'home', title: 'From an agent' }] })
+  const again = await until('the title', () => document.querySelector<HTMLInputElement>('input[aria-label="Title of Home"]'))
+  again.dispatchEvent(new (document.defaultView as unknown as { FocusEvent: typeof FocusEvent }).FocusEvent('focusout', { bubbles: true }))
+  await new Promise((done) => setTimeout(done, 300))
+  assert.equal((await it.call('seo_report')).body.pages.find((one: any) => one.id === 'home').written.title, 'From an agent')
 })
 
 test('someone reads what visitors sent, and deletes one', async (t) => {
@@ -940,7 +955,7 @@ test('someone sends visitors on from an address that has no page', async (t) => 
   await sees('Start the new address with /')
   await type('Leads to', '/blog')
   await press('Add it')
-  await sees('Added by You')
+  await sees('Someone added it')
   assert.match((await it.visit('/old-page')).html, /<h1>Blog/)
   await press('Remove the redirect from /old-page')
   await until('it is gone', async () => (await it.visit('/old-page')).status === 404)

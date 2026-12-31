@@ -11,7 +11,7 @@ import type { Store } from './store.ts'
 import type { Website } from './website.ts'
 
 /** A page or entry, as the admin has it. */
-export interface SeoItem { publishedAt?: string | undefined; id: string; title: string; path: string; state: PageState; collection?: string | undefined; draft: Content; /** Its rich text, by field. */ rich?: Record<string, string>; /** Whether only what search engines get differs from what's live. */ onlySeo: boolean }
+export interface SeoItem { publishedAt?: string | undefined; id: string; title: string; path: string; state: PageState; collection?: string | undefined; draft: Content; /** Its rich text, by field. */ rich?: Record<string, string>; /** Whether only what search engines get differs from what's live. */ onlySeo: boolean; /** What someone wrote for search engines, that's live. */ liveWords?: { title: boolean; description: boolean } }
 
 /** What the live page says. */
 export interface Reading extends Head { id: string; status: number; headings: number; /** Pictures with no description at all. An empty one is fine, for a picture that adds nothing. */ undescribed: string[]; /** Every address on this website that it links to. */ links: string[]; /** The ones in the page's own part, and not in what every page has around it. */ own: string[]; /** How many words its own part says. It's missing from a check by an older Wiblet. */ words?: number; text: string }
@@ -33,7 +33,7 @@ export interface SeoProblem {
   ignored: boolean
 }
 export interface LinkIdea { page: string; /** The rich text field that says the words, where they can be made a link. */ field?: string; title: string; words: string; to: string; toTitle: string; toPath: string }
-export interface SeoPage { id: string; title: string; path: string; state: PageState; collection?: string; /** What someone wrote for search engines, in the draft. */ written?: { title: string; description: string; hidden: boolean }; /** What search engines get now, if it's live. */ live?: Pick<Head, 'title' | 'description' | 'picture' | 'hidden'>; /** Only its search words differ from what's live, so publishing changes nothing else. */ onlySeo: boolean; linksIn: number; linksOut: number; /** How many words visitors read on it. Only of what's live. */ words?: number; /** When its words last went live. */ publishedAt?: string }
+export interface SeoPage { id: string; title: string; path: string; state: PageState; collection?: string; /** What someone wrote for search engines, in the draft. */ written?: { title: string; description: string; hidden: boolean }; /** What search engines get now, if it's live. */ live?: Pick<Head, 'title' | 'description' | 'picture' | 'hidden'> & { /** Which of them someone wrote. The others come from the page's own words. */ wrote: ('title' | 'description')[] }; /** Only its search words differ from what's live, so publishing changes nothing else. */ onlySeo: boolean; linksIn: number; linksOut: number; /** How many words visitors read on it. Only of what's live. */ words?: number; /** When its words last went live. */ publishedAt?: string }
 export interface SeoReport { checkedAt?: string; checking: boolean; trouble?: string; pages: SeoPage[]; problems: SeoProblem[]; ideas: LinkIdea[]; /** Telling search engines about each change. It's missing where they couldn't open the website anyway. */ telling?: Telling }
 export interface Telling { on: boolean; /** The last time it told them. */ last?: { at: string; pages: number; trouble?: string } }
 
@@ -61,7 +61,7 @@ export function readPage(id: string, status: number, html: string, path: string,
 
 /** Which field of some content has an address in it. */
 function fieldWith(value: unknown, address: string, at = ''): string | undefined {
-  if (typeof value === 'string') return value.replace(/(.)\/+$/, '$1') === address ? at.replace(/\.href$/, '') : undefined
+  if (typeof value === 'string') return value.replace(/[?#].*$/s, '').replace(/(.)\/+$/, '$1') === address ? at.replace(/\.href$/, '') : undefined
   if (typeof value !== 'object' || !value) return
   for (const [name, one] of Object.entries(value)) { const found = fieldWith(one, address, at ? `${at}.${name}` : name); if (found) return found }
 }
@@ -227,7 +227,7 @@ export function openSeo({ store, website, siteKey, everything, changed, indexNow
           return {
             id: one.id, title: one.title, path: one.path, state: one.state, onlySeo: one.onlySeo, ...(one.collection && { collection: one.collection }),
             ...(title !== undefined && { written: { title: String(title), description: String(description), hidden: hidden === true } }),
-            ...(live && { live: { title: live.title, description: live.description, picture: live.picture, hidden: live.hidden } }),
+            ...(live && { live: { title: live.title, description: live.description, picture: live.picture, hidden: live.hidden, wrote: (['title', 'description'] as const).filter((name) => one.liveWords?.[name]) } }),
             linksIn: linksIn(one.path, one.id), linksOut: live?.own.length ?? 0, ...(live?.words !== undefined && { words: live.words }), ...(one.publishedAt && { publishedAt: one.publishedAt }),
           }
         }),
