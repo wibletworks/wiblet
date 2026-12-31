@@ -42,7 +42,7 @@ export function HowPeopleSignIn({ session, site }: { session: Session; site: str
           </> : <>
             <p>People sign in with an email address and a password. You can use accounts that they have already, with Authentik or anything else that speaks OpenID Connect.</p>
             <h2>1. Give these to your provider</h2>{give}
-            <h2>2. Tell Wiblet about it</h2><p className="help">Wiblet tries it before it saves anything.</p>
+            <h2>2. Tell Wiblet about it</h2><p className="help">Wiblet checks the address before it saves anything, and the client ID and secret too if the provider says whether they’re right. Then sign in with it once, in a private window, to be sure.</p>
             <button type="button" className="button main after" onClick={() => { setSetting(true); setFailure(undefined) }}>Set up a provider</button>
           </>}
         </div>

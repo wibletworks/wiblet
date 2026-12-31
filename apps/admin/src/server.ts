@@ -222,7 +222,7 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
         const before = (await people.settings()).provider
         const next: Provider = { name: name.trim(), issuer: issuer.trim(), clientId: clientId.trim(), clientSecret: clientSecret.trim() || before?.clientSecret || '', everyone: true, domains: [] }
         if (!next.name || !next.issuer || !next.clientId || !next.clientSecret) throw new Problem('invalid', 'Fill in the name, the address, the client ID and the client secret.')
-        await people.setProvider(await provider.check(next), me.id)
+        await people.setProvider(await provider.check(next, `${addressOf(request)}/signed-in`), me.id)
       }
       changed()
     }
