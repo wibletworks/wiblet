@@ -116,7 +116,7 @@ article h1 { margin: 0 0 14px; font-size: clamp(34px, 4.4vw, 48px); line-height:
 .code .text { color: var(--text); }
 .code .tag { color: var(--tag); }
 .code .number { color: var(--number); }
-.callout { margin: 0 0 22px; padding: 14px 18px; border-radius: var(--panel); background: var(--note); box-shadow: inset 4px 0 0 var(--brass); border-start-start-radius: 0; border-end-start-radius: 0; }
+.callout { margin: 0 0 22px; padding: 14px 18px; border-radius: var(--panel); background: var(--note); }
 .prose blockquote { margin: 0 0 20px; padding-left: 18px; border-left: 2px solid var(--edge); color: var(--soft); }
 :is(.callout, .prose blockquote) > :last-child { margin-bottom: 0; }
 .table { margin: 0 0 24px; overflow-x: auto; }
