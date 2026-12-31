@@ -274,7 +274,6 @@ dt { color: var(--soft); }
 .panel .in { flex: 1; display: grid; align-content: start; gap: 26px; padding: 22px 20px 64px; overflow-y: auto; }
 .panel > .in { padding: 6px 0 40px; }
 .panel .views .to-page { display: none; }
-.panel .views [aria-pressed=mixed] { border-color: var(--ink); color: var(--ink); font-weight: 600; }
 .panel .history li { flex-wrap: wrap; gap: 8px 16px; padding: 14px 20px; }
 .switch { display: flex; align-items: center; gap: 6px; max-width: 100%; padding: 2px 6px; margin: -2px -6px; border: 0; border-radius: var(--radius-panel); background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
 .switch:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
@@ -1096,7 +1095,6 @@ ul.facts > li { display: flex; flex-wrap: wrap; align-items: center; justify-con
   .panel { flex: 1; order: 1; width: auto; border-left: 0; }
   .work > .side { order: 2; }
   .panel .views .to-page { display: flex; }
-  .panel .views [aria-pressed=mixed] { border-color: transparent; color: var(--soft); font-weight: 400; }
   .editor[data-only=panel] .work > .side, .editor[data-only=page] .panel > :not(.views) { display: none; }
   .editor[data-only=page] .panel { flex: none; }
 }
@@ -1181,6 +1179,8 @@ ul.facts > li { display: flex; flex-wrap: wrap; align-items: center; justify-con
   .changes > li > input { width: 24px; height: 24px; }
   .seg { flex-basis: 100%; margin: 4px 0 0; }
   .seg button { flex: 1; min-height: 40px; }
+  .editor > header .actions { flex-wrap: wrap; }
+  .editor .widths { flex-basis: auto; margin: 0; }
   aside :is(nav a, nav button, .end > a) { min-height: 44px; }
   .dashboard { grid-template-columns: minmax(0, 1fr); }
   .small-board .dashboard { grid-template-columns: repeat(2, minmax(0, 1fr)); }

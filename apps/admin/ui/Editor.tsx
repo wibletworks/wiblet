@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useReducer, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react'
 import type { Content, Fields } from 'wiblet'
 import { isMany, isOwn, isSeo, itemFields, sameContent } from 'wiblet/content'
+import { isNest } from 'wiblet/nest'
 import type { Me } from '../src/people.ts'
 import { call, type Answer, type ApiError } from './api.ts'
 import { Address, Form, OneField } from './Fields.tsx'
@@ -26,14 +27,22 @@ function useDraft(id: string, me: Me) {
 }
 
 const SMALL = '(max-width: 760px)'
+/** Whether the page and its panel take turns, as admin.css has it. */
+function useNarrow() {
+  const [query] = useState(() => matchMedia('(max-width: 1080px)'))
+  const [now, set] = useState(query.matches)
+  useEffect(() => { const heard = () => set(query.matches); query.addEventListener?.('change', heard); return () => query.removeEventListener?.('change', heard) }, [query])
+  return now
+}
 
 export function Editor({ id, field, go, me, find, plugins = [] }: { id: string; /** The one they came to fix. */ field?: string | null; go: (path: string) => void; me: Me; /** Opens the list of other pages. */ find: () => void; /** The ones that have something to say about a page. */ plugins?: string[] }) {
   const draft = useDraft(id, me)
   const [panel, setPanel] = useState<'content' | 'search' | 'history'>(isSeo(field ?? '') ? 'search' : 'content')
   /** On a small screen, the page has a tab of its own. */
   const [onlyPage, setOnlyPage] = useState(false)
+  const small = useNarrow()
   const [phone, setPhone] = useState(() => matchMedia(SMALL).matches)
-  const [checked, setChecked] = useState(false)
+  const [checked, setChecked] = useState(!!field)
   const [publishing, setPublishing] = useState(false)
   const [published, setPublished] = useState(-1)
   /** Publish was pressed while the admin couldn't reach its database. */
@@ -47,7 +56,8 @@ export function Editor({ id, field, go, me, find, plugins = [] }: { id: string; 
 
   const show = (path: string) => { setOnlyPage(false); setPanel(isSeo(path) ? 'search' : 'content'); requestAnimationFrame(() => {
     const place = form.current?.querySelector<HTMLElement>(`[data-field="${CSS.escape(path)}"]`)
-    if (place) (place.querySelector<HTMLElement>('[aria-invalid]') ?? place.querySelector<HTMLElement>('input, textarea, select, [contenteditable], button') ?? place).focus()
+    // A picture or rich text starts with buttons, so the first box that takes words comes before them.
+    for (const what of ['[aria-invalid]', 'input:not([type=file]), textarea, select, [contenteditable=true]', 'button']) { const one = place?.querySelector<HTMLElement>(what); if (one) return one.focus() }
   }) }
   const ready = !!page && draft.ready
   useEffect(() => { if (ready && field) show(field) }, [ready, field])
@@ -96,8 +106,7 @@ export function Editor({ id, field, go, me, find, plugins = [] }: { id: string; 
     setCurrent({ path, label: label(path) })
     if (!isSeo(path)) setPanel('content')
     // The form keeps up with the page, but the cursor stays on the page.
-    const place = form.current?.querySelector<HTMLElement>(`[data-field="${CSS.escape(path)}"]`)
-    place?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+    requestAnimationFrame(() => form.current?.querySelector<HTMLElement>(`[data-field="${CSS.escape(path)}"]`)?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }))
   }
   const focused = (event: FocusEvent) => {
     const path = (event.target as Element).closest<HTMLElement>('[data-field]')?.dataset.field
@@ -135,8 +144,10 @@ export function Editor({ id, field, go, me, find, plugins = [] }: { id: string; 
     },
   }
 
-  const toFix = (seo: boolean) => problems.filter((one) => isSeo(one.field) === seo).length
+  const toFix = (seo: boolean) => problems.filter((one) => isSeo(one.field) === seo && !isNest(one.field)).length
   const tabs = [['content', 'Content', toFix(false)], ['search', 'Search', toFix(true) + (seo?.advice.length ?? 0)], ['history', 'History', 0]] as const
+  /** Where it is in its collection isn't in the form. */
+  const place = problems.find((one) => isNest(one.field))
   const pick = (name: typeof panel) => { setOnlyPage(false); setPanel(name) }
   return (
     <div className="editor" data-only={onlyPage ? 'page' : 'panel'}>
@@ -151,7 +162,7 @@ export function Editor({ id, field, go, me, find, plugins = [] }: { id: string; 
         </div>
         <div className="actions">
           <Who others={others} />
-          {page.website.on && <div className="seg widths" role="group" aria-label="Show the page as on">{([[false, 'A computer', 'desktop'], [true, 'A phone', 'phone']] as const).map(([on, label, icon]) => <button key={label} type="button" aria-pressed={phone === on} aria-label={label} title={label} onClick={() => setPhone(on)}><Icon name={icon} /></button>)}</div>}
+          {page.website.on && <div className="seg widths" role="group" aria-label="Show the page as on">{([[false, 'A computer', 'desktop'], [true, 'A phone', 'phone']] as const).map(([on, label, icon]) => <button key={label} type="button" aria-pressed={phone === on} aria-label={label} title={label} onClick={() => { setPhone(on); setOnlyPage(true) }}><Icon name={icon} /></button>)}</div>}
           {page.canDiscard && <button type="button" className="button" onClick={() => void draft.discard()}>Discard changes</button>}
           <button type="button" className="button main" disabled={upToDate || publishing || page.needsCode === 'all'} onClick={() => void publish()}>{publishing ? 'Publishing…' : upToDate ? 'Published' : 'Publish'}</button>
         </div>
@@ -160,6 +171,7 @@ export function Editor({ id, field, go, me, find, plugins = [] }: { id: string; 
       <div className="messages">
         {!page.website.on && <Notice title={websiteTrouble(page.website)}><p>{page.website.message} You can keep editing, and your draft is saved.</p></Notice>}
         {page.needsCode && !upToDate && <p className="note" role="status">{page.needsCode === 'some' ? 'Some of what’s new here needs code that isn’t live yet. The rest can be published now.' : page.publishedAt ? 'What’s new here needs code that isn’t live yet.' : 'This page’s code isn’t live yet.'} <a href="/publish">Publish them together</a>.</p>}
+        {place && <Notice title="This can’t go live where it is yet"><p>{place.message} <a href={`/collections/${page.collection}`}>Open the list to move it</a>.</p></Notice>}
         {!draft.connected && <Notice tone={draft.busy ? 'stop' : 'warning'} title="The admin isn’t answering"><p>Check that it’s still running, and that you’re online. {draft.busy ? 'What you just typed is only in this tab, so keep it open. It’s sent as soon as the admin is back.' : 'You can keep typing here, and it’s sent as soon as the admin is back.'}</p></Notice>}
         {failure?.code === 'database_off' && draft.connected && <Notice tone={draft.busy ? 'stop' : 'warning'} title="The admin can’t reach its database"><p>{draft.busy ? 'What you just typed isn’t saved yet. Keep this tab open and the admin running, and it’s saved as soon as the database is back.' : 'You can keep typing here, and it’s saved as soon as the database is back.'} Visitors don’t notice any of this.</p>{held && <p>Nothing was published. Press Publish again once the database is back.</p>}</Notice>}
         {failure && failure.code !== 'website_off' && failure.code !== 'database_off' && draft.connected && <Notice tone="stop" title={failure.code === 'invalid' ? 'Not published' : 'That didn’t work'}><p>{failure.message}</p></Notice>}
@@ -174,7 +186,7 @@ export function Editor({ id, field, go, me, find, plugins = [] }: { id: string; 
         </section>
         <div className="panel">
           <div className="views" role="group" aria-label="Panel">
-            {tabs.map(([name, label, many]) => <button key={name} type="button" aria-pressed={panel === name && (onlyPage ? 'mixed' : true)} aria-label={many ? `${label}, ${many} to look at` : undefined} onClick={() => pick(name)}>{label}{many > 0 && <span className="many" data-bad>{many}</span>}</button>)}
+            {tabs.map(([name, label, many]) => <button key={name} type="button" aria-pressed={panel === name && !(onlyPage && small)} aria-label={many ? `${label}, ${many} to look at` : undefined} onClick={() => pick(name)}>{label}{many > 0 && <span className="many" data-bad>{many}</span>}</button>)}
             <button type="button" className="to-page" aria-pressed={onlyPage} onClick={() => setOnlyPage(true)}>Page</button>
           </div>
           <form ref={form} aria-label={`Content of ${page.title}`} hidden={panel === 'history'} onSubmit={(event) => event.preventDefault()} {...inForm}>

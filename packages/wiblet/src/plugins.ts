@@ -67,7 +67,7 @@ export interface MailboxOpen { /** Someone picked it. Without this it's only the
 /** Who a screen is for. Email addresses, and whatever only owners can change, are for owners. */
 export interface Viewer { owner: boolean }
 
-/** Where a plugin can show something in the admin: its own place in the menu, on top of the screen that the admin opens with, a tab under SEO, beside a page's search words in the editor, with { page, path }, or on its own page in Settings, for what's only set up once. */
+/** Where a plugin can show something in the admin: its own place in the menu, on top of the screen that the admin opens with, a tab under SEO, under a page's content in the editor, with { page, path }, or on its own page in Settings, for what's only set up once. */
 export type ScreenPlace = 'menu' | 'start' | 'seo' | 'page' | 'settings'
 export type Screen = (context: PluginContext, params: Params, who: Viewer) => Block[] | Promise<Block[]>
 
