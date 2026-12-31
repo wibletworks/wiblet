@@ -95,8 +95,14 @@ export function repositoryAddress(given: string, here: boolean) {
 /** The same repository over SSH, where Wiblet's key works. */
 export const overSsh = (address: string) => { const url = URL.parse(address); return url?.protocol === 'https:' ? `git@${url.host}:${url.pathname.slice(1).replace(/\.git$/, '')}.git` : undefined }
 
+const NO_ANSWER = 'The server that has it didn’t answer. If that goes on, check that the server Wiblet runs on can connect to it, at port 22 for SSH and 443 for HTTPS.'
+/** It never got as far as asking for the repository, so this says nothing about the address or the key. */
+const unreached = (words: string) => words.endsWith(NO_ANSWER)
+const NOT_THERE = /connect to (host|address) .*: (Connection (timed out|refused)|No route to host|Network is unreachable)|Connection timed out|Operation timed out|banner exchange|Failed to connect to|Could not resolve host/i
+const onGitHub = (args: string[]) => args.some((one) => /^(ssh:\/\/)?git@github\.com[:/]/i.test(one))
 /** The line that matters of what git said, unless all it said is that Wiblet may not read this. */
 function gitSaid(words: string) {
+  if (unreached(words)) return ` ${NO_ANSWER}`
   const lines = words.split('\n').map((one) => one.trim()).filter(Boolean)
   if (lines.some((one) => /Permission denied|could not read Username|not found|does not exist|does not appear to be a git|Authentication failed/i.test(one))) return ''
   return ` Git said: ${lines.find((one) => /^(fatal|error|ssh):/i.test(one)) ?? lines.at(-1)}`
@@ -157,21 +163,36 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
 
   /** The website's code runs in here, so it gets none of Wiblet's own settings. */
   const clean = () => ({ PATH: process.env.PATH, LANG: process.env.LANG, HOME: join(place, 'home'), CI: '1', COPYFILE_DISABLE: '1', ...Object.fromEntries(Object.entries(process.env).filter(([name]) => /^((https?|no)_proxy|node_extra_ca_certs|ssl_cert_file|npm_config_registry)$/i.test(name))) })
+  /** GitHub answers at port 443 too, for networks where SSH's own port doesn't get through. This is the one that worked last. */
+  let gitHubAt443 = false
   async function command(name: string, args: string[], cwd = place, lasts = SLOWEST, heard: (words: string) => void = () => {}) {
+    if (name !== 'git' || !onGitHub(args)) return run(name, args, cwd, lasts, heard)
+    try { return await run(name, args, cwd, lasts, heard, gitHubAt443) } catch (error) {
+      if (stopped || !(error instanceof Trouble && unreached(error.message))) throw error
+      gitHubAt443 = !gitHubAt443
+      return run(name, args, cwd, lasts, heard, gitHubAt443)
+    }
+  }
+  async function run(name: string, args: string[], cwd: string, lasts: number, heard: (words: string) => void, at443 = false) {
     const child = spawn(name, args, {
       cwd, stdio: ['ignore', 'pipe', 'pipe'], detached: true,
-      env: { ...clean(), GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_NOSYSTEM: '1', GIT_SSH_COMMAND: `ssh -i '${keyFile}' -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile='${join(place, 'known_hosts')}'`, npm_config_cache: join(place, 'npm'), npm_config_update_notifier: 'false' },
+      env: { ...clean(), GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_NOSYSTEM: '1', GIT_SSH_COMMAND: `ssh -i '${keyFile}' -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile='${join(place, 'known_hosts')}' -o ConnectTimeout=10${at443 ? ' -o HostName=ssh.github.com -o Port=443 -o HostKeyAlias=github.com' : ''}`, npm_config_cache: join(place, 'npm'), npm_config_update_notifier: 'false' },
     })
     // Whatever it started goes with it.
     const end = () => { try { process.kill(-child.pid!, 'SIGKILL') } catch { /* It's gone. */ } }
-    const late = setTimeout(end, lasts)
+    let tooLate = false
+    const late = setTimeout(() => { tooLate = true; end() }, lasts)
     stopping.signal.addEventListener('abort', end, { once: true })
     let out = ''
     let all = ''
     child.stdout.on('data', (words) => { out += words; all = (all + words).slice(-LOG); heard(String(words)) })
     child.stderr.on('data', (words) => { all = (all + words).slice(-LOG); heard(String(words)) })
     const status = await new Promise<number | null>((done, failed) => { child.once('close', done); child.once('error', () => failed(new Problem('invalid', `Wiblet needs ${name} to deploy from git, and this server doesn’t have it.`))) }).finally(() => { clearTimeout(late); stopping.signal.removeEventListener('abort', end) })
-    if (status !== 0) throw new Trouble(all.trim() || `${name} stopped without saying why.`)
+    if (status !== 0) {
+      const network = name === 'git' && ['ls-remote', 'fetch'].includes(args[0]!)
+      if (network && (NOT_THERE.test(all) || tooLate)) throw new Trouble(`${all.trim()}\n${NO_ANSWER}`.trim())
+      throw new Trouble(all.trim() || (tooLate ? `${name} didn’t finish in ${Math.round(lasts / MINUTE)} min.` : `${name} stopped without saying why.`))
+    }
     return out
   }
   class Trouble extends Error {}
@@ -207,6 +228,7 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
       if (!(error instanceof Trouble)) throw error
       const why = gitSaid(error.message)
       // It may only need its key there. A website that's connected already stays as it is until the new one can be read.
+      if (unreached(error.message)) throw new Problem('invalid', `Wiblet can’t reach that repository.${why}`)
       if (why || !key || repository()) throw new Problem('invalid', `Wiblet can’t read that repository. Check the address. If it’s private, add Wiblet’s key to it, then try again.${why}`)
       store.keep('repository_asked', { address, branch: branch ?? '', folder, waiting: new Date().toISOString() } satisfies Asked)
       again()
@@ -486,7 +508,7 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
         }
       } catch (error) {
         if (!(error instanceof Trouble)) throw error
-        trouble.repository = `Wiblet can’t read the repository now, so it isn’t building new commits.${gitSaid(error.message)}`
+        trouble.repository = `Wiblet can’t ${unreached(error.message) ? 'reach' : 'read'} the repository now, so it can’t see new commits. It tries again every minute.${gitSaid(error.message)}`
       }
       await fillTest().catch(() => undefined)
     }).catch((error) => { if (!stopped) console.error(error) })

@@ -642,3 +642,56 @@ test('a merge is called what its pull request was', () => {
   assert.equal(sayMerge('Merge pull request #12 from you/fix', ''), 'Merge pull request #12 from you/fix')
   assert.equal(sayMerge('Fix it', 'More'), 'Fix it')
 })
+
+test('GitHub is reached at its other port when SSH’s own doesn’t get through', async (t) => {
+  const it = await install(t)
+  const { place, folder, commit } = repository(t)
+  writeFileSync(join(folder, '.gitignore'), 'node_modules\ndist\n')
+  const one = commit('One')
+  // Stands in for ssh. What each try asked for is in a file, and so is which ports get through.
+  const bin = join(place, 'bin'), [tries, open] = [join(place, 'tries'), join(place, 'open')]
+  mkdirSync(bin)
+  writeFileSync(join(bin, 'ssh'), `#!/bin/sh
+port=22; case "$*" in *Port=443*) port=443;; esac
+echo "$port $*" >> '${tries}'
+if grep -q $port '${open}'; then exec git-upload-pack '${folder}'; fi
+echo "ssh: connect to host github.com port $port: Connection timed out" >&2; exit 255
+`, { mode: 0o755 })
+  const path = process.env.PATH
+  process.env.PATH = `${bin}:${path}`
+  t.after(() => { process.env.PATH = path })
+  const ports = () => { const all = existsSync(tries) ? readFileSync(tries, 'utf8').trim().split('\n').map((line) => line.split(' ')[0]) : []; rmSync(tries, { force: true }); return all }
+  const key = 'a-key-that-is-long-enough'
+  const live = await startHost({ key, data: join(place, 'live'), port: 0 })
+  t.after(() => live.stop())
+  const [port, testPort] = [await freePort(), await freePort()]
+  await it.admin.stop()
+  it.admin = await it.openAdmin(live.url, undefined, key, undefined, { port, address: `http://localhost:${port}`, deploys: { data: join(place, 'server'), test: { address: `http://localhost:${testPort}`, port: testPort } } })
+  const me = browser(it)
+  await me.post('join', { token: it.admin.firstLink!.split('#')[1], name: 'Jo', email: 'jo@example.com', password: 'correct horse battery' })
+
+  writeFileSync(open, 'none')
+  const address = 'git@github.com:you/website.git'
+  const { status, body } = await me.post('connect_repository', { address })
+  assert.deepEqual([status, ports()], [422, ['22', '443']])
+  assert.match(body.message, /can’t reach that repository\. The server that has it didn’t answer/)
+
+  writeFileSync(open, '443')
+  assert.equal((await me.post('connect_repository', { address })).status, 200)
+  await it.admin.deploys!.idle()
+  let now = (await me.post('deploys')).body
+  assert.deepEqual([now.repository.address, now.commits[0].commit, now.commits[0].state], [address, one, 'ready'], 'its address stays the one that was given')
+  const asked = readFileSync(tries, 'utf8')
+  assert.match(asked, /^443 .*HostKeyAlias=github\.com/m, 'whoever answers there has to be GitHub')
+  assert.equal(ports().filter((one) => one === '22').length, 0, 'it goes on with the one that worked')
+
+  // It goes back the same way.
+  writeFileSync(open, '22')
+  await it.admin.deploys!.look()
+  assert.deepEqual(ports(), ['443', '22'])
+  writeFileSync(open, 'none')
+  await it.admin.deploys!.look()
+  now = (await me.post('deploys')).body
+  assert.match(now.trouble, /can’t reach the repository now.*tries again every minute/)
+  assert.doesNotMatch(now.trouble, /without saying why/)
+})
