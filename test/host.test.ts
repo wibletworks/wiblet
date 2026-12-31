@@ -231,3 +231,28 @@ test('no request and no slow or broken build can hold up the website', async (t)
   assert.equal((await put(host.url, tiny(place, 'five'))).body.now, 'five')
   assert.match(await shown(), /five/)
 })
+
+test('a host that’s stopped while it tries a new build leaves nothing running, and keeps the one before', async (t) => {
+  const place = realpathSync(mkdtempSync(join(tmpdir(), 'wiblet-host-')))
+  t.after(() => rmSync(place, { recursive: true, force: true }))
+  const data = join(place, 'data')
+  let host = await startHost({ key, data, port: 0 })
+  t.after(() => host.stop())
+  assert.equal((await put(host.url, tiny(place, 'one'))).status, 200)
+  // Each one says which process it is, as soon as it begins.
+  const says = (id: string) => `import { writeFileSync } from 'node:fs'\nwriteFileSync(${JSON.stringify(join(place, `${id}.pid`))}, String(process.pid))\n`
+  for (const [id, slow] of Object.entries({ two: { start: `${says('two')}await new Promise((done) => setTimeout(done, 5000))` }, three: { start: says('three'), check: 5000 }, four: { start: says('four'), check: 5000 } })) {
+    const asked = put(host.url, tiny(place, id, slow)).catch(() => undefined)
+    let pid = 0
+    while (!pid) { try { pid = Number(readFileSync(join(place, `${id}.pid`), 'utf8')) } catch {} await pause(20) }
+    if (id !== 'four') await pause(300)
+    const from = Date.now()
+    await host.stop()
+    assert.ok(Date.now() - from < 3000, `${id} held up stopping`)
+    await asked
+    assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' }, `${id} still runs`)
+    assert.equal(readFileSync(join(data, 'builds/now'), 'utf8'), 'one')
+    host = await startHost({ key, data, port: 0 })
+    assert.match(await (await fetch(host.url)).text(), /one/)
+  }
+})

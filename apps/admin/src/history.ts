@@ -1,5 +1,5 @@
 // The commits of the website's branch: only who changed what and when, without the files, so there can be many.
-import { existsSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 
 export interface Commit { /** It only changed files outside the website's folder. Those may still matter to it. */ outside?: true; commit: string; message: string; author: string; committedAt: string }
@@ -16,6 +16,18 @@ export function sayMerge(message: string, more: string) {
 const oneLine = (words: string) => words.replaceAll(/\p{Cc}+/gu, ' ').slice(0, 300)
 
 type Command = (name: string, args: string[], cwd?: string, lasts?: number) => Promise<string>
+
+/**
+ * Has a folder ready for git. Wiblet may have been stopped in the middle of anything there, even of making it. Nothing else uses it, so a lock is only left over from then,
+ * and git makes whatever is missing while it keeps what's there.
+ */
+export async function readyFolder(command: Command, folder: string, bare = false) {
+  const its = bare ? folder : join(folder, '.git')
+  mkdirSync(folder, { recursive: true })
+  const locks = (inside: string) => (existsSync(inside) ? readdirSync(inside, { withFileTypes: true, recursive: inside !== its }) : []).filter((one) => one.isFile() && one.name.endsWith('.lock'))
+  for (const one of [...locks(its), ...locks(join(its, 'refs'))]) rmSync(join(one.parentPath, one.name), { force: true })
+  await command('git', ['init', '-q', ...(bare ? ['--bare'] : [])], folder)
+}
 
 export function openHistory({ folder, command }: { folder: string; command: Command }) {
   const git = (...args: string[]) => command('git', args, folder, 60_000)
@@ -34,8 +46,7 @@ export function openHistory({ folder, command }: { folder: string; command: Comm
   return {
     /** Gets the branch as it is now. */
     async update(address: string, branch: string) {
-      if (!existsSync(join(folder, 'HEAD'))) { rmSync(folder, { recursive: true, force: true }); await command('git', ['init', '-q', '--bare', folder]) }
-      for (const name of ['shallow.lock', 'index.lock']) rmSync(join(folder, name), { force: true })
+      await readyFolder(command, folder, true)
       const get = (...more: string[]) => git('fetch', '-q', '--no-tags', '--depth', String(KNOWN), ...more, '--', address, `+refs/heads/${branch}:refs/heads/now`)
       // Not every server can leave the files out.
       await get('--filter=blob:none').catch(() => get())

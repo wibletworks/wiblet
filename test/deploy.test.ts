@@ -626,9 +626,17 @@ export const team = definePage({ title: 'Team', path: '/team', fields: { names: 
   await ask('connect_repository', { address: repo.folder })
   for (let tries = 0; !(await ask('deploys')).builds.length; tries++) { assert.ok(tries < 200); await new Promise((done) => setTimeout(done, 20)) }
   await it.admin.stop()
+  // Stopping in the middle of git’s own first step leaves half a folder.
+  for (const half of ['code/.git', 'history']) {
+    const folder = join(repo.place, 'server/deploy', half)
+    rmSync(folder, { recursive: true, force: true })
+    mkdirSync(join(folder, 'refs/heads'), { recursive: true })
+    for (const name of ['HEAD', 'config.lock', 'refs/heads/now.lock']) writeFileSync(join(folder, name), name === 'HEAD' ? 'ref: refs/heads/main\n' : '')
+  }
   it.admin = await start()
   await settled()
-  assert.equal((await ask('deploys')).commits[0].inWiblet, true)
+  const restarted = await ask('deploys')
+  assert.equal(restarted.commits[0].inWiblet, true, JSON.stringify({ ...restarted, commits: restarted.commits.length }))
 
   // It may also stop after the draft website has the build, and before the build says that it's done.
   await it.admin.stop()
