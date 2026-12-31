@@ -97,6 +97,14 @@ export function defineMedia<const Names extends Record<string, MediaChoice>>(pic
   })) as { [Name in keyof Names]: Media }
 }
 
+type ChoiceOptions<Options> = Omit<Common, 'optional'> & { options: Options }
+const choice = (options: ChoiceOptions<Record<string, string>> & { optional?: boolean }): ChoiceField => ({ kind: 'choice', ...options })
+interface Colour { label: string; value: string }
+type ColourOptions<Colours> = Omit<Common, 'optional'> & { from: Colours }
+const colour = ({ from, ...options }: ColourOptions<Record<string, Colour>> & { optional?: boolean }): ChoiceField => {
+  const each = (what: keyof Colour) => Object.fromEntries(Object.entries(from).map(([name, one]) => [name, one[what]]))
+  return { kind: 'choice', ...options, options: each('label'), colours: each('value') }
+}
 export const field = {
   /** One line of text. */
   text: (options: Common & { max?: number }): TextField => ({ kind: 'text', ...options }),
@@ -117,11 +125,14 @@ export const field = {
   /** A number. The page gets undefined until there is one. */
   number: (options: Common & { min?: number; max?: number; whole?: boolean }): NumberField => ({ kind: 'number', ...options }),
   /** One of a few options, such as { left: 'On the left', right: 'On the right' }. The page gets its name, "left". It starts on the first one, unless it's optional. */
-  choice: <const Options extends Readonly<Record<string, string>>, const Optional extends boolean = false>(options: Omit<Common, 'optional'> & { options: Options; optional?: Optional }): ChoiceField<keyof Options & string, Optional> => ({ kind: 'choice', ...options }),
+  choice: choice as {
+    <const Options extends Readonly<Record<string, string>>>(options: ChoiceOptions<Options> & { optional: true }): ChoiceField<keyof Options & string, true>
+    <const Options extends Readonly<Record<string, string>>>(options: ChoiceOptions<Options> & { optional?: false }): ChoiceField<keyof Options & string, false>
+  },
   /** One of the website's own colours, such as { ink: { label: 'Ink', value: '#1c1c1f' } }. The page gets its name, "ink", so the stylesheet decides what it means. */
-  colour: <const Colours extends Readonly<Record<string, { label: string; value: string }>>, const Optional extends boolean = false>({ from, ...options }: Omit<Common, 'optional'> & { from: Colours; optional?: Optional }): ChoiceField<keyof Colours & string, Optional> => {
-    const each = (what: 'label' | 'value') => Object.fromEntries(Object.entries(from).map(([name, one]) => [name, one[what]])) as { [Name in keyof Colours & string]: string }
-    return { kind: 'choice', ...options, options: each('label'), colours: each('value') }
+  colour: colour as {
+    <const Colours extends Readonly<Record<string, Colour>>>(options: ColourOptions<Colours> & { optional: true }): ChoiceField<keyof Colours & string, true>
+    <const Colours extends Readonly<Record<string, Colour>>>(options: ColourOptions<Colours> & { optional?: false }): ChoiceField<keyof Colours & string, false>
   },
   /** A list whose items all have the same fields. */
   list: <F extends Record<string, SimpleField>>(options: Common & { item: string; max?: number; fields: F }): ListField<F> => ({ kind: 'list', ...options }),
@@ -210,6 +221,8 @@ interface Editable<F extends Fields, O extends Fields> {
 /** A page made in React. Give it fields and people can edit its content in the admin. Its name, its address and what search engines get are settings there either way. */
 export function definePage<const F extends Fields, const O extends Fields = {}>(page: Editable<F, O>): Page
 export function definePage<const O extends Fields = {}>(page: WrittenInCode<O>): Page
+// Again, because TypeScript explains a mistake by the last one, and it's nearly always in a page with fields.
+export function definePage<const F extends Fields, const O extends Fields = {}>(page: Editable<F, O>): Page
 export function definePage(page: WrittenInCode<any> | Editable<Fields, any>): Page {
   return { fields: {}, start: {}, ...page } as Page
 }

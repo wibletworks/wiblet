@@ -11,6 +11,7 @@ interface Entry { slug: string; under?: string; content: Content }
 const SECTIONS: { slug: string; title: string; drawing: string; summary: string; guides: Record<string, string> }[] = [
   { slug: 'start-here', title: 'Start here', drawing: 'pages', summary: 'Make a website, change its words, and let an agent help.', guides: {
     'building-a-website': 'Write pages and templates in React, and choose what people can edit.',
+    'build-it-for-wiblet': 'The rules for pages, forms and plugins that writers and agents can run without you.',
     'using-the-admin': 'Change the words and pictures, see them before anyone else does, and publish.',
     'connecting-an-agent': 'Give an agent the same controls as the admin, over MCP, as far as you let it.',
     'moving-a-website': 'Bring a website that you have already, with its words, pictures and addresses.',

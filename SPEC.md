@@ -54,6 +54,8 @@ Each step gets used on Wiblet’s own docs website before the next one starts.
 7. **Done:** live collaboration, with people and agents typing in the same words together
 8. The framework, for building websites in their own repositories:
    - **Done:** a command line that starts, runs and builds a website in its own folder
+   - **Done:** a new website is a starter with a page, a blog, a form and a plugin that work, and the same files are in a repository to clone
+   - **Done:** the rules for building something that people and agents can run, in a guide and in each website’s `AGENTS.md`
    - **Done:** a local preview that follows the code: each save shows in place, with the React component outlined and mistakes shown on the page
    - **Done:** agents at work in that preview: their cursor in the words, and an outline on the React component they say they’re editing
    - **Done:** sign-in for people, with a password or any OpenID Connect provider

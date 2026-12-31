@@ -2,11 +2,12 @@
 // The wiblet command, for building a website in its own folder.
 import { existsSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
+import { setTimeout } from 'node:timers/promises'
 import { parseEnv } from 'node:util'
 import { buildSite } from './build.ts'
 import { addressFrom, addressOf, ConnectProblem, copyContent, lastCopy, saveAddress } from './connect.ts'
 import { importEntries } from './import.ts'
-import { adminIn, init, update } from './init.ts'
+import { adminIn, init, update, updateRules } from './init.ts'
 import { addMedia, listMedia, mediaInCode, useMedia } from './library.ts'
 import { localKeys } from './keys.ts'
 import { openSecrets, sayLost } from './secrets.ts'
@@ -26,7 +27,8 @@ const HELP = `Usage: wiblet <command>
   build              Makes the live website, in dist
   password [email]   Makes a link to choose a new password, for the admin on this computer
   start              Builds the website and runs that build, the way a server would
-  update <folder>    Gives a website this copy of Wiblet
+  update <folder>    Gives a website this copy of Wiblet, from Wiblet’s own folder
+  update             Brings Wiblet’s part of AGENTS.md up to date, after you put a newer wiblet.tgz in
 
 Run dev, connect, pull, media, import, build, password and start in the website’s folder.`
 
@@ -72,6 +74,26 @@ function ownAdmin(...args: string[]): Part | undefined {
   return { args: [join(found, 'src/main.js'), ...args], env: { HOST: '127.0.0.1', WIBLET_ADDRESS: '', WIBLET_ADMIN_DATABASE_URL: '', WIBLET_SITE_ADDRESS: '', WIBLET_SITE_URL: `http://localhost:${port}`, WIBLET_SITE_KEY: localKeys(data).site, WIBLET_ADMIN_DATA: join(data, 'admin') } }
 }
 
+/** The first time a website runs here, its own admin gets the example entries that package.json names. A website that belongs to a Wiblet gets its real ones instead. */
+async function bringExamples() {
+  const { wiblet } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { wiblet?: { examples?: unknown } }
+  if (typeof wiblet?.examples !== 'string' || belongsTo()) return
+  const file = wiblet.examples
+  await untilRunning()
+  try {
+    const { published } = await importEntries({ ...from(`http://localhost:${adminPort}`), once: true, own: true }, resolve(root, file), { check: false, publish: true, replace: false, say: () => {} })
+    console.log(`Examples ${published.length} from ${file}, only on this computer`)
+  } catch (error) { console.error(`The examples in ${file} didn’t come in. ${(error as Error).message}\nTo try again:  npx wiblet import ${file} --publish`) }
+}
+/** Waits until the admin has found the website, or gives up after a minute and leaves it to whoever asks next to say what's wrong. */
+async function untilRunning() {
+  for (let tries = 0; tries < 240; tries++) {
+    const answer = await fetch(`http://localhost:${adminPort}/api/list_pages`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).then((one) => one.json(), () => undefined).catch(() => undefined) as { website?: { on?: boolean } } | undefined
+    if (answer?.website?.on) return
+    await setTimeout(250)
+  }
+}
+
 if (command === 'init') {
   if (given.length !== 1) stop('Say which folder to make, such as: wiblet init my-website')
   const folder = resolve(given[0]!)
@@ -80,11 +102,13 @@ if (command === 'init') {
 } else if (command === 'dev' && !given.includes('--no-admin')) {
   const admin = ownAdmin()
   await needPorts(admin)
+  const isNew = !existsSync(join(data, 'admin'))
   const parts: [string, Part][] = [['website', { args: [process.argv[1]!, 'dev', '--no-admin'] }], ...(admin ? [['admin', admin] as [string, Part]] : [])]
   runTogether(parts.map(([, part]) => part)).forEach((child, index) => child.on('exit', (code) => {
     if (parts.length === 1) process.exit(code ?? 0)
     if (code) console.error(`The ${parts[index]![0]} stopped with an error. The other one keeps running. Press Ctrl+C to stop it.`)
   }))
+  if (admin && isNew) await bringExamples()
 } else if (command === 'dev') {
   // Said before React loads, because whatever started this may have just built something for production, and React then leaves out what the preview needs.
   process.env.NODE_ENV = 'development'
@@ -154,6 +178,7 @@ if (command === 'init') {
     if (failed.length) stop(`${entries(failed.length)} didn’t go live, and ${failed.length === 1 ? 'is still a draft' : 'are still drafts'}:\n${failed.map(({ page, message, problems = [] }) => `  ${page}: ${problems.length ? problems.map((one) => `${one.field}, ${one.message}`).join(' ') : message}`).join('\n')}`)
   })
 } else if (command === 'update') {
+  if (!given.length && existsSync(join(root, 'src/site.tsx'))) { console.log(updateRules(root) ? 'Changed Wiblet’s part of AGENTS.md. The rest of it is as it was.' : 'AGENTS.md has the newest rules already, or there isn’t one here.'); process.exit() }
   if (given.length !== 1) stop('Say which website’s folder, such as: npx wiblet update ~/Developer/my-website')
   await update(resolve(given[0]!)).catch((error: Error) => stop(error.message))
 } else if (command === 'build') {

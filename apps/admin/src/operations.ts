@@ -790,7 +790,7 @@ function placeAt(context: Context, chosen: CollectionDescription, id: string, pl
 }
 const secretName = z.string().describe('Its name, from list_secrets')
 const onWebsite = z.enum(['draft', 'live']).default('draft').describe('Whose code: the draft website’s, which has the commit that’s in Wiblet, or the live one’s')
-const place = z.enum(['test', 'live']).describe('Which website. test is the draft one')
+const place = z.enum(['test', 'live']).describe('Which website. test is the draft one. On someone’s own computer there’s only live')
 /** An agent never counts as one, whoever let it in. */
 const isOwner = ({ owner, level }: Context) => !!owner && !level
 const onlyOwner = ({ owner }: Context) => { if (!owner) throw new Problem('not_allowed', 'Only an owner can do that, on the admin’s People screen.') }

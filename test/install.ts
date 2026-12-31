@@ -1,7 +1,7 @@
 // A whole Wiblet for one test: the website in test/example, an admin with an empty database, and folders that go away afterwards.
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -77,6 +77,16 @@ export async function startAlone(test: TestContext, args: string[], env: Record<
     void stopped.then(() => failed(new Error(said)))
   })
   return { url, stop, said: () => said, kill: () => website.kill('SIGKILL') }
+}
+
+/** A website in a folder of its own with only one page, for tests that add what they need. test/starter.test.ts tries what a new one really has. */
+export function plainWebsite(folder: string) {
+  execFileSync(process.execPath, [join(root, 'packages/wiblet/src/cli.ts'), 'init', folder])
+  for (const name of ['src', 'posts.json']) rmSync(join(folder, name), { recursive: true })
+  cpSync(join(root, 'test/bare/src'), join(folder, 'src'), { recursive: true })
+  const file = join(folder, 'package.json')
+  const { wiblet: _, ...about } = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>
+  writeFileSync(file, `${JSON.stringify(about, null, 2)}\n`)
 }
 
 /** What npm install does in a new website's folder, without the network. The admin of its own only comes if it's asked for. */

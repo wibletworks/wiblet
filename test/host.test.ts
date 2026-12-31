@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { startHost, testLink, type HostState } from 'wiblet/host'
 import { buildSite } from 'wiblet/build'
-import { addPackages, freePort, install, openDatabaseFor, startAlone } from './install.ts'
+import { addPackages, freePort, install, openDatabaseFor, plainWebsite, startAlone } from './install.ts'
 
 const root = join(import.meta.dirname, '..')
 const key = 'a-key-that-is-long-enough'
@@ -18,7 +18,7 @@ function website(t: TestContext) {
   const place = realpathSync(mkdtempSync(join(tmpdir(), 'wiblet-host-')))
   t.after(() => rmSync(place, { recursive: true, force: true }))
   const folder = join(place, 'site')
-  execFileSync(process.execPath, [join(root, 'packages/wiblet/src/cli.ts'), 'init', folder])
+  plainWebsite(folder)
   addPackages(folder)
   let count = 0
   const home = join(folder, 'src/pages/home.tsx')

@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFile
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { isDeepStrictEqual } from 'node:util'
 import { slugFrom } from 'wiblet/content'
 import { richOf } from 'wiblet/rich'
 import { operations } from '../apps/admin/src/operations.ts'
@@ -17,7 +18,7 @@ const root = join(import.meta.dirname, '..')
 const richTidy = (guide: string) => { const cut = guide.indexOf('\n\n') + 2; return guide.slice(0, cut) + richOf(guide.slice(cut)).tidy }
 const read = (name: string) => readFileSync(join(root, 'docs', name), 'utf8')
 
-test('the plugin in the guide works when someone copies it into a new website', async (t) => {
+test('the plugin in the guide is the one in a new website, and what the guide adds to it works', async (t) => {
   const place = realpathSync(mkdtempSync(join(tmpdir(), 'wiblet-guide-')))
   t.after(() => rmSync(place, { recursive: true, force: true }))
   const folder = join(place, 'my-website')
@@ -25,24 +26,33 @@ test('the plugin in the guide works when someone copies it into a new website', 
   addPackages(folder)
   assert.deepEqual(readdirSync(join(folder, 'node_modules/wiblet/docs')).sort(), readdirSync(join(root, 'docs')).filter((name) => name.endsWith('.md')).sort(), 'the website has every guide')
 
-  const files = [...read('writing-a-plugin.md').matchAll(/```tsx\n\/\/ (src\/\S+)\n(.*?)```/gs)]
-  assert.deepEqual(files.map(([, name]) => name), ['src/waiting-list.tsx', 'src/pages/workshop.tsx', 'src/email-stand-in.ts'])
-  for (const [, name, code] of files) writeFileSync(join(folder, name!), code!)
+  const guide = read('writing-a-plugin.md')
+  const files = new Map([...guide.matchAll(/```tsx\n\/\/ (src\/\S+)\n(.*?)```/gs)].map(([, name, code]) => [name!, code!]))
+  assert.deepEqual([...files.keys()], ['src/plugins/subscribers/index.tsx', 'src/email-stand-in.ts'])
+  const plugin = join(folder, 'src/plugins/subscribers')
+  const code = readFileSync(join(plugin, 'index.tsx'), 'utf8')
+  assert.equal(files.get('src/plugins/subscribers/index.tsx'), code)
+  const about = readFileSync(join(plugin, 'package.json'), 'utf8')
+  assert.ok([...guide.matchAll(/```json\n(.*?)```/gs)].some(([, json]) => isDeepStrictEqual(JSON.parse(json!), JSON.parse(about))))
+
+  // Its own email, as the guide says to add it.
+  const block = (start: string) => { const found = [...guide.matchAll(/```tsx\n(.*?)```/gs)].find(([, one]) => one!.startsWith(start)); assert.ok(found, start); return found[1]! }
+  writeFileSync(join(folder, 'src/email-stand-in.ts'), files.get('src/email-stand-in.ts')!)
+  writeFileSync(join(plugin, 'index.tsx'), code.replace(/  settings: .*\n/, () => block('settings: { SUBSCRIBERS_TO')).replace(/      const hook = [^]*?\n      \}\)\n/, () => block('const to = ')).replace('import { definePlugin,', 'import { definePlugin, sendsEmail,'))
   const site = join(folder, 'src/site.tsx')
-  writeFileSync(site, `import workshop from './pages/workshop.tsx'\nimport { emailStandIn } from './email-stand-in.ts'\nimport { waitingList } from './waiting-list.tsx'\n${readFileSync(site, 'utf8').replace('pages: { home },', 'pages: { home, workshop },\n  plugins: [waitingList(), emailStandIn()],')}`)
+  writeFileSync(site, `import { emailStandIn } from './email-stand-in.ts'\n${readFileSync(site, 'utf8').replace('subscribers()]', 'subscribers(), emailStandIn()]')}`)
   assert.equal(spawnSync(process.execPath, [join(root, 'node_modules/typescript/bin/tsc')], { cwd: folder, encoding: 'utf8' }).stdout, '')
   // The starter website knows Node's types, or a mistake with the database would go unseen.
   writeFileSync(join(folder, 'src/wrong.ts'), "import type { PluginContext } from 'wiblet'\nexport const wrong = ({ database }: PluginContext) => database.nothing()\n")
   assert.match(spawnSync(process.execPath, [join(root, 'node_modules/typescript/bin/tsc')], { cwd: folder, encoding: 'utf8' }).stdout, /Property 'nothing' does not exist on type 'Database'/)
   rmSync(join(folder, 'src/wrong.ts'))
 
-  const website = await startAlone(t, [join(folder, 'node_modules/wiblet/src/cli.js'), 'dev'], { WIBLET_SITE_PORT: '0', WAITING_LIST_TO: 'office@example.com' }, folder)
-  const page = await (await fetch(`${website.url}/workshop`)).text()
-  assert.match(page, /<form[^>]* action="\/_plugins\/waiting-list\/join" method="post"/)
-  const send = async (email: string, origin = website.url) => { const response = await fetch(`${website.url}/_plugins/waiting-list/join`, { method: 'POST', headers: { origin }, body: new URLSearchParams({ email, page: '/workshop' }) }); return [response.status, /role="(?:status|alert)"[^>]*>([^<]*)/.exec(await response.text())?.[1]] }
-  assert.deepEqual(await send('nobody'), [422, 'Write an email address, such as ana@example.com.'])
-  assert.deepEqual(await send('ana@example.com'), [200, 'You’re on the list.'])
-  assert.deepEqual(await send('ana@example.com', 'https://elsewhere.example'), [403, undefined])
+  const website = await startAlone(t, [join(folder, 'node_modules/wiblet/src/cli.js'), 'dev', '--no-admin'], { WIBLET_SITE_PORT: '0', SUBSCRIBERS_TO: 'office@example.com' }, folder)
+  const send = async (origin: string) => (await fetch(`${website.url}/_plugins/subscribers/join`, { method: 'POST', headers: { origin }, body: new URLSearchParams({ email: 'ana@example.com', page: '/' }) })).status
+  assert.equal(await send('https://elsewhere.example'), 403)
+  assert.equal(await send(website.url), 200)
+  for (let tries = 0; tries < 100 && !website.said().includes('only shown here'); tries++) await new Promise((done) => setTimeout(done, 50))
+  assert.match(website.said(), /Not sent, only shown here: \{[^}]*office@example\.com[^}]*ana@example\.com joined the list/)
   execFileSync(process.execPath, [join(folder, 'node_modules/wiblet/src/cli.js'), 'build'], { cwd: folder })
 })
 

@@ -102,6 +102,11 @@ test('the website’s code knows what each of these can be', () => {
       return [day, price, side, mood, wrong].length as never
     },
   })
+  // It knows as much when they're written inside the page.
+  definePage({
+    title: 'B', path: '/b', fields: { side: field.choice({ label: 'Side', options: { left: 'Left', right: 'Right' } }) }, start: {},
+    component: ({ content }) => { const side: 'left' | 'right' = content.side; return side },
+  })
   // @ts-expect-error A day is written the other way around.
   definePage({ title: 'A', path: '/', fields: picked, start: { day: '30/12/2026' }, component: () => null })
   // @ts-expect-error That isn't one of the choices.

@@ -13,7 +13,7 @@ import { connectWebsite } from '../apps/admin/src/website.ts'
 import { buildSite } from 'wiblet/build'
 import { createWebsite } from '../packages/wiblet/src/website.ts'
 import { serve } from './website.ts'
-import { addPackages, openDatabaseFor } from './install.ts'
+import { addPackages, openDatabaseFor, plainWebsite } from './install.ts'
 
 /** With every plugin that comes with Wiblet. */
 const PLUGGED = `
@@ -69,7 +69,7 @@ async function build(code = SITE) {
   const file = join(place, `${name}.tgz`)
   if (existsSync(file)) return file
   const folder = join(place, name)
-  execFileSync(process.execPath, [join(root, 'packages/wiblet/src/cli.ts'), 'init', folder])
+  plainWebsite(folder)
   addPackages(folder)
   writeFileSync(join(folder, 'src/site.tsx'), code)
   execFileSync('tar', ['-czf', file, '-C', await buildSite({ root: folder, out: join(place, `${name}-build`) }), '.'])

@@ -27,13 +27,22 @@ To build a website of your own, in its own folder:
 npx wiblet init ~/Developer/my-website
 ```
 
-It comes with an admin of its own for your computer, so from then on you don’t need this folder to work on it. [Building a website](docs/building-a-website.md) says what to do next, and how to put one on a server.
+It starts with a page, a blog, a form and a plugin that work, to build yours from. It comes with an admin of its own for your computer, so from then on you don’t need this folder to work on it. [Building a website](docs/building-a-website.md) says what to do next, and how to put one on a server.
+
+### The starter’s own repository
+
+`wibletworks/wiblet-starter` has the same files, for someone who’d rather clone it. They’re made from `packages/wiblet/template` here, so never change them there. After Wiblet changes, fill a clone of it again, look at what changed, and commit and push that:
+
+```sh
+npm run starter -- ../wiblet-starter
+```
 
 ## Guides
 
 - [Using the admin](docs/using-the-admin.md)
 - [Signing in](docs/signing-in.md)
 - [Building a website](docs/building-a-website.md)
+- [Build it so Wiblet can use it](docs/build-it-for-wiblet.md)
 - [Moving a website](docs/moving-a-website.md)
 - [Plugins](docs/plugins.md)
 - [Writing a plugin](docs/writing-a-plugin.md)

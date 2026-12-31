@@ -12,7 +12,7 @@ import * as Y from 'yjs'
 import { startHost } from 'wiblet/host'
 import { connectWebsite } from '../apps/admin/src/website.ts'
 import { startSite } from '../packages/wiblet/src/site.ts'
-import { addPackages, freePort, install, keys, startAlone } from './install.ts'
+import { addPackages, freePort, install, keys, plainWebsite, startAlone } from './install.ts'
 import { packShop, repository } from './repository.ts'
 import { openTab } from './tab.ts'
 
@@ -828,7 +828,7 @@ test('every page is in one list, and one with its words in the code opens with i
   await screen.sees('Words in the code')
   const { pages } = (await it.call('list_pages')).body
   assert.deepEqual([...screen.document.querySelectorAll('.names a')].map((one) => one.textContent), pages.map((one: { title: string }) => one.title))
-  assert.equal(pages.length, 16)
+  assert.equal(pages.length, 17)
   ;(await screen.until('a guide', () => screen.document.querySelector<HTMLAnchorElement>('a[href="/pages/using-the-admin/edit"]'))).click()
   await screen.sees('The words on this page are in the website’s code, in docs/using-the-admin.md.')
   await screen.until('its name', () => screen.document.querySelector<HTMLInputElement>('[data-field=page_title] input')?.value === 'Using the admin')
@@ -877,7 +877,7 @@ for (const command of ['dev', 'start']) test(`the preview has the website’s ow
   t.after(() => rmSync(place, { recursive: true, force: true }))
   const folder = join(place, 'site')
   const cli = join(folder, 'node_modules/wiblet/src/cli.js')
-  execFileSync(process.execPath, [join(root, 'packages/wiblet/src/cli.ts'), 'init', folder])
+  plainWebsite(folder)
   addPackages(folder)
   mkdirSync(join(folder, 'public'), { recursive: true })
   for (const file of ['public/plain.woff2', 'src/own.woff2']) writeFileSync(join(folder, file), Buffer.alloc(9000, file))

@@ -41,6 +41,9 @@ async function stylesOf(vite: ViteDevServer) {
   return [...found]
 }
 
+/** Whether an address is one of the website's own, and not a file or something of Vite's. */
+const isPage = (root: string, url = '/') => { const [, path] = /^(\/(?![@_])[^.?]*)(\?|$)/.exec(url) ?? []; return path !== undefined && !statSync(join(root, 'public', path), { throwIfNoEntry: false })?.isFile() }
+
 export async function startSite({ root, port, key, data = join(root, '.wiblet'), watch = true }: SiteOptions) {
   let changes = 0
   let runAgain = () => {}
@@ -132,7 +135,8 @@ export async function startSite({ root, port, key, data = join(root, '.wiblet'),
     })
     close = website.stop
     server.on('request', (request, response) => {
-      if (request.url?.startsWith('/_wiblet/')) void website.answer(request, response)
+      // Vite would give a script that asks for /classes a classes.json from beside the code, in place of the page there.
+      if (request.url?.startsWith('/_wiblet/') || isPage(root, request.url)) void website.answer(request, response)
       else vite.middlewares(request, response, () => void website.answer(request, response))
     })
     const url = await listen(server, port)

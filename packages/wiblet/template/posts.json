@@ -1,0 +1,21 @@
+{
+  "collection": "posts",
+  "entries": [
+    {
+      "slug": "a-first-post",
+      "content": {
+        "title": "A first post",
+        "summary": "Say in a sentence what the post is about. It’s shown wherever the post is listed.",
+        "body": "Posts are written in the admin, right on the page. Start with what the reader gets from it.\n\n## A heading for each part\n\nPeople look at the headings first, so make them say something. Link to [another page](/about) when it helps."
+      }
+    },
+    {
+      "slug": "what-a-post-can-hold",
+      "content": {
+        "title": "What a post can hold",
+        "summary": "Headings, lists, quotes, tables and pictures, all from the bar above the words.",
+        "body": "This one has a bit of everything, so you can see how each part looks.\n\n- A list, with **bold** and *italic* words\n- `Code`, for a name that has to be exact\n\n> A quote stands apart from the rest.\n\n| Day | Open |\n| - | - |\n| Monday to Friday | 9 to 5 |\n| Saturday | 10 to 2 |"
+      }
+    }
+  ]
+}
