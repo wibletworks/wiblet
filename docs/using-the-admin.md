@@ -2,6 +2,8 @@
 
 The admin is where you change what the website says. The design and layout stay in the website’s code, so you can’t break them from here.
 
+Its menu has the website’s name at the top, which opens the live website in a new tab. **Open the draft website**, at the bottom, opens the one with everything that’s in the admin, published or not.
+
 On a server, it has an address of its own. On your own computer, `npm run dev` in the website’s folder starts one at `http://localhost:4700`. That one says **On this computer** under its name, and what you do there stays there.
 
 The admin has a light look, Day, and a dark one, Ink. It follows your device until you pick one, at the bottom of **Settings**. Your pick is only for that browser.
@@ -95,9 +97,15 @@ Redirects, moving a post, taking something down and deleting it work at once, so
 
 ### Commits
 
-**Commits**, beside **Waiting**, is for websites that come from a repository. At the top it shows which commit is in git, which one Wiblet has, and which one visitors get. Below that are the branch’s commits, with where each one has got to.
+**Commits**, beside **Waiting**, is for websites that come from a repository. The latest commit leads. It says what bringing it in would do, and has one button for the next step:
 
-Press one to see the files it changed, the pages whose own file is among them, how its build went, and what bringing it in would do. **Bring it in** builds it and tries out every page before anything changes in Wiblet. Visitors see nothing until you publish. **Go back to this** does the same with an older one.
+- **Bring it in,** if it’s new in git. If there are several new ones it says **Bring in all 3**, because each commit builds on the last. Wiblet builds it and tries out every page before anything changes. Visitors see nothing until you publish.
+- **Review and publish,** once it’s in Wiblet and not live yet.
+- **Try it again,** if it didn’t build. The end of what it said is there too, with a button that copies it for an agent. Wiblet and the live website keep the one from before.
+
+**Where things are**, beside it, shows which commit git, Wiblet and the live website each have.
+
+The earlier commits are in a table below. Press one to see the files it changed in the website’s folder, the pages whose own file is among them, and how its build went. **Go back to this** has Wiblet go to an older one. **Bring in only up to here** leaves the newer ones for later.
 
 ### What went live before
 
