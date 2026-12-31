@@ -2,10 +2,10 @@
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { definePlugin } from 'wiblet'
-import { forms } from 'wiblet/forms'
+import { definePlugin, periodOf } from 'wiblet'
+import { defineForm, forms } from 'wiblet/forms'
 import { browser } from './browser.ts'
-import { install } from './install.ts'
+import { askDatabase, install } from './install.ts'
 import { openWebsite } from './website.ts'
 
 const send = (url: string, form: object) => fetch(`${url}/_plugins/forms/send`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ _page: '/', _at: String(Date.now() - 60_000), _more: '', name: 'Ana', ...form }) })
@@ -14,7 +14,7 @@ test('an agent builds a dashboard from what there is, and it shows what’s so n
   const it = await install(t, join(import.meta.dirname, 'gigs'))
   const ask = async (name: string, input: object = {}) => { const { status, body } = await it.call(name, input); assert.equal(status, 200, JSON.stringify(body)); return body }
   const { data } = await ask('list_data')
-  assert.deepEqual(data.filter(({ from }: any) => from === 'Forms').map((one: any) => [one.data, one.gives, one.show]), [['forms/answers', 'number', ['number']], ['forms/each_day', 'days', ['chart']], ['forms/choices', 'rows', ['table', 'bars']], ['forms/forms', 'rows', ['table', 'bars']]])
+  assert.deepEqual(data.filter(({ from }: any) => from === 'Forms').map((one: any) => [one.data, one.gives, one.show]), [['forms/answers', 'number', ['number']], ['forms/each_day', 'days', ['chart']], ['forms/choices', 'rows', ['table', 'bars']], ['forms/forms', 'rows', ['table', 'bars']], ['forms/sent_from', 'rows', ['table', 'bars']]])
 
   const made = await ask('save_dashboard', { title: 'How we’re doing', blocks: [
     { show: 'number', data: 'forms/answers', input: { form: 'hire' } }, { show: 'chart', data: 'forms/each_day', input: { form: 'hire' }, title: 'Hire requests' },
@@ -105,6 +105,35 @@ test('a private dashboard isn’t there for anyone else, and only whoever made i
   assert.equal((await kim.post('save_dashboard', { dashboard: mine.id, revision: 4, title: 'Ours' })).body.canHide, false)
   assert.equal((await kim.post('save_dashboard', { dashboard: mine.id, revision: 5, private: true })).status, 403)
   assert.equal((await sam.post('save_dashboard', { dashboard: mine.id, revision: 5, private: true })).body.private, true)
+})
+
+test('data can look at an earlier period, and says so when there’s nothing that old', async (t) => {
+  for (const [given, days, before, note] of [[{}, 30, 0, 'last 30 days'], [{ days: 1 }, 1, 0, 'last day'], [{ days: 7, before: 7 }, 7, 7, 'the 7 days before that'], [{ days: 7, before: 1 }, 7, 1, '7 days, up to 1 day ago']] as const) {
+    const period = periodOf(given, { until: Date.parse('2026-12-31T06:00:00Z') })
+    assert.deepEqual([period.days, period.before, period.note, period.each.length], [days, before, note, days])
+    assert.equal(period.each.at(-1), new Date(Date.parse('2026-12-31') - before * 86_400_000).toISOString().slice(0, 10))
+  }
+  for (const given of [{ days: 0 }, { days: 1.5 }, { days: 366 }, { days: '7' }]) assert.throws(() => periodOf(given), /days has to be a whole number from 1 to 365/)
+  for (const given of [{ before: -1 }, { before: '7' }]) assert.throws(() => periodOf(given), /before has to be/)
+
+  const name = { kind: 'text', label: 'Name' } as const
+  const site = await openWebsite(t, [forms({ keepDays: 60, forms: { hire: defineForm({ title: 'Hire', fields: { name, why: { kind: 'choice', label: 'Why?', options: ['Wedding', 'Gig'] } } }), ask: defineForm({ title: 'Ask', fields: { name } }) } })], {})
+  const data = async (name: string, input: object = {}) => { const { status, body } = await site.ask({ plugin: 'forms', data: name, input }); return status === 200 ? body.answer : body.message }
+  await data('answers')
+  let made = 0
+  const add = (form: string, page: string, daysAgo: number, answers: object = {}) => askDatabase(site.database, `INSERT INTO forms.answers (id, form, at, page, answers) VALUES ('${++made}', '${form}', now() - interval '${daysAgo} days', '${page}', '${JSON.stringify(answers)}')`)
+  await add('hire', '/', 1, { why: 'Gig' }); await add('hire', '/', 6, { why: 'Wedding' }); await add('hire', '/gone', 10, { why: 'Wedding' }); await add('ask', '/', 2)
+  assert.deepEqual(await data('answers', { days: 7 }), { value: 3, note: 'last 7 days' })
+  assert.deepEqual(await data('answers', { days: 7, before: 7, form: 'hire' }), { value: 1, note: 'the 7 days before that' })
+  assert.equal((await data('answers', { form: 'hire', page: '/' })).value, 2)
+  assert.match(await data('answers', { page: '/hier' }), /no page at “\/hier”/)
+  assert.deepEqual((await data('each_day', { days: 3 })).points.map((one: any) => one.value), [1, 1, 0])
+  assert.deepEqual((await data('sent_from', { form: 'hire' })).rows, [['/', 2], ['Pages that aren’t there now', 1]])
+  assert.deepEqual((await data('choices', { form: 'hire', field: 'why' })).rows, [['Wedding', 2], ['Gig', 1]])
+  assert.deepEqual((await data('choices', { form: 'hire', field: 'why', days: 7 })).rows, [['Wedding', 1], ['Gig', 1]])
+  assert.deepEqual(await data('forms', { days: 7, before: 7 }), { columns: ['Form', 'The 7 days before that', 'In all'], rows: [['Hire', 1, 3], ['Ask', 0, 1]] })
+  assert.match(await data('answers', { days: 60, before: 60 }), /only goes back 60 days, and 60 days with before 60 needs 120/)
+  assert.match(await data('answers', { days: 90 }), /only goes back 60 days, and that needs 90/)
 })
 
 test('a plugin’s data is only what it names, and no longer than a page', async (t) => {

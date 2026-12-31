@@ -198,6 +198,7 @@ The quickest way is to ask an agent that’s [connected](connecting-an-agent.md)
 It appears under **Dashboards**, and you see each change as the agent makes it. To do it yourself, pick one to start with, or press **New dashboard**. Then **Change** shows what you can add. Press a part to give it another title, make it a table or bars, move it or take it off.
 
 - **It’s always up to date.** A dashboard only says where each thing comes from. What it shows is looked up when you open it, and again every minute.
+- **For some days:** what’s counted over days shows the last 30, or 28 for Google. Fill in **Days** to look at 1 to 365 of them, and **Before** to leave out the newest ones. If nothing that old was kept, the part says how far back it goes.
 - **Each title leads to where its numbers are from,** such as **Forms**. A chart can also be read as a table.
 - **It changes nothing.** It only shows things, so nobody can break the website with one.
 - **Going back:** under **Change**, **Before** has the last 30 changes. A dashboard that’s deleted stays in the list under **Deleted**.

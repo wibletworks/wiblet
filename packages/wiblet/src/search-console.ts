@@ -1,16 +1,20 @@
 // The Google Search Console plugin. It reads what Google knows about the website, and adds it to the admin's SEO screens. It only ever asks Google for permission to look.
 import { createSign } from 'node:crypto'
-import { definePlugin, type Block, type Cell, type Plugin, type PluginContext } from './index.ts'
+import { definePlugin, periodInput, periodOf, type Block, type Cell, type Plugin, type PluginContext } from './index.ts'
 
 const TOKENS = 'https://oauth2.googleapis.com/token'
 const MAY = 'https://www.googleapis.com/auth/webmasters.readonly'
 const DAY = 24 * 60 * 60_000
 /** How long both halves of the comparison are. */
 const DAYS = 28
+/** Google keeps sixteen months, and this leaves room for the days that it hasn't counted yet. */
+const GOES_BACK = 480
 /** Google allows 2,000 looks at a website's pages in a day. This leaves plenty for people. */
 const AT_ONCE = 500
 /** Google rarely changes its mind faster than this. */
 const STALE = 7 * DAY
+
+const PERIOD_INPUT = periodInput(DAYS)
 
 interface Key { client_email: string; private_key: string; private_key_id?: string }
 interface Row { keys?: string[]; clicks: number; impressions: number; position: number }
@@ -115,6 +119,28 @@ export function searchConsole({ property, api }: {
     const between = (from: string, to: string) => days.filter(({ keys: [day] }) => day! >= from && day! <= to)
     const [now, before] = [{ from: back(DAYS - 1), to: last }, { from: back(DAYS * 2 - 1), to: back(DAYS) }]
     return { now, before, total: total(between(now.from, now.to)), was: total(between(before.from, before.to)), days: Array.from({ length: DAYS }, (_, index) => { const day = back(DAYS - 1 - index); const one = days.find(({ keys }) => keys[0] === day); return { day, clicks: one?.clicks ?? 0, shown: one?.shown ?? 0 } }) }
+  }
+
+  type Given = { days?: unknown; before?: unknown }
+  /** Some days that Google has finished counting, for a dashboard. Without any asked for, they're the last four weeks. */
+  async function period(context: PluginContext, given: Given) {
+    // A mistake is said before Google is asked for anything.
+    periodOf(given, { standard: DAYS, goesBack: GOES_BACK })
+    const time = await weeks(context)
+    if (!time) return
+    const over = periodOf(given, { standard: DAYS, goesBack: GOES_BACK, until: Date.parse(time.now.to) })
+    return { ...over, from: over.each[0]!, to: over.each.at(-1)! }
+  }
+  async function clicksByDay(context: PluginContext, given: Given) {
+    const over = await period(context, given)
+    if (!over) return
+    const found = new Map((await searches(context, { from: over.from, to: over.to, by: ['date'] })).map(({ keys: [day], clicks }) => [day, clicks]))
+    return { note: over.note, points: over.each.map((day) => ({ at: day, value: found.get(day) ?? 0 })) }
+  }
+  /** The searches or pages that brought the most people. */
+  async function best(context: PluginContext, by: 'query' | 'page', given: Given) {
+    const over = await period(context, given)
+    return over ? (await searches(context, { from: over.from, to: over.to, by: [by], limit: 20 })).map(({ keys: [name], clicks, shown, position }) => [by === 'page' ? pathIn(context)(name!) : name!, clicks, shown, position]) : []
   }
 
   /** The path of an address at this website, whichever way it's written. */
@@ -242,10 +268,14 @@ export function searchConsole({ property, api }: {
       },
     },
     data: {
-      clicks: { title: 'Clicks from Google', description: 'How many people came from Google in the last 28 days that it has counted, beside the 28 before.', gives: 'number', run: async (context) => { const time = await weeks(use(context)); return { value: time?.total.clicks ?? 0, note: time ? change(time.total.clicks, time.was.clicks) : 'Google has no numbers yet' } } },
-      clicks_each_day: { title: 'Clicks from Google each day', description: 'How many people came from Google on each of the last 28 days that it has counted.', gives: 'days', run: async (context) => ({ points: (await weeks(use(context)))?.days.map(({ day, clicks }) => ({ at: day, value: clicks })) ?? [] }) },
-      searches: { title: 'What people search for', description: 'The searches on Google that brought the most people in the last 28 days.', gives: 'rows', run: async (context) => ({ columns: ['Search', 'Clicks', 'Shown', 'Position'], rows: (await overview(use(context)))?.searches.slice(0, 20).map((one) => [one.search, one.clicks, one.shown, one.position]) ?? [] }) },
-      pages: { title: 'Best pages on Google', description: 'The pages that Google brought the most people to in the last 28 days.', gives: 'rows', run: async (context) => ({ columns: ['Page', 'Clicks', 'Shown', 'Position'], rows: (await overview(use(context)))?.pages.slice(0, 20).map((one) => [one.path, one.clicks, one.shown, one.position]) ?? [] }) },
+      clicks: { title: 'Clicks from Google', description: 'How many people came from Google. It counts back from the last day that Google has finished, which is two or three days ago.', gives: 'number', goesBack: GOES_BACK, input: PERIOD_INPUT, run: async (context, given) => {
+        const { note = 'Google has no numbers yet', points = [] } = await clicksByDay(use(context), given) ?? {}
+        const time = given.days === undefined && !given.before ? await weeks(context) : undefined
+        return { value: points.reduce((sum, one) => sum + one.value, 0), note: time ? change(time.total.clicks, time.was.clicks) : note }
+      } },
+      clicks_each_day: { title: 'Clicks from Google each day', description: 'How many people came from Google on each day, up to the last one that it has finished counting.', gives: 'days', goesBack: GOES_BACK, input: PERIOD_INPUT, run: async (context, given) => ({ points: (await clicksByDay(use(context), given))?.points ?? [] }) },
+      searches: { title: 'What people search for', description: 'The searches on Google that brought the most people.', gives: 'rows', goesBack: GOES_BACK, input: PERIOD_INPUT, run: async (context, given) => ({ columns: ['Search', 'Clicks', 'Shown', 'Position'], rows: await best(use(context), 'query', given) }) },
+      pages: { title: 'Best pages on Google', description: 'The pages that Google brought the most people to.', gives: 'rows', goesBack: GOES_BACK, input: PERIOD_INPUT, run: async (context, given) => ({ columns: ['Page', 'Clicks', 'Shown', 'Position'], rows: await best(use(context), 'page', given) }) },
     },
     tools: {
       overview: {

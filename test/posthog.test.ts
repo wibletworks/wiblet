@@ -91,6 +91,14 @@ test('the numbers show in the admin, for the whole website and for a page', asyn
   const { answer: page } = (await site.tool('posthog', 'page_visits', { path: '/hire', days: 7 })).body
   assert.deepEqual(page, { path: '/hire', views: 400, visitors: 90, days: [{ day: today, views: 1200 }], from: [{ source: 'www.google.com', visitors: 120 }] })
   for (const { query, values } of asked.slice(-3)) assert.deepEqual([/INTERVAL 7 DAY/.test(query), values, query.includes('/hire')], [true, { host: 'harbour.example', path: '/hire' }, false])
+  // A dashboard can put an earlier period beside the newest one.
+  const data = async (name: string, input: object) => { const { status, body } = await site.ask({ plugin: 'posthog', data: name, input }); return status === 200 ? body.answer : body.message }
+  assert.deepEqual(await data('visitors', { days: 7, before: 7 }), { value: 340, note: 'the 7 days before that' })
+  assert.ok(asked.slice(-3).every(({ query }) => query.includes('timestamp > now() - INTERVAL 14 DAY AND timestamp <= now() - INTERVAL 7 DAY')))
+  const earlier = (await data('opened_each_day', { days: 7, before: 1 })).points
+  assert.deepEqual([earlier.length, earlier.at(-1).at], [7, new Date(Date.now() - 86_400_000).toISOString().slice(0, 10)])
+  assert.match(await data('visitors', { days: 365, before: 366 }), /only goes back 730 days/)
+  assert.match(await data('visitors', { path: 'hire' }), /Start the path with \//)
   for (const input of [{ path: '/hire', days: 0 }, { path: '/hire', days: 1.5 }, { path: '/hire', days: '1 DAY) OR (1' }, { path: 'hire' }]) assert.equal((await site.tool('posthog', 'page_visits', input)).status, 422, JSON.stringify(input))
 
   status = 403

@@ -67,3 +67,18 @@ test('what’s wrong comes in words that say what to do', async (t) => {
   assert.match(JSON.stringify((await unset.screen('google-search', 'seo')).body), /which pages Google has/)
   assert.deepEqual((await unset.screen('google-search', 'page', { path: '/' })).body.blocks, [])
 })
+
+test('a dashboard can look at some of Google’s days, and at the ones before them', async (t) => {
+  const { ask, asked } = await open(t)
+  const data = async (name: string, input: object = {}) => { const { status, body } = await ask({ plugin: 'google-search', data: name, input }); return status === 200 ? body.answer : body.message }
+  const day = (ago: number) => new Date(Date.parse(lastDay()) - ago * 86_400_000).toISOString().slice(0, 10)
+  assert.deepEqual(await data('clicks'), { value: 644, note: '28% more than the 28 days before' })
+  assert.deepEqual(await data('clicks', { days: 7 }), { value: 161, note: 'last 7 days' })
+  const { points } = await data('clicks_each_day', { days: 14, before: 14 })
+  assert.deepEqual([points.length, points[0].at, points.at(-1).at], [14, day(27), day(14)])
+  await data('searches', { days: 7, before: 7 })
+  assert.deepEqual([asked.at(-1)!.body.startDate, asked.at(-1)!.body.endDate], [day(13), day(7)])
+  const before = asked.length
+  assert.match(await data('pages', { days: 365, before: 365 }), /only goes back 480 days, and 365 days with before 365 needs 730/)
+  assert.equal(asked.length, before, 'without asking Google')
+})
