@@ -160,3 +160,44 @@ test('AGENTS.md has the guide’s rules, and an update leaves the rest of it alo
   update()
   assert.ok(!existsSync(join(folder, 'AGENTS.md')), 'someone who took it out doesn’t get it back')
 })
+
+test('someone who follows the getting started guide gets a website that works', async (t) => {
+  const { folder, own, check, build, change } = starter(t)
+  const guide = readFileSync(join(root, 'docs/getting-started.md'), 'utf8')
+  /** The pieces of code in one step, in the order that it gives them. */
+  const codeIn = (step: number) => [...(guide.split(/^## \d+\. /m)[step] ?? '').matchAll(/```tsx\n([^]*?)```\n/g)].map(([, code]) => code!)
+  /** What the guide has people do: add an import under the others, and put a line in place of the one that starts the same. */
+  const add = (file: string, line: string) => change(file, (code) => code.replace(/(^import [^\n]*\n)(?!import )/m, (last) => last + line))
+  const replace = (file: string, lines: string) => { for (const line of lines.trimEnd().split('\n')) { const starts = /^\s*(const \w+|\{ \w+: '\w+'|\w+:)/.exec(line)![0]; change(file, (code) => { const at = code.split('\n'); const found = at.flatMap((one, index) => (one.startsWith(starts) ? [index] : [])); assert.equal(found.length, 1, `${file} has one line that starts with ${starts}`); at[found[0]!] = line; return at.join('\n') }) } }
+
+  const [visit, visitImport, pages, , menu] = codeIn(6)
+  writeFileSync(join(folder, 'src/pages/visit.tsx'), visit!)
+  for (const file of ['src/site.tsx', 'src/layout.tsx']) add(file, visitImport!)
+  replace('src/site.tsx', pages!)
+  replace('src/layout.tsx', menu!)
+  assert.equal(check(), '')
+
+  const [workshops, siteImport, parts, layoutImport, longerMenu] = codeIn(7)
+  writeFileSync(join(folder, 'src/workshops.tsx'), workshops!)
+  add('src/site.tsx', siteImport!)
+  replace('src/site.tsx', parts!)
+  add('src/layout.tsx', layoutImport!)
+  replace('src/layout.tsx', longerMenu!)
+  assert.equal(check(), '')
+
+  const plugin = 'src/plugins/subscribers/index.tsx'
+  const [lastWeek, shown, run] = codeIn(9)
+  change(plugin, (code) => code.replace(/^ {2}count: .*\n/m, (count) => count + lastWeek))
+  replace(plugin, shown!)
+  change(plugin, (code) => { const at = code.indexOf('title: \'List the subscribers\''); return code.slice(0, at) + code.slice(at).replace(/^ {6}run: .*\n/m, () => run!) })
+  assert.equal(check(), '')
+  assert.equal(execFileSync(process.execPath, [own, 'check'], { cwd: folder, encoding: 'utf8' }), '')
+  const built = build()
+  assert.deepEqual([built.status, built.stdout, built.stderr], [0, 'Built dist\n', ''])
+
+  const website = await startAlone(t, [own, 'dev', '--no-admin'], { WIBLET_SITE_PORT: '0' }, folder)
+  const see = async (path: string) => { const { document } = new JSDOM(await (await fetch(website.url + path)).text()).window; return document }
+  assert.deepEqual([...(await see('/visit')).querySelectorAll('nav a')].map((one) => one.textContent), ['About', 'Visit us', 'Workshops', 'Blog', 'Contact'])
+  assert.equal((await see('/visit')).querySelectorAll('main li').length, 2)
+  assert.match((await see('/workshops')).querySelector('main')!.textContent!, /Nothing is planned yet/)
+})

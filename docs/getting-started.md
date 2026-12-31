@@ -4,13 +4,20 @@ This is for a developer whose company has Wiblet’s admin on a server already. 
 
 **Short of time?** Leave out steps 8, 9 and 13. The rest takes about half an hour, and all of it takes about an hour.
 
+There are four places, and each step says which one it’s about:
+
+- **Your computer** has your copy of the website and an admin of its own, to try things. Nobody else sees either.
+- **The admin on the server** is where your company writes and publishes.
+- **The draft website** shows everything that’s in that admin, to people with an account there.
+- **The live website** is what visitors get.
+
 ## 1. What you need
 
 - **Node 24 or newer.** `node --version` says which one you have.
 - **Git, and a GitHub account** that can open `wibletworks/wiblet-starter`.
 - **The address of the admin,** such as `https://admin.example.com`, and an account there. An owner makes you one under **Settings**, **People**.
 
-One Wiblet runs one website. In the admin, look under **Settings**, **Repository**. If there’s a repository already, that’s your company’s website: clone that one, run `npm install`, and go on from [step 3](#3-run-it). Skip connecting it in step 5.
+One Wiblet runs one website. In the admin, look under **Settings**, **Repository**. If there’s a repository already, that’s your company’s website: clone that one, run `npm install`, and go on from [step 3](#3-run-it). The first `npm run dev` may open your browser to let your computer copy what’s live. Leave out changing the name in step 4, and all of step 5.
 
 ## 2. Make the website
 
@@ -57,13 +64,13 @@ Open both. Keep this running, and use another terminal for the other commands. W
 | `src/plugins/subscribers` | An example plugin |
 | `AGENTS.md` | What a coding agent has to know, with Wiblet’s rules |
 
-Change `name` in `src/site.tsx` to your website’s name now, and `name` in `package.json` to the same without spaces. The top of the page says it as soon as you save.
+Change `name` in `src/site.tsx` to your website’s name now. The top of the page says it as soon as you save. Change `name` in `package.json` too, in small letters with hyphens, such as `our-website`, and run `npm install` once more so `package-lock.json` has it as well.
 
 The guides that this one links to are in `node_modules/wiblet/docs` as well.
 
 ## 5. Connect it to the admin on the server
 
-First the server gets your code. An owner does this once:
+First the server gets your code. An owner does this once. If that isn’t you, send them the repository’s address and wait for their word.
 
 1. Open **Settings**, **Repository** in the admin on the server.
 2. Paste the repository’s address and press **Connect**. For a private one, that’s the kind that starts with `git@github.com:`.
@@ -82,11 +89,11 @@ npx wiblet connect https://admin.example.com
 Your browser asks if this computer may look. Press **Let it in**. You should see this, because nothing is live yet:
 
 ```
-Copied what’s live on Our website: 0 pages and entries, 0 pictures.
+Copied what’s live on My website: 0 pages and entries, 0 pictures.
 Kept what you published on this computer: posts/a-first-post, posts/what-a-post-can-hold.
 ```
 
-The two that it kept are the example posts, which are only on your computer.
+It still has the starter’s name, because your new one isn’t pushed yet. The two that it kept are the example posts, which came with `npm run dev` and are only on your computer.
 
 **If it says that Wiblet doesn’t have the website’s code yet,** the first build isn’t done. Wait for it, and run that again.
 
@@ -131,19 +138,25 @@ export default definePage({
 })
 ```
 
-Add it to `src/site.tsx`, with the other imports and in `pages`:
+In `src/site.tsx`, **add** this under the other imports:
 
 ```tsx
 import visit from './pages/visit.tsx'
+```
 
+And further down, **replace** the line that starts with `pages:`:
+
+```tsx
   pages: { home, about, blog, contact, visit },
 ```
 
-And to the menu in `src/layout.tsx`:
+For the menu, do the same in `src/layout.tsx`. **Add** the import, and **replace** the line that starts with `const MENU`:
 
 ```tsx
 import visit from './pages/visit.tsx'
+```
 
+```tsx
 const MENU: Page[] = [about, visit, blog, contact]
 ```
 
@@ -210,21 +223,27 @@ export const workshopList = definePage({
 })
 ```
 
-Add all three to `src/site.tsx`:
+In `src/site.tsx`, **add** the import:
 
 ```tsx
 import { booking, workshopList, workshops } from './workshops.tsx'
+```
 
+And **replace** the lines that start with `pages:`, `collections:` and `plugins:`:
+
+```tsx
   pages: { home, about, blog, contact, visit, workshopList },
   collections: { posts, workshops },
   plugins: [forms({ forms: { contact: contactForm, booking } }), subscribers()],
 ```
 
-And add the list to the menu in `src/layout.tsx`:
+In `src/layout.tsx`, **add** the import and **replace** the menu again:
 
 ```tsx
 import { workshopList } from './workshops.tsx'
+```
 
+```tsx
 const MENU: Page[] = [about, visit, workshopList, blog, contact]
 ```
 
@@ -282,27 +301,27 @@ For a plugin of your own, copy the folder and change its `name`. [Writing a plug
 npm run check
 npm run build
 git add -A
-git commit -m "Add visits and workshops"
+git commit -m "Start our website"
 git push
 ```
 
-You should see nothing from the first one, and `Built dist` from the second.
+You should see nothing from the first one but npm’s own lines, and `Built dist` from the second.
 
 **If `check` lists things that people or agents can’t use well,** it says where, and what to do instead. They don’t stop you. An `error TS` does.
 
 ## 11. Bring it in and look at it
 
-Open **Publish**, **Commits** in the admin on the server. Your commit shows up there within a minute or two, by itself, as **New in git**. Press **Bring it in**, or **Bring in all 2** if there are more.
+Open **Publish**, **Commits** in the admin on the server. Your commit shows up there within a minute or two, by itself, as **New in git**. Press **Bring it in**, or **Bring in all 2** if there are more. If an owner has [new commits come in by themselves](deploying.md#have-new-commits-come-in-by-themselves), it’s in already.
 
 You should see **In Wiblet, not live** once it’s built. Press **Open the draft website** to see all of it, as only people with an account can.
 
 **If the build fails,** the screen has the end of what it said. Everything stays as it was. Fix it, push, and bring that in.
 
-Only code goes up. So what you wrote, published or set on your computer isn’t here: not the workshop, and not the new menu. **This is where the real words go.** Open **Pages** here and write them. For a new page or a new collection, the button to publish it is off until the code is live, which is the next step. **Forms** and **Subscribers** are in this menu after that too.
+Only code goes up. So what you wrote, published or set in the admin on your computer isn’t here, such as the workshop. **This is where the real words go.** Open **Pages** here and write them. You can write a new page now, and it goes live together with its code in the next step. After that, **Forms** and **Subscribers** are in this menu too.
 
 ## 12. Publish it, and undo it
 
-Open **Publish**. It lists the code, and every page that visitors don’t have yet. Everything is ticked, so untick a page that isn’t ready, such as **About** while it still has the starter’s words. Then press **Put the website live**. Later on, that button says how many changes it publishes.
+Open **Publish**. It lists the code, and every page that visitors don’t have yet. Everything is ticked, and a page that nobody has written yet goes live with the starter’s words. So write it first, or untick it. Then press **Put the website live**. Later on, that button says how many changes it publishes.
 
 You should see **It’s live**, and a link to your website.
 
@@ -310,7 +329,7 @@ You should see **It’s live**, and a link to your website.
 
 Now change some words on a page and publish that too. To take it back, press **Undo all of it**, then **Undo it**. Visitors get what they had before, code and words together, and your drafts stay.
 
-**The very first time is different.** There’s no older code to go back to, so undoing that leaves a website where no page is there. Publish again to bring it back.
+**The very first time is different.** There’s no older code to go back to, so after undoing that, every address says that there’s no page. Publish again to bring them back.
 
 ## 13. Work with an agent
 
@@ -322,7 +341,7 @@ Let it use the admin on your computer too, so it can try what it makes. With `np
 claude mcp add --transport http wiblet-local http://localhost:4700/mcp && claude mcp login wiblet-local
 ```
 
-Your browser asks what it may do. Start a new session with the agent after that, and ask for something, such as “Add a page about our team, with a list of people”.
+Your browser asks what it may do. Editing and publishing is fine here, because nothing in this admin reaches the server. Start a new session with the agent after that, and ask for something, such as “Add a page about our team, with a list of people”.
 
 An agent can use the admin on the server as well, as far as you let it. [Connecting an agent](connecting-an-agent.md) says how, and has the command for Codex.
 
