@@ -8,7 +8,7 @@ A website builder on management rails. You build the website in React. People an
 npm create wiblet
 ```
 
-You need Node 24 or newer. That makes a website in a folder of its own, with a page, a blog, a form and a plugin to build from, and an admin that runs on your computer. [Getting started](docs/getting-started.md) goes from there to a live website.
+You need Node 24 or newer. That makes a website in a folder of its own, with a page, a blog, a form and a plugin to build from, and an admin that runs on your computer. [Getting started](https://wibletworks.com/guides/getting-started) goes from there to a live website, and [wibletworks.com](https://wibletworks.com) has the other guides.
 
 ## What works
 
@@ -24,7 +24,7 @@ You need Node 24 or newer. That makes a website in a folder of its own, with a p
 - **One Wiblet runs one website.** A second website needs a second Wiblet.
 - **Media is pictures only:** no video, PDF, SVG or photos straight from an iPhone yet. Forms take no files.
 - **Plugins aren’t kept apart from the website.** One can reach whatever the website’s own code can, so only add those that you trust.
-- **Little of it has been used for real.** It runs a small website on one server. It’s been tried in Chrome on a computer, and not in Safari, Firefox, on a phone or on Windows. Email, PostHog and Google Search Console have only met stand-ins for those services.
+- **Little of it has been used for real.** It runs two small websites, Wiblet’s own docs among them. It’s been tried in Chrome on a computer, and not in Safari, Firefox, on a phone or on Windows. Email, the captcha, PostHog and Google Search Console have only met stand-ins for those services.
 - **Something wrong?** [Open an issue](https://github.com/wibletworks/wiblet/issues). If it’s about security, [report it in private](SECURITY.md).
 
 ## The admin on a server
@@ -64,10 +64,10 @@ This makes them as files in `release`, all with the version you give, and says h
 
 ```sh
 node --test test/create.test.ts
-npm run release -- 0.1.0
+npm run release -- 0.1.1
 ```
 
-A website’s `package.json` has `"wiblet": "npm:@wibletworks/wiblet@^0.1.0"`, so its code says `import { definePage } from 'wiblet'`, and `npx wiblet` works. npm doesn’t take `wiblet` itself as a name, because it’s too close to another package’s.
+A website’s `package.json` has `"wiblet": "npm:@wibletworks/wiblet@^0.1.1"`, so its code says `import { definePage } from 'wiblet'`, and `npx wiblet` works. npm doesn’t take `wiblet` itself as a name, because it’s too close to another package’s.
 
 A version is for good. npm never takes the same number twice, so a fix is always a new one, for all three.
 
@@ -76,10 +76,12 @@ A version is for good. npm never takes the same number twice, so a fix is always
 `wibletworks/wiblet-starter` has the same files, for anyone who would rather start from a repository. They’re made from `packages/wiblet/template` here, so never change them there. After publishing a version, fill a clone of it again, look at what changed, and commit and push that:
 
 ```sh
-npm run starter -- ../wiblet-starter 0.1.0
+npm run starter -- ../wiblet-starter 0.1.1
 ```
 
 ## Guides
+
+They’re easier to read at [wibletworks.com](https://wibletworks.com), which is made with Wiblet. These are the files:
 
 - [Getting started](docs/getting-started.md)
 - [Using the admin](docs/using-the-admin.md)

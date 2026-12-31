@@ -4,6 +4,7 @@
   "private": true,
   "description": "Starts a website on Wiblet: pages in React, with an admin for everyone else",
   "license": "MIT",
+  "homepage": "https://wibletworks.com",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/wibletworks/wiblet.git",

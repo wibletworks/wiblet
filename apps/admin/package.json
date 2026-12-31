@@ -10,6 +10,7 @@
     "mcp"
   ],
   "license": "AGPL-3.0-only",
+  "homepage": "https://wibletworks.com",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/wibletworks/wiblet.git",
