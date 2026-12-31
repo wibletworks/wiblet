@@ -102,11 +102,12 @@ function Starts({ start, busy }: { start: (title: string, blocks: Saved[]) => vo
     return () => { here = false }
   }, [])
   if (failure) return <Notice tone="stop" title="The website isn’t answering"><p>{failure.message} You can still start with an empty one.</p></Notice>
-  // A start leaves out the parts whose plugin isn't there.
-  return <ul className="tiles">{STARTS.map(({ title, about, parts }) => {
+  // A start leaves out the parts whose plugin isn't there. Without visits there's little to the first one, so it says what it takes.
+  const visits = !all || all.some(({ data }) => data.startsWith('posthog/'))
+  return <ul className="tiles">{STARTS.slice(visits ? 0 : 1).map(({ title, about, parts }) => {
     const there = parts.filter((part) => all?.some(({ data, show }) => data === part.data && show.includes(part.show)))
     return <li key={title}><button type="button" disabled={busy || !all} onClick={() => start(title, there)}><Small blocks={all && there.map((part) => ({ ...part, title: all.find(({ data }) => data === part.data)!.title, ...says[part.data!] }))} /><strong>{title}</strong></button><span className="when">{about}</span></li>
-  })}</ul>
+  })}{!visits && <li><a href="/settings/plugins/add/posthog"><span className="small-board" data-takes><span className="none"><Icon name="plugin" /> See who visits, what they open and where they come from</span></span><strong>{STARTS[0]!.title}</strong></a><span className="when">It takes the PostHog plugin. See how to add it.</span></li>}</ul>
 }
 
 export function Dashboards({ go }: { go: (path: string) => void }) {

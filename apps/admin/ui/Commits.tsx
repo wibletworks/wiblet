@@ -66,7 +66,8 @@ export function Commits({ now, more, go, act, busy, failure }: { now: Deploys; m
   const at = (one: Row) => now.commits.find(({ commit }) => commit === one.commit)!
   const columns: Column<Row>[] = [
     { key: 'title', label: latest ? 'Earlier commits' : 'Commits that Wiblet knows', show: (one) => <div className="names"><div><a href={commitPath(one)} tabIndex={-1}>{words(one)}</a><small>{one.commit.slice(0, 7)}, {one.author}, {ago(one.committedAt)}</small></div></div> },
-    { key: 'where', label: 'Where it is', show: (one) => where(at(one), now) },
+    // Most of the time, the newest one is everywhere.
+    ...(rows.some((one) => where(at(one), now)) ? [{ key: 'where', label: 'Where it is', show: (one: Row) => where(at(one), now) }] : []),
     { key: 'commit', label: 'Commit', leaves: 'early', show: (one) => <Sha of={one.commit} /> },
     { key: 'at', label: 'Who and when', leaves: 'phone', show: (one) => <Who name={one.author} at={one.committedAt} /> },
   ]

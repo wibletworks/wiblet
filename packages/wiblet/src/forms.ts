@@ -279,7 +279,7 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
       steps: [
         { title: 'It’s on the website', done: !!there, text: there ? `On ${inAll(on)}` : 'No page shows it yet. A page’s code puts it there.', ...(there && { out: { label: 'See it', href: there } }) },
         { title: 'Try it yourself', text: 'Your answer lands here. Delete it afterwards.', ...(there && { out: { label: 'Send a test', href: there } }) },
-        { title: 'Hear about each answer', done: to.length > 0, text: !context.use(sendsEmail) ? 'That takes a plugin that sends email. Until then they wait here.' : to.length ? `${to.length === 1 ? 'One address gets' : `${to.length} addresses get`} an email.` : 'Your reply goes to whoever wrote.', ...(context.use(sendsEmail) && { link: { label: to.length ? 'See who' : 'Choose who', to: 'emails', open: { form: form.id } } }) },
+        { title: 'Hear about each answer', done: to.length > 0 && !!context.use(sendsEmail), text: !context.use(sendsEmail) ? 'That takes a plugin that sends email. Until then they wait here.' : to.length ? `${to.length === 1 ? 'One address gets' : `${to.length} addresses get`} an email.` : 'Your reply goes to whoever wrote.', ...(context.use(sendsEmail) && { link: { label: to.length ? 'See who' : 'Choose who', to: 'emails', open: { form: form.id } } }) },
       ],
       ...(on[0] && { page: { page: on[0].id, label: 'What visitors see', at: `form-${form.id}` } }),
     }
@@ -298,7 +298,7 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
       const [on, { to }] = [shownOn(context, form), await hearing(context, form)]
       const week = one.days.slice(-7).reduce((sum, day) => sum + day, 0)
       return {
-        title: form.title, to: 'answers', open: { form: form.id }, note: `${one.last30Days.toLocaleString('en')} in 30 days, ${week.toLocaleString('en')} this week`, at: one.last ?? '', ...(!to.length && { views: [QUIET] }),
+        title: form.title, to: 'answers', open: { form: form.id }, note: `${one.last30Days.toLocaleString('en')} in 30 days, ${week.toLocaleString('en')} this week`, at: one.last ?? '',
         cells: [
           { text: on.length ? on.length === 1 ? on[0]!.title : `${on.length} pages` : 'No page', by: on.length, ...(!on.length && { quiet: true as const }) },
           { days: one.days }, { text: one.last30Days.toLocaleString('en'), by: one.last30Days }, { text: week.toLocaleString('en'), by: week },
@@ -311,14 +311,13 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
       listHead('forms'),
       ...await troubles(context),
       {
-        kind: 'list', one: 'form', many: 'forms', empty: 'No forms', views: [QUIET],
+        kind: 'list', one: 'form', many: 'forms', empty: 'No forms',
         columns: [{ label: 'Form' }, { label: 'On', leaves: 'early' }, { label: 'Last 30 days', leaves: 'phone' }, { label: 'In 30 days', leaves: 'phone' }, { label: 'This week', leaves: 'phone' }, { label: 'Who gets an email', leaves: 'early' }, { label: 'Last answer', leaves: 'phone' }],
         rows: rows.sort((a, b) => b.at.localeCompare(a.at)).map(({ at: _, ...row }) => row),
       },
     ]
   }
 
-  const QUIET = 'Nobody gets an email'
   /** The top of what's about every form. */
   const listHead = (now: 'forms' | 'newest'): Block => ({ kind: 'head', title: 'Forms', tabs: [{ label: 'Forms', to: 'menu', note: String(Object.keys(all).length), current: now === 'forms' }, { label: 'Newest answers', to: 'newest', current: now === 'newest' }] })
   /** What came in last, whichever form it's from. */
@@ -454,7 +453,7 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
   return definePlugin({
     name: 'forms',
     title: 'Forms',
-    about: 'Forms on any page, and an inbox for what people send',
+    about: 'Forms, and their answers',
     uses: [sendsEmail],
     tables: TABLES,
     screens: { menu, start: (context) => (context.mode === 'live' ? troubles(context) : []), page: besidePage },

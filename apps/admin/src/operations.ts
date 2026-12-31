@@ -431,9 +431,9 @@ export const everything = async (context: Context) => allOf(context, (await know
 export function allOf(context: Context, site: SiteDescription): SeoItem[] {
   const items: Item[] = [...site.pages, ...entryItems(context.store, site)]
   return items.map((item) => {
-    const { summary: { id, title, state, publishedAt }, draft, liveContent } = describe(context, item)
+    const { summary: { id, title, state, publishedAt, changed }, draft, liveContent } = describe(context, item)
     const path = livePath(context.store, item)
-    return { publishedAt, id, title, path, state, collection: item.collection?.id, draft, rich: richIn(item.fields, draft), onlySeo: !!liveContent && Object.keys(draft).every((name) => isSeo(name) || sameContent(draft[name], liveContent[name])), ...(liveContent && { liveWords: { title: !!liveContent.seo_title, description: !!liveContent.seo_description } }) }
+    return { changed, publishedAt, id, title, path, state, collection: item.collection?.id, draft, rich: richIn(item.fields, draft), onlySeo: !!liveContent && Object.keys(draft).every((name) => isSeo(name) || sameContent(draft[name], liveContent[name])), ...(liveContent && { liveWords: { title: !!liveContent.seo_title, description: !!liveContent.seo_description } }) }
   })
 }
 
@@ -1221,7 +1221,7 @@ export const operations = {
   }),
   list_changes: operation({
     title: 'See who changed what',
-    description: 'Lists what changed lately, newest first: what went live, the drafts that wait, and dashboards. by keeps it to one person or agent. An agent’s changes are under its own name and whose it is, as in “Claude for Sam Lee”. waits marks what visitors don’t have yet. latest has the last change of everyone who ever made one.',
+    description: 'Lists what changed lately, newest first: what went live, pages and code, the commits that someone brought into Wiblet, the drafts that wait, and dashboards. by keeps it to one person or agent. An agent’s changes are under its own name and whose it is, as in “Claude for Sam Lee”. waits marks what visitors don’t have yet. latest has the last change of everyone who ever made one.',
     input: { by: z.string().optional().describe('A name, just as it’s in by'), most: z.number().int().min(1).max(200).optional().describe('How many to list. Left out, it’s 50') },
     reads: true,
     run: (context, input) => listChanges(context, input.by, input.most ?? 50),

@@ -61,7 +61,8 @@ export interface CommitRow extends Commit {
   elsewhere?: true
 }
 /** A commit that someone brought into Wiblet, or asked to. Pushing changes nothing here by itself. */
-export interface BroughtIn { commit: string; by: string; at: string }
+export interface BroughtIn { commit: string; by: string; at: string; /** Only in the list of all of them. */ message?: string }
+export const allBroughtIn = (store: Pick<Store, 'kept'>) => store.kept<BroughtIn[]>('all_brought_in') ?? []
 export interface Deploys { /** The branch's commits, newest first. */ commits: CommitRow[]; /** There are more than these. */ moreCommits?: true; /** How many commits are newer than the one in Wiblet. */ newCommits: number; /** Who brought in the one that's in Wiblet. */ broughtIn?: BroughtIn; /** The commit that's on its way in. */ bringingIn?: string; /** Why the last one that someone asked for isn't in Wiblet. */ notBroughtIn?: string; /** Which commit that was. */ notBroughtInCommit?: string; repository?: Repository; /** The repository that was asked for, while Wiblet waits to be let in. It carries on by itself once its key is there. */ asked?: Asked; /** For a private repository: what lets Wiblet read it. */ key?: string; /** Why the repository can't be read. */ trouble?: string; test?: Place & { /** Lets a browser in, for five minutes. */ link: string }; live: Place; builds: Build[] }
 
 /** Code that's in Wiblet and not live. */
@@ -286,7 +287,7 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
     history.forget()
     knows = undefined
     commits = []
-    for (const name of ['wanted', 'brought_in']) store.keep(name, undefined)
+    for (const name of ['wanted', 'brought_in', 'all_brought_in']) store.keep(name, undefined)
     getting.clear()
     await clear()
   }
@@ -460,6 +461,8 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
     setBuild(had.id, { problems: now.length ? now : undefined })
     changed()
   }
+  /** The last one, and a list of the newest hundred for who changed what. */
+  const cameIn = (one: BroughtIn) => { store.keep('brought_in', one); store.keep('all_brought_in', [{ ...one, message: builds().find(({ commit }) => commit === one.commit)?.message ?? '' }, ...allBroughtIn(store)].slice(0, 100)) }
   /** Brings in the commit that someone asked for. The admin may have been stopped in between. */
   async function bringWanted(from: Repository, newest?: string) {
     const wanted = store.kept<BroughtIn>('wanted')
@@ -469,7 +472,7 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
     if (!there()) await putThere(from, commit).catch((error: unknown) => { if (!(error instanceof Problem)) throw error; bringTrouble = { commit, said: error.message } })
     if (stopped) return
     // If that didn't work, the one that was there stays.
-    if (there()) store.keep('brought_in', { ...wanted, commit })
+    if (there()) cameIn({ ...wanted, commit })
     store.keep('wanted', undefined)
     changed()
   }
@@ -506,7 +509,7 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
           // A backup of the admin leaves out the builds, so there may be none to run any more.
           const lost = !!now && !existsSync(packed(now)) && !!testing && !(await testing.builds()).now
           const newest = commits[0]?.commit ?? found.commit
-          if (rebuild) { await build(from, found.commit); if (onDraft() !== now) store.keep('brought_in', { ...rebuild, at: new Date().toISOString(), commit: found.commit } satisfies BroughtIn) }
+          if (rebuild) { await build(from, found.commit); if (onDraft() !== now) cameIn({ ...rebuild, at: new Date().toISOString(), commit: found.commit }) }
           else if (lost) await build(from, builds().find((one) => one.id === now)?.commit ?? newest)
           // Only the first one comes in by itself. After that, Wiblet stays as it is until someone asks for another.
           else if (!now && !store.kept('wanted') && builds()[0]?.commit !== newest) await putThere(from, newest)

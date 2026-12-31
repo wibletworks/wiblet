@@ -275,8 +275,9 @@ function Asking({ block, use, busy }: { block: Block & { kind: 'form' }; use: Pi
     event.preventDefault()
     if (await use(block.tool, { ...Object.fromEntries(block.fields.map(({ name }) => [name, (form.current!.elements.namedItem(name) as HTMLInputElement).value])), ...block.input })) { form.current?.reset(); setDone(true) }
   }
+  // One that already says something may be long, so its button goes under it.
   return (
-    <form className="new" data-one={block.fields.length === 1 || undefined} ref={form} onSubmit={(event) => void send(event)}>
+    <form className="new" data-one={block.fields.length === 1 ? block.fields[0]!.value ? 'long' : '' : undefined} ref={form} onSubmit={(event) => void send(event)}>
       {block.fields.map(({ name, label, help, value }) => <div key={name} className="field"><label htmlFor={`plugin-${name}`}>{label}</label>{help && <p className="help" id={`plugin-${name}-help`}>{help}</p>}<input key={value} id={`plugin-${name}`} name={name} defaultValue={value} required aria-describedby={help && `plugin-${name}-help`} /></div>)}
       <div className="actions"><button type="submit" className="button main" disabled={busy}>{block.label}</button>{done && <span role="status">Done</span>}</div>
     </form>

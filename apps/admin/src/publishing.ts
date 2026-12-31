@@ -58,7 +58,7 @@ export interface Publishing {
 }
 
 const KEPT = 20
-const records = (store: Store) => store.kept<Publishing[]>('publishes') ?? []
+export const records = (store: Store) => store.kept<Publishing[]>('publishes') ?? []
 
 /** A value in a few words. */
 export function inWords(field: Field, value: unknown, titleOf: (id: string) => string): string {

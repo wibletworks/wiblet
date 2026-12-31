@@ -22,6 +22,7 @@ test('what each person and agent changed is there under their name, newest first
   // Sam doesn't hear about a dashboard that only Kim sees, not even that it's there.
   const seen = await asSam('list_changes')
   assert.deepEqual(said(seen), [['Sam Lee', 'edited', 'Home', 'page', true], ['Kim Park', 'published', 'Home', 'page', false]])
+  assert.deepEqual(seen.changes[0].fields, ['Heading'])
   assert.deepEqual(seen.latest.map((one: any) => [one.by, one.did]), [['Sam Lee', 'edited'], ['Kim Park', 'published']])
   assert.deepEqual(said(await asSam('list_changes', { by: 'Kim Park' })), [['Kim Park', 'published', 'Home', 'page', false]])
   assert.equal((await asSam('list_changes', { most: 1 })).changes.length, 1)

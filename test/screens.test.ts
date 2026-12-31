@@ -1131,7 +1131,7 @@ test('someone makes a token for a script, and removes it', async (t) => {
   await screen.follow('Agent')
   await screen.press('Remove')
   await screen.press('Remove Agent')
-  await screen.sees('Work on the website by asking')
+  await screen.sees('An agent such as Claude Code can do what you do here')
   await screen.sees(`claude mcp add --transport http wiblet-local ${it.admin.url}/mcp`)
   await screen.press('A script')
   await screen.press('Make a token')

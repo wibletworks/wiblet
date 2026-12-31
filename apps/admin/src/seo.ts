@@ -11,7 +11,7 @@ import type { Store } from './store.ts'
 import type { Website } from './website.ts'
 
 /** A page or entry, as the admin has it. */
-export interface SeoItem { publishedAt?: string | undefined; id: string; title: string; path: string; state: PageState; collection?: string | undefined; draft: Content; /** Its rich text, by field. */ rich?: Record<string, string>; /** Whether only what search engines get differs from what's live. */ onlySeo: boolean; /** What someone wrote for search engines, that's live. */ liveWords?: { title: boolean; description: boolean } }
+export interface SeoItem { /** The labels of the fields that aren't as they are live. */ changed?: string[] | undefined; publishedAt?: string | undefined; id: string; title: string; path: string; state: PageState; collection?: string | undefined; draft: Content; /** Its rich text, by field. */ rich?: Record<string, string>; /** Whether only what search engines get differs from what's live. */ onlySeo: boolean; /** What someone wrote for search engines, that's live. */ liveWords?: { title: boolean; description: boolean } }
 
 /** What the live page says. */
 export interface Reading extends Head { id: string; status: number; headings: number; /** Pictures with no description at all. An empty one is fine, for a picture that adds nothing. */ undescribed: string[]; /** Every address on this website that it links to. */ links: string[]; /** The ones in the page's own part, and not in what every page has around it. */ own: string[]; /** How many words its own part says. It's missing from a check by an older Wiblet. */ words?: number; text: string }

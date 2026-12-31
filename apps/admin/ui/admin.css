@@ -452,6 +452,7 @@ td .plain { text-align: left; }
 .plugin .new { max-width: 520px; }
 .new[data-one] { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; padding: 0; border: 0; background: none; }
 .new[data-one] .field { flex: 1 1 240px; margin: 0; }
+.new[data-one=long] .field { flex-basis: 100%; }
 .of-page { gap: 14px; padding-top: 24px; border-top: 1px solid var(--line); }
 .of-page h2 { font-size: 14.5px; font-weight: 600; }
 .numbers { display: flex; flex-wrap: wrap; align-items: baseline; gap: 14px 40px; margin: 0; }
@@ -566,7 +567,7 @@ td .plain { text-align: left; }
 .pick:hover { background: color-mix(in srgb, var(--ink) 3%, transparent); }
 .pick[aria-pressed=true] { border: 2px solid var(--action); }
 
-.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 26px 22px; max-width: 1240px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); gap: 26px 22px; max-width: 1240px; }
 .tiles li { display: grid; align-content: start; gap: 2px; }
 .tiles li > :is(a, button) { display: grid; gap: 9px; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
 .tiles li > :is(a, button):hover .small-board { border-color: var(--edge); }
@@ -580,6 +581,12 @@ td .plain { text-align: left; }
 .small-board .figures { gap: 20px 64px; }
 .small-board .figures strong { font-size: 60px; }
 .small-board :is(td, th, .when) { font-size: 18px; }
+/* What doesn't fit is cut, so two tables side by side never run over each other. */
+.small-board .dashboard section { overflow: hidden; }
+.small-board table { width: 100%; table-layout: fixed; }
+.small-board :is(td, th, h2, dt) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.small-board[data-takes] { border-style: dashed; border-color: var(--edge); }
+.small-board[data-takes] .none { align-content: center; justify-items: center; gap: 8px; padding: 0 48px; text-align: center; }
 .to-start { display: grid; gap: 26px; max-width: 1240px; }
 .to-start h2 { margin: 0 0 8px; font: 900 24px/1.15 var(--title); letter-spacing: -0.02em; }
 .to-start > div > .button { margin-top: 12px; }
@@ -633,7 +640,8 @@ td .plain { text-align: left; }
 
 /* The one table. It fills the screen, and only its rows scroll. */
 .list-screen { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
-.list-screen > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; min-height: 50px; padding: 14px 20px 4px; }
+.list-screen > header { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; min-height: 50px; padding: 14px 20px 4px; }
+.list-screen > header:has(+ .rows, + .over-table:empty + .rows) { padding-bottom: 12px; }
 .list-screen > :is(.notice, .new, .plugin) { margin: 10px 20px 6px; }
 .views { flex: none; display: flex; gap: 2px; padding: 4px 11px 0; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
 .views :is(a, button) { flex: none; display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 9px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--soft); text-decoration: none; }
@@ -666,8 +674,9 @@ kbd { display: inline-block; min-width: 18px; padding: 0 5px; border: 1px solid 
 .rows th button { display: inline-flex; align-items: center; gap: 4px; min-height: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; }
 .rows th button:hover { color: var(--ink); }
 .rows th .icon { width: 11px; height: 11px; }
-.rows td { height: 42px; vertical-align: middle; padding: 0 10px; border-top: 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.rows td { height: 42px; vertical-align: middle; padding: 7px 10px; border-top: 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .rows .tick { width: 25px; padding: 0 0 0 20px; }
+.rows .tick:empty { width: 10px; padding: 0; }
 .rows :is(th, td):last-child { padding-right: 20px; }
 .rows [data-opens] { cursor: pointer; }
 .rows [data-opens]:hover td { background: color-mix(in srgb, var(--ink) 3%, var(--sheet)); }
@@ -679,8 +688,11 @@ kbd { display: inline-block; min-width: 18px; padding: 0 5px; border: 1px solid 
 .names .state { gap: 0; font-size: 0; }
 .names small .state { gap: 7px; font-size: 13px; }
 .names > div { min-width: 0; }
+.names > div > span { display: flex; align-items: baseline; gap: 7px; }
+/* The name takes the room that the rest leaves, and is only cut when there's none. */
+.rows td:has(> .names) { width: 44%; min-width: 220px; max-width: 0; }
 .names .button { margin-left: 12px; }
-.names :is(a, strong) { display: block; max-width: 340px; overflow: hidden; color: inherit; font-weight: 600; text-decoration: none; text-overflow: ellipsis; }
+.names :is(a, strong) { display: block; max-width: 100%; overflow: hidden; color: inherit; font-weight: 600; text-decoration: none; text-overflow: ellipsis; }
 .names a:hover { text-decoration: underline; }
 .names small { display: none; color: var(--soft); font-size: 13px; }
 .waits { color: var(--wait); }
@@ -774,6 +786,7 @@ tr:is(:hover, :focus-within, [data-ticked]) .to-edit .button { opacity: 1; }
 .crumb .neighbours { flex: none; display: flex; align-items: center; gap: 2px; margin-left: auto; }
 .button.small { min-height: 28px; padding: 0 6px; }
 .details > header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 6px 20px 8px; }
+.details > header:first-child { min-height: 50px; padding-top: 14px; }
 .details > header .actions { margin: 0 0 0 auto; }
 .details > :is(.notice, .undo) { margin: 4px 20px 10px; }
 .views .many[data-bad] { color: var(--wait); }
@@ -807,7 +820,7 @@ tr:is(:hover, :focus-within, [data-ticked]) .to-edit .button { opacity: 1; }
 
 /* What search engines see. */
 .beside-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
-.inside-tab { display: grid; align-content: start; gap: 16px; padding: 20px 20px 56px; }
+.inside-tab { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 16px; padding: 20px 20px 56px; }
 .two { display: grid; grid-template-columns: minmax(0, 1fr) 300px; align-items: start; gap: 44px; max-width: 1240px; }
 .two h2 { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 26px 0 6px; font-size: 15px; font-weight: 600; }
 .two h2:first-child { margin-top: 0; }
@@ -879,7 +892,7 @@ tr:is(:hover, :focus-within, [data-ticked]) .to-edit .button { opacity: 1; }
 /* Adding something, over the list it goes in. */
 .over { position: fixed; inset: 0; z-index: 6; display: flex; justify-content: flex-end; background: #0005; }
 .over > section { display: flex; flex-direction: column; width: 400px; max-width: 100%; height: 100%; background: var(--sheet); box-shadow: -8px 0 32px #0003; animation: in .18s cubic-bezier(.2, .7, .2, 1); }
-@keyframes in { from { transform: translateX(40px); opacity: 0; } }
+@keyframes in { from { transform: translateX(24px); } }
 .over header { display: flex; align-items: center; justify-content: space-between; padding: 14px 12px 10px 20px; border-bottom: 1px solid var(--line); }
 .over h2 { margin: 0; font-size: 16px; font-weight: 600; }
 .over form { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -932,6 +945,7 @@ ul.facts > li { display: flex; flex-wrap: wrap; align-items: center; justify-con
 .hook h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .hook h2:not(:first-child) { margin-top: 26px; }
 .large, .hook h2.large, .inside-tab h2.large { margin: 0; font: 900 24px/1.15 var(--title); letter-spacing: -0.02em; }
+.inside-tab h2.under-title { font-size: 20px; }
 .hook .choice button { white-space: nowrap; }
 .big-steps { display: grid; gap: 22px; counter-reset: step; }
 .hook section > .big-steps { margin-top: 24px; }
@@ -1033,9 +1047,11 @@ ul.facts > li { display: flex; flex-wrap: wrap; align-items: center; justify-con
   .places { display: grid; }
   .uris dl > div { grid-template-columns: minmax(0, 1fr); justify-items: start; }
   [data-leaves=phone], .find kbd, .keys, .last-one { display: none; }
-  .rows td { height: 58px; white-space: normal; }
+  .rows td { height: 58px; padding-block: 10px; white-space: normal; }
+  .rows td:has(> .names) { width: auto; max-width: none; }
   .names { --in: 14px; }
   .names small { display: block; }
+  .names > div > :is(a, strong) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   .find, .views :is(a, button) { min-height: 44px; }
   .find { flex-basis: 200px; }
   .over > section { width: 100%; }
