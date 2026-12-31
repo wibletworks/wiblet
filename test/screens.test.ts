@@ -828,7 +828,7 @@ test('every page is in one list, and one with its words in the code opens with i
   await screen.sees('Words in the code')
   const { pages } = (await it.call('list_pages')).body
   assert.deepEqual([...screen.document.querySelectorAll('.names a')].map((one) => one.textContent), pages.map((one: { title: string }) => one.title))
-  assert.equal(pages.length, 16)
+  assert.equal(pages.length, 17)
   ;(await screen.until('a guide', () => screen.document.querySelector<HTMLAnchorElement>('a[href="/pages/using-the-admin/edit"]'))).click()
   await screen.sees('The words on this page are in the website’s code, in docs/using-the-admin.md.')
   await screen.until('its name', () => screen.document.querySelector<HTMLInputElement>('[data-field=page_title] input')?.value === 'Using the admin')
