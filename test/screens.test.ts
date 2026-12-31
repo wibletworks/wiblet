@@ -1469,6 +1469,7 @@ test('an owner connects a repository, puts the whole website live, and goes back
   const { cookie } = await it.call('join', { token: it.admin.firstLink!.split('#')[1], name: 'Jo Park', email: 'jo@example.com', password: 'correct horse battery' })
   const page = await openScreens(t, it.admin.url, '/', [cookie])
   await page.sees('Your pages appear here when Wiblet has read the code')
+  assert.equal(page.document.querySelector('aside :is(.brand, .end a)[target]'), null, 'there’s no website to open yet')
   await page.follow('Connect the repository')
   await page.type('Repository', repo.folder)
   await page.press('Connect')
@@ -1495,6 +1496,8 @@ test('an owner connects a repository, puts the whole website live, and goes back
   await page.sees('Nothing else is waiting')
   await page.follow('Went live before')
   await page.sees('The code and Home')
+  // The website opens from the top of the menu, and the draft one from the bottom. Each one gets a tab of its own.
+  assert.deepEqual([...page.document.querySelectorAll('aside .brand, aside .end a')].map((one) => [one.getAttribute('href'), one.getAttribute('target')]), [[live.url, '_blank'], ['/open-draft', '_blank'], ['/settings', null]])
   assert.equal([...page.document.querySelectorAll('.open-rows li')].length, 2)
 })
 

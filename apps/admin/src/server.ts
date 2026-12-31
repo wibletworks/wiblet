@@ -300,6 +300,8 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
     }
 
     if (path === '/signed-in' && request.method === 'GET') return back(request, response)
+    // The link that lets a browser into the draft website only works for a few minutes, so it's made when someone presses it.
+    if (path === '/open-draft' && request.method === 'GET') return void response.writeHead(303, { location: await who(request) && deploys?.draftLink() || '/publish', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' }).end()
     if (picture && request.method === 'GET') return await who(request) ? showPicture(request, response, picture) : response.writeHead(401).end()
 
     if (path.startsWith(DRAFT_FILES) && request.method === 'GET') {

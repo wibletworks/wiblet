@@ -80,7 +80,7 @@ Press one to open it in place, with what each field said and says now. From ther
 
 - **See before and after** puts the page that visitors have beside the one they’d get, with a line around what’s different. The arrows and **Next change** go through all of them, and the box at the bottom says whether this one goes live.
 - **Edit** opens the page.
-- **Discard these changes** puts the draft back to what’s live. **Undo** gives them back until you publish or leave the screen.
+- **Discard these changes** puts the draft back to what’s live. **Undo** gives them back until you publish or load the admin again.
 
 What goes in:
 
@@ -101,7 +101,7 @@ Press one to see the files it changed, the pages whose own file is among them, h
 
 ### What went live before
 
-**Went live before** lists the last times something was published, with the pages, the code, who did it and when. The newest can be undone there too. To have an older version of one page back, open it and look under **History**.
+**Went live before** lists the last times something was published, with the pages, the code, who did it and when. The last one that was published from **Publish** can be undone there too. To have an older version of one page back, open it and look under **History**.
 
 ## Search and sharing
 

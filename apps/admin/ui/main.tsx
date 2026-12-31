@@ -20,7 +20,7 @@ import { Secrets } from './Secrets.tsx'
 import { Join, SignIn } from './SignIn.tsx'
 
 /** Where screens were before. */
-const MOVED: Record<string, string> = { '/deploy': '/publish/commits', '/secrets': '/settings/secrets', '/people': '/settings/people', '/agents': '/settings/agents' }
+const MOVED: Record<string, string> = { '/pages': '/', '/deploy': '/publish/commits', '/secrets': '/settings/secrets', '/people': '/settings/people', '/agents': '/settings/agents' }
 
 /** Follows links inside the admin without loading it again. */
 function usePath() {

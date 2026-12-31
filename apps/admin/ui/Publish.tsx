@@ -13,8 +13,12 @@ import { ago, Art, count, exactly, Fact, Icon, Notice, Opens, OutOfDate, useLook
 type Waiting = Answer<'waiting_changes'>
 type Site = Answer<'list_pages'> | undefined
 const CODE = 'code'
+/** A draft that someone just put back to what's live, so that they can have it again. */
+interface Tossed { id: string; title: string; revision: number; content: Record<string, unknown> }
 /** What someone ticked or unticked, and what they'd ticked in a list before they came here. It's here so that it's the same after they've been in the editor. */
-let ticks: { chosen: Record<string, boolean>; only: string[] | undefined } = { chosen: {}, only: undefined }
+let ticks: { chosen: Record<string, boolean>; only: string[] | undefined; tossed: Tossed[] } = { chosen: {}, only: undefined, tossed: [] }
+/** Moves the keyboard to something that takes the place of what was pressed. */
+const grab = (one: HTMLElement | null) => one?.focus()
 const list = (all: string[]) => (all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`)
 
 export function Publish({ path, onServer, waits, go, site }: { path: string; onServer: boolean; /** How many changes. */ waits: number | undefined; go: (path: string) => void; site: Site }) {
@@ -38,10 +42,10 @@ export function Publish({ path, onServer, waits, go, site }: { path: string; onS
     <div className="list-screen">
       <header><h1>Publish</h1>{now?.test?.now && <a className="button" href={now.test.link} target="_blank" rel="noreferrer">Open the draft website <Icon name="external" /></a>}</header>
       <nav className="views" aria-label="Publish">{tab('/publish', 'Waiting', waits)}{onServer && tab('/publish/commits', 'Commits', now?.newCommits ? `${now.newCommits} new` : undefined)}{tab('/publish/before', 'Went live before')}</nav>
-      {path === '/publish/before' ? <Before go={go} />
+      {path === '/publish/before' ? <Before go={go} onServer={onServer} />
         : path === '/publish/commits' && onServer ? !now ? broken || <Loading /> : <>
           <OutOfDate off={off} />
-          {isSetUp ? <Commits now={now} go={go} more={() => setMost(most + 60)} /> : <div className="rows"><div className="empty"><Art name="compositor" /><strong>{now.repository ? 'Wiblet is setting up the website' : 'There’s no repository yet'}</strong><p>{now.repository ? 'Its commits show up here once that’s done.' : 'Connect the website’s repository, and its commits show up here.'}</p><a className="button main" href="/settings/repository">{now.repository ? 'See how it’s going' : 'Connect the repository'}</a></div></div>}
+          {isSetUp ? <Commits now={now} go={go} more={() => setMost(Math.min(300, most + 60))} /> : <div className="rows"><div className="empty"><Art name="compositor" /><strong>{now.repository ? 'Wiblet is setting up the website' : 'There’s no repository yet'}</strong><p>{now.repository ? 'Its commits show up here once that’s done.' : 'Connect the website’s repository, and its commits show up here.'}</p><a className="button main" href="/settings/repository">{now.repository ? 'See how it’s going' : 'Connect the repository'}</a></div></div>}
         </> : <div className="inside-tab publish"><WaitingChanges deploys={now} onServer={onServer} seeing={undefined} go={go} site={site} /></div>}
     </div>
   )
@@ -61,14 +65,21 @@ function WaitingChanges({ deploys, onServer, seeing, go, site }: { deploys: Depl
   const [chosen, choose] = useState(ticks.chosen)
   /** Without it, everything starts with a tick. */
   const [only, setOnly] = useState(() => new URLSearchParams(location.search).get('only')?.split(',').map(decodeURIComponent) ?? ticks.only)
-  ticks = { chosen, only }
-  const everything = () => { if (location.pathname === '/publish') history.replaceState(null, '', '/publish'); setOnly(undefined); choose({}) }
+  const [tossed, setTossed] = useState(ticks.tossed)
+  ticks = { chosen, only, tossed }
+  const everything = () => { if (location.pathname === '/publish') history.replaceState(null, '', '/publish'); setOnly(undefined); choose({}); setTossed([]) }
+  /** Whether the code goes along in what's being published now. */
+  const [sending, send] = useState(false)
   const [open, setOpen] = useState<Set<string>>(new Set())
-  /** What someone just put back to what's live, so that they can have it again. */
-  const [tossed, setTossed] = useState<{ id: string; title: string; revision: number; content: Record<string, unknown> }[]>([])
   /** Each draft as it was when it was first on this screen. */
   const first = useRef(new Map<string, number>())
-  const take = (answer: Waiting) => { for (const { id, revision } of answer.changes) if (!first.current.has(id)) first.current.set(id, revision); setNow(answer) }
+  const take = (answer: Waiting) => {
+    for (const { id, revision } of answer.changes) if (!first.current.has(id)) first.current.set(id, revision)
+    // A publish that started before someone went to another tab has ended, and what it took is no longer ticked.
+    const went = latest?.publishing && !answer.publishing && !busy ? new Set(answer.last?.pages.map(({ id }) => id)) : undefined
+    if (went?.size) { choose((was) => Object.fromEntries(Object.entries(was).filter(([id]) => !went.has(id)))); setOnly((was) => { const rest = was?.filter((id) => !went.has(id)); return rest?.length ? rest : undefined }) }
+    setNow(answer)
+  }
   const { off } = useLook(() => call('waiting_changes', {}), take, 3, busy === 'undo' || busy === 'toss')
   const now = held ?? latest
   if (!now || !latest) return off ? <Notice tone="stop" title="This didn’t load"><p>{off.message}</p></Notice> : <><div className="waiting" aria-busy="true" /><div className="waiting" /></>
@@ -92,15 +103,15 @@ function WaitingChanges({ deploys, onServer, seeing, go, site }: { deploys: Depl
   const going = changes.filter((one) => goes(one))
   const toFix = changes.filter((one) => one.problems.length)
   const all = going.length + (takesCode ? 1 : 0)
-  const act = (what: 'publish' | 'undo' | 'toss', work: Promise<Waiting>) => { setBusy(what); setFailure(undefined); work.then((answer) => { if (what !== 'toss') { first.current.clear(); everything(); setTossed([]); setDid(what === 'publish' ? (answer.publishing ?? answer.last)?.id : undefined) } take(answer) }, setFailure).finally(() => { setBusy(undefined); setAsking(false); hold(undefined) }) }
-  const publish = (withCode = takesCode) => { hold(now); act('publish', call('publish_changes', { ...(withCode && { build: code!.build }), pages: going.map(({ id, revision }) => ({ page: id, revision })) })) }
+  const act = (what: 'publish' | 'undo' | 'toss', work: Promise<Waiting>) => { setBusy(what); setFailure(undefined); work.then((answer) => { if (what !== 'toss') { first.current.clear(); everything(); ticks = { chosen: {}, only: undefined, tossed: [] }; setDid(what === 'publish' ? (answer.publishing ?? answer.last)?.id : undefined) } take(answer) }, setFailure).finally(() => { setBusy(undefined); setAsking(false); hold(undefined) }) }
+  const publish = (withCode = takesCode) => { hold(now); send(withCode); act('publish', call('publish_changes', { ...(withCode && { build: code!.build }), pages: going.map(({ id, revision }) => ({ page: id, revision })) })) }
   /** Where a row has got to, while it all goes live. The code goes first, because the pages need it. */
   const got = (id: string, on: boolean): ReactNode => {
     if (busy !== 'publish') return undefined
     const done = new Set(publishing?.pages.map((one) => one.id))
-    const codeIsThere = !takesCode || done.size > 0
+    const codeIsThere = !sending || done.size > 0
     const next = codeIsThere ? going.find((one) => !done.has(one.id))?.id : CODE
-    return !on ? <span className="help">Stays here</span> : (id === CODE ? codeIsThere : done.has(id)) ? <span className="state" data-state="live">Live</span> : id === next ? <span className="state" data-state="changed">Going live</span> : <span className="help">Next</span>
+    return !(id === CODE ? sending : on) ? <span className="help">Stays here</span> : (id === CODE ? codeIsThere : done.has(id)) ? <span className="state" data-state="live">Live</span> : id === next ? <span className="state" data-state="changed">Going live</span> : <span className="help">Next</span>
   }
   const toss = (one: ChangeWaiting) => act('toss', call('discard_draft', { page: one.id, revision: one.revision }).then(({ discarded, revision }) => { first.current.delete(one.id); setTossed((was) => [...was.filter(({ id }) => id !== one.id), { id: one.id, title: one.title, revision, content: discarded }]); return call('waiting_changes', {}) }))
   const untoss = ({ id, revision, content }: (typeof tossed)[number]) => act('toss', call('save_draft', { page: id, revision, changes: content }).then(() => { first.current.delete(id); setTossed((was) => was.filter((one) => one.id !== id)); return call('waiting_changes', {}) }))
@@ -127,7 +138,7 @@ function WaitingChanges({ deploys, onServer, seeing, go, site }: { deploys: Depl
   const home = site?.pages.find((one) => one.path === '/' && one.state !== 'not_published')
   const liveNow = (title: string, said: ReactNode, art: 'runner' | 'pages', acts: ReactNode) => (
     <div className="rest">
-      <div><Art name={art} /><h2>{title}</h2>{said}<div className="actions after">{acts}</div></div>
+      <div><Art name={art} /><h2 {...(art === 'runner' && { tabIndex: -1, ref: grab })}>{title}</h2>{said}<div className="actions after">{acts}</div></div>
       {!website.notLive && <div className="about">
         <p className="shown-now"><span className="state" data-state={website.on ? 'live' : 'failed'}>{website.on ? 'Live now' : 'Not answering'}</span><a className="path" href={website.url} target="_blank" rel="noreferrer">{website.url.replace(/^https?:\/\//, '')}</a></p>
         {home && website.on && <Picture page={home.id} live stamp={`${last?.id} ${last?.undone?.at} ${website.codeVersion}`} url={website.url} to={website.url} label="Open the live website" tall={320} out />}
@@ -144,8 +155,8 @@ function WaitingChanges({ deploys, onServer, seeing, go, site }: { deploys: Depl
     {trouble}
     {!website.on && !website.notLive && <Notice title={websiteTrouble(website)}><p>{website.message}</p></Notice>}
     {publishing && busy !== 'publish' && <p className="note" role="status">{publishing.by} is publishing: {publishing.pages.length + (publishing.code ? 1 : 0)} of {publishing.of} done.</p>}
-    {last?.failed && !last.undone && busy !== 'publish' && <Notice tone="stop" title="Nothing went live">
-      <p>Visitors still see what they saw before.</p><p className="said-by">{last.failed}</p>
+    {last?.failed && !last.undone && busy !== 'publish' && <Notice tone="stop" title={last.code || last.pages.length ? 'It stopped partway' : 'Nothing went live'}>
+      <p>{last.code || last.pages.length ? `${sentence(goneLive(last))} went live. The rest stayed as it was.` : 'Visitors still see what they saw before.'}</p><p className="said-by">{last.failed}</p>
       {code && <div className="actions">{going.length > 0 && takesCode && going.every((one) => !one.needsCode) && <button type="button" className="button" disabled={!!busy} onClick={() => publish(false)}>Publish the words without the code</button>}<a className="button" href={commitPath(code)}>Open the commit</a></div>}
     </Notice>}
     {!!last?.left.length && !last.undone && busy !== 'publish' && <Notice title={last.left.length === 1 ? 'One stayed as it was' : `${last.left.length} stayed as they were`}>{last.left.map(({ id, title, message }) => <p key={id}><strong>{title}:</strong> {message}</p>)}</Notice>}
@@ -206,7 +217,7 @@ function WaitingChanges({ deploys, onServer, seeing, go, site }: { deploys: Depl
          {toFix.length > 0 && <li data-bad><Icon name="warning" /> {toFix.length === 1 ? '1 page needs' : `${toFix.length} pages need`} fixing first</li>}
          {kept > 0 && <li><Icon name="history" /> {count(kept, 'page')} {kept === 1 ? 'keeps' : 'keep'} waiting</li>}
        </ul>
-       {busy === 'publish' ? <div role="status"><strong>{takesCode && !publishing?.pages.length ? 'Putting the code live…' : 'Publishing the pages…'}</strong><div className="bar"><span style={{ width: `${Math.max(5, (publishing ? publishing.pages.length + (publishing.code && publishing.pages.length ? 1 : 0) : 0) / all * 100)}%` }} /></div></div> : button}
+       {busy === 'publish' ? <div role="status" tabIndex={-1} ref={grab}><strong>{sending && !publishing?.pages.length ? 'Putting the code live…' : 'Publishing the pages…'}</strong><div className="bar"><span style={{ width: `${Math.max(5, (publishing ? publishing.pages.length + (publishing.code && publishing.pages.length ? 1 : 0) : 0) / (going.length + (sending ? 1 : 0)) * 100)}%` }} /></div></div> : button}
        <p className="help">{busy === 'publish' ? 'Each one is tried out first. Visitors see the old version until it’s ready.' : firstTime ? 'You can change anything afterwards.' : 'You can undo it in one go.'}</p>
        {last?.canUndo && !busy && <p className="help">{last.by} published {goneLive(last)}, {ago(last.at)}.</p>}
        {last?.canUndo && !busy && undo}
@@ -321,7 +332,7 @@ function Undo({ last, asking, busy, ask, undo }: { last: Pick<Publishing, 'code'
 }
 
 /** What went live, and when. Only the newest can be taken back, because the ones after it may need it. */
-function Before({ go }: { go: (path: string) => void }) {
+function Before({ go, onServer }: { go: (path: string) => void; onServer: boolean }) {
   const [now, setNow] = useState<Answer<'list_publishes'>>()
   const [asking, setAsking] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -335,15 +346,15 @@ function Before({ go }: { go: (path: string) => void }) {
       <OutOfDate off={off} />
       {failure && <Notice tone="stop" title="That didn’t work"><p className="said-by">{failure.message}</p></Notice>}
       <Opens head={['What', 'Code', 'Who and when']} wide="minmax(0, 1.6fr) minmax(0, 1fr) 170px" rows={now.publishes}
-        cells={(one) => [<><strong>{one.failed ? 'Nothing went live' : sentence(goneLive(one))}</strong>{one.undone && <span className="help"> Undone by {one.undone.by}, {ago(one.undone.at)}</span>}</>, one.code ? <Sha of={one.code.commit} /> : <span className="help">The same</span>, <Who name={one.by} at={one.at} />]}
+        cells={(one) => [<><strong>{one.failed && !one.code && !one.pages.length ? 'Nothing went live' : sentence(goneLive(one))}</strong>{one.failed && (one.code || one.pages.length > 0) && <span className="help"> It stopped partway</span>}{one.undone && <span className="help"> Undone by {one.undone.by}, {ago(one.undone.at)}</span>}</>, one.code ? <Sha of={one.code.commit} /> : <span className="help">The same</span>, <Who name={one.by} at={one.at} />]}
         inside={(one) => <>
           {one.failed && <p className="trouble said-by">{one.failed}</p>}
-          {one.pages.length > 0 ? <ul className="gets">{one.pages.map((page) => <li key={page.id}><a href={pagePath(page.id)}>{page.title}</a><span className="help">{page.first ? 'Live for the first time' : 'Changed'}</span></li>)}</ul> : !one.failed && <p>No words changed.</p>}
+          {one.pages.length > 0 ? <ul className="gets">{one.pages.map((page) => <li key={page.id}>{page.gone ? <span>{page.title}</span> : <a href={pagePath(page.id)}>{page.title}</a>}<span className="help">{page.gone ? 'It isn’t here any more' : page.first ? 'Live for the first time' : 'Changed'}</span></li>)}</ul> : !one.failed && <p>No words changed.</p>}
           {one.code && <ul className="gets"><li><a href={commitPath(one.code)}>{one.code.message || 'The code'}</a><Sha of={one.code.commit} /></li></ul>}
           {one.left.map(({ id, title, message }) => <p key={id} className="trouble"><strong>{title}</strong> stayed as it was. {message}</p>)}
-          {one.canUndo ? <div className="actions"><Undo last={one} asking={asking} busy={busy} ask={setAsking} undo={() => undo(one.id)} /></div> : one.pages.length === 1 && !one.code && !one.undone && <p className="help">To have an older version back, open the page and look under History.</p>}
+          {one.canUndo ? <div className="actions"><Undo last={one} asking={asking} busy={busy} ask={setAsking} undo={() => undo(one.id)} /></div> : one.pages.length === 1 && !one.pages[0]!.gone && !one.code && !one.undone && <p className="help">To have an older version back, open the page and look under History.</p>}
         </>} />
-      <p className="help">You can undo the newest one. To go further back in the code, pick a commit under Commits.</p>
+      {(now.publishes.some((one) => one.canUndo) || onServer) && <p className="help">{now.publishes.some((one) => one.canUndo) && 'Only the last publish from this screen can be undone. '}{onServer && 'To go further back in the code, pick a commit under Commits.'}</p>}
     </div>
   )
 }

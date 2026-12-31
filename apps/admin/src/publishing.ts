@@ -176,23 +176,31 @@ export async function waiting(context: Context): Promise<Waiting> {
   }
 }
 /** Something that went live: several changes at once, or one page that someone published by itself. */
-export interface WentLive extends Pick<Publishing, 'id' | 'by' | 'at' | 'code' | 'left' | 'failed' | 'undone'> { pages: { id: string; title: string; /** Nobody could see it before. */ first?: true }[]; /** Only the newest one can be taken back. */ canUndo?: true }
+export interface WentLive extends Pick<Publishing, 'id' | 'by' | 'at' | 'code' | 'left' | 'failed' | 'undone'> { pages: { id: string; title: string; /** Nobody could see it before. */ first?: true; /** It was deleted since, or the code in Wiblet hasn't got it. */ gone?: true }[]; /** Only the newest one can be taken back. */ canUndo?: true }
 /** What went live before, newest first. */
 export async function wentLive(context: Context): Promise<{ publishes: WentLive[] }> {
   const { store } = context
   const { site } = await look(context)
   const titles = new Map<string, string>()
-  if (site) for (const item of [...site.pages, ...(site.collections ?? []).flatMap((one) => store.entries(one.id).map((entry) => entryItem(one, entry.id, entry.slug)))]) titles.set(item.id, describe(context, item).summary.title)
+  const items: Item[] = [...site?.pages ?? [], ...(site?.collections ?? []).flatMap((one) => store.entries(one.id).map((entry) => entryItem(one, entry.id, entry.slug)))]
+  for (const item of items) {
+    const { summary, liveContent } = describe(context, item)
+    // What went live, and not what someone has typed since.
+    titles.set(item.id, item.collection && liveContent ? String(liveContent[item.collection.titledBy] ?? '').trim() || summary.title : summary.title)
+  }
   const releases = await store.releases(200)
   const first = new Set(releases.filter((one) => one.first).map(({ version }) => version))
-  const together = records(store).filter((one) => !one.running)
-  const known = new Set(together.flatMap((one) => [...one.pages.map(({ version }) => version), ...one.undone?.versions ?? []]))
-  const several = together.map(({ id, by, at, code, pages, left, failed, undone }, index): WentLive => ({
-    id, by, at, left, ...(code && { code }), ...(failed && { failed }), ...(undone && { undone: { by: undone.by, at: undone.at } }), ...(!index && canUndo(together[0]!) && { canUndo: true as const }),
-    pages: pages.map(({ id, title, version }) => ({ id, title, ...(first.has(version) && { first: true as const }) })),
+  const kept = records(store)
+  const together = kept.filter((one) => !one.running)
+  /** Its page can't be opened here any more. */
+  const gone = (id: string) => (site && !titles.has(id) || store.entry(id)?.deletedAt ? { gone: true as const } : {})
+  const known = new Set(kept.flatMap((one) => [...one.pages.map(({ version }) => version), ...one.undone?.versions ?? []]))
+  const several = together.map(({ id, by, at, code, pages, left, failed, undone }): WentLive => ({
+    id, by, at, left, ...(code && { code }), ...(failed && { failed }), ...(undone && { undone: { by: undone.by, at: undone.at } }), ...(id === kept[0]?.id && canUndo(kept[0]) && { canUndo: true as const }),
+    pages: pages.map(({ id, title, version }) => ({ id, title, ...(first.has(version) && { first: true as const }), ...gone(id) })),
   }))
   // Older ones that were published together are only known by their pages.
-  const single = releases.filter(({ version }) => !known.has(version)).map((one): WentLive => ({ id: one.version, by: one.by, at: one.at, left: [], pages: [{ id: one.page, title: titles.get(one.page) ?? one.page, ...(one.first && { first: true as const }) }] }))
+  const single = releases.filter(({ version }) => !known.has(version)).map((one): WentLive => ({ id: one.version, by: one.by, at: one.at, left: [], pages: [{ id: one.page, title: titles.get(one.page) ?? one.page, ...(one.first && { first: true as const }), ...gone(one.page) }] }))
   return { publishes: [...several, ...single].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 100) }
 }
 const canUndo = (one: Publishing) => !one.undone && !one.running && (one.pages.length > 0 || !!one.code?.before)
@@ -228,6 +236,8 @@ export async function publishChanges(context: Context, { build, pages }: { build
       // It's noted first, so it can be undone even if the admin stops right after.
       keep({ code: { build, commit: code.commit, message: code.message, ...(before && { before }) } })
       await deploys!.putLive(build).catch((error: unknown) => { keep({ code: undefined }); throw error })
+      // The same pages may link and look differently with other code.
+      context.seo.soon()
     }
     // One that shows another can only go once that one is live, so this goes round until nothing more can.
     let rest = pages
@@ -268,7 +278,7 @@ export async function undoPublish(context: Context, id: string) {
   busy.add(store)
   try {
     // The older code knows nothing of the newer pages, and that's fine. The other way round it might not be.
-    if (last.code?.before && await deploys?.onLive() === last.code.build) { await deploys!.putLive(last.code.before); await knownSite(context) }
+    if (last.code?.before && await deploys?.onLive() === last.code.build) { await deploys!.putLive(last.code.before); context.seo.soon(); await knownSite(context) }
     const left: Publishing['left'] = []
     const versions: string[] = []
     for (const { id: page, title, version, before } of [...last.pages].reverse()) {

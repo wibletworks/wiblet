@@ -79,7 +79,7 @@ export function ago(time: string, now = Date.now()) {
   if (minutes < 60 * 24) return `${Math.floor(minutes / 60)} hr ago`
   return new Date(time).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
 }
-export const exactly = (time: string) => new Date(time).toLocaleString('en-AU', { day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' }).replace(/\s(?=[ap]m$)/i, ' ')
+export const exactly = (time: string) => new Date(time).toLocaleString('en-AU', { day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' }).replace(/\s(?=[ap]m$)/i, '\u00a0')
 
 /** Wiblet's own, day and ink. The drawings are only for a screen with nothing on it yet, and never beside trouble, a permission or a secret. */
 const Pair = ({ name, alt }: { name: (look: 'day' | 'night') => string; alt: string }) => <><img className="for-day" src={name('day')} alt={alt} /><img className="for-ink" src={name('night')} alt={alt} /></>

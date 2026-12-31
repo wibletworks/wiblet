@@ -29,7 +29,7 @@ export function Stages({ now }: { now: Deploys }) {
   )
   return (
     <div className="stages">
-      {part('In git', `The newest on ${now.repository?.branch ?? 'the branch'}`, newest, now.trouble ? tag('failed', 'Can’t be read now') : !newest ? tag('off', 'Looking for it') : newCommits ? tag('not_published', `${newCommits} new, not brought in`) : tag('live', 'Same as Wiblet'), newest && newCommits > 0 && !doing && <a className="button" href={commitPath(newest)}>{newCommits === 1 ? 'See what it does' : 'See the newest'}</a>)}
+      {part('In git', `The newest on ${now.repository?.branch ?? 'the branch'}`, newest, now.trouble ? tag('failed', 'Can’t be read now') : !newest ? tag('off', 'Looking for it') : newCommits ? tag('not_published', now.commits.some((one) => one.live && one.isNew) ? `${newCommits} newer than Wiblet’s` : `${newCommits} new, not brought in`) : newest.commit === here?.commit || newest.outside ? tag('live', 'Same as Wiblet') : tag('off', 'Not the one in Wiblet'), newest && newCommits > 0 && !doing && <a className="button" href={commitPath(newest)}>{newCommits === 1 ? 'See what it does' : 'See the newest'}</a>)}
       <Icon name="next" />
       {part('In Wiblet', 'This admin and the draft website have it', here, doing ? tag('changed', `Bringing in ${doing.commit.slice(0, 7)}`) : test?.trouble ? tag('failed', 'The draft website is off') : !here ? tag('off', 'Nothing yet') : here.problems ? tag('failed', `${count(here.problems.length, 'page')} ${here.problems.length === 1 ? 'fails' : 'fail'}`) : here.id === shown?.id || here.commit === shown?.commit ? tag('live', 'Same as live') : tag('changed', 'Waiting to go live'), here && here.commit !== shown?.commit && !doing && <a className="button" href="/publish">Review and publish</a>)}
       <Icon name="next" />
@@ -68,7 +68,7 @@ export function Commits({ now, more, go }: { now: Deploys; more: () => void; go:
   const rows: Row[] = now.commits.map((one) => ({ ...one, id: one.commit }))
   const at = rows.findIndex((one) => one.inWiblet)
   const isLive = rows.findIndex((one) => one.live)
-  const place = (one: Row) => one.isNew ? 'New in git' : one.live ? 'Live now' : one.inWiblet || at > -1 && isLive > at && rows.indexOf(one) > at && rows.indexOf(one) < isLive ? 'In Wiblet, waiting to go live' : 'Older'
+  const place = (one: Row) => one.live ? 'Live now' : one.isNew ? 'New in git' : one.elsewhere ? one.inWiblet ? 'In Wiblet, waiting to go live' : 'Older' : one.inWiblet || at > -1 && isLive > at && !rows[isLive]!.elsewhere && rows.indexOf(one) > at && rows.indexOf(one) < isLive ? 'In Wiblet, waiting to go live' : 'Older'
   const columns: Column<Row>[] = [
     { key: 'title', label: 'Change', show: (one) => <div className="names"><div><a href={commitPath(one)} tabIndex={-1}>{words(one)}</a><small>{one.commit.slice(0, 7)}, {one.author}, {ago(one.committedAt)}</small></div></div> },
     { key: 'where', label: 'Where it is', leaves: 'phone', show: where },
@@ -76,7 +76,7 @@ export function Commits({ now, more, go }: { now: Deploys; more: () => void; go:
     { key: 'commit', label: 'Commit', leaves: 'early', show: (one) => <Sha of={one.commit} /> },
     { key: 'at', label: 'Who and when', leaves: 'phone', show: (one) => <Who name={one.author} at={one.committedAt} /> },
   ]
-  const views: View<Row>[] = [{ key: 'all', label: 'All', has: () => true }, { key: 'new', label: 'New in git', has: (one) => !!one.isNew }, { key: 'wait', label: 'In Wiblet, not live', has: (one) => place(one) === 'In Wiblet, waiting to go live' }]
+  const views: View<Row>[] = [{ key: 'all', label: 'All', has: () => true }, { key: 'new', label: 'New in git', has: (one) => place(one) === 'New in git' }, { key: 'wait', label: 'In Wiblet, not live', has: (one) => place(one) === 'In Wiblet, waiting to go live' }]
   return <>
     <div className="over-table"><Stages now={now} /><Troubles now={now} /></div>
     <Table id="commits" one="commit" many="commits" rows={now.commits.length ? rows : now.trouble ? [] : undefined} columns={columns} views={views} group={place} name={words} words={(one) => `${words(one)} ${one.commit} ${one.author}`} open={commitPath} go={go}
@@ -92,10 +92,11 @@ const GITHUB = /^(?:https:\/\/|(?:ssh:\/\/)?git@)github\.com[/:]([\w.-]+\/[\w.-]
 export function Commit({ commit, now, act, busy, failure }: { commit: string; now: Deploys; act: Act; busy: boolean; failure: ApiError | undefined }) {
   const [about, setAbout] = useState<Answer<'get_commit'>>()
   const [off, setOff] = useState<ApiError>()
+  const [tries, setTries] = useState(0)
   const one = now.commits.find((row) => row.commit.startsWith(commit))
   // What it would change depends on what's in Wiblet, and on whether it has been built.
   const stamp = `${commit} ${now.test?.now} ${one?.state} ${one?.build}`
-  useEffect(() => { let here = true; call('get_commit', { commit }).then((answer) => { if (here) { setAbout(answer); setOff(undefined) } }, (error: ApiError) => { if (here) setOff(error) }); return () => { here = false } }, [stamp])
+  useEffect(() => { let here = true; call('get_commit', { commit }).then((answer) => { if (here) { setAbout(answer); setOff(undefined) } }, (error: ApiError) => { if (here) setOff(error) }); return () => { here = false } }, [stamp, tries])
   const said = one ?? (about?.commit.startsWith(commit) ? about : undefined)
   if (!said) return off ? <div className="empty"><strong>That commit isn’t here</strong><p>{off.message}</p><a className="button main" href="/publish/commits">See the commits</a></div> : <div className="screen" aria-busy="true"><div className="waiting" /><div className="waiting" /></div>
   const mine = about?.commit === said.commit ? about : undefined
@@ -116,16 +117,17 @@ export function Commit({ commit, now, act, busy, failure }: { commit: string; no
         </div>
       </header>
       {failure && <Notice tone="stop" title="That didn’t work"><p className="said-by">{failure.message}</p></Notice>}
-      {now.notBroughtIn && !row.inWiblet && <Notice tone="stop" title="That commit isn’t in Wiblet"><p className="said-by">{now.notBroughtIn}</p></Notice>}
+      {now.notBroughtIn && now.notBroughtInCommit === said.commit && !row.inWiblet && <Notice tone="stop" title="That commit isn’t in Wiblet"><p className="said-by">{now.notBroughtIn}</p></Notice>}
       <div className="columns">
         <div>
           <h2>{row.inWiblet ? 'What it did' : 'What bringing it in does'}</h2>
-          <Effect would={mine?.would} row={row} asking={!mine && !off} />
-          <h2>What it changed</h2>
+          {off && !mine && !row.inWiblet ? <Notice title="Wiblet couldn’t look at this commit"><p>{off.message}</p><button type="button" className="button" onClick={() => { setOff(undefined); setTries(tries + 1) }}>Try again</button></Notice> : <Effect would={mine?.would} row={row} asking={!mine} />}
+          {(mine || !off) && <h2>What it changed</h2>}
           {mine?.pages.length ? <p>{mine.pages.map((page, index) => <span key={page.id}>{index > 0 && ', '}<a href={pagePath(page.id)}>{page.title}</a></span>)} {mine.pages.length === 1 ? 'has its' : 'have their'} own file in it. Other pages may change through files they share.</p> : null}
           {row.outside && <p>It only changed files outside {now.repository?.folder}. That still matters if the website uses files from there.</p>}
           {row.elsewhere && <p>It isn’t in the list of the branch’s commits. It may be older, or not on the branch any more.</p>}
-          {files.length ? <Files files={files} all={mine!.howMany ?? files.length} /> : mine && <p>{mine.files ? 'It changed no files.' : 'It’s too old for Wiblet to know which files it changed.'}</p>}
+          {files.length ? <Files files={files} all={mine!.howMany ?? files.length} /> : mine && <p>{!mine.files ? 'It’s too old for Wiblet to know which files it changed.' : mine.outside ? 'It changed nothing in the website’s own folder.' : 'It changed no files.'}</p>}
+          {!!mine?.outside && !row.outside && <p className="help">It also changed {count(mine.outside, 'file')} outside {now.repository?.folder}.</p>}
           <h2>How it went</h2>
           <Went row={row} />
         </div>
@@ -180,7 +182,7 @@ function Went({ row }: { row: CommitRow }) {
   if (row.state === 'failed') return <><p>It didn’t build, so everything stayed as it was. Push a fix, then bring that in.</p>{row.log && <><pre className="log" tabIndex={0}>{row.log}</pre><div className="actions after"><Copy text={`Our website didn’t build at commit ${row.commit.slice(0, 7)}. This is the end of what it said:\n\n${row.log}`} label="Copy it for an agent" /></div></>}</>
   if (row.problems) return <ul className="does">{row.problems.map((one) => <li key={one.path} data-bad><Icon name="warning" /> <span><span className="path">{one.path}</span> {one.message}</span></li>)}</ul>
   if (row.state === 'ready') return <ul className="does"><li><Icon name="check" /> <span>It built, and every page draws with it</span></li></ul>
-  return <p>Nobody has brought it in, so it hasn’t been built. Wiblet builds it when you do, and tries every page before anything changes.</p>
+  return <p>Wiblet has no build of it now. It builds it when you bring it in, and tries every page before anything changes.</p>
 }
 
 export function Steps({ doing, started }: { doing: Build['doing']; started: boolean }) {
