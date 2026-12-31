@@ -23,8 +23,8 @@ export const previewPlugin = (): Plugin => ({
   transformIndexHtml: () => [{ tag: 'script', attrs: { type: 'module', src: CLIENT }, injectTo: 'head' }],
 })
 
-const codeIn = (root: string) => (existsSync(join(root, 'src')) ? readdirSync(join(root, 'src'), { recursive: true, withFileTypes: true }).filter((one) => one.isFile() && isCode(one.name)).map((one) => join(one.parentPath, one.name)) : [])
-const nameIn = (root: string, file: string) => relative(root, file).replaceAll('\\', '/')
+export const codeIn = (root: string) => (existsSync(join(root, 'src')) ? readdirSync(join(root, 'src'), { recursive: true, withFileTypes: true }).filter((one) => one.isFile() && isCode(one.name)).map((one) => join(one.parentPath, one.name)) : [])
+export const nameIn = (root: string, file: string) => relative(root, file).replaceAll('\\', '/')
 
 /** Remembers the website's code, so a change can be told apart from what was there. */
 export function watchCode(root: string) {

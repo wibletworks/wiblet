@@ -93,6 +93,20 @@ A new website’s `AGENTS.md` has the same rules without the reasons, so a codin
 
 - **Run `npm run check` and `npm run build`, then look at what you changed in the admin as well as on the website.** The form is half of what you’ve built.
 
+## What Wiblet tells you
+
+`npm run dev`, `npm run check` and `npm run build` say so when they see one of these in the code, with the file and the line. Nothing stops because of it.
+
+- Fields that are the same thing with numbers in their names
+- A `label` that’s empty, or that’s the field’s name in the code
+- `field.text` for a picture or a link
+- A link with the address of a page that people can move
+- `onClick`, `useState` and the like, which never run for a visitor
+- A key from `process.env` that no `settings` name
+- A plugin with a screen and no tools
+
+They’re the slips that code shows by itself. The other rules need you to look.
+
 ## Which kind of field
 
 | It holds | Use | Not |
