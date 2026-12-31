@@ -233,7 +233,8 @@ An entry can’t be taken down or deleted by itself while others are under it. T
 
 - **No description** lists the pictures that a page shows without saying what they are. Type it right there, and it’s in that page’s draft. An agent can write them too, and you read them before they go live.
 - **Not used** lists what no page shows. Tick some and delete them together.
-- **Deleted** keeps those, so you can bring one back.
+- **In the code** lists the pictures in the website’s own code, from its `src` and `public` folders. They’re under **All** too. They change in the code, so you can’t rename or delete one here. Its page says which file it is, and what to ask an agent for if you’d rather swap it in Wiblet.
+- **Deleted** keeps the ones you deleted, so you can bring one back.
 
 To put one on a page, open the page and find its picture field. **Choose from media** picks one you already have, and **Add a picture** takes one from your computer. Then fill in **What it shows**, for people who can’t see it and for search engines.
 

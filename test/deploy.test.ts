@@ -265,6 +265,11 @@ export const team = definePage({ title: 'Team', path: '/team', fields: { names: 
   const full = `import { notes, team } from './notes.tsx'\n${plain.replace('pages: { home }', 'collections: { notes },\n  pages: { home, team }')}`
   mkdirSync(join(repo.folder, 'public'), { recursive: true })
   writeFileSync(join(repo.folder, 'public/boat.png'), await sharp({ create: { width: 40, height: 20, channels: 3, background: '#246' } }).png().toBuffer())
+  // One as it may be in anyone's code, and one where keys are kept.
+  const MARK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><script>alert(1)</script></svg>'
+  writeFileSync(join(repo.folder, 'src/mark (1).svg'), MARK)
+  mkdirSync(join(repo.folder, 'src/secrets'))
+  writeFileSync(join(repo.folder, 'src/secrets/key.png'), 'a key')
   const withBoat = (code: string) => code.replace(/start: \{/, "start: { photo: { src: '/boat.png', alt: 'A boat' },")
   const push = async (message: string, code: string, home?: (code: string) => string) => { writeFileSync(site, code); repo.commit(message, home); await ask('build_now'); await it.admin.deploys!.idle() }
   writeFileSync(site, full)
@@ -295,6 +300,16 @@ export const team = definePage({ title: 'Team', path: '/team', fields: { names: 
   await it.admin.deploys!.idle()
   const { pages, collections, website } = await ask('list_pages')
   assert.deepEqual([pages.map(({ id, state, needsCode }: any) => [id, state, needsCode]), collections.map(({ id }: any) => id), website.notLive], [[['home', 'not_published', 'all'], ['team', 'not_published', 'all']], ['notes'], true])
+  // The pictures in its code are in the library too, as files that only change there.
+  const { inCode } = await ask('list_media')
+  assert.deepEqual(inCode, [{ file: 'public/boat.png', bytes: readFileSync(join(repo.folder, 'public/boat.png')).length, address: '/in-code/public/boat.png' }, { file: 'src/mark (1).svg', bytes: MARK.length, address: '/in-code/src/mark%20(1).svg' }])
+  const [boat, drawn] = inCode as [any, any]
+  const show = (path: string, signedIn = true) => (signedIn ? me.go(it.admin.url + path) : fetch(it.admin.url + path))
+  assert.deepEqual(Buffer.from(await (await show(boat.address)).arrayBuffer()), readFileSync(join(repo.folder, 'public/boat.png')))
+  const mark = await show(drawn.address)
+  assert.deepEqual([mark.headers.get('content-type'), mark.headers.get('content-security-policy'), await mark.text()], ['image/svg+xml', "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox", MARK])
+  for (const path of ['/in-code/src/site.tsx', '/in-code/public/..%2Fsecrets%2Fkey.png', '/in-code/public/nothing.png', '/in-code/src/secrets/key.png', '/in-code/README.md']) assert.equal((await show(path)).status, 404, path)
+  assert.equal((await show(boat.address, false)).status, 404)
   // It starts with what the code says, pictures too, and shows on the draft website as it's changed.
   const home = await ask('get_page', { page: 'home' })
   assert.match(home.draft.photo.id, /^boat-[0-9a-f]{12}-40x20\.png$/)

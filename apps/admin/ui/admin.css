@@ -440,6 +440,9 @@ dt { color: var(--soft); }
 .wall a { margin-bottom: 7px; }
 .wall a:hover, .description .its-picture:hover { border-color: var(--ink); }
 .wall img { display: block; width: 100%; max-height: calc(var(--tall) * 1.5); aspect-ratio: var(--shape); object-fit: cover; object-position: top; }
+/* A drawing has nothing behind it, and it may be all white. */
+:is(.wall a, .stage)[data-drawing] { background: repeating-conic-gradient(#8a867f 0 25%, #9a968f 0 50%) 0 0 / 16px 16px; }
+.wall [data-drawing] img { object-fit: contain; object-position: center; }
 .wall .waiting { height: auto; aspect-ratio: var(--shape); }
 .wall li > :is(strong, span) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wall strong { font-weight: 600; }

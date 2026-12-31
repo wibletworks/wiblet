@@ -11,6 +11,7 @@ import { describeIn, linkWords, picturesOf, richOf, richTrouble } from 'wiblet/r
 import { readHead, seoAdvice } from 'wiblet/seo'
 import { ADDRESS, asksAbout, asSaved, changedIn, GIVEN, isOnlyCode, isPart, isSetting, markOf, marksIn, partId, SITE, STARTS, whose, withMarks, withWords } from 'wiblet/settings'
 import { z } from 'zod'
+import { codePictures } from './code-pictures.ts'
 import { makeCopies, preparePicture, readPicture, sendMedia } from './media.ts'
 import { listChanges, renamed } from './activity.ts'
 import { blocksInput, changeDashboard, changesInput, deleteDashboard, filtersInput, getData, listDashboards, listData, restoreDashboard, saveDashboard, showDashboard } from './dashboards.ts'
@@ -1496,13 +1497,13 @@ export const operations = {
   }),
   list_media: operation({
     title: 'List the media library',
-    description: 'Lists every picture in the library, newest first, with its size, the pages that use it and what each says it shows, and the ones that were deleted.',
+    description: 'Lists every picture in the library, newest first, with its size, the pages that use it and what each says it shows, and the ones that were deleted. inCode lists the pictures in the website’s own code, by their file: those only change in the code, so they can’t be renamed, described or deleted here.',
     input: {},
     reads: true,
     run: async (context) => {
-      const { site } = await look(context)
+      const { site, status } = await look(context)
       const rows = context.store.allMedia()
-      return { media: library(context, site, rows.filter((one) => !one.deletedAt)), deleted: library(context, site, rows.filter((one) => one.deletedAt)) }
+      return { media: library(context, site, rows.filter((one) => !one.deletedAt)), deleted: library(context, site, rows.filter((one) => one.deletedAt)), ...await codePictures(context, status.folder) }
     },
   }),
   add_media: operation({

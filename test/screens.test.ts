@@ -2096,6 +2096,8 @@ test('an owner connects a repository, puts the whole website live, and goes back
   await it.admin.stop()
   const repo = repository(t)
   writeFileSync(join(repo.folder, '.gitignore'), 'node_modules\ndist\n')
+  mkdirSync(join(repo.folder, 'public'), { recursive: true })
+  writeFileSync(join(repo.folder, 'public/logo.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"/>')
   repo.commit('Begin')
   const code = join(repo.folder, 'src/site.tsx')
   writeFileSync(code, readFileSync(code, 'utf8').replace(/import \{ definePage.*/, '').replace('pages: { home', "pages: { rules: definePage({ title: 'Rules', path: '/rules', component: () => <h1>Rules</h1> }), home").replace(/^/, "import { definePage } from 'wiblet'\n"))
@@ -2119,6 +2121,14 @@ test('an owner connects a repository, puts the whole website live, and goes back
   await page.press('Put the website live')
   await page.sees('Jo Park published the code and Home')
   assert.match(await (await globalThis.fetch(live.url)).text(), /id="more"/)
+  // A picture that's only in the code is in Media too, and says that it's changed there.
+  await page.follow('Media')
+  await page.sees('logo.svg')
+  page.document.querySelector<HTMLAnchorElement>('a[aria-label="Open public/logo.svg"]')!.click()
+  await page.sees('It’s in the website’s code')
+  await page.sees('public/logo.svg')
+  assert.ok(![...page.document.querySelectorAll('main button')].some((one) => /Rename|Delete/.test(one.textContent!)))
+  await page.follow('Publish')
   await page.follow('Commits')
   // Git, Wiblet and live have the same one, and each commit has a page that says what it does.
   await page.sees('Wiblet has the newest commit, and so do visitors')

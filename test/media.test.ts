@@ -1,10 +1,12 @@
 // Pictures: into the library, onto a page, out to the website, and away again.
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import sharp from 'sharp'
 import { openMedia } from 'wiblet/media'
+import { codePicture, codePictures } from '../apps/admin/src/code-pictures.ts'
 import { run, type Context } from '../apps/admin/src/operations.ts'
 import { openTogether } from '../apps/admin/src/together.ts'
 import { openRemembering, install, keys } from './install.ts'
@@ -259,4 +261,16 @@ test('an SVG keeps what draws, and nothing that runs, loads or leads away', asyn
   assert.doesNotMatch(html, new RegExp(`og:image"[^>]*${logo.id}`))
   const seen = await fetch(`${it.site.url}/media/${logo.id}`)
   assert.deepEqual([seen.status, seen.headers.get('content-security-policy')?.includes('sandbox'), await seen.text()], [200, true, drawing])
+})
+
+test('on someone’s own computer, the pictures in the website’s folder are in the library too', async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'wiblet-in-code-'))
+  t.after(() => rmSync(folder, { recursive: true, force: true }))
+  for (const place of ['src/pages', 'public/.hidden', 'elsewhere']) mkdirSync(join(folder, place), { recursive: true })
+  for (const file of ['src/pages/boat.JPG', 'public/logo.svg', 'public/.hidden/a.png', 'elsewhere/b.png', 'src/site.tsx']) writeFileSync(join(folder, file), file)
+  symlinkSync(join(folder, 'elsewhere/b.png'), join(folder, 'public/link.png'))
+  const context = { website: { describe: async () => ({ local: { folder } }) } } as unknown as Context
+  assert.deepEqual(await codePictures(context, folder), { inCode: [{ file: 'public/logo.svg', bytes: 15, address: '/in-code/public/logo.svg' }, { file: 'src/pages/boat.JPG', bytes: 18, address: '/in-code/src/pages/boat.JPG' }] })
+  assert.deepEqual(await codePicture(context, 'src/pages/boat.JPG'), { type: 'image/jpeg', body: Buffer.from('src/pages/boat.JPG') })
+  for (const file of ['public/link.png', 'public/.hidden/a.png', 'public/../elsewhere/b.png', 'elsewhere/b.png', 'src/site.tsx']) assert.equal(await codePicture(context, file), undefined, file)
 })
