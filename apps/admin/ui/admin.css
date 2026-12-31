@@ -46,7 +46,7 @@ aside { display: flex; flex-direction: column; gap: 14px; padding: 12px 10px; ov
 .lockup { display: block; width: max-content; font-size: 0; margin: 5px 7px 0; border-radius: var(--radius); }
 .lockup img { width: 102px; height: 28px; }
 .brand { display: grid; gap: 3px; margin: 0 1px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--sheet); color: inherit; text-decoration: none; }
-.brand strong { overflow: hidden; font: 900 15.5px/1.25 var(--title); letter-spacing: -0.01em; text-overflow: ellipsis; white-space: nowrap; }
+.brand strong { overflow: hidden; font-size: 14.5px; font-weight: 600; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
 .brand > span { display: flex; align-items: center; gap: 6px; }
 .brand small { color: var(--soft); font-size: 12.5px; line-height: 1.35; }
 .brand .state { gap: 5px; font-size: 12.5px; }
@@ -103,8 +103,10 @@ aside .end { display: grid; gap: 1px; }
 .account .actions { flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 main > .notice { margin: 12px 20px 0; }
 
-h1, .empty strong, .sum h2, .over h2 { font-family: var(--title); font-weight: 900; letter-spacing: -0.02em; }
-h1 { font-size: 24px; line-height: 1.15; }
+/* The heavy type is for signing in and for screens with nothing on them yet. Where people work, headings stay out of the way. */
+:is(.door, .connecting) h1, .empty strong { font-family: var(--title); font-weight: 900; letter-spacing: -0.02em; }
+h1, .sum h2 { font-weight: 600; letter-spacing: -0.01em; }
+h1 { font-size: 20px; line-height: 1.25; }
 .empty strong { font-size: 22px; line-height: 1.15; }
 .art { display: block; margin-bottom: 4px; }
 .art img { width: 112px; height: auto; }
@@ -258,7 +260,7 @@ dt { color: var(--soft); }
 .editor > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; padding: 14px 24px; border-bottom: 1px solid var(--line); }
 .title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; }
 .title .tool { margin: 0 -12px 0 -10px; }
-.title h1 { min-width: 0; font-size: 20px; }
+.title h1 { min-width: 0; font-size: 18px; }
 .saving { color: var(--soft); font-size: 13.5px; }
 .saving[data-failed] { color: var(--stop); font-weight: 600; }
 .actions { display: flex; gap: 8px; }
@@ -613,6 +615,7 @@ td .plain { text-align: left; }
 .dashboard p { max-width: 70ch; white-space: pre-line; }
 /* The title above it says the same. */
 .dashboard figcaption { display: none; }
+.dashboard .bars dt { font-weight: 400; }
 .dashboard .columns-chart, .dashboard .chart { margin-top: 4px; }
 .dashboard .wide { max-height: 420px; overflow: auto; }
 .figures { display: flex; flex-wrap: wrap; gap: 18px 48px; }
@@ -620,7 +623,7 @@ td .plain { text-align: left; }
 .figures .heading { margin: 0; }
 .figures h2 { color: var(--soft); font-weight: 400; }
 .figures .says { display: flex; align-items: baseline; gap: 9px; }
-.figures strong { font: 900 32px/1.15 var(--title); letter-spacing: -0.02em; }
+.figures strong { font-size: 26px; font-weight: 600; line-height: 1.2; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
 .pick { position: absolute; inset: -8px; border: 1px dashed var(--edge); border-radius: var(--radius-panel); background: none; cursor: pointer; }
 .pick:hover { background: color-mix(in srgb, var(--ink) 3%, transparent); }
 .pick[aria-pressed=true] { border: 2px solid var(--action); }
@@ -637,7 +640,7 @@ td .plain { text-align: left; }
 .small-board .dashboard { gap: 44px; max-width: none; }
 .small-board .dashboard h2 { font-size: 22px; }
 .small-board .figures { gap: 20px 64px; }
-.small-board .figures strong { font-size: 60px; }
+.small-board .figures strong { font-size: 52px; }
 .small-board :is(td, th, .when) { font-size: 18px; }
 /* What doesn't fit is cut, so two tables side by side never run over each other. */
 .small-board .dashboard section { overflow: hidden; }
@@ -791,7 +794,7 @@ tr:is(:hover, :focus-within, [data-ticked]) .to-edit .button { opacity: 1; }
 .latest { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px 64px; padding: 24px 20px 28px; }
 .latest section { display: grid; align-content: start; gap: 12px; max-width: 760px; }
 .latest section > .help:first-child { display: flex; align-items: center; gap: 14px; }
-.latest h2 { margin: 0; font: 900 30px/1.12 var(--title); letter-spacing: -0.02em; text-wrap: balance; overflow-wrap: anywhere; }
+.latest h2 { margin: 0; font-size: 20px; font-weight: 600; line-height: 1.3; letter-spacing: -0.01em; text-wrap: balance; overflow-wrap: anywhere; }
 .latest h2 a { color: inherit; text-decoration: none; }
 .latest h2 a:hover { text-decoration: underline; text-decoration-thickness: 2px; }
 .latest .by { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
@@ -1034,7 +1037,7 @@ ul.facts > li { display: flex; flex-wrap: wrap; align-items: center; justify-con
 .hook section > * + * { margin-top: 14px; }
 .hook h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .hook h2:not(:first-child) { margin-top: 26px; }
-.large, .hook h2.large, .inside-tab h2.large { margin: 0; font: 900 24px/1.15 var(--title); letter-spacing: -0.02em; }
+.large, .hook h2.large, .inside-tab h2.large { margin: 0; font-size: 18px; font-weight: 600; line-height: 1.3; letter-spacing: -0.01em; }
 .inside-tab h2.under-title { font-size: 20px; }
 .hook .choice button { white-space: nowrap; }
 .big-steps { display: grid; gap: 22px; counter-reset: step; }
