@@ -79,7 +79,7 @@ Each step gets used on Wiblet’s own docs website before the next one starts.
    - **Done:** each page’s name, address, search words and the options that a developer offers, in the admin, the API and MCP. The code says what each one starts with, and the admin wins once someone changes it
    - **Done:** the same rule for a page’s words, field by field. When the code has new words for one that someone changed, both are kept and people choose
    - **Done:** the website’s name, icon, menu, footer and search settings, and what each collection’s entries go along with, the same way. They’re published once for every page
-   - Next: each form’s wording
+   - **Done:** what each form asks and says, on the form’s own page, and a way for any plugin to offer the same for the words that it shows visitors
 10. SEO:
    - **Done:** titles, descriptions, share pictures, the sitemap and robots.txt from the page’s own words, with advice before publishing. Canonical links and the sitemap use the website’s configured address, not the one a request carries, and are left out until an address is set
    - **Done:** redirects that appear by themselves when something moves, and a list of the addresses that visitors don’t find

@@ -118,10 +118,19 @@ import { Form } from 'wiblet/forms'
 <Form form={contact} />
 ```
 
+- **People change the words in the admin:** the form’s name, each question, its help and its choices, the button and the thanks. The code says what they start as, and theirs stay from then on. Which questions there are, their kind, and whether they’re `optional` is up to the code.
 - **The kinds** are `text`, `email`, `phone`, `longText`, `choice` and `tick`. Each has to be filled in unless it’s `optional`. Each can have `help`, and the ones that hold words can have `max`.
 - **The name in `forms({ forms: { contact } })`** ties the form to its answers. Keep it.
 - **To style it,** use plain CSS. It’s a `form` with a `div` for each field. `data-problem` marks what’s wrong with one, and `data-form="sent"` marks the thanks.
-- **To lay it out yourself,** `useForm(contact)` gives everything that `<Form>` uses.
+- **To lay it out yourself,** `useForm(contact)` gives everything that `<Form>` uses. Take `button`, `thanks` and each question from there and not from `contact`, which only has what they start as.
+
+### Change what a form says
+
+Open the form under **Forms**, then **The form**, and press **Change the words**. The page that it’s on shows beside the boxes, and you can type the questions there too. Visitors see it once you publish, and **History** has what it said before.
+
+Answers that came before keep the words that were sent with them. So if you change a choice, **Results** counts the old ones as something the form no longer offers.
+
+An agent or a script does the same with `get_page`, `save_draft` and `publish_page`. The form called `contact` in `forms({ forms: { contact } })` has the id `_forms.contact`, and its fields are `title`, `button`, `thanks`, and `ask_`, `help_` and `choices_` with the name of each question.
 
 ### What visitors send
 
@@ -132,7 +141,7 @@ In the admin, **Forms** lists every form in the website’s code, with the last 
 - **Answers:** what people wrote, as mail is read. The list is on the left, and all of one answer is on the right. Reply by email, delete it, or say whether it’s spam. **Download a spreadsheet** gives a CSV file.
 - **Results:** how many came each day, how often each choice was picked, and which pages they came from.
 - **Emails:** who hears about each answer.
-- **The form:** what it asks and where it is.
+- **The form:** what it asks and where it is, and the way to [change its words](#change-what-a-form-says).
 
 A page’s editor lists the forms that are on it. Agents get the same with `forms_list_forms`, `forms_results` and `forms_list_answers`.
 
@@ -210,7 +219,7 @@ The keys stay with the website. An agent or [a script](using-the-api.md) can rea
 
 Without cookies, PostHog can’t tell that someone came back on another day. Each of these is off until the code turns it on, whatever the settings in PostHog say:
 
-- **`cookies: 'ask'`** asks each visitor, with a small question at the bottom of the page. Whoever says no is still counted, without cookies, and the question says so. Change its words with `question`, and put `data-posthog-ask` on a link or button, such as one in the footer, so people can change their answer.
+- **`cookies: 'ask'`** asks each visitor, with a small question at the bottom of the page. Whoever says no is still counted, without cookies, and the question says so. People change its words in the admin, under **Visitors**, and `question` is what they start as. Put `data-posthog-ask` on a link or button, such as one in the footer, so people can change their answer.
 - **`clicks: true`** also collects what people click.
 - **`recordings: true`** also records visits of the people who said yes. What they type is always hidden. It needs `cookies: 'ask'`, and recordings turned on in PostHog.
 

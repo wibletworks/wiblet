@@ -9,6 +9,8 @@ export const isAbout = (name: string) => name === TITLE || name === ADDRESS
 /** The id of what's set about the whole website, and of what's set about a collection. They're kept, published and undone like a page, and nobody visits them. */
 export const SITE = '_site'
 export const partId = (collection: string) => `_${collection}`
+/** The same for a part of a plugin that people can write, such as a form. */
+export const wordsId = (plugin: string, name: string) => `_${plugin}.${name}`
 export const isPart = (id: string) => id.startsWith('_')
 
 /** Whether a field is a setting. Those say what they start with, and work with nothing published. */

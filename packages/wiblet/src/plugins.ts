@@ -1,7 +1,8 @@
 // What a plugin is. It's code that the website's owner chose, and it runs with the website. The admin never runs any of it: it asks the website, and draws what comes back.
-import { createContext, useContext, type ReactNode } from 'react'
-import type { Content, Site } from './index.ts'
+import { createContext, useContext, type ComponentType, type ReactNode } from 'react'
+import type { Content, ContentOf, Field, Fields, Site, StartOf } from './index.ts'
 import { isSecretName } from './secrets.ts'
+import { wordsId } from './settings.ts'
 import { checkTables, schemaOf, type Database, type TableChange } from './tables.ts'
 
 /** Something that one plugin offers and others can ask for by what it does, whichever plugin that is. */
@@ -29,7 +30,7 @@ export interface Act { label: string; tool: string; input?: Record<string, unkno
 export type Block =
   | { kind: 'heading' | 'text'; text: string }
   /** Always first. It's the top of the page in place of the plugin's name: where it's under, its title, what can be done, and tabs. */
-  | { kind: 'head'; title: string; back?: Target & { label: string }; tabs?: (Target & { label: string; current?: boolean; /** Small, after it, such as how many there are. */ note?: string })[]; acts?: Act[]; out?: Out[] }
+  | { kind: 'head'; title: string; back?: Target & { label: string }; tabs?: (Target & { label: string; current?: boolean; /** Small, after it, such as how many there are. */ note?: string })[]; acts?: Act[]; out?: Out[]; /** A button to the editor, for a page or for something in words, by its id. */ edit?: { label: string; page: string } }
   | { kind: 'notice'; title: string; text?: string; tone?: 'warning' | 'stop'; link?: Target & { label: string }; /** A button to where the website's keys are set. */ secrets?: true }
   /** For a page with nothing on it yet: what goes here, and what to do first. */
   | { kind: 'empty'; title: string; text: string; art?: 'tray' | 'magnifier'; link?: Target & { label: string }; out?: Out[]; /** What to do first, with what's done already. The first one that isn't leads. */ steps?: { title: string; text: string; done?: boolean; link?: Target & { label: string }; out?: Out }[]; /** Beside it, one of the website's pages. */ page?: ShownPage }
@@ -116,6 +117,8 @@ export interface PluginContext {
   emit: <Name extends keyof PluginEvents>(name: Name, detail: PluginEvents[Name]) => void
   /** The website's name, and where visitors open it if anyone has said. */
   site: { name: string; address: string | undefined; /** The pages that visitors can open and search engines may show, or with hidden, the ones kept out of search too. */ pages: (which?: { hidden?: boolean }) => { id: string; path: string; title: string }[] }
+  /** What people wrote for one of the parts that it has in words. */
+  words: <F extends Fields = any>(name: string, from?: PluginWords<F>) => ContentOf<F>
   /** Whether it's the draft website, or on someone's own computer. */
   mode: 'live' | 'test' | 'local'
   /** Draws a page of the website again, with something for the plugin's components to show. */
@@ -156,9 +159,32 @@ export interface Plugin {
   /** More pages in the admin, under its place in the menu. The name is the last part of the page's address there, so keep it. */
   pages?: Record<string, { title: string; show: Screen; /** It's opened from the plugin's own screens, so the menu leaves it out. */ inside?: true }>
   tools?: Record<string, Tool>
+  /** Parts whose words people change in the admin, such as a form's. The name ties each one to what people wrote, so keep it. A component reads it with useWords, and everything else with context.words. */
+  words?: Record<string, PluginWords>
   /** What people and agents can put on a dashboard. */
   data?: Record<string, Data>
 }
+/** What visitors read of one part of a plugin. It's a draft, published, undone and kept in history like a page, and an agent reaches it the same way. */
+export interface PluginWords<F extends Fields = any> {
+  /** What it is, in a word or two, such as "form". */
+  what: string
+  title: string
+  /** The field that says what people call it now, if it has one. */
+  called?: string
+  /** Any kind but sections and entries. */
+  fields: F
+  /** What each one says until someone changes it. */
+  start: [F] extends [never] ? Content : string extends keyof F ? Content : StartOf<F>
+  /** The addresses of the pages that it's on now, to show it there. */
+  on?: () => string[]
+  /** Draws it by itself, for as long as no page has it. Without both, the admin shows it with the home page. */
+  alone?: ComponentType
+  /** The plugin's own page about it. */
+  page?: Target
+}
+export { wordsId }
+/** Types a part's fields and what they start as together. Give the same thing to useWords or context.words, and TypeScript knows what comes back. */
+export const defineWords = <const F extends Fields>(words: PluginWords<F>): PluginWords<F> => words
 /** Types a service and what a plugin offers for it together. */
 export const offer = <Offer>(service: Service<Offer>, make: (context: PluginContext) => Offer) => ({ service, make })
 export const definePlugin = (plugin: Plugin): Plugin => plugin
@@ -232,6 +258,10 @@ export function checkPlugins({ plugins = [], settings, pluginAddresses }: Pick<S
     if (names.has(plugin.name)) throw new Error(`The plugin "${plugin.name}" is in the site’s plugins twice`)
     names.add(plugin.name)
     for (const name of Object.keys(plugin.pages ?? {})) if (name === 'menu' || !/^[a-z][a-z0-9-]*$/.test(name)) throw new Error(`The plugin ${plugin.title} has a page called "${name}". A name has small letters, numbers and dashes, and can’t be "menu"`)
+    for (const [name, { fields }] of Object.entries(plugin.words ?? {})) {
+      if (!/^[\w-]{1,80}$/.test(name)) throw new Error(`The plugin ${plugin.title} has words called "${name}". A name has letters, numbers, dashes and _`)
+      for (const [field, { kind }] of Object.entries<Field>(fields)) if (kind === 'sections' || kind === 'entry') throw new Error(`“${field}”, in what people can write for “${name}” in the plugin ${plugin.title}, can’t be ${kind === 'entry' ? 'an entry' : 'sections'}`)
+    }
     for (const name of Object.keys(plugin.data ?? {})) if (!/^[a-z][a-z0-9_]*$/.test(name)) throw new Error(`The plugin ${plugin.title} has data called "${name}". A name has small letters, numbers and _`)
     if (plugin.pages && !plugin.screens?.menu) throw new Error(`The plugin ${plugin.title} has pages for the admin and no screens.menu, which is the one that they’re under`)
     for (const { service } of plugin.offers ?? []) {
@@ -257,9 +287,16 @@ export function checkPlugins({ plugins = [], settings, pluginAddresses }: Pick<S
 }
 
 /** The visit that a page is being drawn for. */
-export const VisitContext = createContext<{ path: string; query: string; state: Record<string, unknown>; addresses?: Record<string, string> | undefined }>({ path: '/', query: '', state: {} })
+export const VisitContext = createContext<{ path: string; query: string; state: Record<string, unknown>; at?: number; addresses?: Record<string, string> | undefined }>({ path: '/', query: '', state: {} })
+export const PartWords = createContext<((part: string) => Content) | undefined>(undefined)
+/** For a plugin's own components: what people wrote for one of the parts that it has in words. */
+export function useWords<F extends Fields = any>(plugin: string, name: string, _from?: PluginWords<F>): ContentOf<F> {
+  const read = useContext(PartWords)
+  if (!read) throw new Error('useWords only works while Wiblet draws a page')
+  return read(wordsId(plugin, name)) as ContentOf<F>
+}
 /** For a plugin's own components: which page this is, and what its server code wants shown there. */
 export function useVisit<State>(plugin: string) {
-  const { path, query, state, addresses } = useContext(VisitContext)
-  return { /** Where visitors open one of the plugin's routes, for a link or a form. */ addressOf: (route: string) => routeAddress(addresses, plugin, route), path, query: new URLSearchParams(query), state: state[plugin] as State | undefined }
+  const { path, query, state, at = Date.now(), addresses } = useContext(VisitContext)
+  return { /** Where visitors open one of the plugin's routes, for a link or a form. */ addressOf: (route: string) => routeAddress(addresses, plugin, route), path, /** When it's being drawn, in milliseconds. It stays the same when the admin draws a page twice. */ at, query: new URLSearchParams(query), state: state[plugin] as State | undefined }
 }

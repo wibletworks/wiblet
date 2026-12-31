@@ -5,7 +5,7 @@ import { aboutCollection, aboutPage, forPage, isContent, isOwn, isSlug, tidy } f
 import { PageAddresses, PublishedEntries, SharedWords, type Collection, type Content, type Entry, type EntryInfo, type Fields, type Media, type Nesting, type Page, type Release, type SeoDefaults, type Site } from './index.ts'
 import { above, inReadingOrder, underOf } from './nest.ts'
 import { isOnlyCode, isSetting, partId, SITE, TITLE } from './settings.ts'
-import { VisitContext } from './plugins.ts'
+import { PartWords, VisitContext } from './plugins.ts'
 import { withHead, withOwn } from './seo.ts'
 
 /** What a website keeps: the live version of each page and entry, by id. */
@@ -15,7 +15,7 @@ export interface Place { id: string; path: string; fields: Fields; start: Conten
 
 /** A site with what people have set in place of what its code says. */
 export interface Settled extends Site {
-  said: { titles: string; icon?: Media | undefined; sharing?: Media | undefined; hidden: boolean; /** Who it's for, as search engines read it. */ who: Record<string, unknown>; /** Its shared words, as they're kept. */ shared: Content }
+  said: { titles: string; icon?: Media | undefined; sharing?: Media | undefined; hidden: boolean; /** Who it's for, as search engines read it. */ who: Record<string, unknown>; /** Its shared words, as they're kept. */ shared: Content; /** What people wrote for one of a plugin's parts, such as a form, by the part's id. */ words: (part: string) => Content }
 }
 const settledFrom = new WeakMap<Site, Site>()
 const settledFor = new WeakMap<Published, { site: Site; now: Settled }>()
@@ -36,9 +36,17 @@ export function settled(site: Site, published: Published): Settled {
   const kept = tidy(about, saysOf(SITE) ?? {}, {}, true)
   const says = forPage(about, kept) as { site_name?: string; site_titles?: string; site_icon?: Media; site_picture?: Media; site_phone?: string; site_email?: string; site_profiles?: { address: string }[]; site_hidden?: boolean }
   const [telephone, email, profiles] = [says.site_phone?.trim(), says.site_email?.trim(), says.site_profiles?.map(({ address }) => address.trim()).filter(Boolean) ?? []]
+  const wrote = new Map<string, Content>()
+  const words = (id: string) => {
+    const part = site.parts?.[id]
+    if (!part) throw new Error(`There’s nothing called “${id}” that people can write`)
+    const found = wrote.get(id) ?? forPage(part.fields, tidy(part.fields, saysOf(id) ?? {}, part.start, true))
+    wrote.set(id, found)
+    return found
+  }
   const now: Settled = {
     ...site, pages, ...(collections && { collections }), name: says.site_name?.trim() || site.name,
-    said: { titles: says.site_titles?.trim() ?? '', icon: says.site_icon, sharing: says.site_picture ?? (site.picture && !site.picture.startsWith('/') ? { src: site.picture, alt: '' } : undefined), hidden: says.site_hidden === true, who: { ...(telephone && { telephone }), ...(email && { email }), ...(profiles.length && { sameAs: profiles }) }, shared: kept },
+    said: { titles: says.site_titles?.trim() ?? '', icon: says.site_icon, sharing: says.site_picture ?? (site.picture && !site.picture.startsWith('/') ? { src: site.picture, alt: '' } : undefined), hidden: says.site_hidden === true, who: { ...(telephone && { telephone }), ...(email && { email }), ...(profiles.length && { sameAs: profiles }) }, shared: kept, words },
   }
   settledFrom.set(now, site)
   settledFor.set(published, { site, now })
@@ -108,22 +116,30 @@ const forCode = (fields: Fields, content: Content) => {
 }
 
 /** Who a page is drawn for. */
-export interface Visit { /** Where visitors open the website. Without it, search engines get nothing. */ origin?: string | undefined; query?: string; /** What each plugin wants its components to show. */ state?: Record<string, unknown> }
+export interface Visit { /** Where visitors open the website. Without it, search engines get nothing. */ origin?: string | undefined; query?: string; /** What each plugin wants its components to show. */ state?: Record<string, unknown>; /** When, in milliseconds. */ at?: number }
 
 /** Each collection's entries, worked out once for as long as what's published stays the same. A page may list every one of them. */
 const lists = new WeakMap<Published, { site: Site; entries: Map<string, Entry[]> }>()
 
-/** The page that shows what's set about the whole website or a collection: the home page, or the newest entry. An example stands in for an entry if there's none. */
+/** The page that shows what's set about the whole website, a collection or a part of a plugin: the home page, the newest entry, or a page that it's on. An example stands in for an entry if there's none, and the part by itself for a page, or else the home page. */
 export function placeShowing(given: Site, part: string, published: Published): { place: Place; content: Content } | undefined {
   const site = settled(given, published)
+  const own = site.parts?.[part]?.plugin
+  if (own) {
+    const { on, alone } = site.plugins!.find((one) => one.name === own.name)!.words![own.words]!
+    const [path] = on?.() ?? []
+    const place = path === undefined ? undefined : placeByPath(site, path, published)
+    if (place) return { place, content: published[place.id]?.content ?? {} }
+    if (alone) return { place: { id: '', path: '/', fields: {}, start: {}, title: () => site.parts![part]!.title, component: alone }, content: {} }
+  }
   const collection = Object.values(site.collections ?? {}).find((one) => partId(one.id) === part)
   const newest = collection && Object.keys(published).filter((id) => id.startsWith(`${collection.id}/`)).sort((a, b) => published[b]!.publishedAt.localeCompare(published[a]!.publishedAt))[0]
   const home = Object.keys(site.pages).find((id) => site.pages[id]!.path === '/') ?? Object.keys(site.pages)[0]
-  const place = newest ? placeById(site, newest, published) : collection ? entryPlace(collection, 'example') : part === SITE && home !== undefined ? placeById(site, home, published) : undefined
+  const place = newest ? placeById(site, newest, published) : collection ? entryPlace(collection, 'example') : (part === SITE || own) && home !== undefined ? placeById(site, home, published) : undefined
   return place && { place, content: published[place.id]?.content ?? {} }
 }
 
-export function draw(given: Site, place: Place, says: Content, published: Published, change = (content: Content) => content, { origin, query = '', state = {} }: Visit = {}, /** The same for the words that every page has. */ changeShared = (content: Content) => content) {
+export function draw(given: Site, place: Place, says: Content, published: Published, change = (content: Content) => content, { origin, query = '', state = {}, at = Date.now() }: Visit = {}, /** The same for what every page has, or for a part of a plugin. */ changed?: { part: string; change: (content: Content) => Content }) {
   const site = settled(given, published)
   const info = ({ id, slug = '', path }: Place, nested?: { parent?: string; depth: number }): EntryInfo => {
     const release = published[id]
@@ -158,9 +174,12 @@ export function draw(given: Site, place: Place, says: Content, published: Publis
   let words: Content | undefined
   const shared = (from: object) => {
     if (from !== site.shared) throw new Error('useShared was given something that isn’t the website’s shared. Put what defineShared gave you in defineSite, as shared')
-    return words ??= changeShared(forPage(site.shared!.fields, site.said.shared))
+    const found = forPage(site.shared!.fields, site.said.shared)
+    return words ??= changed?.part === SITE ? changed.change(found) : found
   }
-  const html = '<!doctype html>' + renderToStaticMarkup(createElement(VisitContext.Provider, { value: { path: place.path, query, state, addresses: site.pluginAddresses } }, createElement(PublishedEntries.Provider, { value: entries }, createElement(PageAddresses.Provider, { value: addressOf }, createElement(SharedWords.Provider, { value: shared }, createElement(site.layout, { title: place.title(content), path: place.path, site: { name: site.name }, children: page }))))))
+  let changedWords: Content | undefined
+  const wordsOf = (part: string) => (changed?.part === part ? changedWords ??= changed.change(site.said.words(part)) : site.said.words(part))
+  const html = '<!doctype html>' + renderToStaticMarkup(createElement(VisitContext.Provider, { value: { path: place.path, query, state, at, addresses: site.pluginAddresses } }, createElement(PublishedEntries.Provider, { value: entries }, createElement(PageAddresses.Provider, { value: addressOf }, createElement(SharedWords.Provider, { value: shared }, createElement(PartWords.Provider, { value: wordsOf }, createElement(site.layout, { title: place.title(content), path: place.path, site: { name: site.name }, children: page })))))))
   const own = withOwn(html, site, place, content)
   return origin === undefined ? own : withHead(own, site, place, content, origin, published)
 }

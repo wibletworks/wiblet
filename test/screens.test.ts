@@ -1589,6 +1589,28 @@ test('someone fills in a day, a number and a choice, beside an agent', async (t)
   await screen.sees('Fill in a number.')
 })
 
+test('someone changes what a form says, from the form’s own page', async (t) => {
+  const it = await install(t, join(import.meta.dirname, 'gigs'))
+  const { document, follow, press, sees, until, type } = await openScreens(t, it.admin.url, '/plugins/forms')
+  await follow('Play here')
+  await follow('The form')
+  await sees('What it asks')
+  await follow('Change the words')
+  await sees('The form “Play here”')
+  assert.equal(document.location.pathname, '/plugins/forms/words/play')
+  assert.deepEqual([...document.querySelectorAll('.panel .views button')].map((one) => one.textContent!.replace(/\d+$/, '')), ['Words', 'History', 'Page'])
+  await type('Question “Name”', 'Who’s playing?')
+  await type('Button', 'Send it to us')
+  await until('both in the draft', async () => { const { ask_name, button } = (await it.call('get_page', { page: '_forms.play' })).body.draft; return ask_name === 'Who’s playing?' && button === 'Send it to us' })
+  // The question can be typed on the page beside it too.
+  await until('the page with it', () => /<label[^>]*data-wiblet-words="0-14"[^>]*>Who’s playing\?/.test(document.querySelector('iframe')?.getAttribute('srcdoc') ?? ''))
+  await press('Publish')
+  await sees('Published.')
+  document.querySelector<HTMLAnchorElement>('[aria-label="Back to the form"]')!.click()
+  await sees('What it asks')
+  await sees('Who’s playing?')
+})
+
 test('an owner changes who hears about a form, and one form’s addresses never go to another', async (t) => {
   const it = await install(t, join(import.meta.dirname, 'gigs'))
   await fetch(`${it.site.url}/_plugins/forms/send`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ _form: 'play', _page: '/', _at: '1', _more: '', name: 'The Tides', email: 'tides@example.com', about: 'Four of us, and a loud drummer.' }) })
