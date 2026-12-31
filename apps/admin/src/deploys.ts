@@ -13,7 +13,7 @@ import type { openMedia } from 'wiblet/media'
 import { mediaIn } from 'wiblet/content'
 import { sendMedia, sendNeeded } from './media.ts'
 import { openDrawing, standIns } from './drawing.ts'
-import { openHistory, sayMerge, type Commit } from './history.ts'
+import { openHistory, readyFolder, sayMerge, type Commit } from './history.ts'
 import { openByItself, type ByItself, type Stays } from './by-itself.ts'
 import { Problem } from './problem.ts'
 import { openSource } from './source.ts'
@@ -324,9 +324,7 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
     const step = (name: string, args: string[], cwd: string) => { heard(`\n$ ${name} ${args.join(' ')}\n`); return command(name, args, cwd, SLOWEST, heard) }
     const finish = (state: Build['state'], problems?: PageProblem[]) => { setBuild(id, { state, doing: undefined, took: Math.round((Date.now() - Date.parse(one.startedAt)) / 1000), ...(state === 'failed' && { log: log.replaceAll(/\u001b\[[\d;]*m/g, '').trim() }), ...(problems?.length && { problems }) }); changed() }
     try {
-      // Nothing else is using it, so a lock is only left over from something that was stopped.
-      for (const name of ['shallow.lock', 'index.lock']) rmSync(join(code, '.git', name), { force: true })
-      if (!existsSync(join(code, '.git'))) { rmSync(code, { recursive: true, force: true }); mkdirSync(code, { recursive: true }); await command('git', ['init', '-q'], code) }
+      await readyFolder(command, code)
       await step('git', ['fetch', '-q', '--depth', '1', '--', from.address, commit], code).catch(() => step('git', ['fetch', '-q', '--depth', '50', '--', from.address, `refs/heads/${from.branch}`], code))
       await command('git', ['checkout', '-q', '-f', commit], code)
       await command('git', ['clean', '-ffdxq'], code)
