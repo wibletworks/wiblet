@@ -1,10 +1,13 @@
 # The live website and its database, as an application of its own in Coolify. docs/coolify.md explains it.
 # Coolify makes the key and the database's password by itself, and gives each volume a name of its own.
 # For a second Wiblet on the same server, add a destination in Coolify, put both applications on it, and set WIBLET_NETWORK to its network's name on both. On a shared one, an admin could find the other Wiblet's website.
+# On a server with other things on it, WIBLET_MEMORY, WIBLET_DATABASE_MEMORY and WIBLET_CPUS keep Wiblet from taking all of it.
 services:
   website:
     build: { context: ., dockerfile: website.Dockerfile }
     restart: unless-stopped
+    mem_limit: ${WIBLET_MEMORY:-0}
+    cpus: ${WIBLET_CPUS:-0}
     environment:
       # The admin needs the same one. It's under Environment Variables once this has been loaded.
       WIBLET_SITE_KEY: ${SERVICE_HEX_64_SITEKEY}
@@ -18,6 +21,8 @@ services:
   website-database:
     image: postgres:19
     restart: unless-stopped
+    mem_limit: ${WIBLET_DATABASE_MEMORY:-0}
+    cpus: ${WIBLET_CPUS:-0}
     environment: { POSTGRES_DB: website, POSTGRES_USER: website, POSTGRES_PASSWORD: "${SERVICE_PASSWORD_WEBSITEDATABASE}" }
     volumes: ["website-database:/var/lib/postgresql"]
     healthcheck: { test: ["CMD", "pg_isready", "-U", "website"], interval: 10s, start_period: 30s }
@@ -25,6 +30,8 @@ services:
   website-backup:
     build: { context: ., dockerfile: scripts/backup.Dockerfile }
     restart: unless-stopped
+    mem_limit: ${WIBLET_DATABASE_MEMORY:-0}
+    cpus: ${WIBLET_CPUS:-0}
     environment: { NAME: website, WIBLET_BACKUP_DAYS: "${WIBLET_BACKUP_DAYS:-14}", PGHOST: website-database, PGDATABASE: website, PGUSER: website, PGPASSWORD: "${SERVICE_PASSWORD_WEBSITEDATABASE}" }
     volumes: ["website:/data", "website-backups:/backups"]
     init: true

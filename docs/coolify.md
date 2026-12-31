@@ -53,6 +53,18 @@ Give each one a Docker network of its own. On a shared one, an admin could find 
 
 With only one Wiblet, leave `WIBLET_NETWORK` out.
 
+## Beside something else on the server
+
+Without a limit, a build of your website may take all the memory and processor there is. To leave room for what else runs there, set these on each application, and then deploy it:
+
+| Setting | What it limits |
+| --- | --- |
+| `WIBLET_MEMORY` | The memory of `website` or `admin`, such as `512m` or `1400m`. The admin builds your website, so give it at least `1200m` |
+| `WIBLET_DATABASE_MEMORY` | The memory of its database, and of its backup, each, such as `256m` |
+| `WIBLET_CPUS` | How many processor cores each container may use, such as `1` |
+
+They don’t cover the minute when Coolify builds Wiblet itself. Leave one out for no limit.
+
 ## When something else does the HTTPS
 
 Another proxy or a tunnel can sit in front of Coolify. Then start the addresses under **Domains** with `http://`, and leave the settings on `https://`, because that’s what people open. What’s in front has to pass on WebSockets and the address that people typed, and [wait long enough](two-servers.md#https).
