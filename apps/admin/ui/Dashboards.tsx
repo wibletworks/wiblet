@@ -1,5 +1,5 @@
 // Dashboards: numbers, charts and lists about the website, on pages that agents and people put together. Everything on one is looked up when someone opens it.
-import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import type { Block } from 'wiblet'
 import { call, type Answer, type ApiError } from './api.ts'
 import { Piece } from './Plugin.tsx'
@@ -7,8 +7,9 @@ import { ago, Art, Copy, exactly, Icon, Notice, OutOfDate, useLook, useRepeating
 
 type Dashboard = Answer<'get_dashboard'>
 type Shown = Dashboard['blocks'][number]
-type Saved = Omit<Shown, 'gives' | 'trouble' | 'id'> & { id?: string }
+type Saved = Omit<Shown, 'gives' | 'was' | 'alone' | 'trouble' | 'id'> & { id?: string }
 type Filter = Dashboard['filters'][number]
+interface Point { at: string; value: number }
 type DataRow = Answer<'list_data'>['data'][number]
 type Summary = Answer<'list_dashboards'>['dashboards'][number]
 /** The website's plugins, for where a part leads. */
@@ -23,17 +24,56 @@ function leadOf(data: string | undefined, plugins: Known, onServer: boolean): st
   return own[data] ?? (plugins.some((one) => one.name === from && one.screens.includes('menu')) ? `/plugins/${from}` : undefined)
 }
 
+/** How a number changed. More isn't always better, so it never says that it is. */
+function changeOf(now: number, was: number) {
+  if (now === was) return 'the same'
+  if (!was) return 'from 0'
+  const by = Math.abs(now - was) / Math.abs(was) * 100
+  return `${now > was ? '+' : '−'}${by < 1 ? by.toFixed(1) : Math.round(by).toLocaleString()}%`
+}
+/** The first column with numbers in it, which is the one that a list is about. */
+const numbersIn = ({ columns, rows }: { columns: string[]; rows: (string | number)[][] }) => columns.findIndex((_, index) => index > 0 && rows.every((row) => typeof row[index] === 'number'))
+const dayOf = (at: string, more: Intl.DateTimeFormatOptions = {}) => new Date(at).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', timeZone: 'UTC', ...more })
+
 /** What a part of a dashboard says now, as a piece that the admin can draw. */
-function asPiece({ show, title = '', text = '', gives }: Shown, flat = false): Block | undefined {
+function asPiece({ show, title = '', text = '', gives, was }: Shown, flat = false): Block | undefined {
   if (show === 'text') return { kind: 'text', text }
   if (!gives || 'value' in gives) return
   const words = (cell: string | number) => (typeof cell === 'number' ? cell.toLocaleString() : cell)
-  if ('points' in gives) return flat || show === 'table' ? { kind: 'table', columns: ['Day', 'How many'], rows: gives.points.toReversed().map(({ at, value }) => ({ cells: [new Date(at).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }), words(value)] })) } : { kind: 'chart', label: title, points: gives.points }
+  const earlier = was && 'points' in was ? was.points : undefined
+  if ('points' in gives) return flat || show === 'table' ? { kind: 'table', columns: ['Day', 'How many', ...(earlier ? [`${gives.points.length} days earlier`] : [])], rows: gives.points.map(({ at, value }, index) => ({ cells: [dayOf(at, { weekday: 'short' }), words(value), ...(earlier ? [words(earlier[index]?.value ?? 0)] : [])] })).toReversed() } : { kind: 'chart', label: title, points: gives.points }
   const { columns, rows } = gives
-  if (flat || show === 'table') return { kind: 'table', columns, rows: rows.map((row) => ({ cells: row.map(words) })), empty: 'Nothing right now.' }
-  const at = columns.findIndex((_, index) => index > 0 && rows.every((row) => typeof row[index] === 'number'))
+  const at = numbersIn(gives)
+  const before = was && 'rows' in was && at > 0 ? new Map(was.rows.map((row) => [row[0], Number(row[at])])) : undefined
+  // A list only has the top of it, so one that wasn't there may still have had some.
+  const change = (row: (string | number)[]) => { const then = before!.get(row[0]!); return then === undefined ? 'new on the list' : changeOf(Number(row[at]), then) }
+  if (flat || show === 'table') return { kind: 'table', columns: before ? columns.toSpliced(at + 1, 0, 'Change') : columns, rows: rows.map((row) => ({ cells: before ? row.map(words).toSpliced(at + 1, 0, change(row)) : row.map(words) })), empty: 'Nothing right now.' }
   if (at < 0) return { kind: 'text', text: 'This has no numbers, so it can’t be bars. Show it as a table.' }
-  return { kind: 'bars', label: title, empty: 'Nothing right now.', items: rows.map((row) => ({ label: String(row[0]), value: Number(row[at]) })) }
+  return { kind: 'bars', label: title, empty: 'Nothing right now.', items: rows.map((row) => ({ label: String(row[0]), value: Number(row[at]), ...(before && { note: change(row) }) })) }
+}
+/** Each day beside the same one of the days before. Pointing at a day, or moving to it with the arrow keys, reads both. */
+function Beside({ label, now, was }: { label: string; now: Point[]; was: Point[] }) {
+  const [on, setOn] = useState<number>()
+  const [width, height] = [600, 140]
+  const last = now.length - 1
+  const at = Math.min(on ?? last, last)
+  const top = Math.max(...now.map(({ value }) => value), ...was.map(({ value }) => value), 4)
+  const line = (points: Point[]) => `M${points.map(({ value }, index) => `${Math.round(index / last * width * 10) / 10} ${Math.round((height - Math.max(0, value) / top * (height - 12)) * 10) / 10}`).join('L')}`
+  const said = ({ at, value }: Point, look: string) => <span><i data-look={look} />{dayOf(at)}: <b>{value.toLocaleString()}</b></span>
+  const total = (points: Point[]) => points.reduce((sum, { value }) => sum + value, 0).toLocaleString()
+  const move = (event: KeyboardEvent) => { const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: last }[event.key]; if (to === undefined) return; event.preventDefault(); setOn(Math.max(0, Math.min(last, to))) }
+  return (
+    <figure className="chart beside">
+      <div className="when" role="status">{said(now[at]!, 'now')}{was[at] && said(was[at], 'was')}</div>
+      <svg viewBox={`0 0 ${width} ${height + 2}`} preserveAspectRatio="none" role="img" tabIndex={0} aria-label={`${label}, ${dayOf(now[0]!.at)} to ${dayOf(now[last]!.at)}: ${total(now)} in all, and ${total(was)} in the ${now.length} days before. The arrow keys read each day.`}
+        onKeyDown={move} onPointerLeave={() => setOn(undefined)} onPointerMove={(event) => { const { left, width: wide } = event.currentTarget.getBoundingClientRect(); setOn(Math.max(0, Math.min(last, Math.round((event.clientX - left) / wide * last)))) }}>
+        <path className="was" d={line(was)} vectorEffect="non-scaling-stroke" />
+        <path className="line" d={line(now)} vectorEffect="non-scaling-stroke" />
+        {on !== undefined && <path className="hair" d={`M${at / last * width} 0V${height}`} vectorEffect="non-scaling-stroke" />}
+      </svg>
+      <div className="when"><span>{dayOf(now[0]!.at)}</span><span>{dayOf(now[last]!.at)}</span></div>
+    </figure>
+  )
 }
 const nowhere = () => ({ onClick: () => {} })
 const nothing = async () => false
@@ -42,19 +82,21 @@ const nothing = async () => false
 function Board({ blocks, still, lead, said, pick, picked }: { blocks: Shown[]; /** Only a picture of it. */ still?: true; lead?: (data: string | undefined) => string | undefined; /** Trouble that's said above it already. */ said?: string | undefined; pick?: ((index: number) => void) | undefined; picked?: number | undefined }) {
   const [flat, setFlat] = useState<ReadonlySet<string>>(new Set())
   const drawn = blocks.map((block, index) => {
-    const { show, title, gives, trouble, data, wide } = block
+    const { show, title, gives, was, alone, trouble, data, wide } = block
     const name = `${block.id} ${show}`
     const to = still || pick ? undefined : lead?.(data)
     const heading = title && <h2>{to ? <a href={to}>{title}</a> : title}</h2>
     const isDrawn = !still && !pick && !trouble && (show === 'chart' || show === 'bars')
     const piece = asPiece(block, flat.has(name))
     const inside = trouble ? <p className="quiet">{trouble === said ? 'No numbers right now' : trouble}</p>
-      : show === 'number' ? gives && 'value' in gives && <><strong>{gives.value.toLocaleString()}</strong>{gives.note && <span className="when">{gives.note}</span>}</>
+      : show === 'number' ? gives && 'value' in gives && <><strong>{gives.value.toLocaleString()}</strong>{was && 'value' in was ? <>{was.value !== 0 && was.value !== gives.value && <b>{changeOf(gives.value, was.value)}</b>}<span className="when">{was.value === gives.value ? 'the same as before' : `from ${was.value.toLocaleString()}`}{gives.note && `, ${gives.note}`}</span></> : gives.note && <span className="when">{gives.note}</span>}</>
+      : show === 'chart' && !flat.has(name) && gives && 'points' in gives && gives.points.length > 1 && was && 'points' in was ? <Beside label={title ?? ''} now={gives.points} was={was.points} />
       : piece && <Piece block={piece} lead={nowhere} use={nothing} busy={false} />
     return { isNumber: show === 'number', index, part: (
       <section key={index} data-show={show} data-wide={wide || show === 'text' || undefined} aria-label={title}>
         {(heading || isDrawn) && <div className="heading">{heading}{isDrawn && <button type="button" className="plain" onClick={() => setFlat((was) => { const next = new Set(was); if (!next.delete(name)) next.add(name); return next })}>{flat.has(name) ? 'As a chart' : 'As a table'}</button>}</div>}
         <div className="says">{inside}</div>
+        {alone && <p className="quiet alone">{alone}</p>}
         {pick && <button type="button" className="pick" aria-label={`Change ${title ?? 'the text'}`} aria-pressed={picked === index} onClick={() => pick(index)} />}
       </section>
     ) }
@@ -195,7 +237,7 @@ export function DashboardScreen({ id, go, plugins, onServer, search }: { id: str
   const { revision, title, blocks, filters } = now
   const save = (change: object) => act(call('save_dashboard', { dashboard: id, revision, ...change }))
   /** Only what it's made of. What it says now is never saved. */
-  const plain = blocks.map(({ gives: _, trouble: __, ...block }): Saved => block)
+  const plain = blocks.map(({ gives: _, was: __, alone: ___, trouble: ____, ...block }): Saved => block)
   /** When one service is off, it's said once and not in every part. */
   const troubles = blocks.flatMap(({ trouble }) => trouble ?? [])
   const said = troubles.find((one, index) => troubles.indexOf(one) !== index)
@@ -322,6 +364,7 @@ function Side({ now, plain, picked, pick, busy, save, add, back, remove }: { now
                 : <Box id={`part-${name}`} label={words(name)} help={takes.description} type={takes.type === 'number' ? 'number' : 'text'} required={!takes.optional} value={String(value ?? '')} save={(typed) => set(typed && asGiven(takes.type, typed))} />)}
             </Fragment>
           })}
+          {from?.input?.days && from.input.before && <Choice label="Compare" value={!!one.compare} busy={busy} options={[[false, 'Don’t'], [true, 'With the days before']]} choose={(compare) => change({ compare })} />}
           {!['number', 'text'].includes(one.show) && <Choice label="Width" value={!!one.wide} busy={busy} options={[[false, 'Half'], [true, 'Full']]} choose={(wide) => change({ wide })} />}
           <div className="actions">
             <button type="button" className="button" disabled={busy || !picked} onClick={() => move(-1)}><Icon name="up" /> Earlier</button>

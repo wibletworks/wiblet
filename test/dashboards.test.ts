@@ -6,6 +6,7 @@ import { definePlugin, periodOf } from 'wiblet'
 import { defineForm, forms } from 'wiblet/forms'
 import { browser } from './browser.ts'
 import { askDatabase, install } from './install.ts'
+import { shop } from './shop.ts'
 import { openWebsite } from './website.ts'
 
 const send = (url: string, form: object) => fetch(`${url}/_plugins/forms/send`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ _page: '/', _at: String(Date.now() - 60_000), _more: '', name: 'Ana', ...form }) })
@@ -146,6 +147,26 @@ test('people pick something at the top, and the parts that go by it follow', asy
   assert.deepEqual((await change(2, { remove: 'sent' })).body.filters, [])
   const back = await ask('restore_dashboard', { dashboard: made.id, number: 1, revision: 3 })
   assert.deepEqual([back.filters, back.blocks.length], [[days, form], 4], 'going back brings the filters back too')
+})
+
+test('a part shows the days before beside its own, or says why it can’t', async (t) => {
+  const it = await install(t, join(import.meta.dirname, 'gigs'))
+  const admin = await it.openAdmin((await openWebsite(t, [shop()], {})).url, 'shop', 'key')
+  t.after(() => admin.stop())
+  const call = async (name: string, input: object) => { const response = await fetch(`${admin.url}/api/${name}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input) }); return { status: response.status, body: await response.json() as any } }
+  const days = { name: 'days', title: 'Period', options: [7, 30, 60].map((value) => ({ value, title: `${value} days` })), start: 30 }
+  const { body: { id, blocks } } = await call('save_dashboard', { title: 'Compared', filters: [days], blocks: [{ show: 'number', data: 'shop/sold', compare: true }, { show: 'chart', data: 'shop/each_day', compare: true }, { show: 'bars', data: 'shop/things', compare: true }] })
+  assert.deepEqual([blocks[0].gives, blocks[0].was], [{ value: 30, note: 'last 30 days' }, { value: 50, note: 'the 30 days before that' }])
+  assert.deepEqual([blocks[1].gives.points.length, blocks[1].was.points.length, Date.parse(blocks[1].gives.points[0].at) - Date.parse(blocks[1].was.points.at(-1).at)], [30, 30, 86_400_000])
+  assert.deepEqual([blocks[2].gives.rows, blocks[2].was.rows], [[['Hat', 30], ['Scarf', 1]], [['Hat', 50]]])
+
+  // It still shows what there is when there's nothing that old.
+  const { body: longer } = await call('get_dashboard', { dashboard: id, pick: { days: 60 } })
+  assert.deepEqual([longer.blocks[0].gives.value, longer.blocks[0].was, longer.blocks[0].alone], [80, undefined, 'This only goes back 60 days, so there’s nothing to compare the last 60 days with.'])
+  for (const [data, says] of [['wiblet/live', /wiblet\/live can’t look at an earlier period/], ['shop/ever', /Give shop\/ever a number of days/]] as const) {
+    const { status, body } = await call('save_dashboard', { title: 'No', blocks: [{ show: 'number', data, compare: true }] })
+    assert.deepEqual([status, says.test(body.message)], [422, true], body.message)
+  }
 })
 
 test('data can look at an earlier period, and says so when there’s nothing that old', async (t) => {

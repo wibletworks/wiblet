@@ -72,7 +72,7 @@ export interface Viewer { owner: boolean }
 export type ScreenPlace = 'menu' | 'start' | 'seo' | 'page' | 'settings'
 export type Screen = (context: PluginContext, params: Params, who: Viewer) => Block[] | Promise<Block[]>
 
-export interface ToolInput { type: 'text' | 'number' | 'toggle'; description: string; optional?: true; /** What it can be, if there are only a few. The admin then lets people pick one. */ options?: { value: string; title: string }[] }
+export interface ToolInput { type: 'text' | 'number' | 'toggle'; description: string; optional?: true; /** What it can be, if there are only a few. The admin then lets people pick one. */ options?: { value: string; title: string }[]; /** How many days it is when it's left out, for days. A dashboard needs it to know which ones came before. */ otherwise?: number }
 export interface Tool {
   title: string
   description: string
@@ -101,7 +101,7 @@ export type Data = { [Kind in keyof Gives]: About & { gives: Kind; run: (context
 export type DataDescription = About & { gives: keyof Gives }
 /** What data takes to look at some days. With both of these in its input, a dashboard can change the days, and put the ones before beside them. Read them with periodOf. */
 export const periodInput = (standard = 30) => ({
-  days: { type: 'number', description: `How many days to count, from 1 to 365. Left out, it’s ${standard}`, optional: true },
+  days: { type: 'number', description: `How many days to count, from 1 to 365. Left out, it’s ${standard}`, optional: true, otherwise: standard },
   before: { type: 'number', description: 'Leaves out this many of the newest days, so days 30 with before 30 is the 30 days before the last 30. Left out, it’s 0', optional: true },
 }) satisfies Record<string, ToolInput>
 export interface Period { days: number; before: number; /** Its days in UTC, oldest first, like 2026-12-31. */ each: string[]; /** What to call it, such as “last 30 days”. */ note: string }

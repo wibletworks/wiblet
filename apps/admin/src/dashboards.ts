@@ -9,10 +9,10 @@ import { Problem } from './problem.ts'
 const SHOWS = { number: ['number'], days: ['chart'], rows: ['table', 'bars'] } as const
 type Show = typeof SHOWS[keyof typeof SHOWS][number] | 'text'
 type Value = string | number | boolean
-export interface DashboardBlock { id?: string; show: Show; title?: string; text?: string; data?: string; input?: Record<string, Value | { filter: string }>; wide?: boolean }
+export interface DashboardBlock { id?: string; show: Show; title?: string; text?: string; data?: string; input?: Record<string, Value | { filter: string }>; compare?: boolean; wide?: boolean }
 /** What people can pick at the top. value null is all of them. */
 export interface DashboardFilter { name: string; title: string; options: { value: Value | null; title: string }[]; /** The value it opens on. */ start: Value | null }
-export interface ShownBlock extends DashboardBlock { id: string; /** What it says now. */ gives?: Gives[keyof Gives]; /** Why it can't say anything. */ trouble?: string }
+export interface ShownBlock extends DashboardBlock { id: string; /** What it says now. */ gives?: Gives[keyof Gives]; /** What it said for as many days before those, with compare. */ was?: Gives[keyof Gives]; /** Why there's nothing from before to compare with. */ alone?: string; /** Why it can't say anything. */ trouble?: string }
 interface Version { title: string; blocks: DashboardBlock[]; filters?: DashboardFilter[]; by: string; at: string }
 interface Dashboard extends Version { revision: number; /** Only this person sees it. */ onlyFor?: string; /** Whoever made it, if people sign in. */ maker?: string; deletedAt?: string; /** What it was before, newest first. */ past: Version[] }
 export interface DashboardSummary { id: string; title: string; private: boolean; by: string; at: string }
@@ -31,6 +31,7 @@ const block = z.object({
   text: z.string().max(2000).optional().describe('The words, for text'),
   data: z.string().optional().describe('Where it comes from, such as posthog/visitors. It’s data in list_data'),
   input: z.record(z.string(), z.union([aValue, z.object({ filter: z.string() }).strict()])).optional().describe('What that data takes, such as {"days": 7}. {"form": {"filter": "form"}} takes what’s picked in the filter called form. Data that takes days follows a filter called days by itself, unless days is here'),
+  compare: z.boolean().optional().describe('Puts the same number of days before beside it: a change on a number, a dashed line on a chart, and a change on each row of bars or a table. Only for data that takes days and before. If there’s nothing that old, it still shows, and alone says why there’s nothing to compare with'),
   wide: z.boolean().optional().describe('Takes the whole width. Numbers sit side by side, and the rest are half as wide, two to a row'),
 }).strict()
 export const blocksInput = z.array(block).max(MOST).describe('Everything on it, in order. It replaces what’s there, so send all of it')
@@ -43,7 +44,7 @@ export const filtersInput = z.array(z.object({
 const before = partId.optional().describe('The id of the part that it goes in front of. Left out, it goes last')
 export const changesInput = z.array(z.union([
   z.object({ add: block, before }).strict(),
-  z.object({ change: partId.describe('The id of the part'), to: block.extend({ show: block.shape.show.optional(), title: block.shape.title.nullable(), input: block.shape.input.nullable(), wide: block.shape.wide.nullable() }).describe('Only what’s different. null takes something away') }).strict(),
+  z.object({ change: partId.describe('The id of the part'), to: block.extend({ show: block.shape.show.optional(), title: block.shape.title.nullable(), input: block.shape.input.nullable(), compare: block.shape.compare.nullable(), wide: block.shape.wide.nullable() }).describe('Only what’s different. null takes something away') }).strict(),
   z.object({ move: partId.describe('The id of the part'), before }).strict(),
   z.object({ remove: partId.describe('The id of the part') }).strict(),
   z.object({ filters: filtersInput }).strict(),
@@ -106,6 +107,14 @@ function inputOf({ input = {} }: DashboardBlock, { input: takes }: DataDescripti
   const all = Object.entries<Value | null | undefined | { filter: string }>({ ...(takes?.days && { days: picked.days }), ...input }).map(([name, value]) => [name, value && typeof value === 'object' ? picked[value.filter] : value] as const)
   return Object.fromEntries(all.flatMap(([name, value]) => (value === null || value === undefined ? [] : [[name, value] as const])))
 }
+/** The days that a part looks at, and the ones before them. Only data that takes both can look back. */
+function bothPeriods({ data, input: takes }: DataRow, input: Record<string, Value>) {
+  if (!takes?.days || !takes.before) throw new Problem('invalid', `${data} can’t look at an earlier period, so there’s nothing to compare it with.`)
+  const days = Number(input.days ?? takes.days.otherwise ?? 0)
+  if (!days) throw new Problem('invalid', `Give ${data} a number of days, to compare them with the ones before.`)
+  const before = Number(input.before ?? 0)
+  return { now: { ...input, days }, was: { ...input, days, before: before + days }, needs: before + 2 * days, days }
+}
 /** Finds what's wrong with a dashboard before it's saved, for everything that someone could pick on it. */
 function check(all: DataRow[], blocks: DashboardBlock[], filters: DashboardFilter[]) {
   const wrong = (says: string) => new Problem('invalid', says)
@@ -130,6 +139,7 @@ function check(all: DataRow[], blocks: DashboardBlock[], filters: DashboardFilte
       const { show, gives, input: takes, goesBack } = checkData(all, block.data, input)
       if (!show.includes(block.show)) throw wrong(`${at} is a ${block.show}, and ${block.data} gives ${{ number: 'one number', days: 'a number for each day', rows: 'a list' }[gives]}. It can be: ${show.join(', ')}.`)
       if (takes?.days && takes.before) try { periodOf(input, goesBack === undefined ? {} : { goesBack }) } catch (error) { throw wrong(`${at}${title && `, with ${title}`}: ${(error as Error).message}`) }
+      if (block.compare) bothPeriods(row!, input)
     }
   }
   return used
@@ -170,20 +180,24 @@ export async function showDashboard(context: Context, id: string, picks?: Picked
   const one = find(context, id)
   const { filters = [] } = one
   const picked = pickedOn(filters, picks)
-  const asked = new Map<string, Promise<Gives[keyof Gives]>>()
   // With the website off, each part says so and the page still opens.
   const all = await listData(context).catch((error: unknown) => { if (error instanceof Problem) return error; throw error })
+  // The same data twice, such as a list and its bars, is one question.
+  const asked = new Map<string, Promise<Gives[keyof Gives]>>()
+  const ask = (rows: DataRow[], data: string, input: Record<string, Value>) => { const name = JSON.stringify([data, input]); if (!asked.has(name)) asked.set(name, getData(context, data, input, rows)); return asked.get(name)! }
   const blocks = await Promise.all(named(one.blocks).map(async (block): Promise<ShownBlock> => {
     if (block.show === 'text') return block
-    // The same data twice, such as a list and its bars, is one question.
     const row = Array.isArray(all) ? all.find(({ data }) => data === block.data) : undefined
     const title = block.title ?? row?.title
     try {
       if (!Array.isArray(all)) throw all
       const input = row ? inputOf(block, row, picked) : {}
-      const name = JSON.stringify([block.data, input])
-      if (!asked.has(name)) asked.set(name, getData(context, block.data!, input, all))
-      return { ...block, ...(title && { title }), gives: await asked.get(name)! }
+      if (!row || !block.compare) return { ...block, ...(title && { title }), gives: await ask(all, block.data!, input) }
+      const { now, was, needs, days } = bothPeriods(row, input)
+      const gives = await ask(all, row.data, now)
+      const { goesBack = Infinity } = row
+      const earlier = needs > goesBack ? { alone: `This only goes back ${goesBack} days, so there’s nothing to compare the last ${days === 1 ? 'day' : `${days} days`} with.` } : await ask(all, row.data, was).then((was) => ({ was }), (error: unknown) => { if (error instanceof Problem) return { alone: error.message }; throw error })
+      return { ...block, ...(title && { title }), gives, ...earlier }
     } catch (error) { if (!(error instanceof Problem)) throw error; return { ...block, ...(title && { title }), trouble: error.message } }
   }))
   return { ...summary(id, one), revision: one.revision, filters, blocks, canHide: !!who(context) && one.maker === who(context), past: one.past.map(({ title, by, at, blocks }, number) => ({ number, title, by, at, blocks: blocks.length })) }
