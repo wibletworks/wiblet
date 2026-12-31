@@ -1,10 +1,13 @@
 # The admin, the draft website and the admin's database, as an application of its own in Coolify. docs/coolify.md explains it.
 # Coolify makes the database's password by itself, and gives each volume a name of its own.
 # For a second Wiblet on the same server, compose.coolify-website.yaml says how to keep the two apart.
+# On a server with other things on it, WIBLET_MEMORY, WIBLET_DATABASE_MEMORY and WIBLET_CPUS keep Wiblet from taking all of it.
 services:
   admin:
     build: .
     restart: unless-stopped
+    mem_limit: ${WIBLET_MEMORY:-0}
+    cpus: ${WIBLET_CPUS:-0}
     environment:
       # What the website's application calls SERVICE_HEX_64_SITEKEY.
       WIBLET_SITE_KEY: ${WIBLET_SITE_KEY:?}
@@ -20,6 +23,8 @@ services:
   admin-database:
     image: postgres:19
     restart: unless-stopped
+    mem_limit: ${WIBLET_DATABASE_MEMORY:-0}
+    cpus: ${WIBLET_CPUS:-0}
     environment: { POSTGRES_DB: admin, POSTGRES_USER: admin, POSTGRES_PASSWORD: "${SERVICE_PASSWORD_ADMINDATABASE}" }
     volumes: ["admin-database:/var/lib/postgresql"]
     healthcheck: { test: ["CMD", "pg_isready", "-U", "admin"], interval: 10s, start_period: 30s }
@@ -27,6 +32,8 @@ services:
   admin-backup:
     build: { context: ., dockerfile: scripts/backup.Dockerfile }
     restart: unless-stopped
+    mem_limit: ${WIBLET_DATABASE_MEMORY:-0}
+    cpus: ${WIBLET_CPUS:-0}
     environment: { NAME: admin, WIBLET_BACKUP_DAYS: "${WIBLET_BACKUP_DAYS:-14}", PGHOST: admin-database, PGDATABASE: admin, PGUSER: admin, PGPASSWORD: "${SERVICE_PASSWORD_ADMINDATABASE}" }
     volumes: ["admin:/data", "admin-backups:/backups"]
     init: true
