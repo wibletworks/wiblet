@@ -136,6 +136,7 @@ function answersIn({ database }: PluginContext) {
     note: (id: string, email: string) => database`UPDATE answers SET email = ${email} WHERE id = ${id}`,
     mark: (id: string, spam: boolean) => database`UPDATE answers SET spam = ${spam} WHERE id = ${id}`,
     remove: (id: string) => database`DELETE FROM answers WHERE id = ${id}`,
+    clear: (form: string) => database`DELETE FROM answers WHERE form = ${form}`,
     tidy: (days: number) => database`DELETE FROM answers WHERE at < now() - make_interval(days => ${days})`,
   }
   return answers
@@ -306,8 +307,8 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
       kind: 'head', title: called(form), ...((Object.keys(all).length > 1 || (await removed(context)).length > 0) && { back: { label: 'Forms', to: 'menu' } }),
       tabs: [{ label: 'Answers', to: 'answers', open, note: answers.toLocaleString('en'), current: now === 'answers' }, ...(answers || now === 'results' ? [{ label: 'Results', to: 'results', open, current: now === 'results' }] : []), ...(here ? [{ label: 'Emails', to: 'emails', open, ...(!to.length && { note: 'Nobody' }), current: now === 'emails' }, { label: 'The form', to: 'form', open, current: now === 'form' }] : [])],
       ...(page && { out: [{ label: 'See it on a page', href: `${page.path}#form-${form.id}` }] }),
-      ...(answers && { acts: [{ label: 'Download a spreadsheet', tool: 'export_answers', input: { form: form.id } }] }),
-    }, ...(here ? [] : [{ kind: 'notice' as const, title: 'This form isn’t in the website’s code any more', text: 'Nobody can send it now. What people sent is kept here until someone deletes it.' }])]
+      ...(answers && { acts: [{ label: 'Download a spreadsheet', tool: 'export_answers', input: { form: form.id } }, ...(here ? [] : [{ label: 'Delete its answers', tool: 'delete_answers', input: { form: form.id }, sure: `Delete all ${answers === 1 ? 'of it' : `${answers.toLocaleString('en')} answers`}? They’re gone for good. Download them first if you might need them.` }])] }),
+    }, ...(here ? [] : [{ kind: 'notice' as const, title: 'This form isn’t in the website’s code any more', text: 'Nobody can send it now. What people sent is kept here until someone deletes it. If the form comes back under the same name, its answers are in place again.' }])]
   }
   const nobodyYet = async (context: PluginContext, form: FormDefinition): Promise<Block> => {
     const on = shownOn(context, form)
@@ -339,7 +340,7 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
       const [on, to] = [form ? shownOn(context, form) : [], form ? own.get(form.id) ?? [form.notify ?? []].flat() : []]
       const week = one.days.slice(-7).reduce((sum, day) => sum + day, 0)
       return {
-        title: one.title, to: 'answers', open: { form: one.form }, note: `${one.last30Days.toLocaleString('en')} in 30 days, ${week.toLocaleString('en')} this week`, at: one.last ?? '',
+        title: one.title, to: 'answers', open: { form: one.form }, note: `${one.last30Days.toLocaleString('en')} in 30 days, ${week.toLocaleString('en')} this week`, at: one.last ?? '', gone: !form,
         cells: [
           { text: on.length ? on.length === 1 ? on[0]!.title : `${on.length} pages` : form ? 'No page' : 'Not in the code now', by: on.length, ...(!on.length && { quiet: true as const }) },
           { days: one.days }, { text: one.last30Days.toLocaleString('en'), by: one.last30Days }, { text: week.toLocaleString('en'), by: week },
@@ -349,20 +350,21 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
       }
     })
     return [
-      listHead('forms', every.length),
+      listHead('forms'),
       ...await troubles(context),
       {
         kind: 'list', one: 'form', many: 'forms', empty: 'No forms',
         columns: [{ label: 'Form' }, { label: 'On', leaves: 'early' }, { label: 'Last 30 days', leaves: 'phone' }, { label: 'In 30 days', leaves: 'phone' }, { label: 'This week', leaves: 'phone' }, { label: 'Who gets an email', leaves: 'early' }, { label: 'Last answer', leaves: 'phone' }],
-        rows: rows.sort((a, b) => b.at.localeCompare(a.at)).map(({ at: _, ...row }) => row),
+        // The ones that nobody can send now go last.
+        rows: rows.sort((a, b) => Number(a.gone) - Number(b.gone) || b.at.localeCompare(a.at)).map(({ at: _, gone: __, ...row }) => row),
       },
     ]
   }
 
   /** The top of what's about every form. */
-  const listHead = (now: 'forms' | 'newest', many: number): Block => ({ kind: 'head', title: 'Forms', tabs: [{ label: 'Forms', to: 'menu', note: String(many), current: now === 'forms' }, { label: 'Newest answers', to: 'newest', current: now === 'newest' }] })
+  const listHead = (now: 'forms' | 'newest'): Block => ({ kind: 'head', title: 'Forms', tabs: [{ label: 'Forms', to: 'menu', note: String(Object.keys(all).length), current: now === 'forms' }, { label: 'Newest answers', to: 'newest', current: now === 'newest' }] })
   /** What came in last, whichever form it's from. */
-  const newestPage: Screen = async (context) => { const old = new Map(await Promise.all((await removed(context)).map(async (id) => [id, await look(context, id)] as const))); return [listHead('newest', Object.keys(all).length + old.size), ...await troubles(context), {
+  const newestPage: Screen = async (context) => { const old = new Map(await Promise.all((await removed(context)).map(async (id) => [id, await look(context, id)] as const))); return [listHead('newest'), ...await troubles(context), {
     kind: 'list', one: 'answer', many: 'newest answers', empty: 'Nobody has sent anything yet', columns: [{ label: 'Answer' }, { label: 'Form', leaves: 'phone' }, { label: 'Sent from', leaves: 'early' }, { label: 'When', leaves: 'phone' }],
     rows: (await answersIn(context).newest(100)).flatMap((one) => {
       const [form, from] = [isHere(one.form) ? find(one.form) : old.get(one.form), pageAt(context, one.page)]
@@ -468,6 +470,7 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
     if (!first) return nothing
     const form = find(wanted ?? first)
     const on = shownOn(context, form)
+    const beside = on.length === 1 ? Object.values(all).filter((one) => one !== form && drawnOn.get(one)?.has(on[0]!.path)) : []
     const kindOf = (field: FormField) => field.kind === 'choice' ? `One of ${field.options.length}` : { text: 'Text', email: 'Email address', phone: 'Phone number', longText: 'Long text', tick: 'A box to tick' }[field.kind] + (field.kind === 'text' || field.kind === 'longText' ? `, up to ${(field.max ?? MOST[field.kind]).toLocaleString('en')}` : '')
     return [
       ...await headOf(context, form, 'form'),
@@ -478,6 +481,7 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
         { kind: 'text', text: 'It’s written in the website’s code. To change a question, change the code or ask an agent.' },
       ], right: [{ kind: 'details', items: [
         ...(on.length ? [{ label: 'Shown on', value: inAll(on) }] : []),
+        ...(beside.length ? [{ label: 'On that page too', value: beside.map(called).join(', ') }] : []),
         { label: 'Afterwards', value: `“${form.thanks ?? THANKS}”` },
         { label: 'Taken for spam', value: 'A hidden box is filled in, or it’s sent within 2 seconds' },
         { label: 'Answers are kept', value: keepDays ? `For ${keepDays} days` : 'Until someone deletes them' },
@@ -487,8 +491,9 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
 
   /** Beside a page in the editor, for the forms that people have sent from it. */
   const besidePage: Screen = async ({ database }, { path = '' }) => {
-    const rows = await database<{ form: string; many: number }>`SELECT form, count(*)::int AS many FROM answers WHERE page = ${path} AND NOT spam GROUP BY form ORDER BY form`
-    return rows.length ? [{ kind: 'heading', text: 'Forms sent from here' }, { kind: 'table', columns: ['Form', 'Answers'], rows: rows.map(({ form, many }) => ({ cells: [{ text: isHere(form) ? called(find(form)) : readable(form), to: 'answers', open: { form } }, String(many)] })) }] : []
+    const sent = await database<{ form: string; many: number }>`SELECT form, count(*)::int AS many FROM answers WHERE page = ${path} AND NOT spam GROUP BY form ORDER BY form`
+    const rows = [...Object.values(all).filter((form) => drawnOn.get(form)?.has(path) && !sent.some((one) => one.form === form.id)).map(({ id }) => ({ form: id, many: 0 })), ...sent]
+    return rows.length ? [{ kind: 'heading', text: 'Forms on this page' }, { kind: 'table', columns: ['Form', 'Answers'], rows: rows.map(({ form, many }) => ({ cells: [{ text: isHere(form) ? called(find(form)) : `${readable(form)}, not in the code now`, to: 'answers', open: { form } }, many.toLocaleString('en')] })) }] : []
   }
 
   return definePlugin({
@@ -586,6 +591,11 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
         title: 'Delete an answer', description: 'Deletes what someone sent, for good. It can’t be brought back.', level: 'publish',
         input: { id: { type: 'text', description: 'The answer’s id' } },
         run: async (context, { id }) => { const answers = answersIn(context); await answers.get(id); await answers.remove(id); return { deleted: id } },
+      },
+      delete_answers: {
+        title: 'Delete the answers of a form that’s gone', description: 'Deletes everything that people sent with a form that isn’t in the website’s code any more, for good.', level: 'publish', onlyOwners: true,
+        input: { form: { type: 'text', description: 'The form’s name, which list_forms gives with removed' } },
+        run: async (context, { form }) => { if (isHere(String(form))) throw new Error('That form is still in the website’s code. Delete its answers one by one.'); const { id } = await look(context, form); await answersIn(context).clear(id); return { deleted: id } },
       },
       send_again: {
         title: 'Email an answer again', description: 'Sends the email about an answer again, to whoever gets them now. Use it when the first one failed.', level: 'publish',

@@ -142,11 +142,15 @@ test('several forms keep apart: on one page, on two pages, with the same title, 
   assert.deepEqual(listed(await see(site)).sort(), [['Contact (contact)', '2 pages', '2', 'office@harbour.example'], ['Contact (stageHire)', 'Home', '1', 'hire@harbour.example']])
   assert.deepEqual((await site.tool('forms', 'results', { form: 'contact' })).body.answer.pages, [{ page: '/', answers: 1 }, { page: '/about', answers: 1 }])
 
+  assert.match(JSON.stringify(await see(site, 'form', { form: 'stageHire' })), /"label":"On that page too","value":"Contact \(contact\)"/)
+  assert.match(JSON.stringify((await site.screen('forms', 'page', { path: '/about' })).body), /Forms on this page/)
+
   // The code loses one. What people sent with it is still there to read, download and delete.
   const second = make(false)
   const later = await openWebsite(t, [], { RESEND_API_KEY: 're_secret' }, { load: async () => second, data: site.data, database: site.database })
   await fetch(later.url); await fetch(`${later.url}/about`)
   assert.deepEqual(listed(await see(later)).sort(), [['Contact', '2 pages', '2', 'office@harbour.example'], ['Stage hire', 'Not in the code now', '1', 'Nobody']])
+  assert.deepEqual([(await see(later))[0].tabs[0].note, listed(await see(later)).at(-1)[0]], ['1', 'Stage hire'])
   assert.deepEqual((await see(later, 'newest')).find(({ kind }) => kind === 'list').rows.map(({ cells }: any) => cells[0]).sort(), ['Contact', 'Contact', 'Stage hire'])
   const answers = await see(later, 'answers', { form: 'stageHire' })
   assert.deepEqual([answers[0].title, answers[0].tabs.map(({ label }: any) => label), answers[1].title], ['Stage hire', ['Answers', 'Results'], 'This form isn’t in the website’s code any more'])
@@ -157,7 +161,8 @@ test('several forms keep apart: on one page, on two pages, with the same title, 
   assert.equal((await tool('list_answers', { form: 'stageHire' })).answers.length, 1)
   assert.match((await tool('export_answers', { form: 'stageHire' })).file.text, /"Sent","Page","Name","Email","Message"[^]*"For stageHire"/)
   assert.equal((await send(later.url, 'stageHire', '/')).status, 400, 'nobody can send it now')
-  await tool('delete_answer', { id: (await tool('list_answers', { form: 'stageHire' })).answers[0].id })
+  const clear = (form: string, owner: boolean) => later.ask({ plugin: 'forms', tool: 'delete_answers', input: { form }, by: 'Olive', owner })
+  assert.deepEqual([(await clear('stageHire', false)).status, (await clear('contact', true)).status, (await clear('stageHire', true)).status], [422, 422, 200])
   assert.equal((await see(later))[0].back, undefined, 'with one left there’s nothing to choose')
   assert.throws(() => { const one = ask('Contact', 'a@b.example'); forms({ forms: { one, two: one } }) }, /“one” and “two” are the same one/)
 })

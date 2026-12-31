@@ -134,10 +134,10 @@ In the admin, **Forms** lists every form in the website’s code, with the last 
 - **Emails:** who hears about each answer.
 - **The form:** what it asks and where it is.
 
-A page that people have sent a form from also says so in its editor. Agents get the same with `forms_list_forms`, `forms_results` and `forms_list_answers`.
+A page’s editor lists the forms that are on it. Agents get the same with `forms_list_forms`, `forms_results` and `forms_list_answers`.
 
 - **Spam:** what a machine probably sent goes in its own list, so nothing real is lost. A form also stops for a moment if more than 30 arrive in a minute.
-- **A form that’s taken out of the code** stays in the list while it has answers, so you can still read, download and delete them. Nobody can send it any more.
+- **A form that’s taken out of the code** stays in the list while it has answers, so you can still read, download and delete them. Nobody can send it any more. If it comes back under the same name, its answers are in place again.
 - **Deleting old ones:** `forms({ forms, keepDays: 180 })` does that by itself. Without it, they stay until someone deletes them.
 - **They’re personal.** Anyone who can sign in to the admin can read them. An agent that was only let in to look can’t.
 - **On the draft website and on your own computer,** answers stay there, apart from the real ones. The admin shows the ones from the live website.
