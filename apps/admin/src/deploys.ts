@@ -139,8 +139,11 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
   /** The newest comes first. */
   const builds = () => store.kept<Build[]>('builds') ?? []
   const setBuild = (id: string, more: Partial<Build>) => store.keep('builds', builds().map((one) => (one.id === id ? { ...one, ...more } : one)))
-  // It was stopped in the middle of these, so they start again.
-  if (builds().some((one) => one.state === 'building')) store.keep('builds', builds().filter((one) => one.state !== 'building'))
+  // It was stopped in the middle of these, so they start again. One that the draft website runs already was done but for trying its pages, which happens once that website is up.
+  if (builds().some((one) => one.state === 'building')) {
+    const there = store.kept<string>('on_draft')
+    store.keep('builds', builds().flatMap(({ doing, ...one }): Build[] => (one.state !== 'building' ? [{ ...one, ...(doing && { doing }) }] : one.id === there ? [{ ...one, state: 'ready' }] : [])))
+  }
   const place = join(data, 'deploy')
   const code = join(place, 'code')
   const packed = (id: string) => join(place, `${id}.tgz`)
