@@ -1840,6 +1840,27 @@ test('an owner connects a repository, puts the whole website live, and goes back
   await page.type('Branch', 'nowhere')
   await page.press('Save')
   await page.sees('The repository has no branch called “nowhere”')
+
+  // New commits come in, and go live, by themselves once the owner says so. The second one needs the first.
+  const tick = (id: string) => page.document.querySelector<HTMLInputElement>(`#${id}`)!
+  assert.deepEqual([tick('bring-in').checked, tick('publish-too').checked, tick('publish-too').disabled], [false, false, true])
+  tick('bring-in').click()
+  await page.until('the second one can be turned on', () => tick('bring-in').checked && !tick('publish-too').disabled)
+  tick('publish-too').click()
+  await page.until('both are on', () => tick('publish-too').checked && !tick('publish-too').disabled)
+  await page.follow('Publish')
+  await page.follow('Commits')
+  await page.follow('Begin')
+  await page.press('Go back to this')
+  await page.sees('It’s in Wiblet now')
+  await page.follow('Settings')
+  await page.follow('Repository')
+  await page.sees('Jo Park went to another commit than the newest')
+  await page.press('Turn it on again')
+  await page.until('it’s on again', () => !/Jo Park went to another commit/.test(page.document.body.textContent!))
+  assert.deepEqual([tick('bring-in').checked, tick('publish-too').checked], [true, true])
+  await it.admin.deploys!.idle()
+
   await page.press('Disconnect')
   await page.press('Disconnect it')
   await page.sees('only connect one whose authors you trust')
