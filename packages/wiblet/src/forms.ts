@@ -508,8 +508,8 @@ export function forms({ forms: all, keepDays }: { /** Each form under its name, 
     data: {
       answers: { title: 'Answers to a form', description: 'How many people sent a form in the last 30 days, or all of the forms together.', gives: 'number', input: { form: { ...FORM_INPUT, optional: true } },
         run: async (context, { form }) => ({ value: (await overview(context)).filter((one) => !form || one.form === find(form).id).reduce((sum, one) => sum + one.last30Days, 0), note: 'last 30 days' }) },
-      each_day: { title: 'Answers each day', description: 'How many people sent a form on each of the last 30 days, in UTC.', gives: 'days', input: { form: FORM_INPUT },
-        run: async (context, { form }) => ({ points: (await results(context, find(form))).days.map(({ day, answers }) => ({ at: day, value: answers })) }) },
+      each_day: { title: 'Answers each day', description: 'How many people sent a form on each of the last 30 days, in UTC, or all of the forms together.', gives: 'days', input: { form: { ...FORM_INPUT, optional: true } },
+        run: async (context, { form }) => { const some = (await overview(context)).filter((one) => !form || one.form === find(form).id); return { points: lastDays().map((day, index) => ({ at: day, value: some.reduce((sum, one) => sum + one.days[index]!, 0) })) } } },
       choices: { title: 'What people chose', description: 'How often each choice of one question was picked. Only for questions with choices or a box to tick, which forms_results lists.', gives: 'rows', input: { form: FORM_INPUT, field: { type: 'text', description: 'The question’s name, which is field in forms_results' } },
         run: async (context, { form, field }) => {
           const { choices } = await results(context, find(form))
