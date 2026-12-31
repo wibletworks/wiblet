@@ -94,7 +94,7 @@ export function connectWebsite(at: string, key: string, url = at, /** Only peopl
       try { const response = await fetch(at + encodeURI(path), { method, redirect: 'manual', signal: AbortSignal.timeout(20_000) }); return { status: response.status, html: await response.text() } } catch { return { status: 0, html: '' } }
     },
     /** A piece of a plugin's screen, which the website works out. */
-    pluginScreen: async (plugin: string, screen: ScreenPlace, page: string | undefined, params: Params, owner: boolean) => (await read<{ blocks: Block[] }>(await ask('plugin', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ bridge: BRIDGE_VERSION, plugin, screen, page, params, owner }) }, 60))).blocks,
+    pluginScreen: async (plugin: string, screen: ScreenPlace, page: string | undefined, params: Params, owner: boolean) => (await read<{ blocks: Block[] }>(await ask('plugin', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ bridge: BRIDGE_VERSION, draws: 2, plugin, screen, page, params, owner }) }, 60))).blocks,
     pluginData: async (plugin: string, data: string, input: unknown) => (await read<{ answer: Gives[keyof Gives] }>(await ask('plugin', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ bridge: BRIDGE_VERSION, plugin, data, input }) }, 60))).answer,
     usePlugin: async (plugin: string, tool: string, input: unknown, by: string, owner: boolean) => (await read<{ answer: unknown }>(await ask('plugin', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ bridge: BRIDGE_VERSION, plugin, tool, input, by, owner }) }, 60))).answer,
     /** Puts all of the content on a draft website at once. */

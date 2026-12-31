@@ -76,14 +76,14 @@ test('the numbers show in the admin, for the whole website and for a page', asyn
   const env = { ...KEY, POSTHOG_PERSONAL_KEY: 'phx_secret', POSTHOG_PROJECT_ID: '42' }
   const site = await openWebsite(t, [posthog({ region: stand })], env)
   const screen = JSON.stringify((await site.screen('posthog')).body)
-  for (const says of ['"value":"340"', '"value":"1,200"', 'Sent the form “contact”', '/hire', 'www.google.com', `{"at":"${today}","value":1200}`]) assert.ok(screen.includes(says), says)
+  for (const says of ['"value":"340"', '"value":"1,200"', 'sent the form “contact”', '/hire', 'www.google.com', `{"at":"${today}","value":1200}`]) assert.ok(screen.includes(says), says)
   assert.equal(asked[0]!.url, '/api/projects/42/query/')
   assert.equal(asked[0]!.key, 'Bearer phx_secret')
   assert.ok(asked.every(({ values }) => values.host === 'harbour.example'), 'only this website’s own')
   const before = asked.length
   await site.screen('posthog')
   assert.equal(asked.length, before, 'without asking the same again')
-  assert.match(JSON.stringify((await site.screen('posthog', 'page', { page: 'hire', path: '/hire' })).body), /"Opened","value":"400"/)
+  assert.match(JSON.stringify((await site.screen('posthog', 'page', { page: 'hire', path: '/hire' })).body), /"times opened","value":"400"/)
   assert.deepEqual([asked.at(-1)!.values.path, asked.at(-1)!.query.includes('/hire')], ['/hire', false], 'a path is never part of the query')
   assert.deepEqual((await site.tool('posthog', 'visits')).body.answer.pages[1], { path: '/hire', views: 400, visitors: 90 })
 
