@@ -70,7 +70,7 @@ aside .many { margin-left: auto; font-size: 12.5px; font-weight: 400; }
 aside .end { display: grid; gap: 1px; }
 .me { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 9px; margin-top: 8px; padding: 10px 9px 0; border-top: 1px solid var(--line); font-size: 13.5px; }
 .me .badge { width: 24px; height: 24px; border: 0; font-size: 10px; }
-.me > span:not(.badge) { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.me > a { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .phone-bar, .behind { display: none; }
 .app main, .door main { min-width: 0; min-height: 0; display: flex; flex-direction: column; margin: 8px 8px 8px 0; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--sheet); overflow: auto; }
 .door { position: fixed; inset: 0; z-index: 2; display: grid; place-items: center; padding: 16px; background: var(--desk); overflow-y: auto; }
@@ -677,6 +677,7 @@ kbd { display: inline-block; min-width: 18px; padding: 0 5px; border: 1px solid 
 .rows .path { display: block; max-width: 300px; overflow: hidden; text-overflow: ellipsis; }
 .names { --in: 22px; display: flex; align-items: center; gap: 9px; }
 .names .state { gap: 0; font-size: 0; }
+.names small .state { gap: 7px; font-size: 13px; }
 .names > div { min-width: 0; }
 .names .button { margin-left: 12px; }
 .names :is(a, strong) { display: block; max-width: 340px; overflow: hidden; color: inherit; font-weight: 600; text-decoration: none; text-overflow: ellipsis; }
@@ -923,7 +924,7 @@ ul.facts > li { display: flex; flex-wrap: wrap; align-items: center; justify-con
 .over .in > .notice { margin: 0; }
 .over .in form { display: block; }
 .over .in form > .actions { margin-top: 12px; padding: 0; border: 0; }
-.over section > .actions { flex-wrap: wrap; padding: 12px 20px; border-top: 1px solid var(--line); }
+.over > section > .actions { flex-wrap: wrap; padding: 12px 20px; border-top: 1px solid var(--line); }
 .over code { white-space: pre-wrap; }
 /* Connecting an agent: the way in, and what to ask it for. */
 .hook { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: start; gap: 40px 64px; max-width: 1180px; padding: 16px 20px 56px; }
@@ -961,15 +962,15 @@ ul.facts > li { display: flex; flex-wrap: wrap; align-items: center; justify-con
 .stages .state { margin-top: 7px; }
 .stages .button { margin-top: 10px; }
 /* How the admin looks, and how signing in does. */
-.looks { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 10px; }
-.looks button { display: grid; gap: 8px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.looks i { --page: #fffefb; --words: #1d1b16; --rest: #d9d1c0; display: grid; align-content: start; gap: 7px; width: 150px; height: 92px; padding: 14px; border: 1px solid var(--edge); border-radius: var(--radius); background: var(--page); }
-.looks [data-of=ink] { --page: #161617; --words: #f1e9d9; --rest: #3a3a3d; }
-.looks [data-of=auto] { --page: linear-gradient(105deg, #fffefb 50%, #161617 50%); --words: #8b8678; --rest: #8b867877; }
-.looks i b { width: 54px; height: 8px; border-radius: 2px; background: var(--words); }
-.looks i span { height: 5px; border-radius: 2px; background: var(--rest); }
-.looks [aria-pressed=true] { font-weight: 600; }
-.looks [aria-pressed=true] i { outline: 3px solid var(--action); outline-offset: 2px; }
+.look-picks { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 10px; }
+.look-picks button { display: grid; gap: 8px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.look-picks i { --page: #fffefb; --words: #1d1b16; --rest: #d9d1c0; display: grid; align-content: start; gap: 7px; width: 150px; height: 92px; padding: 14px; border: 1px solid var(--edge); border-radius: var(--radius); background: var(--page); }
+.look-picks [data-of=ink] { --page: #161617; --words: #f1e9d9; --rest: #3a3a3d; }
+.look-picks [data-of=auto] { --page: linear-gradient(105deg, #fffefb 50%, #161617 50%); --words: #8b8678; --rest: #8b867877; }
+.look-picks i b { width: 54px; height: 8px; border-radius: 2px; background: var(--words); }
+.look-picks i span { height: 5px; border-radius: 2px; background: var(--rest); }
+.look-picks [aria-pressed=true] { font-weight: 600; }
+.look-picks [aria-pressed=true] i { outline: 3px solid var(--action); outline-offset: 2px; }
 .door-picture { display: grid; justify-items: start; gap: 10px; margin-top: 8px; padding: 26px 22px 30px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--desk); }
 .door-picture .lockup { margin: 0 0 4px; }
 .door-picture strong { margin-bottom: 6px; font: 900 19px/1.1 var(--title); }

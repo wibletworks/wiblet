@@ -24,7 +24,7 @@ export function Secrets({ owner, onServer, name, go }: { owner: boolean; onServe
   const [done, setDone] = useState<{ said: string; problems: { path: string; message: string }[] }>()
   const [busy, setBusy] = useState(false)
   const { off } = useLook(() => call('list_secrets', {}), setList, 10, busy)
-  const act = (work: Promise<Answer<'set_secret'>>, said: string) => { setBusy(true); setFailure(undefined); setDone(undefined); void work.then((now) => { setList(now); setDone({ said, problems: now.problems }); go(HOME) }, setFailure).finally(() => setBusy(false)) }
+  const act = (work: Promise<Answer<'set_secret'>>, said: string) => { setBusy(true); setFailure(undefined); setDone(undefined); void work.then((now) => { setList(now); setDone({ said, problems: now.problems }); if (location.pathname.startsWith(`${HOME}/`)) go(HOME) }, setFailure).finally(() => setBusy(false)) }
   if (!list) return <div className="list-screen"><header><h1>Secrets</h1></header>{off ? <div className="over-table"><Notice tone="stop" title="The website isn’t answering"><p>{off.message} Nothing you set before is lost.</p></Notice></div> : <Table id="secrets" one="key" many="keys" tight rows={undefined} columns={[]} views={[{ key: 'all', label: 'All', has: () => true }]} name={() => ''} words={() => ''} open={() => undefined} go={go} empty={null} />}</div>
 
   const { secrets, canSet, hasTest, folder, trouble } = list
@@ -49,10 +49,10 @@ export function Secrets({ owner, onServer, name, go }: { owner: boolean; onServe
         {done && (done.problems.length ? <Notice title={done.said}><p>The website still doesn’t work everywhere. It may need another one too.</p>{done.problems.slice(0, 3).map((one) => <p key={one.path} className="said-by">{one.path && <><code>{one.path}</code> </>}{one.message}</p>)}</Notice> : <p role="status">{done.said}</p>)}
         {trouble && folder && <Notice tone="stop" title="The website’s code doesn’t run"><p className="said-by">{trouble}</p></Notice>}
         {missing.length > 0 && <Notice title={`The ${folder ? '' : 'live '}website still needs ${missing.length === 1 ? 'one' : missing.length}`}><p>{missing.slice(0, 3).map((one, index) => <span key={one.name}>{index > 0 && ', '}{one.for.join(' and ')} can’t work without <code>{one.name}</code></span>)}.</p>{owner && canSet && <a className="button" href={`${HOME}/${missing[0]!.name}`}>Set {missing.length > 1 ? 'the first' : 'it'}</a>}</Notice>}
-        {secrets.length > 0 && cannot && <p>{cannot}</p>}
+        {secrets.length > 0 && cannot ? <p>{cannot}</p> : !owner && secrets.length > 0 && <p>Only an owner can set them.</p>}
       </div>
       {secrets.length === 0 ? <None trouble={!!trouble} cannot={cannot} onServer={onServer} /> : <Table<Row> id="secrets" one="key" many="keys" tight rows={secrets.map((one) => ({ ...one, id: one.name })).sort((a, b) => Number(isMissing(b)) - Number(isMissing(a)))} columns={columns} views={[{ key: 'all', label: 'All', has: () => true }, { key: 'missing', label: 'Missing', has: isMissing }]} name={(one) => one.name} words={(one) => `${one.name} ${one.label} ${one.for.join(' ')}`} open={(one) => `${HOME}/${one.name}`} go={go} empty={null} />}
-      {open && <Panel title={open.name} shut={() => { setFailure(undefined); go(HOME) }}><One key={open.name} one={open} places={hasTest ? ['live', 'test'] : ['live']} here={!!folder} may={(where) => owner && open[where]?.from !== 'server' && (where === 'test' || canSet)} left={!!trouble} onServer={onServer} busy={busy} failure={failure} act={act} forget={() => setFailure(undefined)} /></Panel>}
+      {open && <Panel title={open.name} shut={() => { if (busy) return; setFailure(undefined); go(HOME) }}><One key={open.name} one={open} places={hasTest ? ['live', 'test'] : ['live']} here={!!folder} may={(where) => owner && open[where]?.from !== 'server' && (where === 'test' || canSet)} left={!!trouble} onServer={onServer} busy={busy} failure={failure} act={act} forget={() => setFailure(undefined)} /></Panel>}
     </div>
   )
 }

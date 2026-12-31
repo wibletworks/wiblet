@@ -30,6 +30,12 @@ export function Repository({ owner, site }: { owner: boolean; site: Answer<'list
       </>}
     </div>
   )
+  const { address, branch, folder } = repository
+  const again = (given: { branch?: string; folder?: string }) => act('connect', call('connect_repository', { address, branch, folder, ...given }))
+  const code = [
+    { id: 'branch', cells: ['Branch', <span className="path">{branch}</span>], inside: <Change key={branch} id="branch" label="Branch" help="Wiblet looks here every minute for new commits. Changing it brings in that branch’s newest one." value={branch} may={owner} busy={!!busy || building} save={(value) => again({ branch: value })} /> },
+    { id: 'folder', cells: ['Folder', folder ? <span className="path">{folder}</span> : 'At the top of the repository'], inside: <Change key={folder} id="folder" label="Folder" help="Only if the website isn’t at the top of the repository. Wiblet sets the draft website up again with it, so the pages are away until that build is done. Visitors notice nothing." value={folder} may={owner} busy={!!busy || building} empty save={(value) => again({ folder: value })} /> },
+  ]
   // Until there has been a build that worked, there's nothing else to see here.
   if (!here && !isLive) return (
     <div className="screen reading">
@@ -43,6 +49,7 @@ export function Repository({ owner, site }: { owner: boolean; site: Answer<'list
         <Notice tone="stop" title="The website didn’t build"><p>Push a fix to <strong>{repository.branch}</strong>, and Wiblet tries again by itself within a minute. What it said is below.</p></Notice>
         <pre className="log" tabIndex={0}>{newest.log}</pre>
         <div className="actions after"><button type="button" className="button" disabled={!!busy} onClick={() => act('build', call('build_now', {}))}>Try again now</button>{owner && <button type="button" className="button" disabled={!!busy} onClick={disconnect}>Use another repository</button>}</div>
+        {owner && <><h2>Or look somewhere else in it</h2><Opens head={['What', 'Now']} wide="minmax(110px, 170px) minmax(0, 1fr)" cells={({ cells }) => cells} inside={({ inside }) => inside} rows={code} /></>}
       </> : <>
         <p>Wiblet is setting up <code>{repository.address}</code>. You can leave this page. Your pages show up in the menu when it’s done.</p>
         <Steps doing={newest?.doing} started={!!newest} />
@@ -50,9 +57,7 @@ export function Repository({ owner, site }: { owner: boolean; site: Answer<'list
       </>}
     </div>
   )
-  const { address, branch, folder } = repository
   const [, github] = /^(?:https:\/\/|(?:ssh:\/\/)?git@)github\.com[/:]([\w.-]+\/[\w.-]+?)(?:\.git)?$/.exec(address) ?? []
-  const again = (given: { branch?: string; folder?: string }) => act('connect', call('connect_repository', { address, branch, folder, ...given }))
   const done = builds.filter((one) => one.state !== 'building' && one.commit).slice(0, 5)
   return (
     <div className="list-screen">
@@ -72,14 +77,13 @@ export function Repository({ owner, site }: { owner: boolean; site: Answer<'list
         <h2>Where the code comes from</h2>
         <Opens head={['What', 'Now']} wide="minmax(110px, 170px) minmax(0, 1fr)" cells={({ cells }) => cells} inside={({ inside }) => inside} rows={[
           { id: 'address', cells: ['Repository', <span className="path">{address}</span>], inside: <><p>To use another one, disconnect this one first. What people wrote stays here, under the pages and fields that both have.</p></> },
-          { id: 'branch', cells: ['Branch', <span className="path">{branch}</span>], inside: <Change key={branch} id="branch" label="Branch" help="Wiblet looks here every minute for new commits. Changing it brings in that branch’s newest one." value={branch} may={owner} busy={!!busy} save={(value) => again({ branch: value })} /> },
-          { id: 'folder', cells: ['Folder', folder ? <span className="path">{folder}</span> : 'At the top of the repository'], inside: <Change key={folder} id="folder" label="Folder" help="Only if the website isn’t at the top of the repository. Wiblet sets the draft website up again with it." value={folder} may={owner} busy={!!busy} empty save={(value) => again({ folder: value })} /> },
+          ...code,
           ...(owner && now.key ? [{ id: 'key', cells: ['Key', 'It can only read'], inside: <><p>A private repository needs it. On GitHub, it’s under <strong>Settings</strong>, <strong>Deploy keys</strong>. If it’s gone from there, add it again.</p><div className="command"><code>{now.key}</code><Copy text={now.key} label="Copy the key" /></div></> }] : []),
         ]} />
         {done.length > 0 && <><h2>Last builds</h2>
-          <div className="plugin"><table><thead><tr><th scope="col">Commit</th><th scope="col">How it went</th><th scope="col">Took</th><th scope="col">When</th></tr></thead><tbody>{done.map((one) => (
+          <div className="plugin"><div className="wide"><table><thead><tr><th scope="col">Commit</th><th scope="col">How it went</th><th scope="col">Took</th><th scope="col">When</th></tr></thead><tbody>{done.map((one) => (
             <tr key={one.id}><td><a href={commitPath(one)}>{words(one)}</a></td><td><span className="state" data-state={one.state === 'failed' || one.problems ? 'failed' : 'live'}>{one.state === 'failed' ? 'Didn’t build' : one.problems ? `${count(one.problems.length, 'page')} ${one.problems.length === 1 ? 'fails' : 'fail'}` : 'Every page drew'}</span></td><td>{one.took === undefined ? '' : one.took < 90 ? `${one.took} sec` : `${Math.round(one.took / 60)} min`}</td><td><span className="when" title={exactly(one.startedAt)}>{ago(one.startedAt)}</span></td></tr>
-          ))}</tbody></table></div>
+          ))}</tbody></table></div></div>
           <p><button type="button" className="button" disabled={!!busy || building} onClick={() => act('build', call('build_now', {}))}>{building ? 'Building…' : 'Build the newest one again'}</button> <span className="help">For when a build failed for a reason that’s gone.</span></p></>}
         <h2>Addresses</h2>
         <dl className="facts narrow">

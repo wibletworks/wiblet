@@ -14,7 +14,7 @@ export const lastly = (one: Change | undefined) => (one ? <span className="one-l
 const dayOf = (time: string) => { const day = new Date(time); return day.toDateString() === new Date().toDateString() ? 'Today' : day.toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' }) }
 const MOST = 15
 /** What a person or an agent changed, newest first, under the day that it was. */
-export function Changed({ by, none }: { by: string; none: string }) {
+export function Changed({ by, twice, none }: { by: string; /** Another one has this name too, and a change only knows the name. */ twice?: boolean; none: string }) {
   const [list, setList] = useState<Change[]>()
   const [all, setAll] = useState(false)
   const { off } = useLook(() => call('list_changes', { by, most: 200 }), ({ changes }) => setList(changes), 30)
@@ -22,6 +22,7 @@ export function Changed({ by, none }: { by: string; none: string }) {
   if (!list.length) return <p className="help">{none}</p>
   const days = Map.groupBy(all ? list : list.slice(0, MOST), ({ at }) => dayOf(at))
   return <>
+    {twice && <p className="help">Another one here has the same name, so this has what both of them changed.</p>}
     <div className="feed">{[...days].map(([day, changes]) => <section key={day}><h3>{day}</h3><ul>{changes.map((one) => {
       const to = leadsTo(one)
       return <li key={`${one.id} ${one.at}`}><time dateTime={one.at} title={exactly(one.at)}>{new Date(one.at).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }).replace(' ', '\u00a0')}</time><div>{to ? <a href={to}>{one.title}</a> : <strong>{one.title}</strong>} <span className="when">{one.what}</span><small>{DID[one.did]}</small></div>{one.waits ? <span className="state" data-state="changed">Waiting to go live</span> : one.gone ? <span className="when">Not there any more</span> : <span />}</li>

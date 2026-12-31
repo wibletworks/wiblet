@@ -16,7 +16,7 @@ export function Account({ session, signOut }: { session: Session & { me: NonNull
       <header><h1>{signIn ? 'Your account' : 'Look'}</h1>{signIn && <div className="actions"><button type="button" className="button" onClick={signOut}>Sign out</button></div>}</header>
       <div className="inside-tab">
         {failed(failure)}
-        <section>{signIn && <h2 className="first">How it looks</h2>}<div className="looks" role="group" aria-label="How it looks">{LOOKS.map(([key]) => <button key={key} type="button" aria-pressed={look === key} onClick={() => { setLook(key); pick(key) }}><i data-of={key || 'auto'} aria-hidden="true"><b /><span /><span /></i>{SAID[key]}</button>)}</div><p className="help after">Only in this browser.</p></section>
+        <section>{signIn && <h2 className="first">How it looks</h2>}<div className="look-picks" role="group" aria-label="How it looks">{LOOKS.map(([key]) => <button key={key} type="button" aria-pressed={look === key} onClick={() => { setLook(key); pick(key) }}><i data-of={key || 'auto'} aria-hidden="true"><b /><span /><span /></i>{SAID[key]}</button>)}</div><p className="help after">Only in this browser.</p></section>
         {signIn && <>
           <section className="narrow"><h2>You</h2><dl className="facts"><Fact name="Name">{me.name}</Fact><Fact name="Can do">{me.owner ? 'Everything, as an owner' : 'Edit and publish'}</Fact></dl><p className="help after">People see your name on what you change. <a href={`/settings/people/${me.id}`}>See what you changed</a></p></section>
           <section className="narrow"><h2>How you sign in</h2>

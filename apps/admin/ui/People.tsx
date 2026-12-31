@@ -30,7 +30,7 @@ export function People({ session, changed, one, go }: { session: Session; change
   const invite = one?.startsWith('invite-') ? list?.invites.find(({ id }) => `invite-${id}` === one) : undefined
   if (one && list && !['invite', 'roles'].includes(one) && !invite) {
     const person = list.people.find(({ id }) => id === one)
-    return person ? <PersonPage person={person} session={session} look={look} go={go} /> : <Gone up={HOME} what="That person isn’t here" />
+    return person ? <PersonPage key={person.id} person={person} twice={list.people.filter(({ name }) => name === person.name).length > 1} session={session} look={look} go={go} /> : <Gone up={HOME} what="That person isn’t here" />
   }
   // Whoever hasn't come yet is first, because someone waits for them.
   const rows = list && [
@@ -110,7 +110,7 @@ function Invited({ invite: { id, name, madeBy, expiresAt }, owner, shut, look }:
   )
 }
 
-function PersonPage({ person: { id, name, email, owner: owns, lastSeen, madeAt, connected }, session, look, go }: { person: Person; session: Session; look: () => Promise<void>; go: (path: string) => void }) {
+function PersonPage({ person: { id, name, email, owner: owns, lastSeen, madeAt, connected }, twice, session, look, go }: { person: Person; twice: boolean; session: Session; look: () => Promise<void>; go: (path: string) => void }) {
   const [its, setIts] = useState<AgentList['agents']>()
   const [failure, setFailure] = useState<ApiError>()
   const [busy, setBusy] = useState(false)
@@ -136,7 +136,7 @@ function PersonPage({ person: { id, name, email, owner: owns, lastSeen, madeAt, 
       {owner && !isMe && <Remove title={`Remove ${name}`} about="They’re signed out at once and stay out, and so do their agents. What they wrote stays." sure={`Remove ${name}`} busy={busy} run={() => act(call('remove_person', { person: id }), () => go(HOME.path))} />}
     </>}>
       <h2>What {isMe ? 'you' : 'they'} changed</h2>
-      <Changed by={name} none="Nothing yet." />
+      <Changed by={name} twice={twice} none="Nothing yet." />
     </OnePage>
   )
 }

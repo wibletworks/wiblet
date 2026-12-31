@@ -1126,7 +1126,12 @@ test('someone lets an agent in, as far as they choose', async (t) => {
 
 test('someone makes a token for a script, and removes it', async (t) => {
   const it = await install(t)
-  const screen = await openScreens(t, it.admin.url, '/settings/agents/new')
+  const screen = await openScreens(t, it.admin.url, '/agents')
+  // With no agents at all, the way to connect one is all there is. It stays once the first is in, because its token shows only once.
+  await screen.follow('Agent')
+  await screen.press('Remove')
+  await screen.press('Remove Agent')
+  await screen.sees('Work on the website by asking')
   await screen.sees(`claude mcp add --transport http wiblet-local ${it.admin.url}/mcp`)
   await screen.press('A script')
   await screen.press('Make a token')
@@ -1137,12 +1142,12 @@ test('someone makes a token for a script, and removes it', async (t) => {
   // What it changes is on its own page, under its name.
   const token = screen.document.querySelector('[role=status] code')!.textContent!
   await it.call('save_draft', { page: 'home', changes: { heading: 'From a script' }, revision: (await it.call('get_page', { page: 'home' })).body.revision }, { authorization: `Bearer ${token}` })
-  await screen.follow('Agents')
+  await screen.press('See every agent')
   await screen.follow('Nightly check')
   await screen.until('it has what it changed', () => screen.document.querySelector('.feed a')?.textContent === 'Home')
   await screen.press('Remove')
   await screen.press('Remove Nightly check')
-  await screen.until('it’s gone', () => screen.document.querySelector('.rows') && !screen.document.body.textContent!.includes('Nightly check'))
+  await screen.until('it’s gone', () => !screen.document.body.textContent!.includes('Nightly check'))
 })
 
 test('an owner connects a repository, and sees why it doesn’t build', async (t) => {

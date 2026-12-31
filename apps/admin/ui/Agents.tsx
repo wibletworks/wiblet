@@ -37,10 +37,14 @@ export function Agents({ onServer = false, onlyHere = false, one, go }: { onServ
   const { off, look } = useLook(() => agents(), setList, one === 'new' ? 4 : 10)
   useLook(() => call('list_changes', { most: 1 }), (answer) => setLatest(answer.latest), 60)
   const none = list && !list.agents.length
-  if (list && (none && !one || one === 'new')) return <ConnectOne list={list} none={!!none} onServer={onServer} onlyHere={onlyHere} look={look} go={go} />
+  // Once the first one is in, what it needs stays in sight until someone goes on.
+  const [first, setFirst] = useState(false)
+  if (none && !first && !one) setFirst(true)
+  if (first && one && one !== 'new') setFirst(false)
+  if (list && (first && !one || one === 'new')) return <ConnectOne list={list} none={first && !one} done={() => { setFirst(false); go(HOME.path) }} onServer={onServer} onlyHere={onlyHere} look={look} go={go} />
   if (list && one) {
     const agent = list.agents.find(({ id }) => id === one)
-    return agent ? <AgentPage agent={agent} gone={() => { void look(); go(HOME.path) }} /> : <Gone up={HOME} what="That agent isn’t here" />
+    return agent ? <AgentPage key={agent.id} agent={agent} twice={list.agents.filter((each) => nameOf(each) === nameOf(agent)).length > 1} gone={() => { void look(); go(HOME.path) }} /> : <Gone up={HOME} what="That agent isn’t here" />
   }
   type Row = Agent & { last?: Change | undefined }
   const rows = list?.agents.map((agent): Row => ({ ...agent, last: latest.find(({ by }) => by === nameOf(agent)) })).sort((a, b) => (b.lastUsed ?? '').localeCompare(a.lastUsed ?? ''))
@@ -63,7 +67,7 @@ export function Agents({ onServer = false, onlyHere = false, one, go }: { onServ
   )
 }
 
-function AgentPage({ agent, gone }: { agent: Agent; gone: () => void }) {
+function AgentPage({ agent, twice, gone }: { agent: Agent; twice: boolean; gone: () => void }) {
   const { id, name, level, person, kind, madeAt, lastUsed } = agent
   const [failure, setFailure] = useState<ApiError>()
   const [busy, setBusy] = useState(false)
@@ -77,7 +81,7 @@ function AgentPage({ agent, gone }: { agent: Agent; gone: () => void }) {
       <Remove title={`Remove ${name}`} about="It stops at once. What it changed stays." sure={`Remove ${name}`} busy={busy} run={() => { setBusy(true); agents({ remove: id }).then(gone, (error) => { setFailure(error); setBusy(false) }) }} />
     </>}>
       <h2>What it changed</h2>
-      <Changed by={nameOf(agent)} none={lastUsed ? 'Nothing. It only looked.' : 'Nothing yet.'} />
+      <Changed by={nameOf(agent)} twice={twice} none={lastUsed ? 'Nothing. It only looked.' : 'Nothing yet.'} />
     </OnePage>
   )
 }
@@ -90,7 +94,7 @@ const IDEAS = [
   ['Build a dashboard of what visitors look for', 'Everyone here sees it'],
 ] as const
 /** One way in at a time, in three steps, with what to ask it for beside them. */
-function ConnectOne({ list, none, onServer, onlyHere, look, go }: { list: AgentList; none: boolean; onServer: boolean; onlyHere: boolean; look: () => Promise<void>; go: (path: string) => void }) {
+function ConnectOne({ list, none, done, onServer, onlyHere, look, go }: { list: AgentList; none: boolean; done: () => void; onServer: boolean; onlyHere: boolean; look: () => Promise<void>; go: (path: string) => void }) {
   // An agent can have both, so the one on this computer has a name of its own.
   const called = onlyHere ? 'wiblet-local' : 'wiblet'
   const [kind, setKind] = useState<typeof KINDS[number][0]>('claude')
@@ -101,7 +105,7 @@ function ConnectOne({ list, none, onServer, onlyHere, look, go }: { list: AgentL
   return (
     <div className="details">
       {!none && <p className="crumb"><a href={HOME.path}>Agents</a> <span aria-hidden="true">/</span> <span>{title}</span></p>}
-      <header><h1>{title}</h1></header>
+      <header><h1>{title}</h1>{none && list.agents.length > 0 && <div className="actions"><button type="button" className="button" onClick={done}>See every agent</button></div>}</header>
       <div className="hook">
         <section>
           {none && <><h2 className="large">Work on the website by asking</h2><p>An agent such as Claude Code can do what you do here, as far as you let it. It writes, fills in and tidies up, and you see every change before visitors do, if you want that.</p></>}

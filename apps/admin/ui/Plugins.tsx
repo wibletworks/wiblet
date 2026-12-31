@@ -47,7 +47,7 @@ export function Plugins({ plugins, one, at, onServer }: { plugins: Plugin[]; /**
         <Panel title={`Add ${adding.title}`} shut={() => at.go(HOME.path)}>
           <div className="in">
             <p>{adding.about}. {adding.needs ? `It needs ${keys(adding.needs)} afterwards, and Secrets says which.` : 'It needs no keys.'}</p>
-            <p>Plugins come from the website’s code, so adding one takes a commit. {onServer ? 'Bring that in, and it shows up here.' : 'Once it’s there, it shows up here.'}</p>
+            <p>Plugins come from the website’s code, so adding one takes a commit. {onServer ? 'Bring that in and put it live, and it shows up here.' : 'Once it’s there, it shows up here.'}</p>
             <section><h3>Ask an agent that can change the code</h3><div className="command"><code>{adding.ask}</code><Copy text={adding.ask} label="Copy" /></div></section>
             <section><h3>Or in src/site.tsx</h3><div className="command"><code>{adding.code}</code><Copy text={adding.code} label="Copy the code" /></div></section>
           </div>
