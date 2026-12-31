@@ -37,6 +37,11 @@ a * a
 
 ---
 
+| What | Cost |
+| :- | -: |
+| **Hall** hire | $90 a\\|b |
+| [Chairs](/chairs) | |
+
 The end.`
 
 /** The same letters each time, in no order anyone would write them. */
@@ -46,10 +51,11 @@ function madeUp(seed: number) {
   const text = (most = 5) => Array.from({ length: 1 + one(most) }, () => BITS[one(BITS.length)]).join('')
   const words = (): Words[] => Array.from({ length: 1 + one(4) }, () => ({ text: text(3), ...(!one(3) && { bold: true as const }), ...(!one(3) && { italic: true as const }), ...(!one(5) && { code: true as const }), ...(!one(5) && { href: ['/a', 'https://x.y/(z)', '#p', '/q?x=1&y=*2*'][one(4)]! }) }))
   const line = () => text(2).replaceAll('\n', ' ').trim()
+  const table = (): Block => { const wide = 1 + one(3); const row = () => Array.from({ length: wide }, () => (one(4) ? words() : [])); return { kind: 'table', align: Array.from({ length: wide }, () => ([null, 'left', 'center', 'right'] as const)[one(4)]!), head: row(), rows: Array.from({ length: one(3) }, row) } }
   const block = (deep: number): Block => {
-    const kind = one(deep > 2 ? 5 : 8)
+    const kind = one(deep > 2 ? 5 : 9)
     return kind < 2 ? { kind: 'paragraph', words: words() } : kind === 2 ? { kind: 'heading', level: (2 + one(3)) as 2, id: '', words: words() } : kind === 3 ? { kind: 'code', language: ['', 'ts'][one(2)]!, text: text(6) }
-      : kind === 4 ? (one(2) ? { kind: 'line' } : { kind: 'picture', picture: { id: PICTURE, alt: line() }, caption: line() }) : kind === 5 ? { kind: 'quote', blocks: blocks(deep + 1) } : { kind: 'list', ordered: !!one(2), start: 1, items: Array.from({ length: 1 + one(3) }, () => blocks(deep + 1)) }
+      : kind === 4 ? (one(2) ? { kind: 'line' } : { kind: 'picture', picture: { id: PICTURE, alt: line() }, caption: line() }) : kind === 5 ? { kind: 'quote', blocks: blocks(deep + 1) } : kind === 8 ? table() : { kind: 'list', ordered: !!one(2), start: 1, items: Array.from({ length: 1 + one(3) }, () => blocks(deep + 1)) }
   }
   const blocks = (deep = 0): Block[] => Array.from({ length: 1 + one(3) }, () => block(deep))
   return { text, blocks }
@@ -73,6 +79,7 @@ test('longer text that a field already has becomes rich text with every word sti
   assert.equal(wordsOf(richOf(body).blocks), 'Hi <b>there</b> & you\nSecond line\n\nFour spaces\n\nTitle\n\n2 * 3 * 4 = 24, snake_case_name\n\n[1]: a note\n\n![chart](https://elsewhere.example/chart.png)')
   assert.deepEqual(tidy(fields, { body }), { body }, 'and it stays the same from then on')
   assert.deepEqual(readRich('# Big\n\n## Small').map((one) => one.kind === 'heading' && [one.level, one.id]), [[2, 'big'], [3, 'small']], 'the page has its own title')
+  assert.deepEqual(readRich('## What’s live\n\n## What\'s live').map((one) => one.kind === 'heading' && one.id), ['whats-live', 'whats-live-2'])
 })
 
 const fields = { body: field.richText({ label: 'Body' }) }
@@ -81,11 +88,13 @@ const show = (component: ComponentType<{ content: any }>, body: string) => drawW
 const plain = (html: string) => html.replace(/^<link rel="preload"[^>]*>/, '').replaceAll(/ data-wiblet-(rich|field)="[^"]*"/g, '')
 
 test('the website’s code decides how each part looks', () => {
-  assert.equal(plain(show(({ content }) => h(RichText, { content: content.body, className: 'prose' }), WHOLE)), `<div class="prose"><h2 id="heading">Heading</h2><p>Some <strong>bold</strong>, <em>italic</em> and <code>code</code> with a <a href="/blog">link</a>.<br/>On a new line.</p><ul><li>One</li><li>Two<ol><li>Inside</li></ol></li></ul><blockquote><p>Said by someone</p></blockquote><figure><img src="/media/${PICTURE}" srcSet="/media/boats-0123456789ab-800x600.480.jpg 480w, /media/${PICTURE} 800w" alt="Boats" width="800" height="600"/><figcaption>At sunrise</figcaption></figure><pre><code class="language-ts">const a = &#x27;&lt;b&gt;&#x27;\n\na * a</code></pre><hr/><p>The end.</p></div>`)
+  assert.equal(plain(show(({ content }) => h(RichText, { content: content.body, className: 'prose' }), WHOLE)), `<div class="prose"><h2 id="heading">Heading</h2><p>Some <strong>bold</strong>, <em>italic</em> and <code>code</code> with a <a href="/blog">link</a>.<br/>On a new line.</p><ul><li>One</li><li>Two<ol><li>Inside</li></ol></li></ul><blockquote><p>Said by someone</p></blockquote><figure><img src="/media/${PICTURE}" srcSet="/media/boats-0123456789ab-800x600.480.jpg 480w, /media/${PICTURE} 800w" alt="Boats" width="800" height="600"/><figcaption>At sunrise</figcaption></figure><pre><code class="language-ts">const a = &#x27;&lt;b&gt;&#x27;\n\na * a</code></pre><hr/><table><thead><tr><th style="text-align:left">What</th><th style="text-align:right">Cost</th></tr></thead><tbody><tr><td style="text-align:left"><strong>Hall</strong> hire</td><td style="text-align:right">$90 a|b</td></tr><tr><td style="text-align:left"><a href="/chairs">Chairs</a></td><td style="text-align:right"></td></tr></tbody></table><p>The end.</p></div>`)
   const components = { h2: ({ id, children }: any) => h('h2', { id, className: 'big' }, h('i', null, '§'), children), pre: ({ children }: any) => h('pre', { dangerouslySetInnerHTML: { __html: children.replace(/<b>/, '[b]') } }), a: () => { throw new Error('needs a real address') } }
   const Page = ({ content }: any) => h('main', null, h('nav', null, content.body.blocks.filter((one: Block) => one.kind === 'heading').map((one: any) => h('a', { key: one.id, href: `#${one.id}` }, one.words[0].text))), h(RichText, { content: content.body, components: { ...components, a: undefined as never } }))
   const html = show(Page, '## One\n\nWords')
   assert.match(plain(html), /<nav><a href="#one">One<\/a><\/nav><div><h2 id="one" class="big"><i>§<\/i>One<\/h2><p>Words<\/p><\/div>/)
+  const scrolls = ({ children }: any) => h('div', { className: 'wide' }, h('table', null, children))
+  assert.match(show(({ content }) => h(RichText, { content: content.body, components: { table: scrolls } }), '| a |\n| - |\n| b |'), /<div class="wide"><table><thead><tr><th>a<\/th><\/tr><\/thead><tbody><tr><td>b<\/td><\/tr><\/tbody><\/table><\/div>/)
   const samples = (given: string) => JSON.parse(/data-wiblet-rich="([^"]*)"/.exec(given)![1]!.replaceAll('&quot;', '"').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&'))
   assert.match(html, /<div data-wiblet-rich="[^"]+" data-wiblet-field="body">/)
   assert.equal(samples(html).h2, '<h2 id="" class="big"><i>§</i>\u2061</h2>', 'the editor draws what’s typed with the same components')
@@ -103,7 +112,7 @@ test('pictures, search and publishing understand it', () => {
   assert.match(check(WHOLE, false)[0]!, /isn’t in the media library/)
   assert.match(check(`![](/media/${PICTURE})`)[0]!, /Say what each picture shows/)
   assert.deepEqual([linkWords('## Hall hire\n\nAsk about *hall hire* or hall hire.', 'Hall hire', '/hire'), linkWords('[Hall hire](/x)', 'hall hire', '/hire')], ['## Hall hire\n\nAsk about [*hall hire*](/hire) or hall hire.', undefined])
-  assert.deepEqual([richTrouble(WHOLE), richTrouble('a <b>c</b>').length, richTrouble('| a | b |\n|---|---|\n| 1 | 2 |').length, richTrouble('![x](https://x.y/z.png)').length], [[], 2, 1, 1])
+  assert.deepEqual([richTrouble(WHOLE), richTrouble('a <b>c</b>').length, richTrouble('| a | b |\n|---|---|\n| 1 | 2 |').length, richTrouble('![x](https://x.y/z.png)').length], [[], 2, 0, 1])
 })
 
 test('a rewrite changes only what’s different, and what others type at the same time stays', () => {
@@ -180,15 +189,15 @@ test('a paragraph that someone has only just started isn’t taken away by an ag
 
 test('an agent hears about what rich text can’t hold, but only what it adds', async (t) => {
   assert.deepEqual(richTrouble('## A\n\nOne\n\n- [x](/y)'), [])
-  for (const words of ['<!-- note -->', '[a][1]\n\n[1]: /x', 'Title\n=====', '| a | b |\n| - | - |\n| 1 | 2 |']) assert.equal(richTrouble(words).length, 1, words)
+  for (const words of ['<!-- note -->', '[a][1]\n\n[1]: /x', 'Title\n=====', `| a |\n| - |\n| ![x](/media/${PICTURE}) |`]) assert.equal(richTrouble(words).length, 1, words)
   const it = await install(t)
-  const { id } = (await it.call('create_entry', { collection: 'posts', title: 'Old table' })).body
-  const table = '| a | b |\n| - | - |\n| 1 | 2 |'
+  const { id } = (await it.call('create_entry', { collection: 'posts', title: 'Old words' })).body
+  const old = 'Some <b>old</b> words'
   const tab = await openTab(t, it, id)
-  tab.draft.doc.transact(() => rewriteRich(tab.draft.view.rich.get('body')!, table), 'mine')
-  await until('it’s saved', async () => (await it.call('get_page', { page: id })).body.draft.body.includes('| 1 |'))
+  tab.draft.doc.transact(() => rewriteRich(tab.draft.view.rich.get('body')!, old), 'mine')
+  await until('it’s saved', async () => (await it.call('get_page', { page: id })).body.draft.body.includes('old'))
   const now = (await it.call('get_page', { page: id })).body
-  assert.equal((await it.call('save_draft', { page: id, revision: now.revision, changes: { body: `${now.draft.body}\n\nMore` } })).status, 200, 'the table was there already')
+  assert.equal((await it.call('save_draft', { page: id, revision: now.revision, changes: { body: `${now.draft.body}\n\nMore` } })).status, 200, 'the HTML was there already')
 })
 
 test('nothing harmful gets out of it, whoever wrote it', async (t) => {

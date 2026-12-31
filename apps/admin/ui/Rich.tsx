@@ -5,29 +5,37 @@ import { call } from './api.ts'
 import type { Editing } from './Fields.tsx'
 import { add, PictureBox } from './Media.tsx'
 import { Icon } from './parts.tsx'
-import { RichEditor, type Look, type Turn } from './rich-editor.ts'
+import { RichEditor, type Look, type TableChange, type Turn } from './rich-editor.ts'
 
 const COMMAND = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+'
 const LOOKS: [Look, string, string, ReactNode][] = [['strong', 'Bold', 'B', <b key="b">B</b>], ['em', 'Italic', 'I', <i key="i">I</i>], ['code', 'Code', 'E', <Icon key="code" name="code" />]]
 const TURNS: [Turn, string, ReactNode][] = [
   ['h2', 'Heading', <b key="h2">H2</b>], ['h3', 'Smaller heading', <b key="h3">H3</b>], ['bullets', 'List', <Icon key="bullets" name="bullets" />], ['numbers', 'Numbered list', <Icon key="numbers" name="numbers" />], ['quote', 'Quote', <Icon key="quote" name="quote" />],
 ]
-const LINE: typeof TURNS = [['code_block', 'Block of code', <Icon key="code_block" name="code_block" />], ['rule', 'Line across the page', <Icon key="rule" name="rule" />]]
+const LINE: typeof TURNS = [['code_block', 'Block of code', <Icon key="code_block" name="code_block" />], ['table', 'Table', <Icon key="table" name="table" />], ['rule', 'Line across the page', <Icon key="rule" name="rule" />]]
+
+const IN_TABLE: [TableChange, string, ReactNode][] = [
+  ['row', 'Add a row under this one', <Icon key="row" name="add_row" />], ['column', 'Add a column after this one', <Icon key="column" name="add_column" />],
+  ['no_row', 'Delete this row', <Icon key="no_row" name="no_row" />], ['no_column', 'Delete this column', <Icon key="no_column" name="no_column" />], ['no_table', 'Delete the table', <Icon key="no_table" name="remove" />],
+]
 
 /** Adds a picture to the library for an editor, and says so if that didn't work. */
 export const pictureFor = (say: (message: string) => void) => async (file: File) => { try { return (await add(file)).id } catch (error) { say((error as Error).message); return undefined } }
 
 /** What can be done to the words that are selected, or on an empty line. */
-export function FormatBar({ editor, on, asking, ask, addPicture }: { editor: RichEditor; on: 'words' | 'line' | 'all'; asking: boolean; ask: (asking: boolean) => void; addPicture: () => void }) {
+export function FormatBar({ editor, on, asking, ask, addPicture }: { editor: RichEditor; on: 'words' | 'line' | 'table' | 'all'; asking: boolean; ask: (asking: boolean) => void; addPicture: () => void }) {
   if (asking) return <LinkTo editor={editor} done={() => ask(false)} />
   // The cursor stays where it is, so a button never takes it.
   const button = (key: string, label: string, inside: ReactNode, pressed: boolean | undefined, able: boolean, act: () => void) => <button key={key} type="button" className="tool" aria-label={label} title={label} aria-pressed={pressed} disabled={!able} onMouseDown={(event) => event.preventDefault()} onClick={act}>{inside}</button>
-  const turns = (some: typeof TURNS) => some.map(([turn, label, inside]) => button(turn, label, inside, turn === 'rule' ? undefined : editor.is(turn), editor.can(turn), () => editor.turn(turn)))
+  const table = IN_TABLE.map(([what, label, inside]) => button(what, label, inside, undefined, true, () => editor.table(what)))
+  const inTable = editor.is('table')
+  const turns = (some: typeof TURNS) => some.map(([turn, label, inside]) => button(turn, label, inside, turn === 'rule' ? undefined : editor.is(turn), editor.can(turn) && !inTable, () => editor.turn(turn)))
   const inCode = editor.is('code_block')
   const groups = [
     ...(on === 'line' ? [] : [[...LOOKS.map(([look, label, letter, inside]) => button(look, `${label} (${COMMAND}${letter})`, inside, editor.has(look), !inCode, () => editor.look(look))), button('link', `Link (${COMMAND}K)`, <Icon name="link" />, editor.link !== undefined, editor.canLink, () => ask(true))]]),
-    turns(TURNS),
-    ...(on === 'words' ? [] : [[...turns(LINE), button('picture', 'Picture', <Icon name="media" />, undefined, !inCode, addPicture)]]),
+    ...(inTable ? [table] : []),
+    ...(on === 'table' || on === 'words' && inTable ? [] : [turns(TURNS)]),
+    ...(on === 'words' || on === 'table' ? [] : [[...turns(LINE), button('picture', 'Picture', <Icon name="media" />, undefined, !inCode && !inTable, addPicture)]]),
   ]
   return <div className="format" role="toolbar" aria-label="Formatting">{groups.map((group, index) => <span key={index}>{group}</span>)}</div>
 }

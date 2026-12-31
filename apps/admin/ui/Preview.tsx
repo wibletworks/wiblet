@@ -258,7 +258,7 @@ export function Preview({ id, stamp, website, editing }: { id: string; stamp: st
       ))}
       {page && where && (box
         ? <Pop key={asking ?? 'picture'} at={{ ...where, path: '', label: 'Picture' }} pane={size} focus={false} close={() => { ask(undefined); rich!.view.focus() }} left={left}><div className="field">{box}</div></Pop>
-        : <Bar at={where} pane={size} beside={chosen!.kind === 'line'} left={left}><FormatBar editor={rich!} on={chosen!.kind === 'line' ? 'line' : 'words'} asking={asking === 'link'} ask={(on) => ask(on ? 'link' : undefined)} addPicture={() => ask('picture')} /></Bar>)}
+        : <Bar at={where} pane={size} beside={chosen!.kind === 'line'} left={left}><FormatBar editor={rich!} on={chosen!.kind === 'picture' ? 'words' : chosen!.kind} asking={asking === 'link'} ask={(on) => ask(on ? 'link' : undefined)} addPicture={() => ask('picture')} /></Bar>)}
       {parts && at && page && <Pop key={open.paths.join()} at={at} pane={size} focus={!open.onlyAddress} close={() => setOpen(undefined)}>{parts}</Pop>}
       {failure && website.on && (
         <Notice tone="stop" title={page ? 'The page couldn’t be drawn again' : 'The page didn’t load'}>

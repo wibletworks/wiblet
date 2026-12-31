@@ -587,7 +587,7 @@ test('someone writes rich text on the page, with an agent and someone else in it
   on.press('Enter')
   on.press('Enter')
   paste('', 'One<br>Two<p>Three</p><table><tr><td>Mon</td><td>9am</td></tr><tr><td>Tue</td><td>10am</td></tr></table>')
-  await screen.until('each row', async () => /One\nTwo\n\nThree\n\nMon 9am\n\nTue 10am$/.test(await says()))
+  await screen.until('each row', async () => /One\nTwo\n\nThree\n\n\| Mon \| 9am \|\n\| - \| - \|\n\| Tue \| 10am \|$/.test(await says()))
 
   // Two lines that become a heading keep a space between them.
   await select('Two', 1)
@@ -595,8 +595,27 @@ test('someone writes rich text on the page, with an agent and someone else in it
   await screen.until('one heading', async () => (await says()).includes('## One Two\n'))
   assert.equal(page.querySelector('h2:last-of-type')!.innerHTML, 'One Two')
 
-  // A picture at the very end can be undone, by someone or by an agent, while it's selected.
+  // In a table, Tab and Enter go from cell to cell, and the bar changes its rows and columns.
+  const table = async () => { const [, found = ''] = /(\|[^]*\|)(?:\n\n|$)/.exec(await says()) ?? []; return found }
   await select('10am', 4)
+  on.press('Tab')
+  paste('Wed')
+  await screen.until('a new row', async () => (await table()).endsWith('| Tue | 10am |\n| Wed | |'))
+  ;(await bar('Add a column')).click()
+  paste('Late')
+  await screen.until('a new column', async () => await table() === '| Mon | | 9am |\n| - | - | - |\n| Tue | | 10am |\n| Wed | Late | |')
+  ;(await bar('Delete this column')).click()
+  ;(await bar('Delete this row')).click()
+  await screen.until('as it was', async () => await table() === '| Mon | 9am |\n| - | - |\n| Tue | 10am |')
+  assert.equal(page.querySelector('table')!.outerHTML.replaceAll(/<br[^>]*>/g, ''), '<table><tbody><tr><th>Mon</th><th>9am</th></tr><tr><td>Tue</td><td>10am</td></tr></tbody></table>')
+  await select('10am', 4)
+  on.press('Enter')
+  on.press('Enter')
+  paste('Closed')
+  await screen.until('out of the table', async () => (await says()).endsWith('| Tue | 10am |\n\nClosed'))
+
+  // A picture at the very end can be undone, by someone or by an agent, while it's selected.
+  await select('Closed', 6)
   const file = new window.File([new Uint8Array(await png('#0f0'))], 'Boats.png', { type: 'image/png' })
   // Undo takes back what was done in one go, and this is something new.
   await new Promise((done) => setTimeout(done, 700))
@@ -606,7 +625,7 @@ test('someone writes rich text on the page, with an agent and someone else in it
   await screen.until('no picture', async () => !(await says()).includes('/media/'))
   assert.equal(page.querySelector('img'), null)
   paste(' after')
-  await screen.until('only words', async () => /10am after$/.test(await says()))
+  await screen.until('only words', async () => /Closed after$/.test(await says()))
   on.press('Enter')
   paste('-')
   await screen.until('a dash', async () => await last() === '\\-')

@@ -1,12 +1,16 @@
 // Rich text. It's saved as Markdown, which people, agents and code all read, and a page gets it as blocks. No files and no network.
 import type { Nodes, PhrasingContent, RootContent } from 'mdast'
 import { fromMarkdown } from 'mdast-util-from-markdown'
+import { gfmTableFromMarkdown, gfmTableToMarkdown } from 'mdast-util-gfm-table'
 import { toMarkdown } from 'mdast-util-to-markdown'
+import { gfmTable } from 'micromark-extension-gfm-table'
 import { isMediaId } from './content.ts'
 
 /** Some words that all look the same. A line break is \n. */
 export interface Words { text: string; bold?: true; italic?: true; code?: true; href?: string }
 export interface Picture { id: string; alt: string }
+/** Which side of its column a cell's words are on. Null leaves it to the website. */
+export type Align = 'left' | 'center' | 'right' | null
 export type Block<P = Picture> =
   | { kind: 'paragraph'; words: Words[] }
   /** The page's own title is level 1, so these start at 2. The id is for links to it, such as /page#prices. */
@@ -15,10 +19,13 @@ export type Block<P = Picture> =
   | { kind: 'quote'; blocks: Block<P>[] }
   | { kind: 'code'; language: string; text: string }
   | { kind: 'picture'; picture: P; caption: string }
+  /** Each cell is one line of words. Every row has as many as the head does, and some may be empty. */
+  | { kind: 'table'; align: Align[]; head: Words[][]; rows: Words[][][] }
   | { kind: 'line' }
 
 // HTML in someone's words is only words. So is what an editor for code reads as Markdown and nobody types on purpose, such as four spaces for code.
 const PLAIN = { disable: { null: ['htmlFlow', 'htmlText', 'definition', 'codeIndented', 'setextUnderline'] } }
+const TABLES = { extensions: [gfmTable()], mdastExtensions: [gfmTableFromMarkdown()] }
 
 /** The picture at an address, if it's one from the library. */
 export const pictureAt = (address: string) => { const id = address.replace(/^\/media\//, ''); return isMediaId(id) ? id : undefined }
@@ -69,7 +76,7 @@ export function cleanBlocks(given: Block[]): Block[] {
     if (one.kind === 'heading') {
       const words = cleanWords(one.words, true)
       if (!words.length) return []
-      const base = saidIn(words).normalize('NFC').toLowerCase().replaceAll(/[^\p{L}\p{N}]+/gu, '-').replaceAll(/^-+|-+$/g, '').slice(0, 80) || 'part'
+      const base = saidIn(words).normalize('NFC').toLowerCase().replaceAll(/['’]/g, '').replaceAll(/[^\p{L}\p{N}]+/gu, '-').replaceAll(/^-+|-+$/g, '').slice(0, 80) || 'part'
       let id = base
       for (let count = 2; ids.has(id); count++) id = `${base}-${count}`
       ids.add(id)
@@ -78,6 +85,13 @@ export function cleanBlocks(given: Block[]): Block[] {
     if (one.kind === 'list') { const items = one.items.map((item) => clean(item, deep + 1)).filter((item) => item.length); return items.length ? [{ ...one, items }] : [] }
     if (one.kind === 'quote') { const inside = clean(one.blocks, deep + 1); return inside.length ? [{ ...one, blocks: inside }] : [] }
     if (one.kind === 'code') { const text = one.text.replaceAll(/\r\n?/g, '\n'); return text.trim() ? [{ ...one, text }] : [] }
+    if (one.kind === 'table') {
+      const all = [one.head, ...one.rows].map((row) => row.map((cell) => cleanWords(cell, true)))
+      if (!all.some((row) => row.some((cell) => cell.length))) return []
+      const wide = Math.max(...all.map((row) => row.length))
+      const [head, ...rows] = all.map((row) => Array.from({ length: wide }, (_, at) => row[at] ?? []))
+      return [{ ...one, align: Array.from({ length: wide }, (_, at) => one.align[at] ?? null), head: head!, rows }]
+    }
     return one.kind === 'picture' && !one.picture.id ? [] : [one]
   }).reduce<Block[]>((all, one) => {
     // Two lists of a kind in a row are one list to Markdown, and to anyone reading.
@@ -96,7 +110,7 @@ export function readRich(markdown: string): Block[] {
   try { return readBlocks(markdown) } catch { return cleanBlocks(markdown.split(/\n\s*\n/).map((text) => ({ kind: 'paragraph', words: [{ text }] }))) }
 }
 function readBlocks(markdown: string): Block[] {
-  const root = fromMarkdown(markdown, { extensions: [PLAIN] })
+  const root = fromMarkdown(markdown, { extensions: [PLAIN, ...TABLES.extensions], mdastExtensions: TABLES.mdastExtensions })
   let top = 6
   const highest = (node: Nodes) => { if (node.type === 'heading') top = Math.min(top, node.depth); if ('children' in node) node.children.forEach(highest) }
   highest(root)
@@ -122,12 +136,15 @@ function readBlocks(markdown: string): Block[] {
     flush()
     return blocks
   }
+  /** A cell is one line, so a picture there is only its words. */
+  const cellIn = (nodes: PhrasingContent[]) => wordsIn(nodes).map((one): Words => ('picture' in one ? { text: `![${one.picture.alt}](/media/${one.picture.id})` } : one))
   const blocksIn = (nodes: RootContent[]): Block[] => nodes.flatMap((node): Block[] => {
     if (node.type === 'paragraph') return split(wordsIn(node.children), (words) => ({ kind: 'paragraph', words }))
     if (node.type === 'heading') { const level = Math.max(2, Math.min(node.depth + down, 4)) as 2 | 3 | 4; return split(wordsIn(node.children), (words) => ({ kind: 'heading', level, id: '', words })) }
     if (node.type === 'list') return [{ kind: 'list', ordered: !!node.ordered, start: node.ordered ? node.start ?? 1 : 1, items: node.children.map((item) => blocksIn(item.children)) }]
     if (node.type === 'blockquote') return [{ kind: 'quote', blocks: blocksIn(node.children) }]
     if (node.type === 'code') return [{ kind: 'code', language: node.lang ?? '', text: node.value }]
+    if (node.type === 'table') { const [head = [], ...rows] = node.children.map((row) => row.children.map((cell) => cellIn(cell.children))); return [{ kind: 'table', align: node.align ?? [], head, rows }] }
     if (node.type === 'thematicBreak') return [{ kind: 'line' }]
     return []
   })
@@ -161,12 +178,19 @@ export function writeRich(blocks: Block[]): string {
     if (one.kind === 'quote') return { type: 'blockquote', children: nodes(one.blocks) as never }
     if (one.kind === 'code') return { type: 'code', lang: one.language || null, value: one.text }
     if (one.kind === 'picture') return { type: 'paragraph', children: [{ type: 'image', url: `/media/${one.picture.id}`, alt: one.picture.alt, title: one.caption || null }] }
+    if (one.kind === 'table') return { type: 'table', align: one.align, children: [one.head, ...one.rows].map((row) => ({ type: 'tableRow', children: row.map((cell) => ({ type: 'tableCell', children: phrasing(cell) })) })) }
     return { type: 'thematicBreak' }
   })
   const clean = cleanBlocks(blocks)
   if (!clean.length) return ''
   return toMarkdown({ type: 'root', children: nodes(clean) }, {
     bullet: '-', emphasis: '*', fences: true, rule: '-', listItemIndent: 'one',
+    // The columns aren't lined up, because then one longer word would change every row.
+    extensions: [gfmTableToMarkdown({ tablePipeAlign: false })],
+    // Words that only look like the line under a table's head stay words.
+    unsafe: [{ atBreak: true, character: '|' }],
+    // Right under some words, a table would go on from them.
+    join: [(one, next) => (one.type === 'table' || next.type === 'table' ? 1 : undefined)],
     // It also looks ahead at the one that comes next, and then the place is one too early.
     // A new line in someone's words is a new line here too. Two in a row would start a paragraph, so those are written out.
     handlers: { break: (node, parent, state) => { const at = state.indexStack.at(-1)!; const before = parent?.children[parent.children[at] === node ? at - 1 : at]; return before && before.type !== 'break' ? '\n' : '\\\n' } },
@@ -189,9 +213,10 @@ export function richOf(markdown: string) {
 
 /** Everything that some blocks hold, at any depth. */
 export const everyBlock = <P>(blocks: Block<P>[]): Block<P>[] => blocks.flatMap((one) => [one, ...(one.kind === 'list' ? one.items.flatMap(everyBlock) : one.kind === 'quote' ? everyBlock(one.blocks) : [])])
-/** The words alone, with an empty line between blocks. */
-export const wordsOf = <P>(blocks: Block<P>[]): string => everyBlock(blocks).flatMap((one) => ('words' in one ? [saidIn(one.words)] : one.kind === 'code' ? [one.text] : [])).join('\n\n')
-export const linksOf = <P>(blocks: Block<P>[]) => [...new Set(everyBlock(blocks).flatMap((one) => ('words' in one ? one.words.flatMap(({ href }) => (href === undefined ? [] : [href])) : [])))]
+/** The words alone, with an empty line between blocks. Each row of a table is a line. */
+export const wordsOf = <P>(blocks: Block<P>[]): string => everyBlock(blocks).flatMap((one) => ('words' in one ? [saidIn(one.words)] : one.kind === 'code' ? [one.text] : one.kind === 'table' ? [[one.head, ...one.rows].map((row) => row.map(saidIn).filter(Boolean).join(' ')).filter(Boolean).join('\n')] : [])).join('\n\n')
+const linkedIn = (words: Words[]) => words.flatMap(({ href }) => (href === undefined ? [] : [href]))
+export const linksOf = <P>(blocks: Block<P>[]) => [...new Set(everyBlock(blocks).flatMap((one) => ('words' in one ? linkedIn(one.words) : one.kind === 'table' ? [one.head, ...one.rows].flat().flatMap(linkedIn) : [])))]
 export const picturesOf = <P>(blocks: Block<P>[]) => everyBlock(blocks).flatMap((one) => (one.kind === 'picture' ? [one.picture] : []))
 
 /** Makes the first place that says these words a link, unless it's a heading or already is one. Gives nothing if no place does. */
@@ -204,7 +229,7 @@ export function linkWords(markdown: string, words: string, href: string): string
     done = true
     return [{ ...one, text: one.text.slice(0, found.index) }, { ...one, text: found[0], href }, { ...one, text: one.text.slice(found.index + found[0].length) }]
   })
-  const look = (blocks: Block[]): Block[] => blocks.map((one) => (one.kind === 'paragraph' ? { ...one, words: inWords(one.words) } : one.kind === 'list' ? { ...one, items: one.items.map(look) } : one.kind === 'quote' ? { ...one, blocks: look(one.blocks) } : one))
+  const look = (blocks: Block[]): Block[] => blocks.map((one) => (one.kind === 'paragraph' ? { ...one, words: inWords(one.words) } : one.kind === 'list' ? { ...one, items: one.items.map(look) } : one.kind === 'quote' ? { ...one, blocks: look(one.blocks) } : one.kind === 'table' ? { ...one, rows: one.rows.map((row) => row.map(inWords)) } : one))
   const blocks = words.trim() ? look(richOf(markdown).blocks) : []
   return done ? writeRich(blocks) : undefined
 }
@@ -212,17 +237,14 @@ export function linkWords(markdown: string, words: string, href: string): string
 /** What an agent wrote that rich text can't hold. It would only show as the letters it's written with. */
 export function richTrouble(markdown: string): string[] {
   const found = new Set<string>()
-  const look = (node: Nodes) => {
+  const look = (node: Nodes, inCell = false) => {
     if (node.type === 'html') found.add(`HTML isn’t used here, so ${node.value.split('\n')[0]!.slice(0, 40)} would show as it’s written. Use Markdown. How things look is up to the website’s code.`)
     if (node.type === 'image' && !pictureAt(node.url)) found.add(`The picture ${node.url.slice(0, 80)} isn’t in the media library. Add it with add_media, then write ![what it shows](/media/its-id).`)
     if (node.type === 'definition') found.add(`Links aren’t written apart from their words here, such as [${node.label}]: ${node.url.slice(0, 60)}. Write [the words](the address).`)
     if (node.type === 'heading' && !/^ *#/.test(markdown.slice(node.position!.start.offset))) found.add('Start a heading with ##, because a line of = or - under it isn’t one here.')
-    if (node.type === 'paragraph' && node.children[0]?.type === 'text') {
-      const [first = '', second = ''] = node.children[0].value.split('\n', 2)
-      if (first.includes('|') && /^[-:| \t]+$/.test(second) && /-/.test(second) && second.includes('|')) found.add('Rich text has no tables yet. Use a list.')
-    }
-    if ('children' in node) node.children.forEach(look)
+    if (node.type === 'image' && inCell) found.add('A cell of a table holds only words. Put the picture above or below the table.')
+    if ('children' in node) node.children.forEach((one) => look(one, inCell || node.type === 'tableCell'))
   }
-  try { look(fromMarkdown(markdown)) } catch { found.add('There are too many lists or quotes inside each other.') }
+  try { look(fromMarkdown(markdown, TABLES)) } catch { found.add('There are too many lists or quotes inside each other.') }
   return [...found]
 }
