@@ -377,6 +377,7 @@ dt { color: var(--soft); }
 .history div span { color: var(--soft); font-size: 13.5px; }
 
 .field { min-width: 0; border: 0; }
+.field > .actions { margin-top: 10px; }
 .field > label, .field > legend { display: block; font-weight: 600; }
 .optional { color: var(--soft); font-weight: 400; }
 .help { color: var(--soft); font-size: 13.5px; }
