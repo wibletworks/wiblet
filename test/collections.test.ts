@@ -95,7 +95,7 @@ test('each post gets an address of its own', async (t) => {
   assert.equal(await make({ title: '  ' }), 422)
   assert.equal(await make({ title: '日本語' }), '/blog/post')
   assert.equal(await make({ title: 'x', collection: 'nope' }), 404)
-  assert.equal(slugFrom('Crème brûlée: Jayden’s way!'), 'creme-brulee-jaydens-way')
+  assert.equal(slugFrom('Crème brûlée: Renée’s way!'), 'creme-brulee-renees-way')
 })
 
 test('mistakes in a site’s code are named when it starts', () => {

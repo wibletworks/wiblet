@@ -4,6 +4,12 @@
   "private": true,
   "description": "Starts a website on Wiblet: pages in React, with an admin for everyone else",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/wibletworks/wiblet.git",
+    "directory": "packages/create-wiblet"
+  },
+  "bugs": "https://github.com/wibletworks/wiblet/issues",
   "keywords": [
     "wiblet",
     "cms",
