@@ -8,7 +8,7 @@ import { test } from 'node:test'
 import { slugFrom } from 'wiblet/content'
 import { operations } from '../apps/admin/src/operations.ts'
 import { JSDOM } from 'jsdom'
-import { addPackages, install, startAlone } from './install.ts'
+import { addPackages, guides, install, startAlone } from './install.ts'
 
 const root = join(import.meta.dirname, '..')
 const read = (name: string) => readFileSync(join(root, 'docs', name), 'utf8')
@@ -56,7 +56,7 @@ test('every link from one guide to another goes somewhere', () => {
 })
 
 test('the docs website has every guide, every link in it goes somewhere, and it can be searched', async (t) => {
-  const it = await install(t)
+  const it = await install(t, undefined, guides())
   const pages = new Map<string, Document>()
   const open = async (path: string) => { const { status, html } = await it.visit(path); assert.equal(status, 200, path); return new JSDOM(html).window.document }
   const queue = ['/guides/deploying']

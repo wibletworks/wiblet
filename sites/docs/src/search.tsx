@@ -1,17 +1,29 @@
 // Searches the guides on the server, so it needs no script in the browser and nothing from anyone else.
-import { definePage, useVisit } from 'wiblet'
-import { ALL } from './guides.tsx'
+import { definePage, useEntries, useVisit, type RichContent } from 'wiblet'
+import { saidIn, wordsOf } from 'wiblet/rich'
+import { guides, type Guide } from './guides.tsx'
 
 const MOST = 20
-const sections = ALL.flatMap((guide) => guide.sections.map((one) => ({ ...one, guide, inTitle: `${one.title} ${guide.title}`.toLowerCase(), all: `${one.title} ${guide.title} ${one.words}`.toLowerCase() })))
+interface Section { guide: Guide; title: string; at: string; words: string; inTitle: string; all: string }
+
+/** Each part of a guide with the words under it, worked out once for as long as the guide says the same. */
+const known = new WeakMap<RichContent, { guide: Guide; sections: Section[] }>()
+function sectionsOf(guide: Guide): Section[] {
+  const kept = known.get(guide.content.body)
+  if (kept) return kept.sections
+  const parts: { title: string; at: string; blocks: RichContent['blocks'] }[] = [{ title: guide.content.title, at: '', blocks: [] }]
+  for (const one of guide.content.body.blocks) if (one.kind === 'heading' && one.level < 4) parts.push({ title: saidIn(one.words), at: `#${one.id}`, blocks: [] }); else parts.at(-1)!.blocks.push(one)
+  const sections = parts.map(({ title, at, blocks }) => { const words = [at ? '' : guide.content.summary, wordsOf(blocks)].filter(Boolean).join(' '); return { guide, title, at, words, inTitle: `${title} ${guide.content.title}`.toLowerCase(), all: `${title} ${guide.content.title} ${words}`.toLowerCase().replaceAll('’', "'") } })
+  known.set(guide.content.body, { guide, sections })
+  return sections
+}
 
 /** The sections that have every word in them, or the start of it. Those with it in their title come first. */
-export function find(asked: string) {
+function find(all: Section[], asked: string) {
   const words = [...new Set(asked.toLowerCase().replaceAll('’', "'").split(/[^\p{L}\p{N}_'-]+/u).filter(Boolean))].slice(0, 8)
   if (!words.length) return { words, found: [] }
-  const score = ({ inTitle, title, all }: typeof sections[number]) => words.reduce((sum, word) => sum + (title.toLowerCase().includes(word) ? 20 : inTitle.includes(word) ? 5 : 0) + Math.min(all.split(word).length - 1, 5), 0)
-  const found = sections.filter(({ all }) => { const plain = all.replaceAll('’', "'"); return words.every((word) => plain.includes(word)) })
-  return { words, found: found.sort((a, b) => score(b) - score(a)) }
+  const score = ({ inTitle, title, all }: Section) => words.reduce((sum, word) => sum + (title.toLowerCase().includes(word) ? 20 : inTitle.includes(word) ? 5 : 0) + Math.min(all.split(word).length - 1, 5), 0)
+  return { words, found: all.filter(({ all }) => words.every((word) => all.includes(word))).sort((a, b) => score(b) - score(a)) }
 }
 
 /** The words around the first one that was asked for. */
@@ -30,8 +42,9 @@ function Marked({ text, words }: { text: string; words: string[] }) {
 export function SearchBox({ value = '', large }: { value?: string; large?: boolean }) {
   return (
     <form className="search" role="search" action="/search" data-large={large || undefined}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 20 20" /></svg>
       <input type="search" name="q" defaultValue={value} aria-label="Search the guides" placeholder="Search the guides" maxLength={100} required autoFocus={large && !value} />
-      <button type="submit">Search</button>
+      {large ? <button type="submit" className="button">Search</button> : <kbd aria-hidden="true">/</kbd>}
     </form>
   )
 }
@@ -43,17 +56,18 @@ export const search = definePage({
   seo: { hidden: true },
   component: function Search() {
     const asked = (useVisit('search').query.get('q') ?? '').trim().slice(0, 100)
-    const { words, found } = find(asked)
+    const all = useEntries(guides)
+    const { words, found } = find(all.flatMap(sectionsOf), asked)
     return (
       <div className="results">
         <h1>{asked ? <>Results for “{asked}”</> : 'Search the guides'}</h1>
         <SearchBox value={asked} large />
-        {asked && !found.length && <p>Nothing in the guides has all of those words. Try fewer, or another word for it. <a href={ALL[0]!.path}>Look through the guides</a> instead.</p>}
+        {asked && !found.length && <p>Nothing in the guides has all of those words. Try fewer, or another word for it. {all[0] && <><a href="/#guides">Look through the guides</a> instead.</>}</p>}
         <ol>
           {found.slice(0, MOST).map((one) => (
-            <li key={`${one.guide.name}#${one.slug}`}>
-              <h2><a href={one.guide.path + (one.slug && `#${one.slug}`)}><Marked text={one.title} words={words} /></a></h2>
-              {one.slug && <span>{one.guide.title}</span>}
+            <li key={one.guide.id + one.at}>
+              <h2><a href={one.guide.path + one.at}><Marked text={one.title} words={words} /></a></h2>
+              {one.at && <span>{one.guide.content.title}</span>}
               <p><Marked text={around(one.words, words)} words={words} /></p>
             </li>
           ))}

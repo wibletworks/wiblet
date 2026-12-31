@@ -1,0 +1,4 @@
+:root { --red: #f04426; color-scheme: light; }
+body { margin: 0; font: 400 17px/1.6 system-ui, sans-serif; }
+.opening { background: var(--red); }
+img { max-width: 100%; height: auto; }

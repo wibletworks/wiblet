@@ -8,19 +8,26 @@ import { join } from 'node:path'
 import { after, type TestContext } from 'node:test'
 import pg from 'pg'
 import { startLocalDatabase } from 'wiblet/local-database'
+import { ORDER, UNDER } from 'wiblet/nest'
 import { startSite } from 'wiblet/site'
 import { openAdminDatabase, type DatabasePlace } from '../apps/admin/src/database.ts'
 import { openKeeping } from '../apps/admin/src/keeping.ts'
 import { startAdmin } from '../apps/admin/src/server.ts'
 import { openStore } from '../apps/admin/src/store.ts'
+import { writePublished } from '../packages/wiblet/src/published.ts'
+import { entries } from '../sites/docs/guides.ts'
 
 const root = join(import.meta.dirname, '..')
 // The tests of the screens put a browser's own in its place, which has cookies.
 const { fetch } = globalThis
 export const keys = { site: 'site-key-for-tests', agent: 'agent-key-for-tests' }
 
-export async function install(test: TestContext, website = join(root, 'sites/docs')) {
+/** The docs website's guides, as if someone had brought them in and published them. */
+export const guides = () => Object.fromEntries(entries().map(({ slug, under, content }, index) => [`guides/${slug}`, { version: `guide-${index}`, by: 'Sam Lee', publishedAt: '2026-12-30T00:00:00.000Z', content: { ...content, [UNDER]: under ? `guides/${under}` : '', [ORDER]: index } }]))
+
+export async function install(test: TestContext, website = join(root, 'sites/docs'), published?: Parameters<typeof writePublished>[1]) {
   const folder = mkdtempSync(join(tmpdir(), 'wiblet-'))
+  if (published) writePublished(folder, published)
   const openSite = (port = 0) => startSite({ root: website, port, key: keys.site, data: folder, watch: false })
   /** Each name is a database of its own, and :memory: is a new one every time. */
   const placeOf = async (name: string): Promise<DatabasePlace> => ({ url: await sharedDatabase(), schema: `admin_${name === ':memory:' ? randomUUID().slice(0, 8) : createHash('sha256').update(folder + name).digest('hex').slice(0, 12)}` })
