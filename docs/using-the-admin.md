@@ -82,6 +82,7 @@ Press one to open it in place, with what each field said and says now. From ther
 - **Edit** opens the page.
 - **Discard these changes** puts the draft back to what’s live. **Undo** gives them back until you publish or leave the screen.
 
+What goes in:
 
 - **Everything is ticked** unless it still needs fixing, or someone took it down before. Untick what should wait, and press the button beside the list.
 - **On a server, the code is in the list too,** if what’s in Wiblet isn’t live yet, with its commits, the pages it adds, and what visitors would no longer see. A page that needs that code can only go live with it.
@@ -91,6 +92,16 @@ Press one to open it in place, with what each field said and says now. From ther
 - **Undo all of it** puts back what visitors saw before, code and pages together. What people wrote stays in the drafts. Only the last time can be undone.
 
 Redirects, moving a post, taking something down and deleting it work at once, so they’re never in the list. Anyone who can publish a page can publish the code too.
+
+### Commits
+
+**Commits**, beside **Waiting**, is for websites that come from a repository. At the top it shows which commit is in git, which one Wiblet has, and which one visitors get. Below that are the branch’s commits, with where each one has got to.
+
+Press one to see the files it changed, the pages whose own file is among them, how its build went, and what bringing it in would do. **Bring it in** builds it and tries out every page before anything changes in Wiblet. Visitors see nothing until you publish. **Go back to this** does the same with an older one.
+
+### What went live before
+
+**Went live before** lists the last times something was published, with the pages, the code, who did it and when. The newest can be undone there too. To have an older version of one page back, open it and look under **History**.
 
 ## Search and sharing
 

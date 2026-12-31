@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { ApiError } from './api.ts'
 import type { PageState, WebsiteStatus } from '../src/operations.ts'
 import { whenChanged } from './live.ts'
@@ -23,6 +23,7 @@ const ICONS = {
   close: ['M6 6l12 12M18 6L6 18'],
   check: ['M5 12.5l4.5 4.5L19 7.5'],
   settings: ['M4 7h9M19 7h1M4 17h1M11 17h9', 'M16 4.5a2.5 2.5 0 1 0 .01 0zM8 14.5a2.5 2.5 0 1 0 .01 0z'],
+  next: ['M5 12h13M13 6.5l5.500 5.500-5.500 5.500'],
   up: ['M5 15l7-7 7 7'],
   down: ['M5 9l7 7 7-7'],
   tab: ['M3 5h18v14H3z', 'M3 5h9v5H3z'],
@@ -78,16 +79,34 @@ export function ago(time: string, now = Date.now()) {
   if (minutes < 60 * 24) return `${Math.floor(minutes / 60)} hr ago`
   return new Date(time).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
 }
-export const exactly = (time: string) => new Date(time).toLocaleString('en-AU', { day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' })
+export const exactly = (time: string) => new Date(time).toLocaleString('en-AU', { day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' }).replace(/\s(?=[ap]m$)/i, ' ')
 
 /** Wiblet's own, day and ink. The drawings are only for a screen with nothing on it yet, and never beside trouble, a permission or a secret. */
 const Pair = ({ name, alt }: { name: (look: 'day' | 'night') => string; alt: string }) => <><img className="for-day" src={name('day')} alt={alt} /><img className="for-ink" src={name('night')} alt={alt} /></>
 export const Lockup = () => <Pair name={(look) => `/brand/lockup-product${look === 'night' ? '-night' : ''}.svg`} alt="Wiblet" />
-export const Art = ({ name }: { name: 'compositor' | 'pages' | 'tray' | 'spanner' | 'ink-pot' }) => <span className="art" data-wide={name === 'compositor' || undefined}><Pair name={(look) => `/brand/${name}-${look}.svg`} alt="" /></span>
+export const Art = ({ name }: { name: 'compositor' | 'runner' | 'pages' | 'tray' | 'chest' | 'spanner' | 'ink-pot' }) => <span className="art" data-wide={['compositor', 'runner'].includes(name) || undefined}><Pair name={(look) => `/brand/${name}-${look}.svg`} alt="" /></span>
 export const LOOKS = [['', 'Auto'], ['day', 'Day'], ['ink', 'Ink']] as const
 /** The look that someone picked in this browser. Without one, it's the device's. */
 export const lookNow = () => { try { return localStorage.getItem('look') ?? '' } catch { return '' } }
 export function setLook(look: string) { if (look) document.documentElement.dataset.look = look; else delete document.documentElement.dataset.look; try { localStorage.setItem('look', look) } catch { /* It isn't kept. */ } }
+
+/** One thing to know, in a list of them. */
+export const Fact = ({ name, children }: { name: string; children: ReactNode }) => <div><dt>{name}</dt><dd>{children}</dd></div>
+
+/** Rows that open in place, under a heading for each part. The whole row is the button. On a phone the parts go under each other, with their names. */
+export function Opens<Row extends { id: string }>({ head, rows, cells, inside, wide, start }: { head: string[]; rows: Row[]; cells: (row: Row) => ReactNode[]; inside: (row: Row) => ReactNode; /** How wide each part is, as CSS says it. */ wide: string; /** The one that starts open. */ start?: string }) {
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set(start ? [start] : []))
+  const flip = (id: string) => setOpen((was) => { const next = new Set(was); if (!next.delete(id)) next.add(id); return next })
+  return (
+    <div className="open-rows" style={{ '--wide': wide } as CSSProperties}>
+      <div className="heads" aria-hidden="true">{head.map((one) => <span key={one}>{one}</span>)}<span /></div>
+      <ul>{rows.map((row) => {
+        const on = open.has(row.id)
+        return <li key={row.id}><button type="button" aria-expanded={on} onClick={() => flip(row.id)}>{cells(row).map((cell, index) => <span key={head[index]} data-name={index ? head[index] : undefined}>{cell}</span>)}<Icon name={on ? 'up' : 'down'} /></button>{on && <div className="in">{inside(row)}</div>}</li>
+      })}</ul>
+    </div>
+  )
+}
 
 /** Runs now, when anything changes, and when someone comes back to the tab. It also runs every few seconds, for what nobody announces, such as the website going off. */
 export function useRepeating(work: () => void, seconds: number) {

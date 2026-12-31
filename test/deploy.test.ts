@@ -423,6 +423,11 @@ export const team = definePage({ title: 'Team', path: '/team', fields: { names: 
   assert.deepEqual([now.last.code.message, now.last.pages.map(({ id }: any) => id), /Someone changed the draft/.test(now.last.left[0].message)], ['Say more', ['about'], true])
   assert.deepEqual([/All about it/.test(await seen('/about') as string), /id="newer"/.test(await seen('/') as string), await seen('/team')], [true, true, 404])
 
+  // What went live before: this one, and the ones before it.
+  const { publishes } = await ask('list_publishes')
+  assert.deepEqual([publishes[0].id, publishes[0].code.commit, publishes[0].pages, publishes[0].canUndo, publishes[1].canUndo], [now.last.id, newest, [{ id: 'about', title: 'About', first: true }], true, undefined])
+  assert.ok(publishes.some((one: any) => one.code?.commit !== newest && one.pages.some(({ id }: any) => id === 'home')))
+
   // All of it back, and none of the words are gone.
   now = await ask('undo_publish', { publish: now.last.id })
   assert.deepEqual([(await ask('deploys')).live.now, await seen('/about'), /Jo<\/h1><p>Some words/.test(await seen('/team') as string)], [first, 404, true])
@@ -460,7 +465,7 @@ test('the admin and the draft website have the commit that someone brought in, a
   const commit = (message: string, id?: string, more = (code: string) => code) => { if (id) writeFileSync(home, more(code.replace('<h1>', `<h1 id="${id}">`))); else writeFileSync(join(top, 'other', `${message}.txt`), message); git('add', '-A'); git('commit', '-q', '-m', message); return git('rev-parse', 'HEAD') }
   const one = commit('One', 'one')
   commit('Elsewhere')
-  const two = commit('Two', 'two', (code) => code.replace('fields: {', "fields: { extra: field.text({ label: 'Extra' }),").replace('start: {', "start: { extra: 'More',"))
+  const two = commit('Two', 'two', (code) => code.replace('fields: {', "fields: { extra: field.text({ label: 'Extra' }),").replace('start: {', "source: 'site/src/pages/home.tsx', start: { extra: 'More',"))
   const live = await startHost({ key, data: join(repo.place, 'live'), port: 0 })
   t.after(() => live.stop())
   const [port, testPort] = [await freePort(), await freePort()]
@@ -491,6 +496,12 @@ test('the admin and the draft website have the commit that someone brought in, a
   assert.equal((await ask('list_pages')).newCommits, 1)
   const waits = await ask('waiting_changes')
   assert.deepEqual([waits.code, waits.changes.length], [undefined, 1], 'nobody brought it in, so it isn’t waiting to be published')
+
+  // What one commit changed, by its files, and the pages among them.
+  const about = await ask('get_commit', { commit: three.slice(0, 8) })
+  assert.deepEqual([about.message, about.files, about.howMany, about.pages.map(({ id }: any) => id), about.would], ['Three', [{ path: 'site/src/pages/home.tsx', did: 'changed' }], 1, ['home'], undefined])
+  assert.deepEqual((await ask('get_commit', { commit: one })).files.find(({ path }: any) => path === '.gitignore'), { path: '.gitignore', did: 'added' })
+  assert.equal((await me.post('get_commit', { commit: 'f'.repeat(40) })).status, 404)
 
   // An older one, which was never built, so nobody can say yet what it would change.
   assert.equal((await ask('bring_in_commit', { commit: one.slice(0, 8), check: true })).would, undefined)

@@ -1,5 +1,5 @@
 // The one table that every list uses: views, search, filters, columns, sorting and ticks. Arrow keys move, Enter opens, X ticks and / searches.
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { Icon } from './parts.tsx'
 
 export interface Column<Row> {
@@ -21,7 +21,7 @@ interface Kept { search: string; view: string; sort?: string; down?: boolean; fi
 const kept = new Map<string, Kept>()
 const shownFor = (id: string): Record<string, boolean> => { try { return JSON.parse(localStorage.getItem(`columns-${id}`) ?? '{}') } catch { return {} } }
 
-export function Table<Row extends { id: string }>({ id, one, many, rows, columns, views, facets = [], name, words, open, edit, go, empty, chosen }: {
+export function Table<Row extends { id: string }>({ id, one, many, rows, columns, views, facets = [], name, words, open, edit, go, empty, group, more, keyed, chosen }: {
   id: string
   /** What one row is, as in “page”. */
   one: string
@@ -38,9 +38,14 @@ export function Table<Row extends { id: string }>({ id, one, many, rows, columns
   /** Where a row leads. */
   open: (row: Row) => string | undefined
   /** Where E on a row leads, and its button. */
+  /** False when what's beside a row isn't editing it, so E isn't offered. */ keyed?: false
   edit?: (row: Row) => { path: string; label: string } | undefined
   go: (path: string) => void
   empty: ReactNode
+  /** What a row is under, until someone sorts them. The rows come in that order. */
+  group?: (row: Row) => string
+  /** Something more beside how many there are. */
+  more?: ReactNode
   /** What someone can do with the rows they ticked. */
   chosen?: (rows: Row[]) => ReactNode
 }) {
@@ -83,9 +88,9 @@ export function Table<Row extends { id: string }>({ id, one, many, rows, columns
   const move = (event: KeyboardEvent<HTMLTableRowElement>, row: Row) => {
     if (event.target !== event.currentTarget || event.metaKey || event.ctrlKey || event.altKey) return
     const to = { ArrowDown: 1, ArrowUp: -1 }[event.key]
-    if (to) (body.current!.rows[listed.indexOf(row) + to] as HTMLElement | undefined)?.focus()
+    if (to) body.current!.querySelectorAll<HTMLElement>('tr[tabindex]')[listed.indexOf(row) + to]?.focus()
     else if (event.key === 'Enter') { const path = open(row); if (path) go(path) }
-    else if (event.key === 'e' && edit) { const to = edit(row); if (to) go(to.path) }
+    else if (event.key === 'e' && edit && keyed !== false) { const to = edit(row); if (to) go(to.path) }
     else if (event.key === 'x' && chosen) tick(row)
     else return
     event.preventDefault()
@@ -100,7 +105,7 @@ export function Table<Row extends { id: string }>({ id, one, many, rows, columns
   return <>
     {views.length > 1 && <div className="views" role="group" aria-label="Views">{views.map(({ key, label, has }) => <button key={key} type="button" aria-pressed={key === view.key} onClick={() => change({ view: key })}>{label} {rows && <span className="many">{rows.filter(has).length}</span>}</button>)}</div>}
     <div className="table-tools" onKeyDown={(event) => { if (event.key === 'Escape') pop(undefined) }} onBlur={(event) => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) pop(undefined) }}>
-      <label className="find"><Icon name="search" /><input ref={search} type="search" value={now.search} placeholder={`Find a ${one}`} aria-label={`Find a ${one}`} spellCheck={false} onChange={(event) => change({ search: event.target.value })} onKeyDown={(event) => { if (event.key === 'ArrowDown') { event.preventDefault(); (body.current?.rows[0] as HTMLElement | undefined)?.focus() } }} /><kbd>/</kbd></label>
+      <label className="find"><Icon name="search" /><input ref={search} type="search" value={now.search} placeholder={`Find a ${one}`} aria-label={`Find a ${one}`} spellCheck={false} onChange={(event) => change({ search: event.target.value })} onKeyDown={(event) => { if (event.key === 'ArrowDown') { event.preventDefault(); body.current?.querySelector<HTMLElement>('tr[tabindex]')?.focus() } }} /><kbd>/</kbd></label>
       {options.length > 0 && <span className="pops">
         <button type="button" className="button" aria-expanded={popped === 'filter'} onClick={() => pop(popped === 'filter' ? undefined : 'filter')}><Icon name="filter" /> Filter</button>
         {popped === 'filter' && <div className="drop">{options.map(({ key, label, all }) => <div key={key} role="group" aria-label={label}><h3>{label}</h3>{all.map((value) => <button key={value} type="button" aria-pressed={now.filters[key] === value} onClick={() => { const { [key]: was, ...others } = now.filters; change({ filters: was === value ? others : { ...others, [key]: value } }) }}>{value}{now.filters[key] === value && <Icon name="check" />}</button>)}</div>)}</div>}
@@ -119,18 +124,19 @@ export function Table<Row extends { id: string }>({ id, one, many, rows, columns
           <thead><tr>
             <th className="tick">{chosen && <input type="checkbox" aria-label="Tick all" checked={picked.length === listed.length} ref={(box) => { if (box) box.indeterminate = picked.length > 0 && picked.length < listed.length }} onChange={() => setTicked(new Set(picked.length === listed.length ? [] : listed.map((row) => row.id)))} />}</th>
             {visible.map(({ key, label, by, leaves }) => <th key={key} data-leaves={leaves} aria-sort={by && now.sort === key ? now.down ? 'descending' : 'ascending' : undefined}>{by ? <button type="button" onClick={() => sort(key)}>{label}{now.sort === key && <Icon name={now.down ? 'down' : 'up'} />}</button> : label}</th>)}
-            {edit && <th data-leaves="phone"><span className="unseen">Open to edit</span></th>}
+            {edit && <th data-leaves="phone"><span className="unseen">{keyed === false ? 'What you can do' : 'Open to edit'}</span></th>}
           </tr></thead>
-          <tbody ref={body}>{listed.map((row) => (
-            <tr key={row.id} tabIndex={row.id === here ? 0 : -1} data-opens={open(row) ? '' : undefined} data-ticked={ticked.has(row.id) ? '' : undefined} onFocus={() => setAt(row.id)} onKeyDown={(event) => move(event, row)} onClick={(event) => press(event, row)}>
+          <tbody ref={body}>{listed.map((row, index) => <Fragment key={row.id}>
+            {group && !sorting && group(row) !== (index ? group(listed[index - 1]!) : undefined) && <tr className="group"><th colSpan={visible.length + (edit ? 2 : 1)} scope="rowgroup">{group(row)}</th></tr>}
+            <tr tabIndex={row.id === here ? 0 : -1} data-opens={open(row) ? '' : undefined} data-ticked={ticked.has(row.id) ? '' : undefined} onFocus={() => setAt(row.id)} onKeyDown={(event) => move(event, row)} onClick={(event) => press(event, row)}>
               <td className="tick">{chosen && <input type="checkbox" tabIndex={-1} aria-label={`Tick ${name(row)}`} checked={ticked.has(row.id)} onChange={() => tick(row)} />}</td>
               {visible.map(({ key, show, leaves }) => <td key={key} data-leaves={leaves}>{show(row)}</td>)}
               {edit && <td className="to-edit" data-leaves="phone">{((to) => to && <a className="button" href={to.path} tabIndex={-1} aria-label={`${to.label} ${name(row)}`}>{to.label}</a>)(edit(row))}</td>}
             </tr>
-          ))}</tbody>
+          </Fragment>)}</tbody>
         </table>
       </div>}
     {chosen && picked.length > 0 && <div className="with-ticked" role="toolbar" aria-label="With what’s ticked"><span>{picked.length} ticked</span>{chosen(picked)}<button type="button" className="button" aria-label="Untick all" onClick={() => setTicked(new Set())}><Icon name="close" /></button></div>}
-    {!!rows?.length && <p className="foot"><span role="status">{listed.length} {listed.length === 1 ? one : many}</span><span className="keys" aria-hidden="true"><kbd>↑</kbd><kbd>↓</kbd> move <kbd>Enter</kbd> open {edit && <><kbd>E</kbd> edit </>}{chosen && <><kbd>X</kbd> tick</>}</span></p>}
+    {!!rows?.length && <p className="foot"><span role="status">{listed.length} {listed.length === 1 ? one : many}</span>{more}<span className="keys" aria-hidden="true"><kbd>↑</kbd><kbd>↓</kbd> move <kbd>Enter</kbd> open {edit && keyed !== false && <><kbd>E</kbd> edit </>}{chosen && <><kbd>X</kbd> tick</>}</span></p>}
   </>
 }

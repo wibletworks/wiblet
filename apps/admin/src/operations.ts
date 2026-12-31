@@ -16,7 +16,7 @@ import { overview } from './overview.ts'
 import type { People } from './people.ts'
 import { reaches, type Level } from './access.ts'
 import { Problem } from './problem.ts'
-import { compareCode, countWaiting, pagesWaiting, publishChanges, undoPublish, waiting, wasTakenDown } from './publishing.ts'
+import { compareCode, countWaiting, pagesWaiting, publishChanges, undoPublish, waiting, wasTakenDown, wentLive as listPublishes } from './publishing.ts'
 import { recall } from './shared.ts'
 import type { SeoCheck, SeoItem } from './seo.ts'
 import type { MediaRow, Store } from './store.ts'
@@ -796,6 +796,13 @@ export const operations = {
     goesLive: true,
     run: (context, input) => publishChanges(context, input),
   }),
+  list_publishes: operation({
+    title: 'Show what went live before',
+    description: 'Lists what went live, newest first: who published it, when, which pages, and the code’s commit if it went along. One with several pages went live together, with publish_changes. canUndo is on the one that undo_publish can take back.',
+    input: {},
+    reads: true,
+    run: (context) => listPublishes(context),
+  }),
   undo_publish: operation({
     title: 'Undo the last publish',
     description: 'Puts back what visitors saw before the last publish_changes, both code and pages. A page that wasn’t live before goes off again. What people wrote stays in the drafts, so it can be published again. Whatever was published since then stays as it is.',
@@ -1095,6 +1102,24 @@ export const operations = {
     input: { commits: z.number().int().min(1).max(300).optional().describe('How many commits to list. Left out, it’s 30') },
     reads: true,
     run: (context, input) => deploysOf(context).state(!!context.owner, input.commits),
+  }),
+  get_commit: operation({
+    onServer: true,
+    title: 'Show what one commit changes',
+    description: 'Gives the files that a commit changed, and pages, the ones whose own file is among them. Other pages may change too, through files that they share. would says which pages and fields Wiblet would gain and lose by bringing it in, compared with the code that’s in Wiblet now. It’s left out for a commit that hasn’t been built. files is left out for one that’s too old to know.',
+    input: { commit: z.string().describe('From commits in deploys, at least its first 7 letters, or "newest"') },
+    reads: true,
+    run: async (context, input) => {
+      const deploys = deploysOf(context)
+      const found = deploys.findCommit(input.commit)
+      if (!found) throw new Problem('not_found', 'The branch has no commit like that. deploys lists the ones it has.')
+      const [{ site }, { files, folder }] = await Promise.all([look(context), deploys.filesOf(found.commit)])
+      const its = deploys.siteOf(found.commit)
+      const { commit, message, author, committedAt } = found
+      const touched = new Set(files?.map(({ path }) => path))
+      const pages = ((its ?? site)?.pages ?? []).filter(({ source }) => source && (touched.has(source) || touched.has(`${folder}/${source}`))).map(({ id, title, path }) => ({ id, title, path }))
+      return { commit, message, author, committedAt, ...(files && { files: files.slice(0, 200), howMany: files.length }), pages, ...(its && site && { would: compareCode(context.store, site, its, true) }) }
+    },
   }),
   bring_in_commit: operation({
     onServer: true,

@@ -53,7 +53,7 @@ export interface Publishing {
   of: number
   /** Why nothing went live. */
   failed?: string
-  undone?: { by: string; at: string }
+  undone?: { by: string; at: string; /** The versions that putting things back made. */ versions?: string[] }
 }
 
 const KEPT = 20
@@ -175,6 +175,26 @@ export async function waiting(context: Context): Promise<Waiting> {
     ...(last && (last.running ? { publishing: last } : { last: { ...last, canUndo: canUndo(last) } })),
   }
 }
+/** Something that went live: several changes at once, or one page that someone published by itself. */
+export interface WentLive extends Pick<Publishing, 'id' | 'by' | 'at' | 'code' | 'left' | 'failed' | 'undone'> { pages: { id: string; title: string; /** Nobody could see it before. */ first?: true }[]; /** Only the newest one can be taken back. */ canUndo?: true }
+/** What went live before, newest first. */
+export async function wentLive(context: Context): Promise<{ publishes: WentLive[] }> {
+  const { store } = context
+  const { site } = await look(context)
+  const titles = new Map<string, string>()
+  if (site) for (const item of [...site.pages, ...(site.collections ?? []).flatMap((one) => store.entries(one.id).map((entry) => entryItem(one, entry.id, entry.slug)))]) titles.set(item.id, describe(context, item).summary.title)
+  const releases = await store.releases(200)
+  const first = new Set(releases.filter((one) => one.first).map(({ version }) => version))
+  const together = records(store).filter((one) => !one.running)
+  const known = new Set(together.flatMap((one) => [...one.pages.map(({ version }) => version), ...one.undone?.versions ?? []]))
+  const several = together.map(({ id, by, at, code, pages, left, failed, undone }, index): WentLive => ({
+    id, by, at, left, ...(code && { code }), ...(failed && { failed }), ...(undone && { undone: { by: undone.by, at: undone.at } }), ...(!index && canUndo(together[0]!) && { canUndo: true as const }),
+    pages: pages.map(({ id, title, version }) => ({ id, title, ...(first.has(version) && { first: true as const }) })),
+  }))
+  // Older ones that were published together are only known by their pages.
+  const single = releases.filter(({ version }) => !known.has(version)).map((one): WentLive => ({ id: one.version, by: one.by, at: one.at, left: [], pages: [{ id: one.page, title: titles.get(one.page) ?? one.page, ...(one.first && { first: true as const }) }] }))
+  return { publishes: [...several, ...single].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 100) }
+}
 const canUndo = (one: Publishing) => !one.undone && !one.running && (one.pages.length > 0 || !!one.code?.before)
 
 /** Only one at a time, because each has to find things as the one before left them. */
@@ -250,13 +270,14 @@ export async function undoPublish(context: Context, id: string) {
     // The older code knows nothing of the newer pages, and that's fine. The other way round it might not be.
     if (last.code?.before && await deploys?.onLive() === last.code.build) { await deploys!.putLive(last.code.before); await knownSite(context) }
     const left: Publishing['left'] = []
+    const versions: string[] = []
     for (const { id: page, title, version, before } of [...last.pages].reverse()) {
       // Whatever someone published since then stays.
       if (store.live(page)?.version !== version) { left.push({ id: page, title, message: 'Someone has published this since, so it stays as it is.' }); continue }
       const old = before === undefined ? undefined : await store.version(page, before)
-      try { if (old) await backTo(context, page, old.content); else await takeDown(context, page) } catch (error) { if (!(error instanceof Problem)) throw error; left.push({ id: page, title, message: error.message }) }
+      try { if (old) { await backTo(context, page, old.content); const now = store.live(page)?.version; if (now) versions.push(now) } else await takeDown(context, page) } catch (error) { if (!(error instanceof Problem)) throw error; left.push({ id: page, title, message: error.message }) }
     }
-    store.keep('publishes', records(store).map((one) => (one.id === id ? { ...one, left, undone: { by: context.by, at: new Date().toISOString() } } : one)))
+    store.keep('publishes', records(store).map((one) => (one.id === id ? { ...one, left, undone: { by: context.by, at: new Date().toISOString(), versions } } : one)))
     context.changed?.()
   } finally { busy.delete(store) }
   return waiting(context)

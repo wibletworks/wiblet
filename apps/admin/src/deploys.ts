@@ -596,6 +596,8 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
       const all = [...commits, ...builds()].filter(({ commit }) => /^[0-9a-f]{7,64}$/.test(name) && commit.startsWith(name))
       return new Set(all.map(({ commit }) => commit)).size === 1 ? all[0] : undefined
     },
+    /** The files of the repository that a commit changed, and where the website is in it. */
+    filesOf: async (commit: string) => ({ files: await history.files(commit), folder: repository()?.folder ?? '' }),
     /** What the code of a commit has, if it has been built and is still here. */
     siteOf(commit: string): SiteDescription | undefined {
       const one = builds().find((each) => each.commit === commit && existsSync(sitePlace(each.id)))
