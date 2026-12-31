@@ -6,7 +6,7 @@ import { sameContent } from 'wiblet/content'
 import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import { lastWords } from './rich.ts'
-import { begin, contentOf, cursorAt, placeOfCursor, read, SAY, write, type Here } from './shared.ts'
+import { begin, contentOf, cursorAt, everythingIn, placeOfCursor, read, SAY, write, type Here } from './shared.ts'
 import type { Me } from './people.ts'
 import type { Store } from './store.ts'
 
@@ -63,7 +63,7 @@ export function openTogether(store: Store, changed: () => void, moved = () => {}
     one.fields = fields
     const content = says()
     // It may have been open before, and the admin stopped before the database had it.
-    if (isNew) begin(one.doc, fields, content)
+    if (isNew) begin(one.doc, fields, content, (store.draft(page) ?? store.live(page))?.content)
     const now = read(contentOf(one.doc), fields)
     if (now.missing.length || !sameContent(now.content, content)) one.doc.transact(() => write(contentOf(one!.doc), fields, content))
     return one
@@ -74,7 +74,7 @@ export function openTogether(store: Store, changed: () => void, moved = () => {}
     const { doc, fields, screens } = drafts.get(page)!
     store.saveDocument(page, Y.encodeStateAsUpdate(doc))
     // With nobody behind it, it's only the draft being opened.
-    if (who) store.saveDraft(page, { content: read(contentOf(doc), fields).content, revision: revisionOf(page) + 1, editedBy: who.by, editedAt: new Date().toISOString() })
+    if (who) store.saveDraft(page, { content: everythingIn(contentOf(doc), fields), revision: revisionOf(page) + 1, editedBy: who.by, editedAt: new Date().toISOString() })
     for (const screen of screens.keys()) if (screen !== who?.screen) screen.send(message(page, SAY.update, revisionOf(page), update))
     if (who) changed()
   }
@@ -126,7 +126,7 @@ export function openTogether(store: Store, changed: () => void, moved = () => {}
       doc.transact(() => write(contentOf(doc), fields, next, true), { by } satisfies Who)
       if (revisionOf(page) !== before) return
       // Nothing in it changed, but from now on it's a draft of its own.
-      store.saveDraft(page, { content: next, revision: before + 1, editedBy: by, editedAt: new Date().toISOString() })
+      store.saveDraft(page, { content: everythingIn(contentOf(doc), fields), revision: before + 1, editedBy: by, editedAt: new Date().toISOString() })
       for (const screen of screens.keys()) screen.send(message(page, SAY.saved, 0, before + 1))
     },
     /** Shows everyone on the page that an agent is there, for a while. */

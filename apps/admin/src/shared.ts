@@ -58,6 +58,54 @@ export function read(map: Shared, fields: Fields, at = '', view = emptyView()): 
   return view
 }
 
+/** What a field that the code doesn't have says. What it's made of tells what it was. */
+function plain(value: unknown): unknown {
+  if (value instanceof Y.XmlFragment) return markdownIn(value)
+  if (value instanceof Y.Text) return value.toString()
+  if (!(value instanceof Y.Map)) return value
+  // Only what's in a list has a place, so a list is what has those in it and has none itself.
+  const items = value.has(PLACE) ? [] : inOrder(value).filter(([, item]) => item.has(PLACE))
+  if (items.length || !value.size) return items.map(([, item]) => plain(item))
+  return Object.fromEntries([...value.entries()].filter(([name]) => name !== PLACE).map(([name, one]) => [name, plain(one)]))
+}
+/** Everything in a draft, also what the code has no field or section for now. Another version of the code may have it, and then it has to be there. */
+export const everythingIn = (map: Shared, fields: Fields): Content => withHidden(map, fields, read(map, fields).content)
+function withHidden(map: Shared, fields: Fields, content: Content): Content {
+  const all = { ...content }
+  for (const [name, value] of map.entries()) {
+    const field = Object.hasOwn(fields, name) ? fields[name] : undefined
+    if (!field) { if (name !== PLACE) all[name] = plain(value) } else if (isMany(field) && value instanceof Y.Map) {
+      const shown = (content[name] as Content[]).values()
+      all[name] = inOrder(value).map(([, item]) => { const its = itemFields(field, kindOf(item)); return its ? withHidden(item, its, shown.next().value!) : plain(item) })
+    }
+  }
+  return all
+}
+/** Puts what the code has no place for in a new draft, from what was saved before. */
+function hide(map: Shared, fields: Fields, saved: Content) {
+  for (const [name, value] of Object.entries(saved)) {
+    const field = Object.hasOwn(fields, name) ? fields[name] : undefined
+    if (!field) { if (!map.has(name)) map.set(name, shared(value)); continue }
+    const list = map.get(name)
+    if (!isMany(field) || !(list instanceof Y.Map) || !Array.isArray(value)) continue
+    const shown = itemsOf(list, field).values()
+    arrange((value.filter(isObject)).flatMap((one) => {
+      const its = itemFields(field, one)
+      if (!its) { const item = shared(one) as Shared; list.set(newId(list), item); return [item] }
+      const item = shown.next().value?.[1]
+      if (item) hide(item, its, one)
+      return item ? [item] : []
+    }))
+  }
+}
+const isObject = (value: unknown): value is Content => typeof value === 'object' && value !== null && !Array.isArray(value)
+/** Some JSON as a part of a draft. If the code has a field for it again, that field writes it its own way. */
+function shared(value: unknown): unknown {
+  if (typeof value === 'string') return new Y.Text(value)
+  if (Array.isArray(value)) return new Y.Map(value.filter(isObject).map((one, index) => { const item = shared(one) as Shared; item.set(PLACE, index + 1); return [`saved-${index}`, item] }))
+  return isObject(value) ? new Y.Map(Object.entries(value).map(([name, one]) => [name, name === 'section' || name === 'id' ? one : shared(one)])) : value
+}
+
 function part<Kind extends Y.Text | Y.XmlFragment | Shared>(map: Shared, name: string, kind: new () => Kind): Kind {
   const now = map.get(name)
   if (now instanceof kind) return now
@@ -149,10 +197,10 @@ export function writeField(map: Shared, name: string, field: Field, value: unkno
 const newId = ({ doc }: Shared) => `${doc!.clientID.toString(36)}-${Y.getState(doc!.store, doc!.clientID).toString(36)}`
 
 /** Fills a new draft. Doing it again from the same content gives the very same draft, so whoever was typing in the first one can go on in the second. */
-export function begin(doc: Y.Doc, fields: Fields, content: Content) {
+export function begin(doc: Y.Doc, fields: Fields, content: Content, /** What was saved, which may have more in it than the code has fields for. */ saved: Content = {}) {
   const own = doc.clientID
-  doc.clientID = [...JSON.stringify(content)].reduce((sum, one) => Math.imul(sum ^ one.codePointAt(0)!, 16777619) >>> 0, 2166136261)
-  doc.transact(() => write(contentOf(doc), fields, content))
+  doc.clientID = [...JSON.stringify([content, saved])].reduce((sum, one) => Math.imul(sum ^ one.codePointAt(0)!, 16777619) >>> 0, 2166136261)
+  doc.transact(() => { write(contentOf(doc), fields, content); hide(contentOf(doc), fields, saved) })
   doc.clientID = own
 }
 
