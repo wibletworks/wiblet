@@ -100,7 +100,8 @@ export function Panel({ title, shut, children }: { title: string; shut: () => vo
   latest.current = shut
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null
-    if (!box.current!.contains(before)) box.current!.querySelector<HTMLElement>('input, select, textarea, button')?.focus()
+    const first = box.current!.querySelector<HTMLElement>('input, select, textarea') ?? box.current!.querySelector('button')
+    first?.focus()
     const typed = (event: KeyboardEvent) => {
       if (event.key === 'Escape') return latest.current()
       if (event.key !== 'Tab') return

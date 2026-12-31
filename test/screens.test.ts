@@ -742,10 +742,22 @@ test('a page is looked over before anyone edits it: what waits, what it says, se
   await press(`Links${look.links.from.length + look.links.to.length}`)
   await sees('Pages that link here')
   await follow('Hello')
+  await until('the post, still at its links', () => document.querySelector('.details h1')?.textContent === 'Hello' && document.body.textContent!.includes('Where it links to'))
+  await press('Overview')
   await sees('First words')
   assert.equal(document.defaultView!.location.pathname, '/pages/posts%2Fhello')
+
+  // An older version comes back into the draft, and what the draft said can come back too.
+  await save(post.id, { summary: 'Second words' })
+  await publish(post.id)
+  await save(post.id, { summary: 'Third words' })
   await press('History')
-  await sees('Published by')
+  await sees('Bring this back')
+  await press('Bring this back')
+  await sees('That version is in the draft now.')
+  assert.equal((await it.call('get_page', { page: post.id })).body.draft.summary, 'First words')
+  await press('Undo')
+  await until('the draft as it was', async () => (await it.call('get_page', { page: post.id })).body.draft.summary === 'Third words')
   await follow('Edit page')
   await until('the form', () => document.querySelector('form [data-field=summary]'))
   assert.equal(document.defaultView!.location.pathname, '/pages/posts%2Fhello/edit')
@@ -759,6 +771,12 @@ test('a page is looked over before anyone edits it: what waits, what it says, se
   await sees('It’s written in docs/using-the-admin.md.')
   await press('The one before')
   await until('the guide before it', () => document.querySelector('.details h1')?.textContent === 'Building a website')
+
+  // One that went live after the last check has no links to show yet, and doesn't say that nobody links to it.
+  const later = (await it.call('create_entry', { collection: 'posts', title: 'Later' })).body
+  await save(later.id, { summary: 'New', body: 'New' })
+  await publish(later.id)
+  assert.equal((await it.call('page_overview', { page: later.id })).body.links, undefined)
 })
 
 test('every page is in one list, and one written in code opens as a preview that says where to change it', async (t) => {

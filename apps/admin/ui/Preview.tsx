@@ -37,7 +37,7 @@ const STYLE = `[${FIELD}]{cursor:pointer}[contenteditable]{cursor:text;outline:n
   // What ProseMirror needs, and a ring around a picture that's selected. What an editor doesn't let anyone type in keeps its own cursor.
   + `[data-wiblet-typing]{position:relative;min-height:1lh;white-space:pre-wrap;overflow-wrap:break-word}[data-wiblet-typing] li{position:relative}[data-wiblet-typing] pre{white-space:pre-wrap}[data-wiblet-typing] .ProseMirror-selectednode{outline:3px solid #2a63c4!important;outline-offset:3px}[data-wiblet-typing] img.ProseMirror-separator{display:inline!important;border:0!important;margin:0!important}.ProseMirror-hideselection *::selection{background:transparent}.ProseMirror-hideselection{caret-color:transparent!important}`
 // Everything else, such as its stylesheets, comes from the website, so the page has to say where that is before anything in it does. A head of its own may have attributes, or not be there at all, and a browser puts these in the head from here either way.
-const ready = (html: string, website: string) => html.replaceAll(/(["'(;]|, )\/media\//g, `$1${location.origin}/media/`).replace(/^(<!doctype html>)?/i, (start) => `${start}<base href="${website}/" target="_blank"><style>${STYLE}</style>`)
+export const ready = (html: string, website: string) => html.replaceAll(/(["'(;]|, )\/media\//g, `$1${location.origin}/media/`).replace(/^(<!doctype html>)?/i, (start) => `${start}<base href="${website}/" target="_blank"><style>${STYLE}</style>`)
 
 /** The website draws the draft and the admin shows it, so this is the real page. With editing, people change it right there. */
 export function Preview({ id, stamp, website, editing }: { id: string; stamp: string; website: Answer<'get_page'>['website']; editing?: OnPage }) {

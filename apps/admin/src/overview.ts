@@ -1,7 +1,7 @@
 // One page on its own: what it says, what waits, how search engines see it and what it links to. All in words, for whoever looks before they change anything.
 import type { Content, Field } from 'wiblet'
 import { isMany, isSeo, itemFields, shorten } from 'wiblet/content'
-import { livePath, open, siblings, toFix, type Context, type PageSummary, type WebsiteStatus } from './operations.ts'
+import { allOf, livePath, open, siblings, toFix, type Context, type PageSummary, type WebsiteStatus } from './operations.ts'
 import { changesIn, inWords, type FieldChange } from './publishing.ts'
 import type { LinkIdea, SeoPage, SeoProblem } from './seo.ts'
 
@@ -16,7 +16,7 @@ export interface PageOverview extends PageSummary {
   toFix: { field: string; label: string; message: string }[]
   /** How search engines see it, from the last check of the live website. */
   search?: Pick<SeoPage, 'written' | 'live' | 'words'> & { problems: Pick<SeoProblem, 'key' | 'message' | 'field' | 'ignored'>[]; ideas: Pick<LinkIdea, 'to' | 'toTitle' | 'words'>[] }
-  /** The pages that link to it in their own part, and the ones that it links to. It's missing until the live website has been checked. */
+  /** The pages that link to it in their own part, and the ones that it links to. It's missing until it has been live for a check. */
   links?: { from: LinkedPage[]; to: LinkedPage[] }
   /** The ones beside it in its list. */
   beside: { at: number; of: number; before?: string; after?: string }
@@ -36,14 +36,14 @@ function saying(field: Field, value: unknown, titleOf: (id: string) => string) {
 
 export async function overview(context: Context, id: string): Promise<PageOverview> {
   const { page, site, status, summary, draft, liveContent } = await open(context, id)
-  const report = await context.seo.report()
+  const report = await context.seo.report(allOf(context, site))
   const known = new Map(report.pages.map((one) => [one.id, one]))
   const titleOf = (one: string) => known.get(one)?.title ?? one
   const list = siblings(context, site, page)
   const at = list.indexOf(id)
   const seen = known.get(id)
   const linked = (pages: SeoPage[]) => pages.map(({ id, title, path }) => ({ id, title, path }))
-  const links = report.checkedAt && summary.state !== 'not_published' ? context.seo.links(livePath(context.store, page), id) : undefined
+  const links = summary.state !== 'not_published' ? context.seo.links(livePath(context.store, page), id) : undefined
   return {
     ...summary, website: status,
     says: Object.entries(page.fields).filter(([name]) => !isSeo(name)).map(([field, about]) => ({ field, label: about.label, words: shorten(saying(about, draft[field], titleOf), 320) })),

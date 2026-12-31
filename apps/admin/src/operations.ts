@@ -358,8 +358,8 @@ const movedTo = ({ store }: Pick<Context, 'store'>, id: string) => { const slug 
 function wentLive({ deploys, seo }: Context, paths: string[], again = false) { deploys?.published(again); seo.soon(paths) }
 
 /** Every page and entry, for looking at the website as a whole. */
-export async function everything(context: Context): Promise<SeoItem[]> {
-  const { site } = await knownSite(context)
+export const everything = async (context: Context) => allOf(context, (await knownSite(context)).site)
+export function allOf(context: Context, site: SiteDescription): SeoItem[] {
   const items: Item[] = [...site.pages, ...(site.collections ?? []).flatMap((one) => context.store.entries(one.id).filter((entry) => !entry.deletedAt).map((entry) => entryItem(one, entry.id, entry.slug)))]
   return items.map((item) => {
     const { summary: { id, title, state, publishedAt }, draft, liveContent } = describe(context, item)

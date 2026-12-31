@@ -5,6 +5,7 @@ import { History } from './Editor.tsx'
 import { ago, Copy, exactly, Icon, Notice, State, useRepeating, websiteTrouble } from './parts.tsx'
 import { editPath, pagePath } from './PagesTable.tsx'
 import { PluginPart } from './Plugin.tsx'
+import { ready } from './Preview.tsx'
 import { Fields } from './Publish.tsx'
 
 type Page = Answer<'page_overview'>
@@ -14,10 +15,26 @@ export function Details({ id, go, site }: { id: string; go: (path: string) => vo
   const [page, setPage] = useState<Page>()
   const [failure, setFailure] = useState<ApiError>()
   const [tab, setTab] = useState('overview')
-  const refresh = () => call('page_overview', { page: id }).then((answer) => { setPage(answer); setFailure(undefined) }, setFailure)
+  /** What someone did here, and how to take it back. */
+  const [did, setDid] = useState<{ undo?: () => void; trouble?: ApiError; busy?: boolean }>()
+  const latest = useRef(id)
+  latest.current = id
+  const refresh = () => call('page_overview', { page: id }).then((answer) => { if (latest.current === id) { setPage(answer); setFailure(undefined) } }, (error: ApiError) => { if (latest.current === id) setFailure(error) })
   useRepeating(() => void refresh(), 5)
+  // The next page takes this one's place once it's here, so the tab and the keyboard stay where they are.
+  useEffect(() => { setDid(undefined); setFailure(undefined); if (page && page.id !== id) void refresh() }, [id])
+  const act = (work: () => Promise<(() => void) | undefined>) => {
+    setDid({ busy: true })
+    const say = (now: typeof did) => { if (latest.current === id) { setDid(now); void refresh() } }
+    void work().then((undo) => say(undo && { undo }), (trouble: ApiError) => say({ trouble }))
+  }
+  const bringBack = (version: string) => act(async () => {
+    const { revision } = await call('get_page', { page: id })
+    const { discarded, revision: now } = await call('restore_version', { page: id, version, revision })
+    return () => act(async () => { await call('save_draft', { page: id, revision: now, changes: discarded }); return undefined })
+  })
 
-  if (!page) return <div className="screen" aria-busy={!failure}>{failure ? <Notice tone="stop" title="This page didn’t open"><p>{failure.message}</p><button type="button" className="button" onClick={() => void refresh()}>Try again</button></Notice> : <><div className="waiting" /><div className="waiting" /></>}</div>
+  if (!page || (failure && page.id !== id)) return <div className="screen" aria-busy={!failure}>{failure ? <Notice tone="stop" title="This page didn’t open"><p>{failure.message}</p><button type="button" className="button" onClick={() => void refresh()}>Try again</button></Notice> : <><div className="waiting" /><div className="waiting" /></>}</div>
   const collection = site?.collections.find((one) => one.id === page.collection)
   const { before, after, at, of } = page.beside
   const waits = page.state !== 'live'
@@ -26,10 +43,10 @@ export function Details({ id, go, site }: { id: string; go: (path: string) => vo
   const plugins = live ? site?.plugins.filter((one) => one.screens.includes('page')) ?? [] : []
   const tabs: [string, string, number?][] = [['overview', 'Overview'], ...(page.search ? [['search', 'Search', problems.length] as [string, string, number]] : []), ...(page.links ? [['links', 'Links', page.links.from.length + page.links.to.length] as [string, string, number]] : []), ...(page.inCode ? [] : [['history', 'History'] as [string, string]])]
   const shown = tabs.some(([name]) => name === tab) ? tab : 'overview'
-  const beside = (to: string | undefined, name: string, icon: 'up' | 'down') => <button type="button" className="button calm small" aria-label={name} title={name} disabled={!to} onClick={() => go(pagePath(to!))}><Icon name={icon} /></button>
+  const beside = (to: string | undefined, name: string, icon: 'up' | 'down') => <button type="button" className="button calm small" aria-label={name} title={name} aria-disabled={!to} onClick={() => { if (to) go(pagePath(to)) }}><Icon name={icon} /></button>
 
   return (
-    <div className="details">
+    <div className="details" aria-busy={page.id !== id}>
       <p className="crumb"><a href={collection ? `/collections/${collection.id}` : '/'}>{collection?.title ?? 'Pages'}</a> <span aria-hidden="true">/</span> <span>{page.title}</span><span className="neighbours">{at} of {of} {beside(before, 'The one before', 'up')}{beside(after, 'The next one', 'down')}</span></p>
       <header>
         <h1>{page.title}</h1><State state={page.state} />
@@ -41,13 +58,15 @@ export function Details({ id, go, site }: { id: string; go: (path: string) => vo
       </header>
       {!page.website.on && <Notice title={websiteTrouble(page.website)}><p>{page.website.message} {!page.inCode && 'You can still edit the draft.'}</p></Notice>}
       {failure && <Notice tone="stop" title="This may be out of date"><p>{failure.message}</p></Notice>}
+      {did?.trouble && <Notice tone="stop" title="That didn’t work"><p>{did.trouble.message}</p></Notice>}
+      {did?.undo && <div className="undo" role="status">That version is in the draft now. Visitors see it once you publish it. <button type="button" className="plain" onClick={did.undo}>Undo</button></div>}
       {tabs.length > 1 && <div className="views" role="group" aria-label="About this page">{tabs.map(([name, label, many]) => <button key={name} type="button" aria-pressed={shown === name} onClick={() => setTab(name)}>{label}{!!many && <span className="many" data-bad={name === 'search' || undefined}>{many}</span>}</button>)}</div>}
       <div className="columns">
         <div>
           {shown === 'overview' ? <><Overview page={page} live={live} />{plugins.map((one) => <PluginPart key={one.name} plugin={one.name} place="page" params={{ page: page.id, path: page.path }} quiet />)}</> : shown === 'search' ? <Search page={page} problems={problems} /> : shown === 'links' ? <Links page={page} go={go} />
-            : <History id={id} stamp={page.publishedAt} restore={(version) => void call('get_page', { page: id }).then(({ revision }) => call('restore_version', { page: id, version, revision })).then(refresh, setFailure)} />}
+            : <History id={id} stamp={page.publishedAt} restore={bringBack} />}
         </div>
-        <aside>
+        <div className="about">
           <Picture page={page} />
           <dl className="facts">
             <Fact name="Address"><span className="path">{page.path}</span></Fact>
@@ -57,7 +76,7 @@ export function Details({ id, go, site }: { id: string; go: (path: string) => vo
             {page.search?.words !== undefined && <Fact name="Words">{page.search.words.toLocaleString()}</Fact>}
             {page.links && <Fact name="Links">{page.links.from.length} in, {page.links.to.length} out</Fact>}
           </dl>
-        </aside>
+        </div>
       </div>
     </div>
   )
@@ -88,14 +107,17 @@ function Overview({ page, live }: { page: Page; live: boolean }) {
 
 function Search({ page, problems }: { page: Page; problems: NonNullable<Page['search']>['problems'] }) {
   const { live, ideas } = page.search!
-  const now = live ?? page.search!.written
+  const { written } = page.search!
+  const now = live ?? written
+  /** The draft has another choice about search engines than the live page. */
+  const other = page.waiting.some(({ field }) => field === 'seo_hidden')
   return <>
     <h2>What search engines get</h2>
-    {live?.hidden || page.search!.written?.hidden ? <p>This page is kept out of search engines{live?.hidden === page.search!.written?.hidden || !live ? '' : live.hidden ? ' until your draft is published' : ' once your draft is published'}.</p> : null}
+    {now?.hidden ? <p>This page is kept out of search engines{live && other && !written?.hidden && ' until you publish the draft'}.</p> : live && other && written?.hidden && <p>This page is kept out of search engines once you publish the draft.</p>}
     <div className="result"><span className="path">{page.url.replace(/^https?:\/\//, '')}</span><strong>{now?.title || 'No title'}</strong><p>{now?.description || 'No description'}</p></div>
-    {!live && <p className="help">Nobody has checked this page yet, because it isn’t live.</p>}
+    {!live && <p className="help">{page.state === 'not_published' ? 'This is what the draft says. It’s checked once it’s live.' : 'It went live after the last check, so this is what the draft says.'}</p>}
     <h2>To fix</h2>
-    {problems.length ? <ul className="fixes">{problems.map(({ key, message, field }) => <li key={key}><Icon name="warning" /> <span>{message}</span> {field && <a href={editPath(page.id)}>Fix it</a>}</li>)}</ul> : <p>{live ? 'The last check found nothing wrong here.' : 'It’s checked once it’s live.'}</p>}
+    {problems.length ? <ul className="fixes">{problems.map(({ key, message, field }) => <li key={key}><Icon name="warning" /> <span>{message}</span> {field && <a href={editPath(page.id)}>Fix it</a>}</li>)}</ul> : <p>{live ? 'The last check found nothing wrong here.' : 'Nothing has been checked yet.'}</p>}
     {ideas.length > 0 && <><h2>Ideas</h2><ul className="fixes">{ideas.map(({ to, toTitle, words }) => <li key={to}><Icon name="link" /> <span>It says “{words}”, and could link to {toTitle}.</span></li>)}</ul></>}
     <p className="help after"><a href="/seo">See the whole website’s check</a></p>
   </>
@@ -123,5 +145,5 @@ function Picture({ page }: { page: Page }) {
   useEffect(() => { let here = true; call('preview_page', { page: page.id }).then((answer) => { if (here) setHtml(answer.html) }, () => { if (here) setHtml(undefined) }); return () => { here = false } }, [stamp])
   useEffect(() => { if (box.current?.clientWidth) setScale(box.current.clientWidth / WIDE) }, [html])
   if (!html) return null
-  return <a ref={box} className="picture-of" href={editPath(page.id)} aria-label={`Open ${page.title} in the editor`}><iframe title="" tabIndex={-1} aria-hidden="true" sandbox="allow-same-origin" srcDoc={html} style={{ width: WIDE, height: 200 / scale, transform: `scale(${scale})` }} /></a>
+  return <a ref={box} className="picture-of" href={editPath(page.id)} aria-label={`Open ${page.title} in the editor`}><iframe title="" tabIndex={-1} aria-hidden="true" sandbox="allow-same-origin" srcDoc={ready(html, page.website.url)} style={{ width: WIDE, height: 200 / scale, transform: `scale(${scale})` }} /></a>
 }
