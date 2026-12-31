@@ -1,5 +1,6 @@
 # The admin, the draft website and the admin's database, as an application of its own in Coolify. docs/coolify.md explains it.
 # Coolify makes the database's password by itself, and gives each volume a name of its own.
+# For a second Wiblet on the same server, compose.coolify-website.yaml says how to keep the two apart.
 services:
   admin:
     build: .
@@ -39,4 +40,4 @@ volumes:
   admin-backups:
 
 networks:
-  coolify: { external: true }
+  coolify: { external: true, name: "${WIBLET_NETWORK:-coolify}" }

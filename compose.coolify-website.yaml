@@ -1,5 +1,6 @@
 # The live website and its database, as an application of its own in Coolify. docs/coolify.md explains it.
 # Coolify makes the key and the database's password by itself, and gives each volume a name of its own.
+# For a second Wiblet on the same server, make a network in Coolify and set WIBLET_NETWORK to its name on both applications. On a shared one, an admin could find the other Wiblet's website.
 services:
   website:
     build: { context: ., dockerfile: website.Dockerfile }
@@ -37,4 +38,4 @@ volumes:
   website-backups:
 
 networks:
-  coolify: { external: true }
+  coolify: { external: true, name: "${WIBLET_NETWORK:-coolify}" }
