@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import type { CollectionDescription, Content, Field, Fields, Local, PageDescription, PluginDescription, Release, SiteDescription, Tool } from 'wiblet'
+import type { CollectionDescription, Content, Field, Fields, Local, PageDescription, Part, PluginDescription, Release, SiteDescription, Tool } from 'wiblet'
 import { aboutCollection, aboutPage, asKept, everyField, hasPicture, isContent, isMany, isSafeHref, isSeo, isSlug, isStartPicture, itemFields, mediaAt, mediaIn, mediaSize, publishProblems, richIn, sameContent, shapeProblems, shorten, slugFrom, tidy, withStarts, type ContentProblem } from 'wiblet/content'
 import type { SecretState } from 'wiblet/secrets'
 import { mediaCheck, type openMedia } from 'wiblet/media'
@@ -60,7 +60,7 @@ export interface Context {
 }
 
 export type PageState = 'not_published' | 'changed' | 'live'
-export interface PageSummary { id: string; collection?: string; /** In a nested collection, the id of the entry that this one is under in the draft, and how many it's under. */ parent?: string; depth?: number; title: string; path: string; url: string; state: PageState; /** Its words are all in the website's code, so only its settings can be changed here. */ inCode?: true; /** It's what's set about the whole website or a collection, and not a page. */ part?: true; /** Visitors saw it once, and someone took it down. */ takenDown?: true; /** The file that it's written in. */ source?: string; /** What the fields are called whose words aren't live yet, for a page that's live. */ changed?: string[]; editedBy?: string; editedAt?: string; publishedBy?: string; publishedAt?: string; /** What waits to be published needs code that's in Wiblet and not live yet: all of it, or some of the fields. */ needsCode?: 'all' | 'some' }
+export interface PageSummary { id: string; collection?: string; /** In a nested collection, the id of the entry that this one is under in the draft, and how many it's under. */ parent?: string; depth?: number; title: string; path: string; url: string; state: PageState; /** Its words are all in the website's code, so only its settings can be changed here. */ inCode?: true; /** It's what's set about the whole website or a collection, or the words of a part of a plugin, and not a page. */ part?: true; /** Which part of which plugin, and the plugin's own page about it. */ plugin?: Part['plugin']; /** Visitors saw it once, and someone took it down. */ takenDown?: true; /** The file that it's written in. */ source?: string; /** What the fields are called whose words aren't live yet, for a page that's live. */ changed?: string[]; editedBy?: string; editedAt?: string; publishedBy?: string; publishedAt?: string; /** What waits to be published needs code that's in Wiblet and not live yet: all of it, or some of the fields. */ needsCode?: 'all' | 'some' }
 export interface Choice { id: string; title: string; published: boolean }
 /** The code's words for a field that someone changed here, if the code had others when they did. */
 export interface NewWords { field: string; label: string; words: unknown; /** The same, the way that someone reads it. */ said: string }
@@ -103,7 +103,7 @@ export interface MediaItem { id: string; name: string; width: number; height: nu
 export interface VersionSummary { version: string; publishedAt: string; by: string; live: boolean }
 
 /** A page, or an entry of a collection. An entry's id is its collection's id, a slash and the last part of its address. */
-export type Item = PageDescription & { collection?: CollectionDescription; /** It's what's set about the website or a collection. */ part?: true }
+export type Item = PageDescription & { collection?: CollectionDescription; /** It's what's set about the website or a collection, or the words of a part of a plugin. */ part?: true; plugin?: Part['plugin'] }
 
 /** Puts each picture file that the code starts a slot with into the library, so from then on it's a picture like any other. */
 async function startFromLibrary(context: Context, website: Website, title: string, codeVersion: number, value: unknown): Promise<unknown> {
@@ -391,14 +391,14 @@ export function describe({ store, website }: Pick<Context, 'store' | 'website'>,
   // A page that's only code waits for nothing but its code, unless someone changed a setting.
   const waits = state === 'changed' || state === 'not_published' && (!inCode || !sameContent(draft, start))
   const about = item.collection ? item : aboutPage(item, draft)
-  const { path, title } = item.part ? { path: about.path, title: item.id === SITE ? 'Settings for the website' : `Settings for ${about.title}` } : about
+  const { path, title } = item.part ? { path: about.path, title: item.plugin ? `The ${item.plugin.what} “${String(draft[item.plugin.called ?? ''] ?? '').trim() || about.title}”` : item.id === SITE ? 'Settings for the website' : `Settings for ${about.title}` } : about
   const summary: PageSummary = {
     id: item.id, title: item.collection ? String(draft[item.collection.titledBy]).trim() || `Untitled ${item.collection.item}` : title, path, url: website.url + (isThere ? livePath(store, item) : path), state, ...(needsCode && { needsCode }),
     ...(item.collection && { collection: item.collection.id }),
     ...(item.collection?.nested && { ...(over[0] && { parent: over[0] }), depth: over.length }),
     ...(state === 'changed' && { changed: Object.keys(item.fields).filter((name) => !sameContent(draft[name], liveContent![name])).map((name) => item.fields[name]!.label) }),
     ...(!live && !inCode && wasTakenDown(store, item.id) && { takenDown: true as const }),
-    ...(item.part ? { part: true as const } : inCode && { inCode, ...(item.source && { source: item.source }) }),
+    ...(item.part ? { part: true as const, ...(item.plugin && { plugin: item.plugin }) } : inCode && { inCode, ...(item.source && { source: item.source }) }),
     ...(saved && { editedBy: saved.editedBy, editedAt: saved.editedAt }),
     ...(live && { publishedBy: live.by, publishedAt: live.publishedAt }),
   }
@@ -970,7 +970,7 @@ const revision = z.number().int().describe('The revision you last read. If the d
 export const operations = {
   list_pages: operation({
     title: 'List pages and collections',
-    description: 'Lists every page of the website, with where each one stands: not_published (visitors can’t see it, and takenDown says that they could once), changed (the draft differs from what is live, in the fields that changed lists), or live. inCode marks a page whose words are all in the website’s code, in the file that source names, and they’re changed there. Its settings, such as its name, its address and what search engines get, are changed here like any other page’s, with save_draft. On a server, the pages are the ones in the commit that was brought in. needsCode says that what waits to be published on a page needs that code live first, all of it or some of the fields, and leaving lists what visitors still see that the code in Wiblet doesn’t have. waiting is how many things are waiting to go live, which waiting_changes lists, and newCommits is how many commits nobody has brought in yet. parts has what’s set beside the pages: _site has the website’s name, its icon, search and sharing for all of it, and the words that every page has, such as the menu and the footer. _ and a collection’s id has that collection’s address and what each of its entries starts with. Read and change those with get_page, save_draft and publish_page, by that id, like a page. Also lists the collections that entries can be added to and the website’s plugins, and says whether the website is on. If the website runs from its code on this computer, website.folder is where that code is. Check that it’s the copy you’re working in before you change any code. On a server, website.draft is where the draft website is.',
+    description: 'Lists every page of the website, with where each one stands: not_published (visitors can’t see it, and takenDown says that they could once), changed (the draft differs from what is live, in the fields that changed lists), or live. inCode marks a page whose words are all in the website’s code, in the file that source names, and they’re changed there. Its settings, such as its name, its address and what search engines get, are changed here like any other page’s, with save_draft. On a server, the pages are the ones in the commit that was brought in. needsCode says that what waits to be published on a page needs that code live first, all of it or some of the fields, and leaving lists what visitors still see that the code in Wiblet doesn’t have. waiting is how many things are waiting to go live, which waiting_changes lists, and newCommits is how many commits nobody has brought in yet. parts has what’s set beside the pages: _site has the website’s name, its icon, search and sharing for all of it, and the words that every page has, such as the menu and the footer. _ and a collection’s id has that collection’s address and what each of its entries starts with. One with plugin is what a part of a plugin says to visitors, such as a form’s questions and button. Read and change those with get_page, save_draft and publish_page, by that id, like a page. Also lists the collections that entries can be added to and the website’s plugins, and says whether the website is on. If the website runs from its code on this computer, website.folder is where that code is. Check that it’s the copy you’re working in before you change any code. On a server, website.draft is where the draft website is.',
     input: {},
     reads: true,
     run: async (context) => {

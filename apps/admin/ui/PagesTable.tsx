@@ -11,8 +11,11 @@ const list = (all: string[]) => (all.length < 3 ? all.join(' and ') : `${all[0]}
 /** What visitors don't see yet of one page. */
 const waits = (page: Listed) => (page.deleted || page.takenDown || page.state === 'live' ? '' : page.state === 'changed' ? page.changed?.length ? `${list(page.changed)} changed` : 'Changed' : page.inCode ? 'New, with the code' : 'New')
 const changedAt = (page: Listed) => (page.state !== 'live' && page.editedAt ? { by: page.editedBy!, at: page.editedAt } : page.publishedAt ? { by: page.publishedBy!, at: page.publishedAt } : page.editedAt ? { by: page.editedBy!, at: page.editedAt } : undefined)
-/** What's set about the website is in Settings, and what's set about a collection is with it. */
-const settingsPath = (id: string) => (id === SITE ? '/settings/website' : id.startsWith('_') ? `/collections/${id.slice(1)}/settings` : undefined)
+/** What's set about the website is in Settings, what's set about a collection is with it, and what a plugin's part says is with the plugin. */
+function settingsPath(id: string) {
+  const [plugin, part] = id.slice(1).split('.')
+  return !id.startsWith('_') ? undefined : id === SITE ? '/settings/website' : part ? `/plugins/${plugin}/words/${part}` : `/collections/${plugin}/settings`
+}
 export const pagePath = (id: string) => settingsPath(id) ?? `/pages/${encodeURIComponent(id)}`
 /** Its editor, at a field if there's one to fix. */
 export const editPath = (id: string, field?: string | false) => `${settingsPath(id) ?? `${pagePath(id)}/edit`}${field ? `?field=${encodeURIComponent(field)}` : ''}`

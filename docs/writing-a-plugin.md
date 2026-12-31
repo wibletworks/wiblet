@@ -13,7 +13,7 @@ A plugin runs with the website’s code, and Wiblet doesn’t lock it away from 
 ```tsx
 // src/plugins/subscribers/index.tsx
 // An example plugin: visitors leave their email address, and the admin keeps the list.
-import { definePlugin, useVisit, type PluginContext } from 'wiblet'
+import { definePlugin, defineWords, field, useVisit, useWords, type PluginContext } from 'wiblet'
 
 interface Subscriber { id: number; email: string; page: string; at: Date }
 
@@ -25,11 +25,23 @@ const list = ({ database }: PluginContext) => ({
   remove: async (id: number) => (await database`DELETE FROM subscribers WHERE id = ${id} RETURNING id`).length > 0,
 })
 
+/** What visitors read. People change it in the admin, and this is only what it says until they do. */
+const signUp = defineWords({
+  what: 'form', title: 'Subscribe',
+  fields: {
+    ask: field.text({ label: 'What it asks for' }),
+    button: field.text({ label: 'Button' }),
+    thanks: field.text({ label: 'What people read once they’re on the list' }),
+  },
+  start: { ask: 'Your email address', button: 'Subscribe', thanks: 'You’re on the list. Thank you.' },
+})
+
 export const subscribers = () => definePlugin({
   // It ties the plugin to its table and its addresses, so keep it.
   name: 'subscribers',
   title: 'Subscribers',
   about: 'Keeps the email addresses of people who want to hear from you',
+  words: { 'sign-up': signUp },
   // An owner fills this in, in the admin. It never goes in the code.
   settings: { SUBSCRIBERS_HOOK: { title: 'Webhook', label: 'an address that hears about each new subscriber', find: 'Slack calls it an incoming webhook. Whoever has it can post there, so it’s a secret.', optional: true, onlyLive: true } },
   // Never change one that’s been live. Add the next change to the end.
@@ -62,6 +74,7 @@ export const subscribers = () => definePlugin({
     async menu(context) {
       const [count, newest] = [await list(context).count(), await list(context).newest(200)]
       return [
+        { kind: 'head', title: 'Subscribers', edit: { label: 'Change the words', page: '_subscribers.sign-up' } },
         { kind: 'numbers', items: [{ label: 'Subscribers', value: String(count) }] },
         { kind: 'acts', items: count ? [{ label: 'Download a spreadsheet', tool: 'download' }] : [] },
         {
@@ -114,13 +127,14 @@ interface Shown { joined?: true; problem?: string; /** What they wrote, so they 
 /** The form. It goes on any page, and works without JavaScript. */
 export function Subscribe() {
   const { path, state, addressOf } = useVisit<Shown>('subscribers')
-  if (state?.joined) return <p id="subscribe" role="status">You’re on the list. Thank you.</p>
+  const { ask, button, thanks } = useWords('subscribers', 'sign-up', signUp)
+  if (state?.joined) return <p id="subscribe" role="status">{thanks}</p>
   return (
     <form id="subscribe" method="post" action={`${addressOf('join')}#subscribe`}>
       <input type="hidden" name="page" value={path} />
-      <label htmlFor="subscribe-email">Your email address</label>
+      <label htmlFor="subscribe-email">{ask}</label>
       <input id="subscribe-email" type="email" name="email" autoComplete="email" defaultValue={state?.email} required />
-      <button>Subscribe</button>
+      <button>{button}</button>
       {state?.problem && <p role="alert">{state.problem}</p>}
     </form>
   )
@@ -149,6 +163,7 @@ Only `name` and `title` are needed. The name has small letters, numbers and dash
 | `tables`, `reads` | Keeps things in [the website’s database](#the-database) |
 | `offers`, `uses`, `needs` | Lets plugins [work together](#work-with-other-plugins) |
 | `on` | Hears about something on the website: `on: { form_sent: ({ form, page }, context) => … }` |
+| `words` | Lets people change what visitors read, in the admin. [More](#let-people-change-what-visitors-read) |
 | `everyPage` | Adds React elements to every page: `everyPage: (context, { path, title }) => ({ head: …, end: … })`. `head` goes at the end of the page’s head, and `end` at the end of its body. Leave out either one. It runs for every visit, so keep it quick |
 
 A plugin can also export React components, as above, and collections for people to add to `collections`. To let people choose something, take options, such as `subscribers({ most: 20 })`. A component doesn’t get those, so give it what it needs as props.
@@ -162,6 +177,7 @@ Your code gets a `context` each time it runs:
 | `database` | The plugin’s own tables in [the website’s database](#the-database) |
 | `content()` | What’s published, for a plugin that [reads `content`](#read-what-isnt-yours) |
 | `settings` | The settings that it named, and no others. One that isn’t set is `undefined` |
+| `words('<name>')` | What people wrote for one of [its `words`](#let-people-change-what-visitors-read) |
 | `use(service)` | What another plugin offers, or `undefined` |
 | `page(request, path, state, status)` | Draws a page of the website again as the answer. Components on it read `state` with `useVisit('<name>')`. The status is 200 unless you say. If there’s no such page, visitors see the website’s “not found” page with that same status |
 | `addressOf(route)` | Where visitors open one of the plugin’s routes, for a link or a redirect. [The website may have given it an address](plugins.md#give-a-plugins-page-a-tidy-address) of its own, so ask for it each time. In a component, `useVisit('<name>')` gives the same `addressOf` |
@@ -315,6 +331,32 @@ signature=$(printf '%s' "$body" | openssl dgst -sha256 -hmac secret | awk '{prin
 curl -i http://localhost:4800/_plugins/shop/paid -H "x-shop-signature: $signature" -d "$body"
 ```
 
+## Let people change what visitors read
+
+A label, a button or a sentence that visitors read shouldn’t need a developer. Put it in `words`, with fields like a page’s:
+
+```tsx
+import { definePlugin, defineWords, field, useWords } from 'wiblet'
+
+const basket = defineWords({
+  what: 'page', title: 'Basket',
+  fields: { empty: field.text({ label: 'What an empty basket says' }), button: field.text({ label: 'Button' }) },
+  start: { empty: 'There’s nothing in your basket.', button: 'Order' },
+})
+
+export const shop = () => definePlugin({ name: 'shop', title: 'Shop', words: { basket } })
+
+export const EmptyBasket = () => <p>{useWords('shop', 'basket', basket).empty}</p>
+```
+
+- **People open it from your plugin’s screen,** with `edit` in its [`head`](#show-something-in-the-admin). It’s a draft, published, undone and kept in history like a page, with the website beside it.
+- **Agents and the API get it with `get_page`, `save_draft` and `publish_page`,** with `_`, the plugin’s name, a dot and the name in `words` as its id: `_shop.basket`. `list_pages` has it in `parts`.
+- **`useWords` reads it in a component,** and `context.words('basket')` everywhere else, such as in a route or an email. Give either one the definition too, and TypeScript knows what comes back.
+- **`start` works at once.** Later versions of your plugin can change it, and whatever people wrote stays.
+- **The name ties it to what people wrote,** so keep it. The same goes for the names of its fields.
+- **The admin shows it with the home page,** unless you say more: `on` gives the addresses of the pages that it’s on now, and `alone` draws it by itself when it’s on none. `page` is the screen that the arrow in the editor leads back to, such as `{ to: 'baskets' }`, and without it that’s the first one. `called` names the field with its title, if people can change that.
+- **Any kind of field works,** except sections and entries.
+
 ## Show something in the admin
 
 A screen is a function that gives a list of blocks. It’s only data, and the admin draws it. None of your plugin’s code runs in the admin. There are five places for one:
@@ -332,7 +374,7 @@ These are the blocks:
 | `kind` | What else it has |
 | --- | --- |
 | `heading`, `text` | `text` |
-| `head` | `title`, and optionally `back`, `tabs`, `acts` and `out`. It takes the place of the plugin’s name at the top, so put it first |
+| `head` | `title`, and optionally `back`, `tabs`, `acts`, `out`, and `edit` for a button to the editor, with a `label` and the id of a page or of some [words](#let-people-change-what-visitors-read) as `page`. It takes the place of the plugin’s name at the top, so put it first |
 | `notice` | `title`, and optionally `text`, `tone`, which is `warning` or `stop`, a `link` with a `label` and what to `open`, and `secrets: true` for a button to the page of the plugin that waits for a key |
 | `empty` | For a screen with nothing on it yet: `title`, `text`, and optionally `steps` for what to do first, each with a `title`, a `text`, `done`, and a `link` or something that leads `out` |
 | `numbers` | `items`, each with a `label`, a `value` and optionally a `note` |

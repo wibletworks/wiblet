@@ -73,6 +73,10 @@ It’s a draft like a page’s. Publish it from there or with everything else, a
 
 Change the address and publish, and every entry moves at once. Their old addresses lead to the new ones.
 
+### What a form says
+
+Under **Forms**, open a form, then **The form**, and press **Change the words**. You can change the questions, their help and choices, the button, and what people read once they’ve sent it. It’s a draft until you publish it, like a page.
+
 ## Put a page together from sections
 
 Some pages are made of sections, such as a big heading, a quote or a list of questions. The website’s code says which kinds there are and how each one looks.

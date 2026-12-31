@@ -14,11 +14,12 @@ import { repository } from './repository.ts'
 const root = join(import.meta.dirname, '..')
 
 /** The website in test/settings, and a way to change its code. */
-async function open(t: TestContext, published?: Parameters<typeof install>[2]) {
+async function open(t: TestContext, withForms = false, published?: Parameters<typeof install>[2]) {
   const folder = mkdtempSync(join(tmpdir(), 'wiblet-settings-'))
   t.after(() => rmSync(folder, { recursive: true, force: true }))
   cpSync(join(root, 'test/settings'), folder, { recursive: true })
   symlinkSync(join(root, 'node_modules'), join(folder, 'node_modules'))
+  if (withForms) { const site = join(folder, 'src/site.tsx'); writeFileSync(site, `import { contact, plugins } from './forms.tsx'\n${readFileSync(site, 'utf8').replace('about, terms }', 'about, terms, contact }, plugins')}`) }
   const it = await install(t, folder, published)
   const page = async (id: string) => (await it.call('get_page', { page: id })).body
   return {
@@ -27,8 +28,8 @@ async function open(t: TestContext, published?: Parameters<typeof install>[2]) {
     save: async (id: string, changes: Record<string, unknown>) => { const { status, body } = await it.call('save_draft', { page: id, revision: (await page(id)).revision, changes }); assert.equal(status, 200, JSON.stringify(body)); return body },
     publish: async (id: string) => { const { status, body } = await it.call('publish_page', { page: id, revision: (await page(id)).revision }); assert.equal(status, 200, JSON.stringify(body)); return body },
     preview: async (id: string) => (await it.call('preview_page', { page: id })).body,
-    code: async (change: (code: string) => string) => {
-      const file = join(folder, 'src/site.tsx')
+    code: async (change: (code: string) => string, name = 'site.tsx') => {
+      const file = join(folder, 'src', name)
       const [before] = [readFileSync(file, 'utf8')]
       assert.notEqual(change(before), before)
       writeFileSync(file, change(before))
@@ -74,10 +75,19 @@ const SETTINGS: [page: string, field: string, values: [unknown, unknown], shows:
   ['_posts', 'page_address', ['/stories', '/latest'], (html, value, seo) => seo.address.includes(`${value}/`) && html.includes(`id="news-link" href="${value}"`)],
   ['_posts', 'big', [false, true], (html) => /data-big="(true|false)"/.test(html)],
   ['_posts', 'seo_hidden', [true, false], (_, __, seo) => typeof seo.hidden === 'boolean'],
+  ['_forms.hire', 'title', ['Get a quote', 'Hire our van'], () => true],
+  ['_forms.hire', 'ask_name', ['Who are you?', 'What do we call you?'], (html, value) => new RegExp(`<label[^>]* data-wiblet-field="ask_name" data-wiblet-words="0-${value.length}">${value.replace('?', '\\?')}</label>`).test(html)],
+  ['_forms.hire', 'help_name', ['As you’d like to be called.', 'First names are fine.'], (html, value) => html.includes(`>${value}</p>`)],
+  ['_forms.hire', 'choices_what', [[{ choice: 'A house' }], [{ choice: 'A flat' }, { choice: 'An office' }]], (html, value) => html.match(/<option/g)!.length === value.length + 1 && value.every(({ choice }: any) => new RegExp(`<option[^>]*>${choice}</option>`).test(html))],
+  ['_forms.hire', 'ask_news', ['Write to me now and then', 'Keep me posted'], (html, value) => html.includes(`>${value}</label>`)],
+  ['_forms.hire', 'button', ['Ask us', 'Get a price'], (html, value) => new RegExp(`<button[^>]*>${value}</button>`).test(html)],
+  ['_forms.hire', 'thanks', ['We’ll ring you.', 'We’ll write back.'], () => true],
+  // Nobody has put this one on a page, so it's drawn by itself.
+  ['_forms.later', 'ask_when', ['Which day?', 'What day suits you?'], (html, value) => html.includes(`>${value}</label>`)],
 ]
 
 test('each setting is read and changed over the API and over MCP, and shows in the admin and on the draft', async (t) => {
-  const it = await open(t)
+  const it = await open(t, true)
   const use = await agent(t, it.admin.url)
   assert.equal((await it.call('create_entry', { collection: 'posts', title: 'First' })).body.id, 'posts/first')
   for (const [page, field, [first, second], shows] of SETTINGS) {
@@ -209,7 +219,7 @@ test('a page moves in the admin, and its old address leads to the new one', asyn
 test('what the code keeps out of search is what the box starts with, and content from before this keeps to that', async (t) => {
   // Published by an older Wiblet, whose box said nothing about what the code did.
   const old = { version: 'old', by: 'Jo', publishedAt: '2026-12-30T00:00:00.000Z', content: { heading: 'Hello', seo_title: '', seo_description: '', seo_picture: { id: '', alt: '' }, seo_hidden: false } }
-  const it = await open(t, { home: old })
+  const it = await open(t, false, { home: old })
   const noindex = async (path: string) => /<meta name="robots" content="noindex/.test((await it.visit(path)).html)
   assert.deepEqual([await noindex('/'), await noindex('/about'), await noindex('/terms')], [false, false, true])
   assert.equal((await it.page('home')).state, 'live', 'nothing waits because of an update')
@@ -368,4 +378,34 @@ test('a collection’s entries go along with what’s set for all of them, unles
   await it.save('about', { page_address: '/people/first' })
   await it.publish('about')
   assert.match((await it.save('_posts', { page_address: '/people' })).mustFixToPublish[0].message, /“About” is at \/people already/)
+})
+
+test('a form says what people wrote, on the page, in its answers and in its emails', async (t) => {
+  const it = await open(t, true)
+  assert.equal((await it.page('_forms.hire')).title, 'The form “Hire us”')
+  const send = (values: Record<string, string>) => fetch(`${it.site.url}/_plugins/forms/send`, { method: 'POST', redirect: 'manual', headers: { origin: it.site.url }, body: new URLSearchParams({ _form: 'hire', _page: '/contact', _at: '1', _more: '', name: 'Ana', what: 'A move', ...values }) })
+  assert.equal((await send({})).status, 303)
+  await it.save('_forms.hire', { title: 'Get a quote', ask_name: 'Who are you?', choices_what: [{ choice: 'A house' }, { choice: 'An office' }], button: 'Ask us', thanks: 'We’ll ring you.' })
+  assert.match((await it.visit('/contact')).html, /Your name.*A clear-out.*<button type="submit">Send<\/button>/, 'visitors see none of it yet')
+  await it.publish('_forms.hire')
+  const { html } = await it.visit('/contact')
+  assert.match(html, /Who are you\?.*An office.*<button type="submit">Ask us<\/button>/)
+  assert.doesNotMatch(html, /A clear-out|data-wiblet/)
+  assert.match((await it.visit('/contact?sent=hire')).html, /We’ll ring you\./)
+  // It only takes what it offers now.
+  assert.match(await (await send({ what: 'A move' })).text(), /Choose one from the list/)
+  assert.equal((await send({ what: 'An office' })).status, 303)
+  const tool = async (name: string, input: object) => (await it.call('use_plugin', { plugin: 'forms', tool: name, input })).body
+  const { title, choices } = await tool('results', { form: 'hire' })
+  assert.deepEqual([title, choices[0].label, choices[0].picked], ['Get a quote', 'What for?', [{ choice: 'A house', answers: 0 }, { choice: 'An office', answers: 1 }, { choice: 'Something the form no longer offers', answers: 1 }]])
+  assert.match((await tool('export_answers', { form: 'hire' })).file.text, /"Who are you\?","What for\?"/)
+  assert.equal((await it.page('_forms.hire')).title, 'The form “Get a quote”')
+
+  // An empty question can't go live, and undo brings back the last words.
+  const { revision } = await it.save('_forms.hire', { ask_name: '' })
+  assert.equal((await it.call('publish_page', { page: '_forms.hire', revision })).status, 422)
+  await it.code((code) => code.replace("label: 'What for?'", "label: 'What is it for?'").replace("label: 'Your name'", "label: 'Your full name'"), 'forms.tsx')
+  const now = await it.page('_forms.hire')
+  assert.deepEqual([now.draft.ask_what, now.fields.ask_name.start], ['What is it for?', 'Your full name'], 'what nobody changed goes along with the code')
+  assert.match((await it.visit('/contact')).html, /Who are you\?.*What is it for\?/)
 })

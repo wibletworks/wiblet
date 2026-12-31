@@ -85,7 +85,9 @@ const named = await wiblet('save_draft', { page: '_site', revision: site.revisio
 await wiblet('publish_page', { page: '_site', revision: named.revision })
 ```
 
-They can’t be taken down. `add_redirect` and `remove_redirect` are the only ones here that visitors notice at once.
+A form’s words have the id `_forms.` and the form’s name, such as `_forms.contact`. [Its fields](plugins.md#change-what-a-form-says) are the questions, the button and the thanks.
+
+None of these can be taken down. `add_redirect` and `remove_redirect` are the only ones here that visitors notice at once.
 
 ## Read the website’s code
 
