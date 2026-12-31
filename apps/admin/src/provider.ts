@@ -20,7 +20,7 @@ async function find({ issuer, clientId, clientSecret }: Provider) {
     // Some addresses end with a / and some don't, and the provider minds which.
     return await ask(url.href).catch((error: unknown) => { if (url.href.endsWith('/')) throw error; return ask(`${url.href}/`).catch(() => { throw error }) })
   } catch (error) {
-    throw new Problem('invalid', `Wiblet couldn’t read the provider’s settings from ${url.href.replace(/\/?$/, '/')}.well-known/openid-configuration. Check the address. ${(error as Error).message}`)
+    throw new Problem('invalid', `Wiblet couldn’t read the provider’s settings. Check the address. ${(error as Error).message} It looked at ${url.href.replace(/\/?$/, '/')}.well-known/openid-configuration`)
   }
 }
 

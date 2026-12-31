@@ -29,6 +29,15 @@ function readKey(text: string): Key {
   } catch {}
   throw new Error('GOOGLE_SEARCH_KEY isn’t a service account’s key. It should be everything in the JSON file that Google gave you.')
 }
+/** Google doesn't let the key in until someone adds its address in Search Console. Nothing touches the address, so it can be copied as it is. */
+class NotAdded extends Error {
+  blocks: Block[]
+  constructor(what: string, todo: string, address: string) {
+    super(`${what}. ${todo} ${TOO_NEW} The address to add is ${address}`)
+    this.blocks = [{ kind: 'notice', title: what, text: `${todo} ${TOO_NEW}` }, { kind: 'details', items: [{ label: 'Address to add', value: address, copy: true }] }]
+  }
+}
+const TOO_NEW = 'Google can take some hours to know a new address. Until then it says that the address isn’t valid or isn’t found, so wait and try again.'
 const base64 = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url')
 const dayOf = (time: number) => new Date(time).toISOString().slice(0, 10)
 const round = (value: number) => Math.round(value * 10) / 10
@@ -66,7 +75,7 @@ export function searchConsole({ property, api }: {
     const says = answer.error?.message ?? ''
     if (/has not been used|is disabled/.test(says)) throw new Error('The Google Search Console API is off. Turn it on in the Google Cloud project that the key is from, and wait a few minutes.')
     if (response.status === 429 || /quota/i.test(says)) throw new Error('Google has been asked too much for now. Try again later.')
-    if (response.status === 401 || response.status === 403) throw new Error(`Google won’t let this key see that. In Search Console, add ${readKey(settings.GOOGLE_SEARCH_KEY!).client_email} to the property’s users.`)
+    if (response.status === 401 || response.status === 403) throw new NotAdded('Google won’t let this key see that', 'In Search Console, open the website’s property, then Settings, then Users and permissions. Add the key’s address as a user, or change it to Full if it’s there already.', readKey(settings.GOOGLE_SEARCH_KEY!).client_email)
     throw new Error(`Google answered with an error (${response.status}).`)
   }
   function kept<Answer>(context: PluginContext, url: string, body?: object) {
@@ -93,7 +102,11 @@ export function searchConsole({ property, api }: {
     const names = siteEntry.filter((one) => one.permissionLevel !== 'siteUnverifiedUser').map((one) => one.siteUrl)
     const domain = names.filter((one) => { const name = one.startsWith('sc-domain:') && one.slice(10); return name && (hostname === name || hostname.endsWith(`.${name}`)) }).sort((a, b) => b.length - a.length)[0]
     const found = domain ?? names.find((one) => one === `${origin}/`)
-    if (!found) throw new Error(`Google doesn’t show this key a property for ${host}. In Search Console, open the website’s property, then Settings and Users and permissions, and add ${readKey(context.settings.GOOGLE_SEARCH_KEY!).client_email}.`)
+    if (!found) {
+      // Someone may be adding it right now, so the next look asks Google again.
+      asked.clear()
+      throw new NotAdded(`Google doesn’t show this key a property for ${host}`, 'In Search Console, open the website’s property, then Settings, then Users and permissions. Add the key’s address as a user.', readKey(context.settings.GOOGLE_SEARCH_KEY!).client_email)
+    }
     return found
   }
 
@@ -187,7 +200,7 @@ export function searchConsole({ property, api }: {
     all: async () => new Map((await database<Omit<Known, 'at' | 'read'> & { at: Date; read: Date | null }>`SELECT * FROM pages`).map((row) => [row.path, { ...row, at: row.at.toISOString(), read: row.read?.toISOString() ?? null } satisfies Known])),
     keep: ({ path, at, shown, says, read, instead }: Known) => database`INSERT INTO pages (path, at, shown, says, read, instead) VALUES (${path}, ${at}, ${shown}, ${says}, ${read}, ${instead}) ON CONFLICT (path) DO UPDATE SET at = excluded.at, shown = excluded.shown, says = excluded.says, read = excluded.read, instead = excluded.instead`,
   })
-  const checking: { left: number; trouble?: string } = { left: 0 }
+  const checking: { left: number; trouble?: Error } = { left: 0 }
   async function look(context: PluginContext, paths: string[]) {
     checking.left = paths.length
     delete checking.trouble
@@ -200,7 +213,7 @@ export function searchConsole({ property, api }: {
         await known(context).keep({ path, at: new Date().toISOString(), shown: one.verdict === 'PASS', says: one.coverageState ?? 'Google didn’t say', read: one.lastCrawlTime ? new Date(one.lastCrawlTime).toISOString() : null, instead: one.googleCanonical && one.googleCanonical !== address && one.googleCanonical !== `${address}/` ? one.googleCanonical : null })
         checking.left--
       }
-    } catch (error) { checking.trouble = (error as Error).message } finally { checking.left = 0 }
+    } catch (error) { checking.trouble = error as Error } finally { checking.left = 0 }
   }
   /** Looks at the pages that Google hasn't been asked about for a while, a few hundred at a time. */
   async function refresh(context: PluginContext, older = STALE) {
@@ -221,6 +234,8 @@ export function searchConsole({ property, api }: {
     { label: 'Times shown', value: many(total.shown), note: change(total.shown, before.shown) },
     { label: 'Average position', value: total.shown ? String(total.position) : 'None', ...(before.shown && { note: `${before.position} the 28 days before` }) },
   ] })
+  /** A screen that shows the address to add, with a button to copy it, when that's what is missing. */
+  const orAsk = <Params,>(show: (context: PluginContext, params: Params) => Promise<Block[]>) => (context: PluginContext, params: Params) => show(context, params).catch((error: unknown) => { if (error instanceof NotAdded) return error.blocks; throw error })
   const ready = ({ settings }: PluginContext) => !!settings.GOOGLE_SEARCH_KEY
 
   return definePlugin({
@@ -230,7 +245,7 @@ export function searchConsole({ property, api }: {
     tables: ['CREATE TABLE pages (path text PRIMARY KEY, at timestamptz NOT NULL, shown boolean NOT NULL, says text NOT NULL, read timestamptz, instead text)'],
     settings: { GOOGLE_SEARCH_KEY: { title: 'Google service account key', label: 'the key of a Google service account that can see the website in Search Console', find: 'In Google Cloud, under Service accounts. Make a key as JSON, and paste everything that’s in the file.', link: 'https://console.cloud.google.com/iam-admin/serviceaccounts', onlyLive: true } },
     screens: {
-      async seo(context, { show = '' }) {
+      seo: orAsk(async (context, { show = '' }: Record<string, string>) => {
         if (!ready(context)) return [{ kind: 'text', text: 'This shows what people searched for on Google when they found the website, and which pages Google has. The guide about plugins says how to get the key.' }]
         const page = (path: string): Cell => { const one = context.site.pages().find((one) => one.path === path); return one ? { text: path, page: one.id } : path }
         const tabs: Block = { kind: 'links', label: 'Google', items: [['', 'Overview'], ['searches', 'Searches'], ['pages', 'Pages'], ['index', 'In Google']].map(([to, label]) => ({ label: label!, open: { show: to! }, ...(show === to && { current: true }) })) }
@@ -239,7 +254,7 @@ export function searchConsole({ property, api }: {
           const rows = await inGoogle(context)
           const missing = rows.filter((one) => !one.shown).length
           return [tabs,
-            ...(checking.trouble ? [{ kind: 'notice' as const, title: 'The last check didn’t finish', text: checking.trouble }] : []),
+            ...(checking.trouble instanceof NotAdded ? checking.trouble.blocks : checking.trouble ? [{ kind: 'notice' as const, title: 'The last check didn’t finish', text: checking.trouble.message }] : []),
             { kind: 'text', text: left ? `Asking Google about ${many(left)} more ${left === 1 ? 'page' : 'pages'}.` : missing ? `Google doesn’t show ${many(missing)} of these ${many(rows.length)} pages.` : rows.length ? 'Google can show every page.' : 'Google hasn’t been asked yet.' },
             { kind: 'table', columns: ['Page', 'Shown by Google', 'Google’s own words', 'Google last read it'], rows: rows.map((one) => ({ cells: [page(one.path), means(one), { text: one.says, quiet: true }, one.read ?? { text: 'Never', quiet: true }] })) },
             { kind: 'acts', items: [{ label: 'Ask Google again', tool: 'check_index' }] },
@@ -257,15 +272,15 @@ export function searchConsole({ property, api }: {
           ...(all.competing.length ? [{ kind: 'heading' as const, text: 'Two pages for the same search' }, { kind: 'text' as const, text: 'Google goes back and forth between these. Join them, or make clear what each one is for.' }, { kind: 'table' as const, columns: ['Search', 'One page', 'The other'], rows: all.competing.slice(0, 10).map((one) => ({ cells: [one.search, ...one.paths.map(page)] })) }] : []),
           ...(all.gaining.length ? [{ kind: 'heading' as const, text: 'Pages gaining visitors' }, { kind: 'table' as const, columns: ['Page', 'Clicks before', 'Clicks now'], rows: all.gaining.slice(0, 10).map((one) => ({ cells: [page(one.path), many(one.before), many(one.now)] })) }] : []),
         ]
-      },
-      async page(context, { path = '/' }) {
+      }),
+      page: orAsk(async (context, { path = '/' }: Record<string, string>) => {
         if (!ready(context)) return []
         const found = await ofPage(context, path)
         const one = (await known(context).all()).get(path)
         if (!found?.total.shown) return [{ kind: 'heading', text: 'On Google' }, { kind: 'text', text: one ? `Shown by Google: ${means(one).replace(/^./, (first) => first.toLowerCase())}.` : 'Nobody has seen it there in the last 28 days.' }]
         return [{ kind: 'heading', text: 'On Google' }, { kind: 'numbers', items: [{ label: 'Clicks', value: many(found.total.clicks), note: 'last 28 days' }, { label: 'Position', value: String(found.total.position), note: 'on average' }] },
           { kind: 'table', columns: ['Search', 'Clicks', 'Position'], rows: found.searches.slice(0, 8).map((one) => ({ cells: [one.search, many(one.clicks), String(one.position)] })), empty: 'Google keeps rare searches to itself.' }]
-      },
+      }),
     },
     data: {
       clicks: { title: 'Clicks from Google', description: 'How many people came from Google. It counts back from the last day that Google has finished, which is two or three days ago.', gives: 'number', goesBack: GOES_BACK, input: PERIOD_INPUT, run: async (context, given) => {
@@ -289,7 +304,7 @@ export function searchConsole({ property, api }: {
       },
       index: {
         title: 'Show which pages Google has', description: 'Gives whether Google shows each page, in Google’s own words, and when Google last read it. Use check_index to ask Google again.', level: 'read',
-        run: async (context) => ({ pages: await inGoogle(use(context)), left: checking.left, ...(checking.trouble && { trouble: checking.trouble }) }),
+        run: async (context) => ({ pages: await inGoogle(use(context)), left: checking.left, ...(checking.trouble && { trouble: checking.trouble.message }) }),
       },
       check_index: {
         title: 'Ask Google about every page again', description: 'Asks Google whether it shows each page. It carries on by itself, and the answers come with index. Google only allows a couple of thousand a day, so pages asked about in the last hour are left out.', level: 'edit',
