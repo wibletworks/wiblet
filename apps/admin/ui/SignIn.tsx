@@ -47,8 +47,8 @@ export function AccountForm({ parts, start, isNew = false, plain = false, action
   )
 }
 
-export const Door = ({ title, children, beside }: { title: string; children: ReactNode; /** What stands next to it, where there's room. */ beside?: ReactNode }) => (
-  <div className="door" data-beside={!!beside || undefined}><main><p className="lockup"><Lockup /></p><h1>{title}</h1>{children}</main>{beside && <div className="beside-door">{beside}</div>}</div>
+export const Door = ({ title, children, beside, wide }: { title: string; children: ReactNode; /** What stands next to it, where there's room. Small screens leave it out. */ beside?: ReactNode; /** For one with two columns in it. */ wide?: true }) => (
+  <div className="door" data-beside={!!beside || undefined} data-wide={wide}><main><p className="lockup"><Lockup /></p><h1>{title}</h1>{children}</main>{beside && <div className="beside-door">{beside}</div>}</div>
 )
 
 type Front = Awaited<ReturnType<typeof frontPage>>
