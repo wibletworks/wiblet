@@ -154,7 +154,7 @@ test('a clone gets its content the first time it runs', async (t) => {
   const clone = join(place(t), 'clone')
   mkdirSync(clone)
   for (const name of readdirSync(folder)) if (name !== '.wiblet') cpSync(join(folder, name), join(clone, name), { recursive: true, verbatimSymlinks: true })
-  const website = run(['dev'], {}, clone)
+  const website = runner(t, clone)(['dev'])
   const [url] = await website.until(/http:\/\/localhost:\d+/)
   assert.match(await (await fetch(url)).text(), /Your website is running/, 'it runs before anyone has answered')
   const [link] = await website.until(/http:\S+oauth\/authorize\S+/)

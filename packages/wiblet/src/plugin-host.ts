@@ -13,6 +13,8 @@ export interface PluginHostOptions {
   env: NodeJS.ProcessEnv
   mode: PluginContext['mode']
   address: (site: Site) => string | undefined
+  /** What people call the website now. */
+  name: (site: Site) => string
   pages: (site: Site, hiddenToo?: boolean) => { id: string; path: string; title: string }[]
   content: (site: Site) => PublishedContent[]
   /** Draws a page for a visitor, with what the plugins want shown there. */
@@ -49,7 +51,7 @@ function asPromised(gives: keyof Gives, answer: Partial<Gives['number'] & Gives[
   throw new Error(`This was meant to give ${{ number: 'a number', days: 'a number for each day', rows: 'columns, and rows of words and numbers that fit them' }[gives]}, and it didn’t. Its plugin’s code needs fixing.`)
 }
 
-export function openPlugins({ database, env, mode, address, pages, content, page }: PluginHostOptions) {
+export function openPlugins({ database, env, mode, address, name: nameOf, pages, content, page }: PluginHostOptions) {
   /** What's still being done for visitors who have their answer already. */
   const busy = new Set<Promise<void>>()
   let last: { site: Site; contexts: Map<Plugin, PluginContext> } | undefined
@@ -70,7 +72,7 @@ export function openPlugins({ database, env, mode, address, pages, content, page
         return made.get(id) as Offer
       },
       emit(name, detail) { for (const one of site.plugins ?? []) { const hear = one.on?.[name] as ((detail: PluginEvents[typeof name], context: PluginContext) => void | Promise<void>) | undefined; if (hear) context.later(() => hear(detail, contextOf(site, one))) } },
-      site: { name: site.name, address: address(site), pages: ({ hidden } = {}) => pages(site, hidden) },
+      site: { get name() { return nameOf(site) }, address: address(site), pages: ({ hidden } = {}) => pages(site, hidden) },
       mode,
       addressOf: (route) => routeAddress(site.pluginAddresses, plugin.name, route),
       page: (request, path, state, status) => page(site, request, path, { [plugin.name]: state }, status),

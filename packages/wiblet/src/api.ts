@@ -4,7 +4,7 @@ import { API_KEY, toolOf } from './api-rules.ts'
 import { eachItem, forPage, isContent, isMany, isOwn, tidy } from './content.ts'
 import type { Tool } from './plugins.ts'
 import { inReadingOrder } from './nest.ts'
-import { parentsOf, type Place, type Published } from './render.ts'
+import { parentsOf, settled, type Place, type Published } from './render.ts'
 import { isSetting } from './settings.ts'
 import { openPages, visiblePages } from './seo.ts'
 
@@ -82,7 +82,7 @@ export async function answerApi({ site, published, method, path, query, key, ori
   if (!path) {
     const offered = Object.entries(site.api!).filter(([, who]) => who === 'anyone' || key === 'right').map(([what]) => what)
     if (!offered.length) return problem(401, 'This website’s API needs its key, as Authorization: Bearer.')
-    return method === 'GET' ? { status: 200, body: describe(site, offered, listed(), origin) } : problem(405, 'GET says what’s here.', 'GET')
+    return method === 'GET' ? { status: 200, body: describe(site, offered, listed(), settled(site, published).name, origin) } : problem(405, 'GET says what’s here.', 'GET')
   }
   const it = asked(site, path)
   if (!it) return problem(404, `There’s no ${path} in this website’s API. GET /api says what there is.`)
@@ -148,7 +148,7 @@ function schemaOf(fields: Fields, which: Which = isContent): Schema {
 }
 
 /** The part of the API that whoever asks can use, as OpenAPI. */
-function describe(site: Site, offered: string[], listed: Place[], origin = '') {
+function describe(site: Site, offered: string[], listed: Place[], name: string, origin = '') {
   const api = site.api!
   const answer = (schema: Schema) => ({ 200: { description: 'What it gives', content: { 'application/json': { schema } } }, default: { description: 'What went wrong', content: { 'application/json': { schema: { type: 'object', properties: { message: text }, required: ['message'] } } } } })
   const said = { id: text, title: text, path: text, url: text, publishedAt: { ...text, format: 'date-time' }, firstPublishedAt: { ...text, format: 'date-time' } }
@@ -180,7 +180,7 @@ function describe(site: Site, offered: string[], listed: Place[], origin = '') {
     }
   }
   return {
-    openapi: '3.1.0', info: { title: site.name, version: '1', description: 'What this website publishes, for other programs.' }, ...(origin && { servers: [{ url: origin }] }),
+    openapi: '3.1.0', info: { title: name, version: '1', description: 'What this website publishes, for other programs.' }, ...(origin && { servers: [{ url: origin }] }),
     ...(Object.values(api).includes('key') && { security: [{ key: [] }], components: { securitySchemes: { key: { type: 'http', scheme: 'bearer', description: 'The website’s own key' } } } }), paths,
   }
 }

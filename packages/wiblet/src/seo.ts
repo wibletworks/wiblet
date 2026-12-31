@@ -1,12 +1,12 @@
 // What search engines and share previews get for each page. It works with nothing filled in, from what the page already says. No files and no network.
 import { forPage, isContent, richStart, shorten, tidy } from './content.ts'
 import type { Content, Fields, Media, SectionOf, SeoDefaults, Site } from './index.ts'
-import { isWrittenInCode, parentsOf, placeById, settled, type Place, type Published } from './render.ts'
+import { isWrittenInCode, parentsOf, placeById, settled, type Place, type Published, type Settled } from './render.ts'
 
 export interface Seo { /** Only if someone wrote one. Otherwise the layout decides. */ title?: string; description?: string; picture?: { src: string; alt?: string; width?: number; height?: number }; hidden: boolean; structured?: Record<string, unknown> | false }
 
 /** What's written for search engines wins. Then what the code says, and then the page's own words and first picture. */
-export function seoOf({ fields, seo }: { fields: Fields; seo?: SeoDefaults | ((content: any) => SeoDefaults) | undefined }, content: Content, sitePicture?: string): Seo {
+export function seoOf({ fields, seo }: { fields: Fields; seo?: SeoDefaults | ((content: any) => SeoDefaults) | undefined }, content: Content, sharing?: Media): Seo {
   const values = forPage(fields, content)
   const written = (name: string) => (typeof values[name] === 'string' ? (values[name] as string).trim() : '')
   const coded = typeof seo === 'function' ? seo(values) : seo ?? {}
@@ -18,7 +18,7 @@ export function seoOf({ fields, seo }: { fields: Fields; seo?: SeoDefaults | ((c
   const rich = own.filter(({ kind }) => kind === 'richText').map(({ saved }) => richStart(String(saved ?? '')))
   const longest = [...own.filter(({ kind }) => kind === 'longText').map(({ saved }) => String(saved ?? '').trim()), ...rich.map(({ words }) => words)].find(Boolean)
   const pictures = [...own.filter(({ kind }) => kind === 'media').map(({ shows }) => shows as Media | undefined), ...rich.map(({ picture }) => picture)]
-  const picture = [values.seo_picture as Media | undefined, coded.picture ? { src: coded.picture } : undefined, ...pictures, sitePicture ? { src: sitePicture } : undefined].find((one) => one && !one.src.startsWith('data:'))
+  const picture = [values.seo_picture as Media | undefined, coded.picture ? { src: coded.picture } : undefined, ...pictures, sharing].find((one) => one && !one.src.startsWith('data:'))
   const title = written('seo_title') || coded.title
   const description = written('seo_description') || coded.description || (longest && shorten(longest))
   return { ...(title && { title }), ...(description && { description }), ...(picture && { picture }), /* What the code says once for all of them is what the box in the admin starts with. */ hidden: values.seo_hidden === true || typeof seo === 'function' && !!coded.hidden, ...(coded.structured !== undefined && { structured: coded.structured }) }
@@ -37,7 +37,7 @@ function structured(given: Site, place: Place, seo: Seo, title: string, content:
   // In a nested collection, also everything that it's under.
   const parents = collection?.nested ? parentsOf(place.id, { ...published, [place.id]: { ...release!, content } }).reverse().flatMap((id) => { const one = placeById(site, id, published); return one ? [{ title: one.title(tidy(one.fields, published[id]!.content, one.start, true)), path: one.path }] : [] }) : []
   const crumbs = [Object.values(site.pages).find((one) => one.path === '/'), list, ...parents].filter((one) => one !== undefined && one.path !== place.path) as { title: string; path: string }[]
-  const who = { '@type': 'Organization', name: site.name, url: `${origin}/`, ...site.structured }
+  const who = { '@type': 'Organization', name: site.name, url: `${origin}/`, ...site.structured, ...site.said.who }
   return [
     ...(place.path === '/' ? [{ '@type': 'WebSite', name: site.name, url: `${origin}/` }, who] : []),
     ...(seo.structured ? [{ '@type': 'Thing', url: address, ...seo.structured }]
@@ -51,13 +51,29 @@ function structured(given: Site, place: Place, seo: Seo, title: string, content:
 
 const safe = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 
+const TITLE_TAG = /<title[^>]*>[\s\S]*?<\/title>/
+/** Puts in what people set about the whole website: how each title is made, and the icon. Those win over the layout's own. */
+export function withOwn(html: string, { name, said: { titles, icon } }: Settled, place: Place, content: Content) {
+  const end = html.indexOf('</head>')
+  if (end < 0 || !titles && !icon) return html
+  let head = html.slice(0, end)
+  if (titles) {
+    const title = `<title>${safe(place.path === '/' ? name : titles.replaceAll('{page}', () => place.title(content)).replaceAll('{site}', () => name))}</title>`
+    head = TITLE_TAG.test(head) ? head.replace(TITLE_TAG, () => title) : head + title
+  }
+  if (icon) head = `${head.replace(/<link\b[^>]*\brel="(?:shortcut |apple-touch-)?icon"[^>]*>/gi, '')}<link rel="icon" href="${safe(icon.src)}"/>`
+  return head + html.slice(end)
+}
+
 /** Puts it in the page's head, and leaves alone whatever the layout has already put there itself. */
-export function withHead(html: string, site: Site, place: Place, content: Content, origin: string, published: Published = {}) {
-  const seo = seoOf(place, content, site.picture)
+export function withHead(html: string, given: Site, place: Place, content: Content, origin: string, published: Published = {}) {
+  const site = settled(given, published)
+  const seo = seoOf(place, content, place.sharing ?? site.said.sharing)
+  if (site.said.hidden) seo.hidden = true
   const end = html.indexOf('</head>')
   if (end < 0) return html
   let head = html.slice(0, end)
-  if (seo.title) head = /<title[^>]*>[\s\S]*?<\/title>/.test(head) ? head.replace(/<title[^>]*>[\s\S]*?<\/title>/, () => `<title>${safe(seo.title!)}</title>`) : `${head}<title>${safe(seo.title)}</title>`
+  if (seo.title) head = TITLE_TAG.test(head) ? head.replace(TITLE_TAG, () => `<title>${safe(seo.title!)}</title>`) : `${head}<title>${safe(seo.title)}</title>`
   const has = (what: string) => new RegExp(`<(?:meta|link)\\b[^>]*\\b(?:name|property|rel)="${what}"`, 'i').test(head)
   const meta = (kind: 'name' | 'property', what: string, value: string | number | undefined) => (value && !has(what) ? `<meta ${kind}="${what}" content="${safe(String(value))}"/>` : '')
   const address = origin + place.path
@@ -97,7 +113,7 @@ export function visiblePages(site: Site, published: Published) {
   return places.filter((place) => published[place.id] || isWrittenInCode(place))
 }
 export function sitemap(site: Site, published: Published, origin: string) {
-  const urls = openPages(site, published)
+  const urls = (settled(site, published).said.hidden ? [] : openPages(site, published))
     // The date is when its words last changed. A page that's written in code doesn't say, because a wrong date is worse than none.
     .map((place) => `<url><loc>${safe(new URL(place.path, origin).href)}</loc>${published[place.id] ? `<lastmod>${published[place.id]!.publishedAt}</lastmod>` : ''}</url>`)
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`

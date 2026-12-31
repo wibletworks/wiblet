@@ -16,7 +16,7 @@ Both are only on this computer. Code goes up when you push it, and content only 
 
 ## Make it yours
 
-1. Change the name in `src/layout.tsx` and in `package.json`.
+1. Change the name in `src/site.tsx` and in `package.json`. Once the website is live, people change it in the admin, under **Settings**, **Website**, with the icon, the menu and the footer.
 2. Change the colours at the top of `src/site.css`.
 3. Open the admin and type on the pages. Nobody sees a page until it’s published.
 
@@ -30,7 +30,7 @@ Both are only on this computer. Code goes up when you push it, and content only 
 | A form, with its answers in the admin | `src/contact.tsx` |
 | A plugin, with a table, a setting, a screen in the admin and tools for agents | `src/plugins/subscribers` |
 
-`src/site.tsx` puts them together, and `src/layout.tsx` has the header, the menu and the footer.
+`src/site.tsx` puts them together, and `src/layout.tsx` has the header, the menu and the footer, with what they start as.
 
 **To take one out,** delete its file or folder. Then run `npm run check` and delete what it names, until it names nothing. Its styles are under a comment in `src/site.css`. For the blog, also delete `posts.json` and the `wiblet` part of `package.json`.
 

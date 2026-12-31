@@ -1,5 +1,5 @@
 // A small website whose pages have every kind of option, for test/settings.test.ts.
-import { defineCollection, definePage, defineSite, field, useAddress, useEntries, type Page } from 'wiblet'
+import { defineCollection, definePage, defineShared, defineSite, field, useAddress, useEntries, useShared, type LayoutProps, type Page } from 'wiblet'
 
 const COLOURS = { ink: { label: 'Ink', value: '#1c1c1f' }, sea: { label: 'Sea', value: '#246a73' } }
 
@@ -38,9 +38,36 @@ const home = definePage({
 /** The code keeps this one out of search until someone says otherwise. */
 const terms = definePage({ title: 'Terms', path: '/terms', seo: { hidden: true }, component: () => <h1>The small print</h1> })
 
+/** The words that every page has. */
+const shared = defineShared({
+  fields: {
+    menu: field.list({ label: 'Menu', item: 'link', fields: { link: field.link({ label: 'Link' }) } }),
+    footer: field.longText({ label: 'Words at the foot of each page' }),
+    missing: field.text({ label: 'What a missing page says' }),
+    accent: field.colour({ label: 'Colour of links', from: COLOURS }),
+  },
+  start: { menu: [{ link: { label: 'About us', href: '/about' } }], footer: 'Made by two people.', missing: 'Nothing here.', accent: 'sea' },
+})
+
+function Layout({ title, site, children }: LayoutProps) {
+  const { menu, footer, accent } = useShared(shared)
+  return (
+    <html lang="en">
+      <head><title>{`${title} | ${site.name}`}</title><link rel="icon" href="/mark.svg" /></head>
+      <body data-accent={accent}>
+        <nav>{menu.map(({ link }) => <a key={link.href} href={link.href}>{link.label}</a>)}<a id="news-link" href={useAddress(posts)}>News</a></nav>
+        {children}
+        <footer>{footer}</footer>
+      </body>
+    </html>
+  )
+}
+
 export default defineSite({
   name: 'Two people',
-  layout: ({ title, children }) => <html lang="en"><head><title>{`${title} | Two people`}</title></head><body>{children}</body></html>,
+  layout: Layout,
+  shared,
+  notFound: () => <h1 className="missing">{useShared(shared).missing}</h1>,
   pages: { home, about, terms },
   collections: { posts },
   api: { pages: 'anyone', posts: 'anyone' },
