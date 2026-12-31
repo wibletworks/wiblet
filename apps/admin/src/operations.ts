@@ -1731,7 +1731,7 @@ export const operations = {
   }),
   list_data: operation({
     title: 'List what a dashboard can show',
-    description: 'Lists every number, chart and list that a dashboard can have, from Wiblet itself and the website’s plugins: what each one is, what input it takes, and how a block can show it. get_data gives what one says now.',
+    description: 'Lists every number, chart and list that a dashboard can have, from Wiblet itself and the website’s plugins: what each one is, what input it takes, and how a block can show it. goesBack is how many days back it has anything from. get_data gives what one says now.',
     input: {},
     reads: true,
     run: async (context) => ({ data: await listData(context) }),

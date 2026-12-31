@@ -44,7 +44,7 @@ const OWN: Record<string, DataDescription & { /** It has no numbers to draw. */ 
 
 export async function listData(context: Context): Promise<DataRow[]> {
   const { site } = await knownSite(context)
-  const row = (data: string, from: string, { title, description, input, gives, onlyTable }: DataDescription & { onlyTable?: true }): DataRow => ({ data, from, title, description, gives, show: onlyTable ? ['table'] : SHOWS[gives], ...(input && { input }) })
+  const row = (data: string, from: string, { title, description, input, gives, goesBack, onlyTable }: DataDescription & { onlyTable?: true }): DataRow => ({ data, from, title, description, gives, show: onlyTable ? ['table'] : SHOWS[gives], ...(input && { input }), ...(goesBack && { goesBack }) })
   return [
     ...Object.entries(OWN).map(([name, one]) => row(`wiblet/${name}`, 'Wiblet', one)),
     ...(site.plugins ?? []).flatMap((plugin) => Object.entries(plugin.data ?? {}).map(([name, one]) => row(`${plugin.name}/${name}`, plugin.title, one))),

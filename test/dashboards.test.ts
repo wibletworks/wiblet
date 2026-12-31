@@ -15,6 +15,7 @@ test('an agent builds a dashboard from what there is, and it shows what’s so n
   const ask = async (name: string, input: object = {}) => { const { status, body } = await it.call(name, input); assert.equal(status, 200, JSON.stringify(body)); return body }
   const { data } = await ask('list_data')
   assert.deepEqual(data.filter(({ from }: any) => from === 'Forms').map((one: any) => [one.data, one.gives, one.show]), [['forms/answers', 'number', ['number']], ['forms/each_day', 'days', ['chart']], ['forms/choices', 'rows', ['table', 'bars']], ['forms/forms', 'rows', ['table', 'bars']], ['forms/sent_from', 'rows', ['table', 'bars']]])
+  assert.ok(Object.hasOwn(data.find((one: any) => one.data === 'forms/answers').input, 'before'))
 
   const made = await ask('save_dashboard', { title: 'How we’re doing', blocks: [
     { show: 'number', data: 'forms/answers', input: { form: 'hire' } }, { show: 'chart', data: 'forms/each_day', input: { form: 'hire' }, title: 'Hire requests' },
