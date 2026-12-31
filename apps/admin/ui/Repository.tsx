@@ -2,7 +2,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import type { Deploys } from '../src/deploys.ts'
 import { call, type Answer, type ApiError } from './api.ts'
-import { commitPath, forAgent, Sha, Steps, words } from './Commits.tsx'
+import { commitPath, forAgent, saysPaused, Sha, Steps, words } from './Commits.tsx'
 import { ago, Art, Copy, count, exactly, Fact, Icon, Notice, Opens, OutOfDate, useLook } from './parts.tsx'
 import { Picture } from './Picture.tsx'
 import { Remove } from './Settings.tsx'
@@ -77,6 +77,7 @@ export function Repository({ owner, site }: { owner: boolean; site: Answer<'list
         </div>}
         <p className="which"><Icon name="deploy" />{github ? <a className="path" href={`https://github.com/${github}`} target="_blank" rel="noreferrer">{github}</a> : <span className="path">{address}</span>}<span className="when">on <span className="path">{branch}</span>{folder && <>, in <span className="path">{folder}</span></>}</span><span className="state at-end" data-state={now.trouble ? 'failed' : 'live'}>{now.trouble ? 'Can’t be read' : 'Checked every minute'}</span></p>
         <Stages now={now} act={act} busy={!!busy || building} waits={site?.waiting ?? 0} />
+        {now.itself && <NewCommits itself={now.itself} branch={branch} owner={owner} busy={!!busy} choose={(next) => act('itself', call('change_code_updates', next))} />}
         <h2>Where the code comes from</h2>
         <Opens head={['What', 'Now']} wide="minmax(110px, 170px) minmax(0, 1fr)" cells={({ cells }) => cells} inside={({ inside }) => inside} rows={[
           { id: 'address', cells: ['Repository', <span className="path">{address}</span>], inside: <><p>To use another one, disconnect this one first. What people wrote stays here, under the pages and fields that both have.</p></> },
@@ -97,6 +98,26 @@ export function Repository({ owner, site }: { owner: boolean; site: Answer<'list
       </div>
     </div>
   )
+}
+
+/** What a push does with nobody asking. Both are off until an owner says so. */
+function NewCommits({ itself, branch, owner, busy, choose }: { itself: NonNullable<Deploys['itself']>; branch: string; owner: boolean; busy: boolean; choose: (next: { bring_in?: boolean; publish?: boolean }) => void }) {
+  const { bringIn, publish, paused } = itself
+  return <>
+    <h2>When someone pushes to {branch}</h2>
+    {paused && <Notice title="This is paused"><p>{saysPaused(paused)}{!owner && ' Only an owner can turn it on again.'}</p>{owner && <button type="button" className="button" disabled={busy} onClick={() => choose({ bring_in: bringIn, publish })}>Turn it on again</button>}</Notice>}
+    <div className="field toggle pushed">
+      <input id="bring-in" type="checkbox" checked={bringIn} disabled={!owner || busy} aria-describedby="bring-in-help" onChange={({ target }) => choose({ bring_in: target.checked })} />
+      <label htmlFor="bring-in">Bring the new commit in by itself</label>
+      <p className="help" id="bring-in-help">Wiblet looks every minute. This admin and the draft website go along with it. Visitors see nothing yet.</p>
+    </div>
+    <div className="field toggle pushed">
+      <input id="publish-too" type="checkbox" checked={publish} disabled={!owner || busy || !bringIn} aria-describedby="publish-too-help" onChange={({ target }) => choose({ publish: target.checked })} />
+      <label htmlFor="publish-too">Put its code live too</label>
+      <p className="help" id="publish-too-help">Only the code. Changes that nobody has published stay drafts, and words that people wrote here stay. If visitors would lose a page or see something empty, it waits on <a href="/publish">Publish</a> and says why.</p>
+    </div>
+    {!owner && !paused && <p className="help">Only an owner can change this.</p>}
+  </>
 }
 
 /** Something that's typed here and saved with a button of its own. */

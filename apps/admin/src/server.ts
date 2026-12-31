@@ -20,6 +20,7 @@ import { openLocal } from './local.ts'
 import { answerMcp } from './mcp.ts'
 import { asVisitorsHave, everything, hereIs, look, openDrafted, openDrafts, run, type Context } from './operations.ts'
 import { openOAuth } from './oauth.ts'
+import { publishByItself } from './publishing.ts'
 import { openPeople, type Claims, type Details, type Me, type Provider } from './people.ts'
 import { Problem, type ProblemCode } from './problem.ts'
 import { openProvider } from './provider.ts'
@@ -77,7 +78,7 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
   const together = openTogether(store, changed, () => local.changed())
   const local = openLocal(website, media, () => openDrafts({ store, website }), together.people)
   const people = openPeople(ask, (id) => live.left(id))
-  const deploys = address && deploying ? openDeploys({ store, media, website, data: deploying.data, test: deploying.test && { ...deploying.test, host: listenOn }, here: new URL(address).hostname === 'localhost', changed, drafts: () => openDrafted({ store, website }), follow: () => look(as('Wiblet')) }) : undefined
+  const deploys = address && deploying ? openDeploys({ store, media, website, data: deploying.data, test: deploying.test && { ...deploying.test, host: listenOn }, here: new URL(address).hostname === 'localhost', changed, drafts: () => openDrafted({ store, website }), follow: () => look(as('Wiblet')), goLive: (build, from) => publishByItself(as('Wiblet'), build, from) }) : undefined
   const seo = openSeo({ store, website, siteKey: keys.site, everything: () => everything(as('Wiblet')), changed, indexNow })
   const context = { deploys, seo, store, people, together, media, startPictures: new Map<string, string | undefined>(), website, guides, changed, onServer: !!address, onlyHere: !address && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(new URL(websiteUrl).hostname) }
   const addressOf = ({ headers: { host } }: IncomingMessage) => address ?? `http://${host}`

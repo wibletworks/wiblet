@@ -2,7 +2,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import type { Build, CommitRow, Deploys } from '../src/deploys.ts'
 import { call, type Answer, type ApiError } from './api.ts'
-import { Addresses, ago, count, Copy, exactly, Fact, Icon, Initials, Notice, Who } from './parts.tsx'
+import { Addresses, ago, byWhom, count, Copy, exactly, Fact, Icon, Initials, Notice, Who } from './parts.tsx'
 import { pagePath } from './PagesTable.tsx'
 import { Table, type Column } from './Table.tsx'
 
@@ -19,12 +19,16 @@ const tag = (colour: string, said: string) => <span className="state" data-state
 const isBuilding = (now: Deploys) => now.builds.some((one) => one.state === 'building')
 
 /** What's wrong with any of them, in words. */
+/** Why Wiblet stopped bringing in commits by itself. */
+export const saysPaused = ({ why, by, at }: NonNullable<NonNullable<Deploys['itself']>['paused']>) => `${by} ${why === 'undone' ? 'undid code that was live' : 'went to another commit than the newest'}, ${ago(at)}, so Wiblet doesn’t go past that.`
+
 export function Troubles({ now, latest }: { now: Deploys; /** What went wrong with this one is said beside it. */ latest?: string }) {
   const here = now.builds.find((one) => one.id === now.test?.now)
   const { live, test } = now
   return <>
     {now.trouble && <Notice title="Wiblet can’t read the repository"><p>{now.trouble} So this may not be the newest commit. The website isn’t affected. <a href="/settings/repository">Look at the repository</a></p></Notice>}
     {now.notBroughtIn && now.notBroughtInCommit !== latest && <Notice tone="stop" title="That commit isn’t in Wiblet"><p className="said-by">{now.notBroughtIn}</p></Notice>}
+    {now.itself?.paused && <Notice title="New commits don’t come in by themselves for now"><p>{saysPaused(now.itself.paused)} An owner can turn it on again, under <a href="/settings/repository">Repository</a>.</p></Notice>}
     {test?.trouble && <Notice title="The draft website isn’t running"><p>{test.trouble}</p></Notice>}
     {live.trouble && <Notice title="Something is wrong with the live website"><p>{live.trouble}</p></Notice>}
     {here?.problems && <Notice title={here.problems.length === 1 ? 'A page fails on the draft website' : 'Some pages fail on the draft website'}><p>{here.problems.map(({ path }) => path).join(', ')}: {here.problems[0]!.message} If it needs a key or another setting, give it a test value for the draft website, on <a href="/settings/plugins">its plugin’s page</a> or under <a href="/settings/secrets">Secrets</a>.</p></Notice>}
@@ -181,7 +185,7 @@ export function Commit({ commit, now, act, busy, failure }: { commit: string; no
             <Fact name="Commit"><Sha of={said.commit} /></Fact>
             <Fact name="By">{said.author}</Fact>
             {said.committedAt && <Fact name="When">{exactly(said.committedAt)}</Fact>}
-            {row.inWiblet && now.broughtIn && <Fact name="Brought in"><span title={exactly(now.broughtIn.at)}>By {now.broughtIn.by}, {ago(now.broughtIn.at)}</span></Fact>}
+            {row.inWiblet && now.broughtIn && <Fact name="Brought in"><span title={exactly(now.broughtIn.at)}>By {byWhom(now.broughtIn)}, {ago(now.broughtIn.at)}</span></Fact>}
             {!!mine?.howMany && <Fact name="Files">{mine.howMany.toLocaleString()}</Fact>}
           </dl>
           {github && <p className="after"><a href={`https://github.com/${github}/commit/${said.commit}`} target="_blank" rel="noreferrer">See the code on GitHub <Icon name="external" /></a></p>}

@@ -20,7 +20,7 @@ The website and the admin are two programs. The website runs on its own, with it
 - **The admin shows what the website says,** not what it guesses: which build is live, which ones it can go back to, whether it’s up, and which pages have failed for visitors.
 - **A new build proves itself on the website’s side.** It starts beside the one that’s running and draws every published page before it takes over.
 - **They can be on two servers.** Between them, everything goes over HTTPS.
-- **The draft website is the same program,** run beside the admin, private, and filled with what’s live and every draft. It has the same commit as the admin. A push changes neither: someone brings the commit in.
+- **The draft website is the same program,** run beside the admin, private, and filled with what’s live and every draft. It has the same commit as the admin. A push changes neither: someone brings the commit in, unless an owner has that happen by itself.
 
 ## The website’s data
 
@@ -70,6 +70,7 @@ Each step gets used on Wiblet’s own docs website before the next one starts.
    - **Done:** agents and scripts can read the website’s code on the server, as it is in git. Only the repository changes it
    - **Done:** connecting a repository is the only step: Wiblet builds it and fills the admin with its pages, before anything is live
    - **Done:** source control in the admin: the branch’s commits, bringing in any of them, and what each one would change
+   - **Done:** two settings, off at first: new commits come in by themselves, and their code goes live by itself. Never a draft, and a commit that isn’t safe with nobody looking waits, with the reason
    - **Done:** one Publish screen for everything that isn’t live yet, code and content, with each change before and after, one button and one undo, a page for each commit, and what went live before
    - **Done:** drafts drawn beside the admin with the code in Wiblet, and every publish tried out there first
    - **Done:** the admin’s own Postgres database, apart from the website’s

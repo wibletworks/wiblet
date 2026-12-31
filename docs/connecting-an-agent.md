@@ -136,7 +136,7 @@ To put several changes live, or newer code with its pages, use `waiting_changes`
 
 The website’s [plugins](plugins.md) add their own, with the plugin’s name in front, such as `forms_list_answers`.
 
-`deploys`, `get_commit`, `bring_in_commit`, `build_now`, `put_live`, `list_source` and `read_source` are only there on a server. On your own computer, an agent has the website’s folder. Some things stay with an owner, in the admin, so an agent has no tool for them: who can sign in, the website’s repository, and telling search engines about changes. Ask the owner to do it on the **People**, **Deploy** or **SEO** screen.
+`deploys`, `get_commit`, `bring_in_commit`, `build_now`, `put_live`, `list_source` and `read_source` are only there on a server. On your own computer, an agent has the website’s folder. Some things stay with an owner, in the admin, so an agent has no tool for them: who can sign in, the website’s repository, whether new commits come in and go live by themselves, and telling search engines about changes. Ask the owner to do it on the **People**, **Deploy** or **SEO** screen.
 
 > **An agent never handles a secret.** If one is missing, ask an owner to set it, on the plugin’s page under **Settings**, **Plugins**, or under **Settings**, **Secrets** for the website’s own code. Don’t ask for the value. Code that needs a new one [lists it in the site’s settings](building-a-website.md#ask-for-a-key-or-a-setting).
 
