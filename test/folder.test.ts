@@ -38,7 +38,7 @@ test('a new website runs, checks, builds and is edited in Wiblet from its own fo
   const website = await startAlone(t, [own, 'dev'], { WIBLET_SITE_PORT: '0' }, folder)
   const visit = async () => { const response = await fetch(website.url); return `${response.status} ${await response.text()}` }
   // The person building it sees the page, and that nobody else does.
-  assert.match(await visit(), /^200 .*Your website is running.*"state":"not_published"/s)
+  assert.match(await visit(), /^200 .*Hello, and welcome.*"state":"not_published"/s)
 
   const it = await install(t)
   await it.admin.stop()

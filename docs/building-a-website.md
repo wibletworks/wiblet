@@ -1,6 +1,6 @@
 # Building a website
 
-A Wiblet website is a React project. You write the pages, and each page says which parts people can edit. Wiblet makes the form from that. [Build it so Wiblet can use it](build-it-for-wiblet.md) has the rules in short.
+A Wiblet website is a React project. You write the pages, and each page says which parts people can edit. Wiblet makes the form from that. [Build it so Wiblet can use it](build-it-for-wiblet.md) has the rules in short. If your company runs Wiblet already, [start here](getting-started.md).
 
 ## Start a website
 

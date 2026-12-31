@@ -24,15 +24,15 @@ export default definePage({
   options: {
     posts: field.number({ label: 'Newest posts to show', min: 0, max: 12, whole: true }),
   },
-  // What the page says until someone changes it.
+  // What the page says until someone changes it. Someone may publish it as it is, so there are no notes to yourself in here.
   start: {
-    heading: 'Your website is running',
-    intro: 'Say here what you do and who it’s for, in two or three sentences. Open this page in the admin and type right over these words.',
+    heading: 'Hello, and welcome',
+    intro: 'This is our new website. Have a look around, and say hello if there’s something that you’d like to know.',
     button: { label: 'Say hello', href: '/contact' },
     offers: [
-      { title: 'One thing you do', text: 'A sentence about it. Visitors see nothing on this page until someone publishes it.' },
-      { title: 'Another one', text: 'Add as many of these as you need, or take them all out.' },
-      { title: 'And one more', text: 'People and agents can do that without changing the code.' },
+      { title: 'We take our time', text: 'We’d rather do one thing well than three in a hurry.' },
+      { title: 'We’re easy to reach', text: 'Write to us, and a person writes back.' },
+      { title: 'We keep it simple', text: 'You’ll know what it costs before we start.' },
     ],
     posts: 3,
   },
