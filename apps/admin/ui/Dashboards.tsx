@@ -51,6 +51,12 @@ function asPiece({ show, title = '', text = '', gives, was }: Shown, flat = fals
   if (at < 0) return { kind: 'text', text: 'This has no numbers, so it can’t be bars. Show it as a table.' }
   return { kind: 'bars', label: title, empty: 'Nothing right now.', items: rows.map((row) => ({ label: String(row[0]), value: Number(row[at]), ...(before && { note: change(row) }) })) }
 }
+/** A number, and how it changed. A percentage only says what it was, because 10% more of 10% is easy to misread. */
+function Figure({ now, was, percent }: { now: { value: number; note?: string }; was: { value: number } | undefined; percent: boolean }) {
+  const say = (value: number) => `${value.toLocaleString()}${percent ? '%' : ''}`
+  const from = was && (was.value === now.value ? 'the same as before' : `from ${say(was.value)}`)
+  return <><strong>{say(now.value)}</strong>{was && !percent && was.value !== 0 && was.value !== now.value && <b>{changeOf(now.value, was.value)}</b>}{(from || now.note) && <span className="when">{[from, now.note].filter(Boolean).join(', ')}</span>}</>
+}
 /** Each day beside the same one of the days before. Pointing at a day, or moving to it with the arrow keys, reads both. */
 function Beside({ label, now, was }: { label: string; now: Point[]; was: Point[] }) {
   const [on, setOn] = useState<number>()
@@ -89,7 +95,7 @@ function Board({ blocks, still, lead, said, pick, picked }: { blocks: Shown[]; /
     const isDrawn = !still && !pick && !trouble && (show === 'chart' || show === 'bars')
     const piece = asPiece(block, flat.has(name))
     const inside = trouble ? <p className="quiet">{trouble === said ? 'No numbers right now' : trouble}</p>
-      : show === 'number' ? gives && 'value' in gives && <><strong>{gives.value.toLocaleString()}</strong>{was && 'value' in was ? <>{was.value !== 0 && was.value !== gives.value && <b>{changeOf(gives.value, was.value)}</b>}<span className="when">{was.value === gives.value ? 'the same as before' : `from ${was.value.toLocaleString()}`}{gives.note && `, ${gives.note}`}</span></> : gives.note && <span className="when">{gives.note}</span>}</>
+      : show === 'number' ? gives && 'value' in gives && <Figure now={gives} was={was && 'value' in was ? was : undefined} percent={!!block.of} />
       : show === 'chart' && !flat.has(name) && gives && 'points' in gives && gives.points.length > 1 && was && 'points' in was ? <Beside label={title ?? ''} now={gives.points} was={was.points} />
       : piece && <Piece block={piece} lead={nowhere} use={nothing} busy={false} />
     return { isNumber: show === 'number', index, part: (
@@ -289,13 +295,28 @@ function Pick({ filter: { title, options }, value, choose }: { filter: Filter; v
 const words = (name: string) => name.replace(/^./, (first) => first.toUpperCase()).replaceAll('_', ' ')
 type Input = NonNullable<Saved['input']>
 /** What a part's input says, or the filter that it goes by. */
-const goesBy = (one: Saved, name: string, filters: Filter[]) => { const value = one.input?.[name]; return typeof value === 'object' ? value.filter : name === 'days' && value === undefined && filters.some((each) => each.name === 'days') ? 'days' : undefined }
+const goesBy = (one: Pick<Saved, 'input'>, name: string, filters: Filter[]) => { const value = one.input?.[name]; return typeof value === 'object' ? value.filter : name === 'days' && value === undefined && filters.some((each) => each.name === 'days') ? 'days' : undefined }
 type Takes = NonNullable<DataRow['input']>[string]
 const asGiven = (type: string, value: string) => (type === 'number' ? Number(value) : type === 'toggle' ? value === 'yes' : value)
 
 /** One of the few things that some data can be asked for. */
 const Of = ({ id, label, takes, value, busy, choose }: { id: string; label: string; takes: Takes; value: string; busy?: boolean; choose: (value: string) => void }) => <div className="field"><label htmlFor={id}>{label}</label><select id={id} value={value} disabled={busy} required={!takes.optional} onChange={(event) => choose(event.target.value)}>{(takes.optional || !value) && <option value="">{takes.optional ? 'All of them' : 'Choose one'}</option>}{takes.options!.map((one) => <option key={one.value} value={one.value}>{one.title}</option>)}</select></div>
+/** The same input once a filter is gone. It stays on what the filter opened on. */
+const without = ({ name: gone, start }: Filter, input: Input): Input => Object.fromEntries(Object.entries(input).flatMap(([name, value]) => (typeof value !== 'object' || value.filter !== gone ? [[name, value]] : start === null ? [] : [[name, start]])))
 const days = (value: number) => (value === 1 ? '1 day' : `${value} days`)
+/** What some data is asked for: only for this part, or what's picked in a filter. */
+const Inputs = ({ id, takes: all, input = {}, filters, busy, save }: { id: string; takes: Record<string, Takes>; input: Input | undefined; filters: Filter[]; busy: boolean; save: (input: Input) => void }) => Object.entries(all).map(([name, takes]) => {
+  const { [name]: value, ...rest } = input
+  const set = (next: Input[string] | null) => save(next === null || next === '' ? rest : { ...rest, [name]: next })
+  const by = goesBy({ input }, name, filters)
+  // A period is a number, and only days can be one.
+  const could = filters.filter((each) => (each.name === 'days') === (name === 'days') && each.options.every((option) => option.value === null ? takes.optional : typeof option.value === (takes.type === 'number' ? 'number' : takes.type === 'toggle' ? 'boolean' : 'string')))
+  return <Fragment key={name}>
+    {(could.length > 0 || by) && <div className="field"><label htmlFor={`${id}-${name}-by`}>{words(name)}</label><select id={`${id}-${name}-by`} value={by ?? ''} disabled={busy} onChange={(event) => { const next = event.target.value; set(next === 'days' ? null : next ? { filter: next } : filters.find((each) => each.name === by)?.start ?? null) }}><option value="">Only for this part</option>{could.map((each) => <option key={each.name} value={each.name}>What’s picked in {each.title}</option>)}</select></div>}
+    {!by && (takes.options ? <Of id={`${id}-${name}`} label={words(name)} takes={takes} value={String(value ?? '')} busy={busy} choose={set} />
+      : <Box id={`${id}-${name}`} label={words(name)} help={takes.description} type={takes.type === 'number' ? 'number' : 'text'} required={!takes.optional} value={String(value ?? '')} save={(typed) => set(typed && asGiven(takes.type, typed))} />)}
+  </Fragment>
+})
 /** The filters of a dashboard that someone is changing, and the ones that its parts could go by. */
 function Filters({ now, plain, all, busy, save }: { now: Dashboard; plain: Saved[]; all: DataRow[]; busy: boolean; save: (change: object) => Promise<boolean> }) {
   const { filters } = now
@@ -328,7 +349,7 @@ function Filters({ now, plain, all, busy, save }: { now: Dashboard; plain: Saved
       <Box id={`filter-${one.name}-title`} label="Title" required value={one.title} save={(title) => put({ ...one, title: title.slice(0, 40) })} />
       {known(one) ? <div className="field" role="group" aria-label="What people can pick"><span className="label">What people can pick</span>{known(one)!.map((each) => { const on = one.options.some(({ value }) => value === each.value); return <label key={each.value} className="tick"><input type="checkbox" checked={on} disabled={busy || on && one.options.length <= 2} onChange={() => pickable(one, on ? one.options.filter(({ value }) => value !== each.value) : [...one.options, each])} /> {each.title}</label> })}</div> : <Box id={`filter-${one.name}-options`} label="What people can pick" help={one.name === 'days' ? 'Numbers of days, with commas between them' : 'With commas between them'} required value={one.options.flatMap(({ value }) => value ?? []).join(', ')} save={(text) => pickable(one, [...one.options.filter(({ value }) => value === null), ...read(one.name, text, one.options)])} />}
       <div className="field"><label htmlFor={`filter-${one.name}-start`}>Opens on</label><select id={`filter-${one.name}-start`} disabled={busy} value={one.options.findIndex(({ value }) => value === one.start)} onChange={(event) => put({ ...one, start: one.options[Number(event.target.value)]!.value })}>{one.options.map(({ title }, index) => <option key={index} value={index}>{title}</option>)}</select></div>
-      <button type="button" className="button calm" disabled={busy} onClick={() => void save({ filters: filters.filter((each) => each !== one), blocks: plain.map((each) => { const kept = Object.entries(each.input ?? {}).flatMap(([name, value]) => (typeof value !== 'object' || value.filter !== one.name ? [[name, value] as const] : one.start === null ? [] : [[name, one.start] as const])); return each.input ? { ...each, input: Object.fromEntries(kept) } : each }) })}>Remove {one.title}</button>
+      <button type="button" className="button calm" disabled={busy} onClick={() => void save({ filters: filters.filter((each) => each !== one), blocks: plain.map((each) => ({ ...each, ...(each.input && { input: without(one, each.input) }), ...(each.of?.input && { of: { ...each.of, input: without(one, each.of.input) } }) })) })}>Remove {one.title}</button>
     </fieldset>)}
     {asking ? <form onSubmit={(event) => { event.preventDefault(); void make(asking, read(asking, typed)).then((saved) => { if (saved) ask(undefined) }) }}><div className="field"><label htmlFor="filter-new">{words(asking)}: what people can pick</label><p className="help" id="filter-new-help">With commas between them. {taking(asking)[0]?.takes.description}</p><input id="filter-new" aria-describedby="filter-new-help" value={typed} required autoFocus onChange={(event) => setTyped(event.target.value)} /></div><div className="actions"><button type="submit" className="button main" disabled={busy || !typed.trim()}>Add it</button><button type="button" className="button" onClick={() => ask(undefined)}>Cancel</button></div></form>
       : filters.length < 4 && (could.length > 0 ? <div className="to-add"><p className="when">Let people pick</p>{could.map((name) => <button key={name} type="button" disabled={busy} onClick={() => add(name)}>{name === 'days' ? 'Period' : words(name)}<span className="when">{taking(name).length === 1 ? 'For 1 part' : `For ${taking(name).length} parts`}</span><Icon name="add" /></button>)}</div> : !filters.length && <p className="help">Nothing on this dashboard can go by one yet. Add a part first, such as answers to a form.</p>)}
@@ -346,6 +367,7 @@ function Side({ now, plain, picked, pick, busy, save, add, back, remove }: { now
   const one = picked === undefined ? undefined : plain[picked]
   if (one && picked !== undefined) {
     const from = all?.find(({ data }) => data === one.data)
+    const other = one.of && all?.find(({ data }) => data === one.of!.data)
     const change = (more: Partial<Saved>) => void save({ blocks: plain.map((each, index) => (index === picked ? { ...each, ...more } : each)) })
     const move = (by: number) => { const next = plain.filter((_, index) => index !== picked); next.splice(picked + by, 0, one); void save({ blocks: next }).then((saved) => { if (saved) pick(picked + by) }) }
     return (
@@ -355,18 +377,9 @@ function Side({ now, plain, picked, pick, busy, save, add, back, remove }: { now
           {one.show === 'text' && <Box id="part-text" label="Words" long required value={one.text ?? ''} save={(text) => change({ text })} />}
           <Box id="part-title" label="Title" value={one.title ?? from?.title ?? ''} save={(title) => { const { title: _, ...rest } = one; void save({ blocks: plain.map((each, index) => (index === picked ? { ...rest, ...(title && { title }) } : each)) }) }} />
           {from && from.show.length > 1 && <Choice label="How it looks" value={one.show} busy={busy} options={from.show.map((each) => [each, CALLED[each]] as [Shown['show'], string])} choose={(show) => change({ show })} />}
-          {Object.entries(from?.input ?? {}).map(([name, takes]) => {
-            const { [name]: value, ...rest } = one.input ?? {} as Input
-            const set = (next: Input[string] | null) => change({ input: next === null || next === '' ? rest : { ...rest, [name]: next } })
-            const by = goesBy(one, name, now.filters)
-            // A period is a number, and only days can be one.
-            const could = now.filters.filter((each) => (each.name === 'days') === (name === 'days') && each.options.every((option) => option.value === null ? takes.optional : typeof option.value === (takes.type === 'number' ? 'number' : takes.type === 'toggle' ? 'boolean' : 'string')))
-            return <Fragment key={name}>
-              {(could.length > 0 || by) && <div className="field"><label htmlFor={`part-${name}-by`}>{words(name)}</label><select id={`part-${name}-by`} value={by ?? ''} disabled={busy} onChange={(event) => { const next = event.target.value; set(next === 'days' ? null : next ? { filter: next } : now.filters.find((each) => each.name === by)?.start ?? null) }}><option value="">Only for this part</option>{could.map((each) => <option key={each.name} value={each.name}>What’s picked in {each.title}</option>)}</select></div>}
-              {!by && (takes.options ? <Of id={`part-${name}`} label={words(name)} takes={takes} value={String(value ?? '')} busy={busy} choose={set} />
-                : <Box id={`part-${name}`} label={words(name)} help={takes.description} type={takes.type === 'number' ? 'number' : 'text'} required={!takes.optional} value={String(value ?? '')} save={(typed) => set(typed && asGiven(takes.type, typed))} />)}
-            </Fragment>
-          })}
+          {from?.input && <Inputs id="part" takes={from.input} input={one.input} filters={now.filters} busy={busy} save={(input) => change({ input })} />}
+          {one.show === 'number' && all && <div className="field"><label htmlFor="part-of">As a percentage of</label><select id="part-of" value={one.of?.data ?? ''} disabled={busy} onChange={(event) => { const { of: _, ...rest } = one; void save({ blocks: plain.map((each, index) => (index === picked ? { ...rest, ...(event.target.value && { of: { data: event.target.value } }) } : each)) }) }}><option value="">Nothing, it’s only a number</option>{all.filter(({ gives }) => gives === 'number').map((row) => <option key={row.data} value={row.data}>{row.title}</option>)}</select></div>}
+          {one.of && other?.input && <Inputs id="of" takes={Object.fromEntries(Object.entries(other.input).filter(([name]) => !from?.input?.days || name !== 'days' && name !== 'before'))} input={one.of.input} filters={now.filters} busy={busy} save={(input) => change({ of: { ...one.of!, input } })} />}
           {from?.input?.days && from.input.before && <Choice label="Compare" value={!!one.compare} busy={busy} options={[[false, 'Don’t'], [true, 'With the days before']]} choose={(compare) => change({ compare })} />}
           {!['number', 'text'].includes(one.show) && <Choice label="Width" value={!!one.wide} busy={busy} options={[[false, 'Half'], [true, 'Full']]} choose={(wide) => change({ wide })} />}
           <div className="actions">

@@ -200,6 +200,7 @@ It appears under **Dashboards**, and you see each change as the agent makes it. 
 - **It’s always up to date.** A dashboard only says where each thing comes from. What it shows is looked up when you open it, and again every minute.
 - **For some days:** what’s counted over days shows the last 30, or 28 for Google. Fill in **Days** to look at 1 to 365 of them, and **Before** to leave out the newest ones. If nothing that old was kept, the part says how far back it goes.
 - **How it changed:** press a part under **Change** and set **Compare** to **With the days before**. A number then says how much it went up or down, a chart gets a dashed line for the days before, and each row of a list gets its own change. If nothing that old was kept, the part says so and shows the rest.
+- **As a percentage:** a number can be a percentage of another one, such as the hire forms sent from **/hire** out of everyone who opened it. Press the number and choose what it’s **As a percentage of**. Both count the same days.
 - **Let people pick:** under **Change**, **Filters** puts something to pick at the top, such as the last 7, 30 or 90 days, or which form. The parts go by what someone picks. It’s only for whoever picked it, and it’s in the page’s address, so you can send someone what you’re looking at. Press a part to have it stay on one form or period whatever is picked.
 - **Each title leads to where its numbers are from,** such as **Forms**. A chart can also be read as a table.
 - **It changes nothing.** It only shows things, so nobody can break the website with one.
