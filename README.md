@@ -86,6 +86,7 @@ They’re easier to read at [wibletworks.com](https://wibletworks.com), which is
 - [Getting started](docs/getting-started.md)
 - [Using the admin](docs/using-the-admin.md)
 - [Signing in](docs/signing-in.md)
+- [Sign-in providers](docs/sign-in-providers.md)
 - [Building a website](docs/building-a-website.md)
 - [Build it so Wiblet can use it](docs/build-it-for-wiblet.md)
 - [Moving a website](docs/moving-a-website.md)
