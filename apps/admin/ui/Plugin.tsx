@@ -23,7 +23,7 @@ export interface Place { path: string; search: string; go: (to: string) => void 
 /** Its code is in Wiblet, and it works with what visitors do. So there's nothing to show yet, and only its settings to do. */
 export function Waits({ plugin }: { plugin: Described }) {
   const missing = missingOf(plugin)
-  return <div className="empty"><strong>{plugin.title} starts when its code is live</strong><p>{missing.length ? 'You can set it up now, and then it works from the first minute.' : 'It has all that it needs. What it has to say shows here once you publish that code.'}</p><div className="actions">{missing.length > 0 ? <a className="button main" href={`/settings/plugins/${plugin.name}?set=${missing[0]!.name}`}>Set up {plugin.title}</a> : <a className="button main" href="/publish">Review and publish</a>}{!missing.length && plugin.settings.length > 0 && <a className="button" href={`/settings/plugins/${plugin.name}`}>Its settings</a>}</div></div>
+  return <div className="empty"><strong>{plugin.title} starts when its code is live</strong><p>{missing.length ? 'You can set it up now, and then it works from the first minute.' : 'It has all that it needs, and this fills in once you publish that code.'}</p><div className="actions">{missing.length > 0 ? <a className="button main" href={`/settings/plugins/${plugin.name}?set=${missing[0]!.name}`}>Set up {plugin.title}</a> : <a className="button main" href="/publish">Review and publish</a>}{!missing.length && plugin.settings.length > 0 && <a className="button" href={`/settings/plugins/${plugin.name}`}>Its settings</a>}</div></div>
 }
 
 export function PluginScreen({ plugin, page, at }: { plugin: Described; page: string | undefined; at: Place }) {
