@@ -163,6 +163,16 @@ test('a part shows the days before beside its own, or says why it can’t', asyn
   // It still shows what there is when there's nothing that old.
   const { body: longer } = await call('get_dashboard', { dashboard: id, pick: { days: 60 } })
   assert.deepEqual([longer.blocks[0].gives.value, longer.blocks[0].was, longer.blocks[0].alone], [80, undefined, 'This only goes back 60 days, so there’s nothing to compare the last 60 days with.'])
+  // One number as a percentage of another, over the same days.
+  const save = async (block: object, filters: object[] = []) => (await call('save_dashboard', { title: 'Share', filters, blocks: [{ show: 'number', data: 'shop/sold', ...block }] })).body
+  assert.deepEqual((await save({ input: { days: 10 }, of: { data: 'shop/sold', input: { days: 40 } } })).blocks[0], { id: 'sold', show: 'number', data: 'shop/sold', input: { days: 10 }, of: { data: 'shop/sold', input: { days: 40 } }, title: 'Sold out of Sold', gives: { value: 25, note: '10 of 40, last 10 days' } })
+  const { blocks: [share] } = await save({ of: { data: 'shop/visitors' }, compare: true }, [{ ...days, start: 7 }])
+  assert.deepEqual([share.gives, share.was], [{ value: 10, note: '7 of 70, last 7 days' }, { value: 10, note: '7 of 70, the 7 days before that' }], 'both go by what’s picked')
+  assert.match((await save({ of: { data: 'wiblet/live', input: {} } })).blocks[0].gives.note, /^30 of \d+, last 30 days$/)
+  assert.match((await save({ of: { data: 'shop/nobody' } })).blocks[0].trouble, /Nobody is 0, so nothing can be a percentage of it/)
+  assert.match((await save({ of: { data: 'shop/things' } })).message, /can’t be a percentage of shop\/things, because that isn’t one number/)
+  assert.match((await save({ show: 'chart', data: 'shop/each_day', of: { data: 'shop/sold' } })).message, /only a number can be a percentage/)
+
   for (const [data, says] of [['wiblet/live', /wiblet\/live can’t look at an earlier period/], ['shop/ever', /Give shop\/ever a number of days/]] as const) {
     const { status, body } = await call('save_dashboard', { title: 'No', blocks: [{ show: 'number', data, compare: true }] })
     assert.deepEqual([status, says.test(body.message)], [422, true], body.message)

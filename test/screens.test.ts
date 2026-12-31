@@ -1768,13 +1768,17 @@ test('a dashboard shows how things changed since the days before', async (t) => 
   t.after(() => admin.stop())
   const days = { name: 'days', title: 'Period', options: [30, 60].map((value) => ({ value, title: `${value} days` })), start: 30 }
   const made = await fetch(`${admin.url}/api/save_dashboard`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ title: 'Compared', filters: [days], blocks: [{ show: 'number', data: 'shop/sold' }, { show: 'chart', data: 'shop/each_day', compare: true }, { show: 'bars', data: 'shop/things', compare: true }] }) })
-  const { document, press, until } = await openScreens(t, admin.url, `/dashboards/${(await made.json() as any).id}?change`)
+  const { document, press, box, until } = await openScreens(t, admin.url, `/dashboards/${(await made.json() as any).id}?change`)
   const says = () => [...document.querySelectorAll('.dashboard .says')].map((one) => one.textContent)
   await press('Change Sold')
   await press('With the days before')
   await until('the changes', () => says()[0] === '30−40%from 50, last 30 days' && says()[2]!.includes('30−40%'))
   assert.match(says()[2]!, /Scarf1new on the list/)
   assert.equal(document.querySelectorAll('.beside path.was').length, 1)
+  const of = await box('As a percentage of') as unknown as HTMLSelectElement
+  of.value = 'shop/visitors'
+  of.dispatchEvent(new (document.defaultView as unknown as { Event: typeof Event }).Event('change', { bubbles: true }))
+  await until('the percentage', () => says()[0] === '10%from 16.7%, 30 of 300, last 30 days')
   await press('Done')
   await press('As a table')
   await until('the table', () => [...document.querySelectorAll('.dashboard th')].slice(0, 3).map((one) => one.textContent).join() === 'Day,How many,30 days earlier')

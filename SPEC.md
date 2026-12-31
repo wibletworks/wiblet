@@ -106,7 +106,7 @@ Each step gets used on Wiblet’s own docs website before the next one starts.
     - **Done:** a website’s own API, for what’s published and what its plugins offer. It works while the admin is off, and it’s private unless the website’s code says otherwise
 15. The admin, built up by plugins and agents:
     - **Done:** pages that plugins add to the admin, with addresses of their own, and places for them in the admin’s own screens. Forms has an overview, answers, results and who gets emails
-    - **Done:** dashboards that an agent builds there while people watch, or people put together themselves. They only show things, from data that Wiblet and its plugins name, and are private or shared, with the last 30 changes kept
+    - **Done:** dashboards that an agent builds there while people watch, or people put together themselves. They only show things, from data that Wiblet and its plugins name, and are private or shared, with the last 30 changes kept. People can pick a period or a form at the top, compare with the days before, and see one number as a percentage of another
     - **Done:** page sections, built once in React, that people and agents add, fill in and reorder with no change to the code
 
 ## Not in the first version

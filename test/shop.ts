@@ -10,6 +10,8 @@ export const shop = () => {
     sold: { title: 'Sold', description: 'How many things people bought.', gives: 'number', goesBack, input, run: (_, given) => ({ value: total(given), note: sold(given).note }) },
     each_day: { title: 'Sold each day', description: 'How many things people bought on each day.', gives: 'days', goesBack, input, run: (_, given) => ({ points: sold(given).points }) },
     things: { title: 'What sold', description: 'What people bought.', gives: 'rows', goesBack, input, run: (_, given) => ({ columns: ['Thing', 'Sold'], rows: [['Hat', total(given)], ...(sold(given).before ? [] : [['Scarf', 1] as [string, number]])] }) },
+    visitors: { title: 'Visitors', description: 'Ten people a day.', gives: 'number', goesBack, input, run: (_, given) => ({ value: sold(given).days * 10 }) },
+    nobody: { title: 'Nobody', description: 'Nobody at all.', gives: 'number', run: () => ({ value: 0 }) },
     ever: { title: 'Ever', description: 'All of them.', gives: 'number', input: { days: { type: 'number', description: 'Days', optional: true }, before: { type: 'number', description: 'Before', optional: true } }, run: () => ({ value: 1 }) },
   } })
 }
