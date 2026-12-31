@@ -52,7 +52,7 @@ For Microsoft 365 work accounts. In the [Entra admin center](https://entra.micro
 
 What to know:
 
-- **Use your tenant ID, never `common` or `organizations`.** Those are for every organization at Microsoft, so Wiblet doesn’t take them. Keep the `/v2.0` too.
+- **Use your tenant ID, never `common`, `organizations` or `consumers`.** Those aren’t for one organization, so Wiblet doesn’t take them. `consumers` would let in anybody with a personal Microsoft account. Keep the `/v2.0` too.
 - **Global Administrators always get in,** assigned or not. So don’t test step 6 with one.
 - **Adding a whole group** needs Entra ID P1 or P2, and people in a group inside that group don’t count.
 - **“Need admin approval”** means that step 5 isn’t done. With assignment on, people can’t agree to it themselves.
