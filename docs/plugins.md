@@ -44,7 +44,7 @@ On a server, the website starts again with it by itself, and draws every page fi
 
 - **The draft website and the live one each have their own.** Use a test key or a made-up value for the draft one, because code that nobody has looked at yet runs there. Drafts are drawn with the test value too.
 - **Nobody can read it again.** The admin only shows whether it’s set, who set it and when, and it keeps no copy. An agent can see which ones are missing, and can’t set one.
-- **To change or stop one,** press **Replace** or **Remove**. It works at once, with no deploy. [Going back to an older build](deploying.md#push-look-put-it-live) keeps what’s set now.
+- **To change or stop one,** press **Replace** or **Remove**. It works at once, with no deploy. [Going back to an older build](deploying.md#go-to-any-commit) keeps what’s set now.
 
 If you’d rather not use the admin, set it in the settings of the website’s own server, not the admin’s, and start the website again. With Wiblet’s `compose.yaml`, that’s a file called `website.env` beside it, which git leaves out. What’s set there always wins. The admin then says **Set on the server**, and can’t change it.
 

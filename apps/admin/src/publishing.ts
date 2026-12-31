@@ -139,6 +139,13 @@ export async function countWaiting(context: Context, site: SiteDescription) {
 
 export async function waiting(context: Context): Promise<Waiting> {
   const { store, deploys } = context
+  const [old] = records(store)
+  // The admin was stopped in the middle of it.
+  if (old?.running && !busy.has(store)) {
+    const { running: _, ...one } = old
+    const words = 'The admin stopped before it got there. Publish again for the rest.'
+    store.keep('publishes', [{ ...one, ...(one.code || one.pages.length ? { left: [...one.left, { id: '', title: 'The rest', message: words }] } : { failed: words }) }, ...records(store).slice(1)])
+  }
   const { status, site } = await look(context)
   const building = deploys?.building()
   if (!site) return { ...(building && { building }), changes: [], website: status }

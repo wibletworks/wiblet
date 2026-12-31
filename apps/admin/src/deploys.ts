@@ -115,9 +115,11 @@ export interface DeployOptions {
   changed: () => void
   /** What nobody has published yet, by page. */
   drafts: () => Record<string, { content: Content; slug?: string }> | undefined
+  /** Has the admin look at the code on draft, before the drafts for it go there. */
+  follow: () => Promise<unknown>
 }
 
-export function openDeploys({ store, media, website, data, test, here, changed, drafts }: DeployOptions) {
+export function openDeploys({ store, media, website, data, test, here, changed, drafts, follow }: DeployOptions) {
   const limit = (name: string, otherwise: number) => Number(process.env[name]) || otherwise
   const repository = () => store.kept<Repository>('repository')
   const asked = () => { const one = store.kept<Asked>('repository_asked'); return one && { ...one, ...(Date.now() - Date.parse(one.waiting) > WAITS && { late: true as const }) } }
@@ -325,6 +327,7 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
       throw new Problem('invalid', 'This commit has another version of Wiblet than this admin works with, so it can’t go on draft. What’s there now stays.')
     }
     store.keep('on_draft', id)
+    await follow().catch((error: unknown) => { if (!(error instanceof Problem)) throw error })
     return problems
   }
   /** What a build's code has, to tell what would change before anyone switches to it. */

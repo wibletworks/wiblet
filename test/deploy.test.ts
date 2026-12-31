@@ -330,6 +330,7 @@ export const team = definePage({ title: 'Team', path: '/team', fields: { names: 
   assert.equal((await ask('get_page', { page: 'team' })).draft.names, 'Jo and Sam')
   await push('Put it back', full, more)
   assert.deepEqual((({ extra, heading }) => [extra, heading])((await ask('get_page', { page: 'home' })).draft), ['Only new code has this', 'Changed in between'])
+  await until('/', /Only new code has this.*Changed in between/s)
 })
 
 test('one publish puts code and pages live together, and one undo takes all of it back', async (t) => {
