@@ -9,8 +9,8 @@ import type { Level } from '../src/access.ts'
 export type Change = Answer<'list_changes'>['changes'][number]
 const DID = { published: 'Published', edited: 'Edited', changed: 'Changed', brought_in: 'Brought in' } as const
 const leadsTo = ({ what, id, gone }: Change) => (gone ? undefined : what === 'dashboard' ? `/dashboards/${id}` : what === 'commit' ? commitPath({ commit: id }) : pagePath(id))
-/** The last thing that someone did, as a sentence. */
-const sentence = ({ did, title, fields, waits }: Change) => (did !== 'edited' ? `${DID[did]} ${title}` : fields ? `${fields.length > 1 ? `${fields.length} fields` : fields[0]} on ${title}` : `${waits ? 'Wrote' : 'Edited'} ${title}`)
+/** The last thing that someone did, as a sentence. A draft only knows who was last in it, so what else changed there may be someone else's. */
+const sentence = ({ did, title }: Change) => `${DID[did]} ${title}`
 export const lastly = (one: Change | undefined) => (one ? <span className="one-line" title={sentence(one)}>{sentence(one)}</span> : <span className="when">Nothing yet</span>)
 
 const dayOf = (time: string) => { const day = new Date(time); return day.toDateString() === new Date().toDateString() ? 'Today' : day.toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' }) }
@@ -29,7 +29,7 @@ export function Changed({ by, twice, none }: { by: string; /** Another one has t
     {twice && <p className="help">Another one here has the same name, so this has what both of them changed.</p>}
     <div className="feed">{[...days].map(([day, changes]) => <section key={day}><h3>{day}</h3><ul>{changes.map((one) => {
       const to = leadsTo(one)
-      return <li key={`${one.id} ${one.did} ${one.at}`}><time dateTime={one.at} title={exactly(one.at)}>{new Date(one.at).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }).replace(' ', '\u00a0')}</time><div>{to ? <a href={to}>{one.title}</a> : <strong>{one.title}</strong>} <span className="when">{one.what}</span><small>{one.fields ? one.fields.join(', ') : one.did === 'edited' && one.waits ? 'Wrote it' : DID[one.did]}</small></div>{one.waits ? <span className="state" data-state="changed">Waiting to go live</span> : one.gone ? <span className="when">Not there any more</span> : <span />}</li>
+      return <li key={`${one.id} ${one.did} ${one.at}`}><time dateTime={one.at} title={exactly(one.at)}>{new Date(one.at).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }).replace(' ', '\u00a0')}</time><div>{to ? <a href={to}>{one.title}</a> : <strong>{one.title}</strong>} <span className="when">{one.what}</span><small>{DID[one.did]}{one.fields && `. Not live yet: ${one.fields.join(', ')}`}</small></div>{one.waits ? <span className="state" data-state="changed">Waiting to go live</span> : one.gone ? <span className="when">Not there any more</span> : <span />}</li>
     })}</ul></section>)}</div>
     {!all && list.length > first && <button type="button" className="button after" onClick={() => setAll(true)}>Show all {list.length}{list.length === 200 && ' of the newest'}</button>}
   </>

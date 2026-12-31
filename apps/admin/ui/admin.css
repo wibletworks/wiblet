@@ -900,7 +900,7 @@ tr:is(:hover, :focus-within, [data-ticked]) .to-edit .button { opacity: 1; }
 .over form > .actions { margin: 0; padding: 12px 20px; border-top: 1px solid var(--line); }
 
 /* Settings: a page for each person, agent and plugin, and what they share. */
-.one-line { display: block; max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.one-line { display: block; max-width: clamp(160px, 22vw, 340px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .badge[data-who=nobody] { border: 1.5px dashed var(--edge); background: none; }
 .columns.after-title { padding-top: 12px; }
 .columns > div > section + section { margin-top: 26px; }
@@ -1048,7 +1048,7 @@ ul.facts > li { display: flex; flex-wrap: wrap; align-items: center; justify-con
   .uris dl > div { grid-template-columns: minmax(0, 1fr); justify-items: start; }
   [data-leaves=phone], .find kbd, .keys, .last-one { display: none; }
   .rows td { height: 58px; padding-block: 10px; white-space: normal; }
-  .rows td:has(> .names) { width: auto; max-width: none; }
+  .rows td:has(> .names) { width: auto; min-width: 0; max-width: none; }
   .names { --in: 14px; }
   .names small { display: block; }
   .names > div > :is(a, strong) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }

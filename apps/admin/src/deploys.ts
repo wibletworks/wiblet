@@ -61,8 +61,10 @@ export interface CommitRow extends Commit {
   elsewhere?: true
 }
 /** A commit that someone brought into Wiblet, or asked to. Pushing changes nothing here by itself. */
-export interface BroughtIn { commit: string; by: string; at: string; /** Only in the list of all of them. */ message?: string }
-export const allBroughtIn = (store: Pick<Store, 'kept'>) => store.kept<BroughtIn[]>('all_brought_in') ?? []
+export interface BroughtIn { commit: string; by: string; at: string }
+/** Each time that someone brought code into Wiblet, or put it live, newest first. */
+export interface CodeMove extends BroughtIn { did: 'brought_in' | 'published'; message: string }
+export const codeMoves = (store: Pick<Store, 'kept'>) => store.kept<CodeMove[]>('code_moves') ?? []
 export interface Deploys { /** The branch's commits, newest first. */ commits: CommitRow[]; /** There are more than these. */ moreCommits?: true; /** How many commits are newer than the one in Wiblet. */ newCommits: number; /** Who brought in the one that's in Wiblet. */ broughtIn?: BroughtIn; /** The commit that's on its way in. */ bringingIn?: string; /** Why the last one that someone asked for isn't in Wiblet. */ notBroughtIn?: string; /** Which commit that was. */ notBroughtInCommit?: string; repository?: Repository; /** The repository that was asked for, while Wiblet waits to be let in. It carries on by itself once its key is there. */ asked?: Asked; /** For a private repository: what lets Wiblet read it. */ key?: string; /** Why the repository can't be read. */ trouble?: string; test?: Place & { /** Lets a browser in, for five minutes. */ link: string }; live: Place; builds: Build[] }
 
 /** Code that's in Wiblet and not live. */
@@ -287,7 +289,7 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
     history.forget()
     knows = undefined
     commits = []
-    for (const name of ['wanted', 'brought_in', 'all_brought_in']) store.keep(name, undefined)
+    for (const name of ['wanted', 'brought_in', 'code_moves']) store.keep(name, undefined)
     getting.clear()
     await clear()
   }
@@ -461,8 +463,8 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
     setBuild(had.id, { problems: now.length ? now : undefined })
     changed()
   }
-  /** The last one, and a list of the newest hundred for who changed what. */
-  const cameIn = (one: BroughtIn) => { store.keep('brought_in', one); store.keep('all_brought_in', [{ ...one, message: builds().find(({ commit }) => commit === one.commit)?.message ?? '' }, ...allBroughtIn(store)].slice(0, 100)) }
+  const moved = (did: CodeMove['did'], one: BroughtIn) => store.keep('code_moves', [{ did, ...one, message: builds().find(({ commit }) => commit === one.commit)?.message ?? '' }, ...codeMoves(store)].slice(0, 200))
+  const cameIn = (one: BroughtIn) => { store.keep('brought_in', one); moved('brought_in', one) }
   /** Brings in the commit that someone asked for. The admin may have been stopped in between. */
   async function bringWanted(from: Repository, newest?: string) {
     const wanted = store.kept<BroughtIn>('wanted')
@@ -664,7 +666,7 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
     },
     /** Builds the newest commit, even if it's been built before. */
     rebuild(by = 'Someone') { if (!repository()) throw new Problem('invalid', 'Connect the website’s repository first.'); bringTrouble = undefined; void look({ by }) },
-    async putLive(id: string) {
+    async putLive(id: string, by: string) {
       const one = builds().find((each) => each.id === id)
       if (one && one.state !== 'ready') throw new Problem('invalid', one.state === 'failed' ? 'That build failed, so it can’t go live.' : 'That build isn’t finished yet.')
       await send(website, id).catch(async (error) => {
@@ -676,6 +678,7 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
         }
         throw error
       })
+      if (one) moved('published', { commit: one.commit, by, at: new Date().toISOString() })
       await sendNeeded(website, media, (await website.describe()).needs)
       changed()
     },

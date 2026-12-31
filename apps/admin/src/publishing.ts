@@ -251,7 +251,7 @@ export async function publishChanges(context: Context, { build, pages }: { build
             if (sent) { early.set(page, sent); went = true }
           }
         }
-        await deploys!.putLive(build)
+        await deploys!.putLive(build, context.by)
       } catch (error) { await takeBack(); keep({ code: undefined }); throw error }
       for (const [id, { arrived }] of early) { arrived(); one.pages.push({ id, title: titles.get(id) ?? id, version: store.live(id)!.version }) }
       await store.saved()
@@ -298,7 +298,7 @@ export async function undoPublish(context: Context, id: string) {
   busy.add(store)
   try {
     // The older code knows nothing of the newer pages, and that's fine. The other way round it might not be.
-    if (last.code?.before && await deploys?.onLive() === last.code.build) { await deploys!.putLive(last.code.before); context.seo.soon(); await knownSite(context) }
+    if (last.code?.before && await deploys?.onLive() === last.code.build) { await deploys!.putLive(last.code.before, context.by); context.seo.soon(); await knownSite(context) }
     const left: Publishing['left'] = []
     const versions: string[] = []
     for (const { id: page, title, version, before } of [...last.pages].reverse()) {

@@ -434,7 +434,7 @@ export const team = definePage({ title: 'Team', path: '/team', fields: { names: 
   const { publishes } = await ask('list_publishes')
   assert.deepEqual([publishes[0].id, publishes[0].code.commit, publishes[0].pages, publishes[0].canUndo, publishes[1].canUndo], [now.last.id, newest, [{ id: 'about', title: 'About', first: true }], true, undefined])
   assert.ok(publishes.some((one: any) => one.code?.commit !== newest && one.pages.some(({ id }: any) => id === 'home')))
-  assert.ok((await ask('list_changes')).changes.some((one: any) => one.did === 'published' && one.what === 'commit' && one.title === 'Say more' && one.id === newest))
+  assert.equal((await ask('list_changes')).changes.filter((one: any) => one.did === 'published' && one.what === 'commit' && one.title === 'Say more' && one.id === newest).length, 1)
 
   // All of it back, and none of the words are gone.
   now = await ask('undo_publish', { publish: now.last.id })

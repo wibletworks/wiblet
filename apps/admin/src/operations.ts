@@ -1329,7 +1329,7 @@ export const operations = {
     description: 'To put the code in Wiblet live, use publish_changes, which takes its pages with it. This is for another build. Puts a build in front of visitors, exactly as it is on the draft website. It has to draw every published page first, or the live website stays as it was. An older build goes back to how the code was then. The content stays as it is either way.',
     input: { build: z.string().describe('The id of a build, from deploys') },
     goesLive: true,
-    run: async (context, input) => { const deploys = deploysOf(context); await deploys.putLive(input.build); context.seo.soon(); return deploys.state(!!context.owner) },
+    run: async (context, input) => { const deploys = deploysOf(context); await deploys.putLive(input.build, context.by); context.seo.soon(); return deploys.state(!!context.owner) },
   }),
   list_secrets: operation({
     title: 'List the website’s secrets',

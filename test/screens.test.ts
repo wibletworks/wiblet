@@ -1400,8 +1400,9 @@ test('someone puts a dashboard together, and sees an agent change it', async (t)
   const it = await install(t, join(import.meta.dirname, 'gigs'))
   const { document, press, follow, sees, type, box, choose, until } = await openScreens(t, it.admin.url, '/dashboards')
   // With none yet, there are a few to start with, and each leaves out what this website can't say.
-  await until('the starts', () => [...document.querySelectorAll('.tiles li > button > strong')].map((one) => one.textContent).join() === 'How it’s going,Before I publish,What changed' && document.querySelector('.tiles .figures strong'))
-  assert.ok(!document.querySelector('.tiles')!.textContent!.includes('Visitors'))
+  await until('the starts', () => [...document.querySelectorAll('.tiles li > button > strong')].map((one) => one.textContent).join() === 'Before I publish,What changed' && document.querySelector('.tiles .figures strong'))
+  // Without anyone counting visits, the first one says what that takes.
+  assert.equal(document.querySelector('.tiles li:last-child > a')!.getAttribute('href'), '/settings/plugins/add/posthog')
   await press('Start with an empty one')
   await sees('What do you want to keep an eye on?')
   await press('Every formTable')
