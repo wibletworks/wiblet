@@ -42,7 +42,7 @@ a * a
 | **Hall** hire | $90 a\\|b |
 | [Chairs](/chairs) | |
 
-**\`one\` and *two* go together.** The end.`
+The end.`
 
 /** The same letters each time, in no order anyone would write them. */
 function madeUp(seed: number) {
@@ -62,6 +62,7 @@ function madeUp(seed: number) {
 }
 
 test('Markdown and blocks turn into each other, whatever someone writes', () => {
+  for (const one of ['**`one` and *two* go together.** Not this.', '**a** **b**']) assert.equal(writeRich(readRich(one)), one)
   assert.equal(writeRich(readRich(WHOLE)), WHOLE)
   const { text, blocks } = madeUp(1)
   for (let count = 0; count < 1500; count++) {
