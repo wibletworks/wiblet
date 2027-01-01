@@ -256,7 +256,7 @@ This adds what Google knows about the website to the admin’s **SEO** screens:
 - **In Google**, inside that tab: whether Google shows each page, and why not.
 - **On Google**, beside each page in the editor: the searches that find that page.
 
-Search Console is free. Wiblet’s other SEO tools work the same without it. It takes about ten minutes to set up, once, and Wiblet only ever asks Google for permission to look.
+Search Console is free. Wiblet’s other SEO tools work the same without it. It takes about ten minutes to set up, once, and Wiblet only asks Google for permission to look, unless you let it in [with a DNS record](#let-the-key-in-with-a-dns-record).
 
 1. Add the website to [Search Console](https://search.google.com/search-console) if it isn’t there, and prove that it’s yours the way Google asks.
 2. In [Google Cloud](https://console.cloud.google.com), make a project, find **Google Search Console API** and turn it on.
@@ -280,13 +280,27 @@ plugins: [searchConsole()],
 
 Copy only the address, with no full stop or space after it. Once the key is in, the **Google** tab shows it with a **Copy** button for as long as Google doesn’t let the key in.
 
-**If Search Console says “email not found”, or that the address isn’t valid,** wait a few hours and try again. Since April 2026, Google can take a while to recognise a new service account.
+**If Search Console says “email not found”, or that the address isn’t valid,** wait a few hours and try again. Since April 2026, Google can take a while to recognise a new service account. If it still doesn’t take the address, use a DNS record.
+
+### Let the key in with a DNS record
+
+With this, the service account proves to Google by itself that the website is yours, so nobody has to add it in Search Console. You need to be able to change the domain’s DNS.
+
+1. In the Google Cloud project that the key is from, find **Google Site Verification API** and turn it on.
+2. Open the **Google** tab under **SEO**. Under **If Google doesn’t take the address**, it shows a `TXT` record. Add that where the domain’s DNS is kept, beside what’s there already.
+3. Press **Check the record**. If Google hasn’t found it yet, Wiblet says what Google answered. A new record can take from some minutes to two days.
+
+Keep the record. Google looks for it again now and then, and [takes the access away](https://support.google.com/webmasters/answer/9008080) some time after it’s gone. That’s also how you undo this.
+
+**The service account is then an owner in Search Console,** and not only someone who may look. Wiblet still only looks. But whoever has the key could do what an owner can, so keep it as safe as a password.
+
+The record is for the website’s own domain, without `www`. Some DNS services don’t take a `TXT` record for a name that has a `CNAME`, such as `docs.example.com`. Name the whole domain then, with `searchConsole({ property: 'sc-domain:example.com' })`, and the record is for `example.com`.
 
 It finds the property from the website’s address. If you have more than one and it picks the wrong one, name it: `searchConsole({ property: 'sc-domain:example.com' })`.
 
 Google’s numbers are two or three days behind, and it leaves out rare searches to protect people’s privacy. It also allows about 2,000 questions a day about whether it has a page, so Wiblet asks about each page once a week, or when you press **Ask Google again**.
 
-Agents get the same with `google_search_overview`, `google_search_page`, `google_search_index` and `google_search_check_index`.
+Agents get the same with `google_search_overview`, `google_search_page`, `google_search_index` and `google_search_check_index`, and the DNS record with `google_search_dns_record` and `google_search_check_dns`.
 
 ## Write your own
 

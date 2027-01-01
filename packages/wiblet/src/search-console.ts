@@ -1,9 +1,12 @@
-// The Google Search Console plugin. It reads what Google knows about the website, and adds it to the admin's SEO screens. It only ever asks Google for permission to look.
+// The Google Search Console plugin. It reads what Google knows about the website, and adds it to the admin's SEO screens. It only asks Google for permission to look, until someone has it prove with a DNS record that the website is theirs.
 import { createSign } from 'node:crypto'
 import { definePlugin, periodInput, periodOf, type Block, type Cell, type Plugin, type PluginContext } from './index.ts'
 
 const TOKENS = 'https://oauth2.googleapis.com/token'
 const MAY = 'https://www.googleapis.com/auth/webmasters.readonly'
+/** Only for proving whose the website is, and for having Search Console show it then. */
+const PROVE = 'https://www.googleapis.com/auth/siteverification.verify_only'
+const ADD = 'https://www.googleapis.com/auth/webmasters'
 const DAY = 24 * 60 * 60_000
 /** How long both halves of the comparison are. */
 const DAYS = 28
@@ -33,7 +36,7 @@ function readKey(text: string): Key {
 class NotAdded extends Error {
   blocks: Block[]
   constructor(what: string, todo: string, address: string) {
-    super(`${what}. ${todo} ${TOO_NEW} The address to add is ${address}`)
+    super(`${what}. ${todo} ${TOO_NEW} If it never takes it, a DNS record does the same: dns_record gives it, and it’s on the Google tab under SEO. The address to add is ${address}`)
     this.blocks = [{ kind: 'notice', title: what, text: `${todo} ${TOO_NEW}` }, { kind: 'details', items: [{ label: 'Address to add', value: address, copy: true }] }]
   }
 }
@@ -48,32 +51,36 @@ export function searchConsole({ property, api }: {
   /** For trying it against something other than Google. */
   api?: string
 } = {}): Plugin {
-  let token: { for: string; value: string; until: number } | undefined
-  async function allowed(settings: PluginContext['settings']) {
+  /** One for each thing that Google lets it do. */
+  const tokens = new Map<string, { for: string; value: string; until: number }>()
+  async function allowed(settings: PluginContext['settings'], scope: string) {
     const text = settings.GOOGLE_SEARCH_KEY!
+    const token = tokens.get(scope)
     if (token?.for === text && Date.now() < token.until) return token.value
     const { client_email, private_key, private_key_id } = readKey(text)
     const now = Math.floor(Date.now() / 1000)
-    const claims = `${base64({ alg: 'RS256', typ: 'JWT', ...(private_key_id && { kid: private_key_id }) })}.${base64({ iss: client_email, scope: MAY, aud: TOKENS, iat: now, exp: now + 3600 })}`
+    const claims = `${base64({ alg: 'RS256', typ: 'JWT', ...(private_key_id && { kid: private_key_id }) })}.${base64({ iss: client_email, scope, aud: TOKENS, iat: now, exp: now + 3600 })}`
     let signed: string
     try { signed = createSign('RSA-SHA256').update(claims).sign(private_key, 'base64url') } catch { throw new Error('The private key in GOOGLE_SEARCH_KEY can’t be read. Make a new one in Google Cloud.') }
     const response = await fetch(api ? `${api}/token` : TOKENS, { method: 'POST', body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: `${claims}.${signed}` }), signal: AbortSignal.timeout(20_000) }).catch(() => undefined)
     if (!response) throw new Error('Google didn’t answer.')
     const { access_token, expires_in = 0, error } = await response.json().catch(() => ({})) as { access_token?: string; expires_in?: number; error?: string }
     if (!access_token) throw new Error(`Google didn’t take the key in GOOGLE_SEARCH_KEY${error ? ` (${error})` : ''}. It may have been deleted, or this computer’s clock may be wrong.`)
-    token = { for: text, value: access_token, until: Date.now() + (expires_in - 60) * 1000 }
+    tokens.set(scope, { for: text, value: access_token, until: Date.now() + (expires_in - 60) * 1000 })
     return access_token
   }
 
   /** By question, for an hour. Google's own numbers change once a day. */
   const asked = new Map<string, { at: number; answer: Promise<unknown> }>()
-  async function google<Answer>({ settings }: PluginContext, url: string, body?: object): Promise<Answer> {
-    const response = await fetch(api ? api + new URL(url).pathname : url, { method: body ? 'POST' : 'GET', headers: { authorization: `Bearer ${await allowed(settings)}`, 'content-type': 'application/json' }, ...(body && { body: JSON.stringify(body) }), signal: AbortSignal.timeout(40_000) }).catch(() => undefined)
+  async function google<Answer>({ settings }: PluginContext, url: string, body?: object, { scope = MAY, method = body ? 'POST' : 'GET', named = 'Google Search Console API', refused }: { scope?: string; method?: string; /** What to turn on for it, in Google Cloud. */ named?: string; /** What it means when Google says no, if that isn't about who may see the numbers. */ refused?: (status: number, says: string) => Error } = {}): Promise<Answer> {
+    const { pathname, search } = new URL(url)
+    const response = await fetch(api ? api + pathname + search : url, { method, headers: { authorization: `Bearer ${await allowed(settings, scope)}`, 'content-type': 'application/json' }, ...(body && { body: JSON.stringify(body) }), signal: AbortSignal.timeout(40_000) }).catch(() => undefined)
     if (!response) throw new Error('Google didn’t answer.')
     const answer = await response.json().catch(() => ({})) as { error?: { message?: string; status?: string } }
     if (response.ok) return answer as Answer
     const says = answer.error?.message ?? ''
-    if (/has not been used|is disabled/.test(says)) throw new Error('The Google Search Console API is off. Turn it on in the Google Cloud project that the key is from, and wait a few minutes.')
+    if (/has not been used|is disabled/.test(says)) throw new Error(`The ${named} is off. Turn it on in the Google Cloud project that the key is from, and wait a few minutes.`)
+    if (refused) throw refused(response.status, says)
     if (response.status === 429 || /quota/i.test(says)) throw new Error('Google has been asked too much for now. Try again later.')
     if (response.status === 401 || response.status === 403) throw new NotAdded('Google won’t let this key see that', 'In Search Console, open the website’s property, then Settings, then Users and permissions. Add the key’s address as a user, or change it to Full if it’s there already.', readKey(settings.GOOGLE_SEARCH_KEY!).client_email)
     throw new Error(`Google answered with an error (${response.status}).`)
@@ -108,6 +115,45 @@ export function searchConsole({ property, api }: {
       throw new NotAdded(`Google doesn’t show this key a property for ${host}`, 'In Search Console, open the website’s property, then Settings, then Users and permissions. Add the key’s address as a user.', readKey(context.settings.GOOGLE_SEARCH_KEY!).client_email)
     }
     return found
+  }
+
+  /** What the DNS record is for: the property's domain, or the website's own. Google has no use for one on this computer. */
+  function domainOf(context: PluginContext) {
+    const name = (property?.startsWith('sc-domain:') ? property.slice(10) : property ? URL.parse(property)?.hostname : whereabouts(context).hostname)?.replace(/^www\./, '')
+    if (!name?.includes('.') || /^[\d.]+$/.test(name)) throw new Error('Google only takes a DNS record for a website with a domain of its own.')
+    return name
+  }
+  const PROVING = { scope: PROVE, named: 'Google Site Verification API' }
+  const answered = (status: number, says: string) => `Google says: ${says || `error ${status}`}`
+  /** Google gives the same one each time, so it's only asked once. */
+  let record: { for: string; value: string } | undefined
+  async function dnsRecord(context: PluginContext) {
+    const name = domainOf(context)
+    const mine = `${name} ${context.settings.GOOGLE_SEARCH_KEY}`
+    if (record?.for !== mine) {
+      const { token } = await google<{ token: string }>(context, 'https://www.googleapis.com/siteVerification/v1/token', { verificationMethod: 'DNS_TXT', site: { type: 'INET_DOMAIN', identifier: name } }, { ...PROVING, refused: (status, says) => new Error(`Google didn’t give a record for ${name}. ${answered(status, says)}`) })
+      record = { for: mine, value: token }
+    }
+    return { type: 'TXT', name, value: record.value }
+  }
+  /** Has Google look for the record. The key's account is then an owner of the domain, and adds it to its own Search Console. */
+  async function prove(context: PluginContext) {
+    const name = domainOf(context)
+    await google(context, 'https://www.googleapis.com/siteVerification/v1/webResource?verificationMethod=DNS_TXT', { site: { type: 'INET_DOMAIN', identifier: name } }, { ...PROVING, refused: (status, says) => new Error(`${status === 400 ? `Google hasn’t found the record for ${name}. Check its name and its value. A new one can take from some minutes to two days to get to Google, so try again later.` : `Google didn’t check the record for ${name}.`} ${answered(status, says)}`) })
+    await google(context, `https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(property ?? `sc-domain:${name}`)}`, undefined, { scope: ADD, method: 'PUT', refused: (status, says) => new Error(`Google found the record, but didn’t add ${name} to Search Console for this key. Try again in a few minutes. ${answered(status, says)}`) })
+    asked.clear()
+    const shown = await find(context).catch((error: unknown) => { throw error instanceof NotAdded ? new Error(`Google found the record, but doesn’t show the key ${name} in Search Console yet. Look again in a few minutes.`) : error })
+    return { message: `Google found the record, and lets the key see ${shown}. Keep the record, because Google looks for it again now and then.` }
+  }
+  /** The other way in, for when Search Console doesn't take the key's address. */
+  async function byRecord(context: PluginContext): Promise<Block[]> {
+    const title: Block = { kind: 'heading', text: 'If Google doesn’t take the address' }
+    try {
+      const { type, name, value } = await dnsRecord(context)
+      return [title, { kind: 'text', text: 'Add this record where the domain’s DNS is kept, beside what’s there already. It proves to Google that the website is yours, and the key gets in that way. Some DNS services want @ as the name of a whole domain. Leave the record there, because Google looks for it again now and then.' },
+        { kind: 'details', items: [{ label: 'Type', value: type }, { label: 'Name', value: name, copy: true }, { label: 'Value', value, copy: true }] },
+        { kind: 'acts', items: [{ label: 'Check the record', tool: 'check_dns' }] }]
+    } catch (error) { return [title, { kind: 'text', text: `A DNS record can prove to Google that the website is yours. ${(error as Error).message}` }] }
   }
 
   interface Ask { from: string; to: string; by?: ('date' | 'query' | 'page')[]; page?: string; limit?: number }
@@ -235,7 +281,7 @@ export function searchConsole({ property, api }: {
     { label: 'Average position', value: total.shown ? String(total.position) : 'None', ...(before.shown && { note: `${before.position} the 28 days before` }) },
   ] })
   /** A screen that shows the address to add, with a button to copy it, when that's what is missing. */
-  const orAsk = <Params,>(show: (context: PluginContext, params: Params) => Promise<Block[]>) => (context: PluginContext, params: Params) => show(context, params).catch((error: unknown) => { if (error instanceof NotAdded) return error.blocks; throw error })
+  const orAsk = <Params,>(show: (context: PluginContext, params: Params) => Promise<Block[]>, more?: 'and the other way in') => (context: PluginContext, params: Params) => show(context, params).catch(async (error: unknown) => { if (!(error instanceof NotAdded)) throw error; return [...error.blocks, ...(more ? await byRecord(context) : [])] })
   const ready = ({ settings }: PluginContext) => !!settings.GOOGLE_SEARCH_KEY
 
   return definePlugin({
@@ -272,7 +318,7 @@ export function searchConsole({ property, api }: {
           ...(all.competing.length ? [{ kind: 'heading' as const, text: 'Two pages for the same search' }, { kind: 'text' as const, text: 'Google goes back and forth between these. Join them, or make clear what each one is for.' }, { kind: 'table' as const, columns: ['Search', 'One page', 'The other'], rows: all.competing.slice(0, 10).map((one) => ({ cells: [one.search, ...one.paths.map(page)] })) }] : []),
           ...(all.gaining.length ? [{ kind: 'heading' as const, text: 'Pages gaining visitors' }, { kind: 'table' as const, columns: ['Page', 'Clicks before', 'Clicks now'], rows: all.gaining.slice(0, 10).map((one) => ({ cells: [page(one.path), many(one.before), many(one.now)] })) }] : []),
         ]
-      }),
+      }, 'and the other way in'),
       page: orAsk(async (context, { path = '/' }: Record<string, string>) => {
         if (!ready(context)) return []
         const found = await ofPage(context, path)
@@ -309,6 +355,14 @@ export function searchConsole({ property, api }: {
       check_index: {
         title: 'Ask Google about every page again', description: 'Asks Google whether it shows each page. It carries on by itself, and the answers come with index. Google only allows a couple of thousand a day, so pages asked about in the last hour are left out.', level: 'edit',
         run: async (context) => ({ asking: await refresh(use(context), 60 * 60_000) }),
+      },
+      dns_record: {
+        title: 'Show the DNS record that lets the key in', description: 'Gives the DNS record that proves to Google that the website is its owner’s, for when Search Console doesn’t take the key’s address as a user. Somebody adds it where the domain’s DNS is kept, beside what’s there. It isn’t a secret. Use check_dns after that.', level: 'read',
+        run: (context) => dnsRecord(use(context)),
+      },
+      check_dns: {
+        title: 'Check the DNS record', description: 'Has Google look for the record that dns_record gives. If it’s there, the key’s account becomes an owner of the domain in Search Console, and Google’s numbers start to show here. If not, it says what Google answered.', level: 'publish',
+        run: (context) => prove(use(context)),
       },
     },
   })

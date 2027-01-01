@@ -6,9 +6,9 @@ import { searchConsole } from 'wiblet/search-console'
 import { lastDay, madeUpGoogle, madeUpKey } from './google.ts'
 import { openWebsite, serve } from './website.ts'
 
-async function open(t: TestContext, { sites, address = 'https://harbour.example', key = madeUpKey }: { sites?: string[]; address?: string; key?: string } = {}) {
+async function open(t: TestContext, { sites, address = 'https://harbour.example', key = madeUpKey, property }: { sites?: string[]; address?: string; key?: string; property?: string } = {}) {
   const google = madeUpGoogle('harbour.example', sites)
-  const site = await openWebsite(t, [searchConsole({ api: await serve(t, google.answer) })], { GOOGLE_SEARCH_KEY: key }, { address })
+  const site = await openWebsite(t, [searchConsole({ api: await serve(t, google.answer), ...(property && { property }) })], { GOOGLE_SEARCH_KEY: key }, { address })
   const table = (blocks: Block[], after: string) => { const at = blocks.findIndex((one) => one.kind === 'heading' && one.text === after); return blocks.slice(at).find((one) => one.kind === 'table')!.rows.map((one) => one.cells) }
   return { ...google, ...site, table }
 }
@@ -80,6 +80,43 @@ test('what’s wrong comes in words that say what to do', async (t) => {
   const unset = await openWebsite(t, [searchConsole()], {})
   assert.match(JSON.stringify((await unset.screen('google-search', 'seo')).body), /which pages Google has/)
   assert.deepEqual((await unset.screen('google-search', 'page', { path: '/' })).body.blocks, [])
+})
+
+test('a DNS record lets the key in when Search Console doesn’t take its address', async (t) => {
+  const site = await open(t, { sites: [], address: 'https://www.harbour.example' })
+  const screen = async () => JSON.stringify(((await site.screen('google-search', 'seo')).body as { blocks: Block[] }).blocks)
+  const check = async () => (await site.tool('google-search', 'check_dns')).body
+  // The address comes first, and the record is for when that doesn't work.
+  assert.match(await screen(), /Address to add.*If Google doesn’t take the address.*Google Site Verification API is off\. Turn it on/)
+  assert.match((await check()).message, /Google Site Verification API is off/)
+  assert.match((await site.tool('google-search', 'overview')).body.message, /dns_record gives it/, 'an agent hears of it too')
+
+  site.says.verifying = true
+  const record = { type: 'TXT', name: 'harbour.example', value: 'google-site-verification=for-harbour.example' }
+  const shown = await screen()
+  assert.match(shown, /"value":"harbour\.example","copy":true.*"value":"google-site-verification=for-harbour\.example","copy":true.*"tool":"check_dns"/)
+  assert.deepEqual((await site.tool('google-search', 'dns_record')).body.answer, record)
+  assert.equal(site.asked.filter((one) => one.path.endsWith('/v1/token')).length, 2, 'Google gives the same one each time, so it’s kept')
+  assert.doesNotMatch(JSON.stringify((await site.screen('google-search', 'page', { path: '/' })).body), /site-verification/, 'there’s no room for it beside a page')
+
+  // It says what Google answered, and nothing is added to Search Console until the record is there.
+  assert.match((await check()).message, /hasn’t found the record for harbour\.example.*two days.*Google says: The necessary verification token could not be found/)
+  assert.match(await screen(), /Check the record/)
+  site.says.dns = record.value
+  site.says.shows = false
+  assert.match((await check()).message, /found the record, but doesn’t show.*in a few minutes/)
+  site.says.shows = true
+  assert.match((await check()).answer.message, /lets the key see sc-domain:harbour\.example\. Keep the record/)
+  assert.match(await screen(), /Clicks/, 'and the numbers are there')
+  assert.ok(![shown, JSON.stringify(site.asked)].some((text) => text.includes('PRIVATE KEY') || text.includes(madeUpKey.slice(0, 40))))
+
+  // A property with a name of its own is the one that's added, and its domain the one that's proved.
+  const named = await open(t, { sites: [], address: 'https://shop.harbour.example', property: 'https://harbour.example/' })
+  Object.assign(named.says, { verifying: true, dns: record.value })
+  assert.match((await named.tool('google-search', 'check_dns')).body.answer.message, /see https:\/\/harbour\.example\//)
+  // Nobody can prove that they own a computer's own name.
+  const here = await open(t, { sites: [], address: 'http://localhost:4800' })
+  assert.match((await here.tool('google-search', 'dns_record')).body.message, /a domain of its own/)
 })
 
 test('a dashboard can look at some of Google’s days, and at the ones before them', async (t) => {

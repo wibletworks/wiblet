@@ -6,11 +6,11 @@ const START = '<!-- Wiblet’s rules. npx wiblet update writes this part again, 
 const END = '<!-- The end of Wiblet’s rules -->'
 const PART = /<!-- Wiblet’s rules\.[^]*?<!-- The end of Wiblet’s rules -->/
 
-/** Each rule in the guide starts a line of a list, in bold. The table at its end comes along whole. */
+/** Each rule in the guide starts a line of a list, in bold. A link to another website becomes its address, which reads better there. The table at its end comes along whole. */
 export function rulesFrom(guide: string) {
   const sections = guide.split(/^## /m).slice(1).map((section) => {
     const [title = ''] = section.split('\n', 1)
-    const lines = [...section.matchAll(/^- \*\*(.+?)\*\*/gm)].map(([, rule]) => `- ${rule}`)
+    const lines = [...section.matchAll(/^- \*\*(.+?)\*\*/gm)].map(([, rule]) => `- ${rule!.replaceAll(/\[[^\]]+\]\((https:[^)]+)\)/g, '$1')}`)
     const table = section.split('\n').filter((line) => line.startsWith('|'))
     return lines.length || table.length ? `### ${title}\n\n${[...lines, ...table].join('\n')}` : ''
   })
