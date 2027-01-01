@@ -142,7 +142,7 @@ test('it says which licence each part has', () => {
 test('AGENTS.md has the guide’s rules, and an update leaves the rest of it alone', (t) => {
   const { folder, own, change } = starter(t)
   const read = () => readFileSync(join(folder, 'AGENTS.md'), 'utf8')
-  const rules = [...readFileSync(join(root, 'docs/build-it-for-wiblet.md'), 'utf8').matchAll(/^- \*\*(.+?)\*\*/gm)].map(([, rule]) => rule!)
+  const rules = [...readFileSync(join(root, 'docs/build-it-for-wiblet.md'), 'utf8').matchAll(/^- \*\*(.+?)\*\*/gm)].map(([, rule]) => rule!.replaceAll(/\[[^\]]+\]\((https:[^)]+)\)/g, '$1'))
   assert.ok(rules.length > 30)
   for (const rule of rules) { assert.ok(read().includes(`\n- ${rule}\n`), rule); assert.doesNotMatch(rule, /\]\(/, 'a link in a rule wouldn’t work in there') }
   // Somebody’s agent reports what’s wrong with Wiblet, and keeps a security problem out of what everyone can read.

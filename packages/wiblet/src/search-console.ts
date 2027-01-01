@@ -150,8 +150,8 @@ export function searchConsole({ property, api }: {
     const title: Block = { kind: 'heading', text: 'If Google doesn’t take the address' }
     try {
       const { type, name, value } = await dnsRecord(context)
-      return [title, { kind: 'text', text: 'Add this record where the domain’s DNS is kept, beside what’s there already. It proves to Google that the website is yours, and the key gets in that way. Leave it there, because Google looks for it again now and then.' },
-        { kind: 'details', items: [{ label: 'Type', value: type }, { label: 'Name, or @ if it’s the whole domain', value: name, copy: true }, { label: 'Value', value, copy: true }] },
+      return [title, { kind: 'text', text: 'Add this record where the domain’s DNS is kept, beside what’s there already. It proves to Google that the website is yours, and the key gets in that way. Some DNS services want @ as the name of a whole domain. Leave the record there, because Google looks for it again now and then.' },
+        { kind: 'details', items: [{ label: 'Type', value: type }, { label: 'Name', value: name, copy: true }, { label: 'Value', value, copy: true }] },
         { kind: 'acts', items: [{ label: 'Check the record', tool: 'check_dns' }] }]
     } catch (error) { return [title, { kind: 'text', text: `A DNS record can prove to Google that the website is yours. ${(error as Error).message}` }] }
   }
