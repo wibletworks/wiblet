@@ -11,7 +11,8 @@ export const lastDay = () => new Date(Date.now() - 3 * 24 * 60 * 60_000).toISOSt
 
 export function madeUpGoogle(host: string, sites = [`sc-domain:${host}`]) {
   const asked: { path: string; body: any }[] = []
-  const says = { refuse: undefined as { status: number; message: string } | undefined }
+  const says = { refuse: undefined as { status: number; message: string } | undefined, /** The Site Verification API is off until someone turns it on. */ verifying: false, /** What's in the domain's DNS. */ dns: '', /** Search Console shows a website that the key's account has proved. */ shows: true }
+  const proved = new Set<string>()
   const row = (keys: string[], clicks: number, impressions: number, position: number) => ({ keys, clicks, impressions, ctr: clicks / impressions, position })
   const at = (path: string) => `https://${host}${path}`
   const answer: RequestListener = async (request, response) => {
@@ -23,13 +24,32 @@ export function madeUpGoogle(host: string, sites = [`sc-domain:${host}`]) {
       const [head, claims, signature] = new URLSearchParams(text).get('assertion')!.split('.')
       const { iss, scope, aud, iat, exp } = JSON.parse(Buffer.from(claims!, 'base64url').toString())
       assert.ok(createVerify('RSA-SHA256').update(`${head}.${claims}`).verify(publicKey, signature!, 'base64url'))
-      assert.deepEqual([iss, scope, aud, exp - iat], ['wiblet@made-up.iam.gserviceaccount.com', 'https://www.googleapis.com/auth/webmasters.readonly', 'https://oauth2.googleapis.com/token', 3600])
-      return send(200, { access_token: 'made-up', expires_in: 3600, token_type: 'Bearer' })
+      assert.deepEqual([iss, aud, exp - iat], ['wiblet@made-up.iam.gserviceaccount.com', 'https://oauth2.googleapis.com/token', 3600])
+      return send(200, { access_token: scope.replace('https://www.googleapis.com/auth/', 'made-up-'), expires_in: 3600, token_type: 'Bearer' })
     }
-    assert.equal(request.headers.authorization, 'Bearer made-up')
+    // Each thing is asked with as little as it takes.
+    const proving = path.startsWith('/siteVerification/')
+    assert.equal(request.headers.authorization, `Bearer made-up-${proving ? 'siteverification.verify_only' : request.method === 'PUT' ? 'webmasters' : 'webmasters.readonly'}`)
     const body = text ? JSON.parse(text) : undefined
     asked.push({ path, body })
     if (says.refuse) return send(says.refuse.status, { error: { code: says.refuse.status, message: says.refuse.message } })
+    if (proving) {
+      if (!says.verifying) return send(403, { error: { code: 403, message: 'Google Site Verification API has not been used in project 1 before or it is disabled.' } })
+      const { site: { type, identifier } } = body
+      assert.equal(type, 'INET_DOMAIN')
+      const token = `google-site-verification=for-${identifier}`
+      if (path === '/siteVerification/v1/token') { assert.equal(body.verificationMethod, 'DNS_TXT'); return send(200, { method: 'DNS_TXT', token }) }
+      assert.equal(path, '/siteVerification/v1/webResource?verificationMethod=DNS_TXT')
+      if (says.dns !== token) return send(400, { error: { code: 400, message: 'The necessary verification token could not be found on your site.' } })
+      proved.add(identifier)
+      return send(200, { id: `dns://${identifier}`, site: body.site, owners: ['wiblet@made-up.iam.gserviceaccount.com'] })
+    }
+    if (request.method === 'PUT') {
+      const name = path.slice('/webmasters/v3/sites/'.length)
+      assert.ok(proved.has(name.replace(/^sc-domain:|^https:\/\/|\/$/g, '')), 'only what is proved')
+      if (says.shows) sites.push(name)
+      return void response.writeHead(204).end()
+    }
     if (path === '/webmasters/v3/sites') return send(200, { siteEntry: sites.map((siteUrl) => ({ siteUrl, permissionLevel: 'siteRestrictedUser' })) })
     if (path === '/v1/urlInspection/index:inspect') {
       const found = body.inspectionUrl.endsWith('/hire') ? { verdict: 'NEUTRAL', coverageState: 'Crawled - currently not indexed', lastCrawlTime: '2026-12-01T03:00:00Z' } : body.inspectionUrl.endsWith('/bar') ? { verdict: 'NEUTRAL', coverageState: 'URL is unknown to Google' } : { verdict: 'PASS', coverageState: 'Submitted and indexed', lastCrawlTime: '2026-12-20T03:00:00Z', googleCanonical: body.inspectionUrl }
