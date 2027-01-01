@@ -1,6 +1,6 @@
 # Writing a plugin
 
-A plugin is an object that says what it adds to a website. Write one when something needs a place to keep data, an address that visitors send to, a screen in the admin or tools for agents. If it only needs a page or a component, write that in [the website](building-a-website.md) instead.
+A plugin is an object that says what it adds to a website. Write one when something needs a place to keep data, an address that visitors send to, a screen in the admin or tools for agents. If it only needs a page or a component, write that in [the website](building-a-website.md) instead. And if it’s only to get round something that Wiblet does wrong or can’t do, [open an issue](build-it-for-wiblet.md#when-wiblet-itself-is-in-the-way) instead.
 
 Yours can live in one website’s own code, or in [a package](#share-it-as-a-package) that others add. Start in a website, because that’s where you can try it.
 
