@@ -145,6 +145,8 @@ test('AGENTS.md has the guide’s rules, and an update leaves the rest of it alo
   const rules = [...readFileSync(join(root, 'docs/build-it-for-wiblet.md'), 'utf8').matchAll(/^- \*\*(.+?)\*\*/gm)].map(([, rule]) => rule!)
   assert.ok(rules.length > 30)
   for (const rule of rules) { assert.ok(read().includes(`\n- ${rule}\n`), rule); assert.doesNotMatch(rule, /\]\(/, 'a link in a rule wouldn’t work in there') }
+  // Somebody’s agent reports what’s wrong with Wiblet, and keeps a security problem out of what everyone can read.
+  assert.match(read(), /open an issue at https:\/\/github\.com\/wibletworks\/wiblet\/issues\. Don’t fix or patch Wiblet[^\n]*\n[^]*Report it in private[^\n]*https:\/\/github\.com\/wibletworks\/wiblet\/security\./)
   const update = () => execFileSync(process.execPath, [own, 'update'], { cwd: folder, encoding: 'utf8' })
   assert.match(update(), /newest rules already/)
 
