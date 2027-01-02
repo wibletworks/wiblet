@@ -54,6 +54,8 @@ export interface Context {
   owner?: boolean
   /** The id of the person making the call, so they can see their own details. Absent for an agent. */
   self?: string
+  /** Who the draft website is told that this is, when they open it. */
+  comesAs?: string | undefined
   /** Whose agent it is, by the person's id, if it's one. */
   worksFor?: string | undefined
   /** Called after anything is changed. */
@@ -1635,7 +1637,7 @@ export const operations = {
     title: 'Remove someone',
     description: 'Takes away someone’s account and signs them out everywhere at once. What they wrote and published stays. They need a new invite to come back.',
     input: { person: z.string().describe('The id of the person, from list_people') },
-    run: async (context, input) => { const { name } = await context.people.remove(input.person); context.deploys?.shut(); return { removed: name } },
+    run: async (context, input) => { const { name } = await context.people.remove(input.person); return { removed: name } },
   }),
   set_owner: operation({
     onlyOwners: true,
@@ -1650,7 +1652,7 @@ export const operations = {
     description: 'Shows how the website’s code gets from its git repository to visitors. commits lists the branch’s commits, newest first: inWiblet is the one that the admin and the draft website have, live is the one that visitors have, sameAsLive marks one in Wiblet that makes the same website as the live one, so there’s no code to publish, isNew marks the ones that nobody has brought in yet, and outside marks the ones that only changed files outside the website’s folder, which it may use all the same. A push changes nothing by itself, apart from being listed within about a minute. bring_in_commit brings one in, and then publish_changes puts it live. state is building, failed (log has the end of what it said) or ready. problems lists the pages that the code can’t draw with what’s live. builds lists the builds that are still here. live.faults lists the pages that failed for visitors since the live website started.',
     input: { commits: z.number().int().min(1).max(300).optional().describe('How many commits to list. Left out, it’s 30') },
     reads: true,
-    run: (context, input) => deploysOf(context).state(!!context.owner, input.commits),
+    run: (context, input) => deploysOf(context).state(!!context.owner, input.commits, context.comesAs),
   }),
   get_commit: operation({
     onServer: true,
