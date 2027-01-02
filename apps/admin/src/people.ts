@@ -227,6 +227,10 @@ export function openPeople(ask: Database, left: (id: string) => void = () => {})
       }
       return me
     },
+    /** What the draft website knows a session by, which is no use for signing in. */
+    mark: (token: string | undefined) => token && digest(token),
+    /** Whether the session with that mark still is one. */
+    stays: async (mark: string) => !!(await ask`SELECT FROM sessions WHERE token = ${mark} AND last_seen > ${new Date(Date.now() - SIGNED_IN)}`).length,
     leave: async (token: string | undefined) => { if (token) await ask`DELETE FROM sessions WHERE token = ${digest(token)}` },
     async invite(name: string, by: string) {
       if (!(await some(ask))) throw new Problem('invalid', 'Turn on sign-in first, by making an account of your own on the People screen.')

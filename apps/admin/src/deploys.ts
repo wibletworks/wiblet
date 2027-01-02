@@ -6,7 +6,7 @@ import { join, resolve, sep } from 'node:path'
 import { Readable } from 'node:stream'
 import { setTimeout as wait } from 'node:timers/promises'
 import type { Content, Fault, SiteDescription } from 'wiblet'
-import { startHost, testLink, type BuildAbout, type HostState } from 'wiblet/host'
+import { startHost, testLink, type BuildAbout, type HostOptions, type HostState } from 'wiblet/host'
 import { startLocalDatabase } from 'wiblet/local-database'
 import { openSecrets } from 'wiblet/secrets'
 import type { openMedia } from 'wiblet/media'
@@ -71,7 +71,7 @@ export interface BroughtIn { commit: string; by: string; at: string; /** Whose c
 /** Each time that someone brought code into Wiblet, or put it live, newest first. */
 export interface CodeMove extends BroughtIn { did: 'brought_in' | 'published'; message: string }
 export const codeMoves = (store: Pick<Store, 'kept'>) => store.kept<CodeMove[]>('code_moves') ?? []
-export interface Deploys { /** The branch's commits, newest first. */ commits: CommitRow[]; /** There are more than these. */ moreCommits?: true; /** How many commits are newer than the one in Wiblet. */ newCommits: number; /** Who brought in the one that's in Wiblet. */ broughtIn?: BroughtIn; /** What comes in and goes live with nobody asking. */ itself?: ByItself; /** Why the newest commit didn't do that. */ stays?: Stays; /** The commit that's on its way in. */ bringingIn?: string; /** Why the last one that someone asked for isn't in Wiblet. */ notBroughtIn?: string; /** Which commit that was. */ notBroughtInCommit?: string; repository?: Repository; /** The repository that was asked for, while Wiblet waits to be let in. It carries on by itself once its key is there. */ asked?: Asked; /** For a private repository: what lets Wiblet read it. */ key?: string; /** Why the repository can't be read. */ trouble?: string; test?: Place & { /** Lets a browser in, for five minutes. */ link: string }; live: Place; builds: Build[] }
+export interface Deploys { /** The branch's commits, newest first. */ commits: CommitRow[]; /** There are more than these. */ moreCommits?: true; /** How many commits are newer than the one in Wiblet. */ newCommits: number; /** Who brought in the one that's in Wiblet. */ broughtIn?: BroughtIn; /** What comes in and goes live with nobody asking. */ itself?: ByItself; /** Why the newest commit didn't do that. */ stays?: Stays; /** The commit that's on its way in. */ bringingIn?: string; /** Why the last one that someone asked for isn't in Wiblet. */ notBroughtIn?: string; /** Which commit that was. */ notBroughtInCommit?: string; repository?: Repository; /** The repository that was asked for, while Wiblet waits to be let in. It carries on by itself once its key is there. */ asked?: Asked; /** For a private repository: what lets Wiblet read it. */ key?: string; /** Why the repository can't be read. */ trouble?: string; test?: Place & { /** Lets a browser in as whoever asked, for five minutes. */ link?: string }; live: Place; builds: Build[] }
 
 /** Code that's in Wiblet and not live. */
 export interface CodeWaiting extends Commit {
@@ -136,6 +136,8 @@ export interface DeployOptions {
   data: string
   /** Where people open the draft website, and where it runs. */
   test?: { address: string; port: number; host?: string | undefined } | undefined
+  /** Who may open it, and where they sign in. */
+  door?: HostOptions['door']
   /** The admin is only for this computer, so a repository can be a folder on it. */
   here: boolean
   changed: () => void
@@ -147,7 +149,7 @@ export interface DeployOptions {
   goLive: (build: string, from: string) => Promise<{ live: true } | { stays: string } | 'later'>
 }
 
-export function openDeploys({ store, media, website, data, test, here, changed, drafts, follow, goLive }: DeployOptions) {
+export function openDeploys({ store, media, website, data, test, door, here, changed, drafts, follow, goLive }: DeployOptions) {
   const limit = (name: string, otherwise: number) => Number(process.env[name]) || otherwise
   const repository = () => store.kept<Repository>('repository')
   const asked = () => { const one = store.kept<Asked>('repository_asked'); return one && { ...one, ...(Date.now() - Date.parse(one.waiting) > WAITS && { late: true as const }) } }
@@ -467,16 +469,13 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
       await wait(2000, undefined, { ref: false })
     }
   }
-  /** What people came in with. It changes when someone's removed, because they may have come in too. */
-  const passes = () => testKey + (store.kept<string>('passes') ?? '')
-
   async function openTest() {
     if (host || !test || !repository()) return
     try {
       const { WIBLET_TEST_ADDRESS: _, ...env } = clean() as NodeJS.ProcessEnv
       // It keeps what its plugins need here, and never sees the live website's.
       const own = process.env.WIBLET_TEST_DATABASE_URL || (local ??= await startLocalDatabase(join(data, 'test-database'))).url
-      host = await startHost({ key: testKey, data: join(data, 'test'), port: test.port, host: test.host, test: test.address, passes, env: { ...env, ...standIns(process.env), WIBLET_DATABASE_URL: own, ...(own === local?.url && { WIBLET_DATABASE_THROWAWAY: '1' }) } })
+      host = await startHost({ key: testKey, data: join(data, 'test'), port: test.port, host: test.host, test: test.address, door, env: { ...env, ...standIns(process.env), WIBLET_DATABASE_URL: own, ...(own === local?.url && { WIBLET_DATABASE_THROWAWAY: '1' }) } })
       testing = connectWebsite(host.url.replace('localhost', '127.0.0.1'), testKey, test.address, true)
       delete trouble.test
       drafted = undefined
@@ -699,8 +698,8 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
     siteOfBuild(id: string): SiteDescription | undefined { return existsSync(sitePlace(id)) ? JSON.parse(readFileSync(sitePlace(id), 'utf8')) : undefined },
     /** Where the draft website is, once it has something to show. */
     draftAddress: () => (repository() && test && onDraft() ? test.address : undefined),
-    /** The same, with what lets a browser in for the next few minutes. */
-    draftLink: () => (repository() && test && onDraft() ? testLink(test.address, passes()) : undefined),
+    /** The same, at one of its pages, with what lets a browser in as this one. */
+    draftLink: (who: string, to?: string) => (repository() && test && onDraft() ? testLink(test.address, testKey, who, to) : undefined),
     /** Brings a commit into Wiblet: the admin and the draft website both have it from then on. It goes on by itself. */
     bringIn(commit: string, by: string) {
       if (!repository()) throw new Problem('invalid', 'Connect the website’s repository first.')
@@ -714,7 +713,7 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
     },
     /** How many commits are newer than the one in Wiblet. */
     newCommits: () => newCommits(),
-    async state(owner: boolean, most = 30): Promise<Deploys> {
+    async state(owner: boolean, most = 30, who?: string): Promise<Deploys> {
       const [from, waits] = [repository(), asked()]
       const [live, testNow, faults] = await Promise.all([about(website), testing ? about(testing) : undefined, website.describe().then((one) => one.faults, () => undefined)])
       const key = owner ? await makeKey() : undefined
@@ -741,7 +740,7 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
         commits: from ? [...shown.map((one, index) => ({ ...row(one), ...(index < newCommits() && { isNew: true as const }), ...(one.outside && { outside: true as const }) })), ...missing.map((one) => ({ ...row(one), ...(!commits.some(({ commit }) => commit === one.commit) && { elsewhere: true as const }) }))] : [],
         ...(from && commits.length > most && { moreCommits: true as const }), ...(from && broughtIn && builds().find(({ id }) => id === onDraft())?.commit === broughtIn.commit && { broughtIn }),
         ...(from ? { repository: from, itself: itself.now(), ...(itself.stays() && { stays: itself.stays()! }) } : waits && { asked: waits }), ...(key && { key }), ...(trouble.repository && { trouble: trouble.repository }), ...(wanted && { bringingIn: wanted }), ...(bringTrouble && { notBroughtIn: bringTrouble.said, notBroughtInCommit: bringTrouble.commit }),
-        ...(from && test && { test: { url: test.address, link: testLink(test.address, passes()), ...(testNow?.now && { now: testNow.now }), ...((trouble.test ?? testNow?.trouble) && { trouble: trouble.test ?? testNow!.trouble! }) } }),
+        ...(from && test && { test: { url: test.address, ...(who && { link: testLink(test.address, testKey, who) }), ...(testNow?.now && { now: testNow.now }), ...((trouble.test ?? testNow?.trouble) && { trouble: trouble.test ?? testNow!.trouble! }) } }),
         live: { url: website.url, ...(live.now && { now: live.now }), ...(live.trouble && { trouble: live.trouble }), ...(faults && { faults }) },
         builds: [...known, ...others],
       }
@@ -770,8 +769,6 @@ export function openDeploys({ store, media, website, data, test, here, changed, 
     published(again = false) { void fillTest(again).catch(() => undefined) },
     /** Someone changed a draft. */
     drafted: () => fillLater(1000),
-    /** Someone may no longer see the draft website, so everybody comes in from the admin again. */
-    shut: () => store.keep('passes', randomBytes(12).toString('base64url')),
     /** Looks at the repository now, without waiting for its turn. */
     look: () => look(),
     /** Settles once everything asked for so far is done. */

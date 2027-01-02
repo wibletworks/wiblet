@@ -21,19 +21,24 @@ export function browser(it: Install) {
     const response = await go(`/api/${name}`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(input) })
     return { status: response.status, body: await response.json() as any }
   }
+  /** Follows every step to the provider and back, and says where in the admin it ends. */
+  const sentBack = async (why: object = {}) => {
+    const { status, body } = await post('elsewhere', why)
+    assert.equal(status, 200, body.message)
+    // The provider asks who it is each time.
+    jars.delete(new URL(body.url).host)
+    for (let next = new URL(body.url); ;) {
+      const to = (await go(next.href)).headers.get('location')
+      if (!to) return next.pathname + next.search
+      next = new URL(to, next)
+      if (next.origin === new URL(it.admin.url).origin && next.pathname !== '/signed-in') return next.pathname + next.search
+    }
+  }
   return {
-    go, post,
+    go, post, sentBack,
     cookies: () => jars.get(new URL(it.admin.url).host) ?? new Map<string, string>(),
     me: async () => (await go('/api/me')).json() as Promise<any>,
-    /** Follows every step to the provider and back. */
-    elsewhere: async (why: object = {}) => {
-      const { status, body } = await post('elsewhere', why)
-      assert.equal(status, 200, body.message)
-      // The provider asks who it is each time.
-      jars.delete(new URL(body.url).host)
-      let next: string | null = body.url
-      while (next && new URL(next, it.admin.url).pathname !== '/') { const from: string = new URL(next, it.admin.url).href; const response = await go(from); const to = response.headers.get('location'); next = to && new URL(to, from).href }
-      return (await go('/api/me')).json() as Promise<any>
-    },
+    /** The same, and then who they are. */
+    elsewhere: async (why: object = {}) => { await sentBack(why); return (await go('/api/me')).json() as Promise<any> },
   }
 }

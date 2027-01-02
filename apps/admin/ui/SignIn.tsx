@@ -69,6 +69,9 @@ function Website({ front: { url, html } }: { front: Front }) {
   </>
 }
 
+/** The draft website sent them here. Once they're known, the server sends them back to the page that they wanted. */
+export const isToDraft = () => location.pathname === '/open-draft'
+
 /** Goes to the other place to sign in. In another tab, what's open here stays as it is. */
 export function Elsewhere({ name, why = {}, apart = false, children, plain = false }: { name: string; why?: { token?: string; connect?: true }; apart?: boolean; children?: ReactNode; plain?: boolean }) {
   const [failure, setFailure] = useState<ApiError>()
@@ -78,7 +81,7 @@ export function Elsewhere({ name, why = {}, apart = false, children, plain = fal
     const tab = apart ? window.open('about:blank') : null
     setBusy(true)
     setFailure(undefined)
-    door('elsewhere', { ...why, to: location.pathname }).then(({ url }) => { if (tab) { tab.location.href = url; setBusy(false) } else location.assign(url) }, (error) => { tab?.close(); setBusy(false); setFailure(error) })
+    door('elsewhere', { ...why, to: location.pathname + (isToDraft() ? location.search : '') }).then(({ url }) => { if (tab) { tab.location.href = url; setBusy(false) } else location.assign(url) }, (error) => { tab?.close(); setBusy(false); setFailure(error) })
   }
   return <>
     <button type="button" className={plain ? 'button' : 'button main'} disabled={busy} onClick={go}>{children ?? `Continue with ${name}`}</button>
@@ -103,7 +106,7 @@ export function SignIn({ session: { passwords, provider, problem, onServer, nobo
     </Door>
   )
   return (
-    <Door title={over ? 'Sign in again' : `Sign in${front.name ? ` to ${front.name}` : ''}`} beside={!over && front.html && <Website front={front} />}>
+    <Door title={over ? 'Sign in again' : isToDraft() ? 'Sign in to see the draft website' : `Sign in${front.name ? ` to ${front.name}` : ''}`} beside={!over && front.html && <Website front={front} />}>
       {over && <p>You were signed out. What you were doing is still here.</p>}
       {problem && <Notice tone="stop" title="You’re not signed in"><p>{problem}</p></Notice>}
       {provider && <Elsewhere name={provider} apart={over} />}

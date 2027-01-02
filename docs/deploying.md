@@ -69,12 +69,23 @@ Commit `package-lock.json`, because Wiblet installs exactly what’s in it.
 
 1. **Push to the branch.** Wiblet looks for new commits every minute, and **Commits**, under **Publish**, lists them, marked **New in git**. Nothing else changes, unless an owner has [new commits come in by themselves](#have-new-commits-come-in-by-themselves). The very first one always does, when you connect the repository.
 2. **Bring one in.** Press **Bring it in** beside a commit. If Wiblet has built it before, it says first which pages and fields the admin would gain or lose, and it’s there in seconds. Otherwise it’s built first: Wiblet installs the packages and runs `npm run build`. If that fails, the screen shows what it said, and everything stays as it was.
-3. **Open the draft website** from the bottom of the menu. It always shows exactly what’s in the admin: the same commit, what’s published, and each draft as if it were published too, a second or two after someone changes it. A label in the corner says **Draft website**, and whether the page itself has a draft. It’s private: the link lets your browser in for a week, and search engines are told to stay out. When someone is removed from Wiblet, everybody’s browser has to be let in again. If the code fails on something that’s live, the screen says which page. It doesn’t say so for a draft.
+3. **Open the draft website** from the bottom of the menu. It always shows exactly what’s in the admin: the same commit, what’s published, and each draft as if it were published too, a second or two after someone changes it. A label in the corner says **Draft website**, and whether the page itself has a draft. It’s private, and [only people who are signed in to Wiblet see it](#who-sees-the-draft-website). If the code fails on something that’s live, the screen says which page. It doesn’t say so for a draft.
 4. **Publish.** The **Publish** screen compares what’s in Wiblet with what’s live: the code, with its commits and what it does to the pages, and every page that has changes. One button puts all of it live, new code and its new pages in the same moment, and one undo takes all of it back. The first time, that’s the whole website at once. The code isn’t built again, so what you looked at is what visitors get. [More about publishing](using-the-admin.md#publish-everything-at-once).
 
 **Code that takes pages off the live website** says so before anything happens. When visitors would get “not found” at addresses that work now, the commit’s own page and **Publish** list every one of them, and publishing takes a second press. If a page that’s waiting has the same address, such as a guide that moved from the code into a collection, tick it as well and the address stays. An address with a redirect isn’t counted. Agents and the API are told the same, and have to say how many pages go with `takes_off`.
 
 An agent can do all of this too, except connect a repository, and so can your own programs over [the API](using-the-api.md). It can also read the website’s code there, as can anyone who’s signed in to Wiblet, so keep passwords out of the repository. Publishing needs an agent that may publish.
+
+## Who sees the draft website
+
+People who are signed in to Wiblet. Open any address of the draft website, such as one that somebody sent you:
+
+- **If you’re signed in,** you get the page.
+- **If you aren’t,** you get Wiblet’s sign-in page, and then the page that you wanted.
+
+It follows Wiblet. Once someone signs out or is removed, their browser can’t open the draft website any more, and nobody else notices. Search engines are told to stay out, and they only ever get as far as the sign-in page.
+
+An agent or a script gets a link in `test.link` from `deploys`. It works for five minutes, and lets the browser that opens it in for 30 days, or until the agent is removed. Anything else that asks the draft website for something without being let in, such as a program that checks whether it’s up, gets the status 403 and isn’t sent anywhere.
 
 ## Have new commits come in by themselves
 
