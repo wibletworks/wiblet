@@ -27,6 +27,24 @@ Press **Invite someone** at the top of **People**, say who it’s for, and send 
 
 After 5 wrong passwords, that address has to wait 15 minutes. People stay signed in for 30 days after they were last here.
 
+## Let a guest see the draft website
+
+A guest is someone who should see the website before it’s live, such as a client, and has no business in Wiblet. They get a code in place of an account. This is for an admin [on a server](on-a-server.md), which has [a draft website](deploying.md#who-sees-the-draft-website).
+
+1. Press **Add a guest** at the top of **People**. Say who it’s for and how long they can look. It’s a month unless you choose something else.
+2. Copy the code and give it to them yourself, with the draft website’s address. It’s only shown then.
+3. They open that address, type the code under **Guest code**, and they’re in. Small letters are fine, and so is leaving out the dashes.
+
+**They see the draft website, and nothing else.** They can’t open the admin, and the code is no use for the API or for an agent. If a page there has a form, they can try it: what they send stays on the draft website.
+
+Guests are rows in the same list, and only an owner can add or change one. Open a guest to:
+
+- **Give them more time,** or end the code on another day. When their time is over the code stops working, and it works again once they get more.
+- **Make a new code,** if they lost theirs or someone else has it. The old one stops working, and whoever came in with it is out.
+- **Remove them.** They’re out at once.
+
+Give each person a code of their own, so you can end one without the others. Wiblet keeps no code, only enough to know one again, so nobody can look one up. A code is 12 letters and digits, which is too many to guess.
+
 ## Use accounts you already have
 
 Wiblet works with OpenID Connect providers, such as Microsoft Entra, Google Workspace, Okta, Authentik or Keycloak. An owner sets it up under **Settings**, **Sign in**, where Wiblet checks its address before saving it, and the client ID and secret if the provider says whether they’re right.
@@ -64,4 +82,4 @@ Once your own account is connected, **Turn off passwords** leaves the provider a
 
 ## Agents
 
-Each person [connects their own](connecting-an-agent.md), and an agent never does more than its person lets it. Whatever was connected before you turned sign-in on becomes yours. An agent can see who’s here, but can’t invite or remove anyone.
+Each person [connects their own](connecting-an-agent.md), and an agent never does more than its person lets it. Whatever was connected before you turned sign-in on becomes yours. An agent can see who’s here, guests too, but can’t invite, add or remove anyone.

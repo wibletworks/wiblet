@@ -22,7 +22,7 @@ import { PluginScreen, PluginsHere, WebsiteAt } from './Plugin.tsx'
 import { Plugins } from './Plugins.tsx'
 import { People } from './People.tsx'
 import { Secrets } from './Secrets.tsx'
-import { Join, SignIn } from './SignIn.tsx'
+import { isToDraft, Join, SignIn } from './SignIn.tsx'
 
 /** Where screens were before. */
 const NO_PLUGINS: Answer<'list_pages'>['plugins'] = []
@@ -56,7 +56,7 @@ export function App() {
   const entries = useRef(0)
   const look = () => {
     const before = entries.current
-    whoAmI().then((now) => { if (before !== entries.current) return; setSession(now); setWas((one) => one ?? now.me); setFailure(undefined) }, (error) => { if (before === entries.current) setFailure(error) })
+    whoAmI().then((now) => { if (before !== entries.current) return; if (now.me && isToDraft()) return location.reload(); setSession(now); setWas((one) => one ?? now.me); setFailure(undefined) }, (error) => { if (before === entries.current) setFailure(error) })
   }
   useEffect(() => { look(); signedOut.heard = look; return () => { delete signedOut.heard } }, [])
   // Someone may have signed in again in another tab.
@@ -67,6 +67,7 @@ export function App() {
     return () => document.removeEventListener('visibilitychange', back)
   }, [session])
   const entered = (now: Session) => {
+    if (isToDraft()) return location.reload()
     // Someone else mustn't carry on with what the last person left open.
     if (was?.id && now.me?.id !== was.id) return location.replace('/')
     entries.current++

@@ -54,7 +54,7 @@ async function ask<T>(path: string, body?: unknown): Promise<T> {
 }
 
 export const call = <Name extends keyof Operations>(name: Name, input: Input<Name>) => ask<Answer<Name>>(`/api/${name}`, input)
-interface Doors { start: Session; sign_in: Session; sign_out: object; join: Session; elsewhere: { url: string }; join_up: Session; link: { name: string; for: 'join' | 'password' | 'first' } }
+interface Doors { start: Session; sign_in: Session; sign_out: object; join: Session; elsewhere: { url: string }; join_up: Session; guest: { url: string }; link: { name: string; for: 'join' | 'password' | 'first' } }
 /** Signing in and out, which works for someone who isn't signed in. */
 export const door = <Name extends keyof Doors>(name: Name, given: object = {}) => ask<Doors[Name]>(`/api/${name}`, given)
 export const whoAmI = () => ask<Session>('/api/me')

@@ -25,6 +25,7 @@ import { compareCode, countWaiting, inWords, sayTakesOff, takesOff, pagesWaiting
 import { recall } from './shared.ts'
 import { isKeptOut, type SeoCheck, type SeoItem } from './seo.ts'
 import type { MediaRow, Store } from './store.ts'
+import { GUEST_DAYS, type Guests } from './guests.ts'
 import type { Together } from './together.ts'
 import type { Website } from './website.ts'
 
@@ -39,6 +40,8 @@ export interface Context {
   /** Only on a server. */
   deploys?: Deployments | undefined
   people: People
+  /** Who may look at the draft website, without an account. */
+  guests: Guests
   seo: SeoCheck
   /** Where the admin is, for the links it gives out. */
   address: string
@@ -54,6 +57,8 @@ export interface Context {
   owner?: boolean
   /** The id of the person making the call, so they can see their own details. Absent for an agent. */
   self?: string
+  /** Who the draft website is told that this is, when they open it. */
+  comesAs?: string | undefined
   /** Whose agent it is, by the person's id, if it's one. */
   worksFor?: string | undefined
   /** Called after anything is changed. */
@@ -751,6 +756,9 @@ export function pluginTools({ store }: Pick<Context, 'store'>) {
 
 /** On someone's own computer, whoever asks can open the files themselves. */
 const codeIn = ({ deploys }: Context) => { if (!deploys) throw new Problem('invalid', 'This admin runs on the same computer as the website’s code, so read the files there. list_pages says in which folder.'); return deploys }
+const guest = z.string().describe('The id of the guest, from list_people')
+const guestDays = z.number().int().min(1).max(366).nullable()
+const draftPlace = (context: Context) => { const place = deploysOf(context).draftPlace; if (!place) throw new Problem('invalid', 'The draft website needs an address of its own first. Set WIBLET_TEST_ADDRESS to one, such as https://draft.example.com, and start Wiblet again.'); return place }
 const deploysOf = ({ deploys }: Context) => { if (!deploys) throw new Problem('invalid', 'Deploying is for an admin that runs on a server. On your own computer, the website follows its code by itself.'); return deploys }
 
 export interface SecretRow {
@@ -1588,10 +1596,10 @@ export const operations = {
   }),
   list_people: operation({
     title: 'List people',
-    description: 'Lists everyone who can sign in to the admin, and the invites that nobody has used yet. Each person has a name; an email address is shown only to an owner, and for your own account. If signIn is false, nobody has made an account, and the admin is open to anyone on the computer it runs on.',
+    description: 'Lists everyone who can sign in to the admin, and the invites that nobody has used yet. On a server, guests are people without an account who can look at the draft website, at draft, with a code. ended marks one whose time is over. Each person has a name; an email address is shown only to an owner, and for your own account. If signIn is false, nobody has made an account, and the admin is open to anyone on the computer it runs on.',
     input: {},
     reads: true,
-    run: async ({ people, owner, self }) => ({ signIn: await people.signIn(), people: await people.list({ owner, id: self }), invites: await people.invites() }),
+    run: async ({ people, guests, deploys, owner, self }) => ({ signIn: await people.signIn(), people: await people.list({ owner, id: self }), invites: await people.invites(), ...(deploys?.draftPlace && { draft: deploys.draftPlace, guests: guests.list() }) }),
   }),
   list_changes: operation({
     title: 'See who changed what',
@@ -1621,6 +1629,38 @@ export const operations = {
     input: { invite: z.string().describe('The id of the invite, from list_people') },
     run: async (context, input) => { await context.people.cancelInvite(input.invite); return { cancelled: input.invite } },
   }),
+  add_guest: operation({
+    onServer: true,
+    onlyOwners: true,
+    title: 'Add a guest',
+    description: 'Makes a code that lets one person look at the draft website, without an account. They type it on its sign-in page. They can’t open the admin, and can’t change or publish anything. The code is only shown now. Wiblet doesn’t send it, so give it to them privately.',
+    input: { name: z.string().describe('Who it’s for'), days: guestDays.optional().describe(`How many days they may look for, or null until someone removes them. Left out, it’s ${GUEST_DAYS}`) },
+    run: async (context, input) => { const draft = draftPlace(context); return { ...await context.guests.add(input.name, context.by, input.days === undefined ? GUEST_DAYS : input.days), draft } },
+  }),
+  change_guest: operation({
+    onServer: true,
+    onlyOwners: true,
+    title: 'Change a guest',
+    description: 'Changes what a guest is called, or how much longer they may look at the draft website. Their code stays the same.',
+    input: { guest, name: z.string().optional(), days: guestDays.optional().describe('How many days from now they may look for, or null until someone removes them') },
+    run: (context, input) => context.guests.change(input.guest, { name: input.name, days: input.days }),
+  }),
+  new_guest_code: operation({
+    onServer: true,
+    onlyOwners: true,
+    title: 'Give a guest a new code',
+    description: 'Makes another code for a guest, such as when they’ve lost theirs or someone else has it. The old one stops working, and whoever came in with it is out at once. The new one is only shown now.',
+    input: { guest },
+    run: async (context, input) => { const draft = draftPlace(context); return { ...await context.guests.newCode(input.guest), draft } },
+  }),
+  remove_guest: operation({
+    onServer: true,
+    onlyOwners: true,
+    title: 'Remove a guest',
+    description: 'Ends a guest’s code. They can’t open another page of the draft website from that moment.',
+    input: { guest },
+    run: async (context, input) => ({ removed: await context.guests.remove(input.guest) }),
+  }),
   new_password_link: operation({
     onlyOwners: true,
     title: 'Make a new password link',
@@ -1646,7 +1686,7 @@ export const operations = {
     title: 'Remove someone',
     description: 'Takes away someone’s account and signs them out everywhere at once. What they wrote and published stays. They need a new invite to come back.',
     input: { person: z.string().describe('The id of the person, from list_people') },
-    run: async (context, input) => { const { name } = await context.people.remove(input.person); context.deploys?.shut(); return { removed: name } },
+    run: async (context, input) => { const { name } = await context.people.remove(input.person); return { removed: name } },
   }),
   set_owner: operation({
     onlyOwners: true,
@@ -1661,7 +1701,7 @@ export const operations = {
     description: 'Shows how the website’s code gets from its git repository to visitors. commits lists the branch’s commits, newest first: inWiblet is the one that the admin and the draft website have, live is the one that visitors have, sameAsLive marks one in Wiblet that makes the same website as the live one, so there’s no code to publish, isNew marks the ones that nobody has brought in yet, and outside marks the ones that only changed files outside the website’s folder, which it may use all the same. A push changes nothing by itself, apart from being listed within about a minute. bring_in_commit brings one in, and then publish_changes puts it live. state is building, failed (log has the end of what it said) or ready. problems lists the pages that the code can’t draw with what’s live. builds lists the builds that are still here. live.faults lists the pages that failed for visitors since the live website started.',
     input: { commits: z.number().int().min(1).max(300).optional().describe('How many commits to list. Left out, it’s 30') },
     reads: true,
-    run: (context, input) => deploysOf(context).state(!!context.owner, input.commits),
+    run: (context, input) => deploysOf(context).state(!!context.owner, input.commits, context.comesAs),
   }),
   get_commit: operation({
     onServer: true,
