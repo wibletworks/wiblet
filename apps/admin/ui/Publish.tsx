@@ -6,6 +6,7 @@ import { call, type Answer, type ApiError } from './api.ts'
 import { Commit, Commits, commitPath, Sha, words } from './Commits.tsx'
 import { editPath, pagePath } from './PagesTable.tsx'
 import { FIELD, pathsOf } from './page-typing.ts'
+import { CODE, pick, pickAll, type Picks } from './picks.ts'
 import { Picture } from './Picture.tsx'
 import { takeIt } from './Fields.tsx'
 import { ready } from './Preview.tsx'
@@ -13,11 +14,10 @@ import { Addresses, ago, Art, byWhom, count, exactly, Fact, Icon, Notice, Opens,
 
 type Waiting = Answer<'waiting_changes'>
 type Site = Answer<'list_pages'> | undefined
-const CODE = 'code'
 /** A draft that someone just put back to what's live, so that they can have it again. */
 interface Tossed { id: string; title: string; revision: number; content: Record<string, unknown> }
-/** What someone ticked or unticked, and what they'd ticked in a list before they came here. It's here so that it's the same after they've been in the editor. */
-let ticks: { chosen: Record<string, boolean>; only: string[] | undefined; tossed: Tossed[] } = { chosen: {}, only: undefined, tossed: [] }
+/** What someone ticked or unticked, and the drafts they put back. It's here so that it's the same after they've been in the editor. */
+let ticks: { picks: Picks; tossed: Tossed[] } = { picks: { chosen: {} }, tossed: [] }
 /** Moves the keyboard to something that takes the place of what was pressed. */
 const grab = (one: HTMLElement | null) => one?.focus()
 const list = (all: string[]) => (all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`)
@@ -65,12 +65,11 @@ function WaitingChanges({ deploys, onServer, seeing, go, site }: { deploys: Depl
   const [held, hold] = useState<Waiting>()
   /** The publish that someone just did here. */
   const [did, setDid] = useState<string>()
-  const [chosen, choose] = useState(ticks.chosen)
-  /** Without it, everything starts with a tick. */
-  const [only, setOnly] = useState(() => new URLSearchParams(location.search).get('only')?.split(',').map(decodeURIComponent) ?? ticks.only)
+  const [picks, choose] = useState<Picks>(() => { const only = new URLSearchParams(location.search).get('only')?.split(',').map(decodeURIComponent); return only ? { ...ticks.picks, only } : ticks.picks })
   const [tossed, setTossed] = useState(ticks.tossed)
-  ticks = { chosen, only, tossed }
-  const everything = () => { if (location.pathname === '/publish') history.replaceState(null, '', '/publish'); setOnly(undefined); choose({}); setTossed([]) }
+  ticks = { picks, tossed }
+  const plainAddress = () => { if (location.pathname === '/publish') history.replaceState(null, '', '/publish') }
+  const startOver = () => { plainAddress(); choose({ chosen: {} }); setTossed([]) }
   /** Whether the code goes along in what's being published now. */
   const [sending, send] = useState(false)
   const [open, setOpen] = useState<Set<string>>(new Set())
@@ -80,7 +79,7 @@ function WaitingChanges({ deploys, onServer, seeing, go, site }: { deploys: Depl
     for (const { id, revision } of answer.changes) if (!first.current.has(id)) first.current.set(id, revision)
     // A publish that started before someone went to another tab has ended, and what it took is no longer ticked.
     const went = latest?.publishing && !answer.publishing && !busy ? new Set(answer.last?.pages.map(({ id }) => id)) : undefined
-    if (went?.size) { choose((was) => Object.fromEntries(Object.entries(was).filter(([id]) => !went.has(id)))); setOnly((was) => { const rest = was?.filter((id) => !went.has(id)); return rest?.length ? rest : undefined }) }
+    if (went?.size) choose(({ chosen, only, ...was }) => { const rest = only?.filter((id) => !went.has(id)); return { ...was, chosen: Object.fromEntries(Object.entries(chosen).filter(([id]) => !went.has(id))), ...(rest?.length && { only: rest }) } })
     setNow(answer)
   }
   const { off } = useLook(() => call('waiting_changes', {}), take, 3, !!busy && busy !== 'publish')
@@ -89,27 +88,16 @@ function WaitingChanges({ deploys, onServer, seeing, go, site }: { deploys: Depl
 
   const { code, building, changes } = now
   const { publishing, last, since, website } = latest
-  const byId = new Map(changes.map((one) => [one.id, one]))
   const codeStuck = !!code?.problems?.length
-  /** Whoever goes back is in a hurry, and what's being written has nothing to do with it. */
   const goesBack = !!code?.goesBack
-  const wants = (id: string, otherwise: boolean) => chosen[id] ?? (!only ? otherwise : id === CODE ? otherwise && changes.some((one) => only.includes(one.id) && one.needsCode === 'all') : only.includes(id))
-  const takesCode = !!code && wants(CODE, !codeStuck)
-  /** Why it can't go now, if it can't. */
-  const stuck = (one: ChangeWaiting, on: string[] = []): string | undefined => {
-    if (one.problems.length) return 'Fix this first'
-    if (one.needsCode === 'all' && !takesCode) return 'Needs the code'
-    const other = one.needs.find(({ id }) => !on.includes(id) && (!byId.has(id) || !goes(byId.get(id)!, [...on, one.id])))
-    return other && `Shows “${other.title}”, which isn’t going`
-  }
-  const goes = (one: ChangeWaiting, on: string[] = []): boolean => wants(one.id, one.kind !== 'back' && !goesBack) && !stuck(one, on)
-  const going = changes.filter((one) => goes(one))
+  const picked = pick(now, picks)
+  const { takesCode, goes, why: stuck, blocked, going } = picked
   const toFix = changes.filter((one) => one.problems.length)
   const all = going.length + (takesCode ? 1 : 0)
   /** What visitors can open now and couldn't after this. What goes along may have some of the addresses. */
-  const lost = takesCode ? code.takesOff.filter(({ back }) => !going.some(({ id }) => id === back)) : []
-  const keepable = lost.filter(({ back }) => back && byId.has(back))
-  const act = (what: 'publish' | 'undo' | 'toss' | 'choose', work: Promise<Waiting>) => { setBusy(what); setFailure(undefined); work.then((answer) => { if (what === 'publish' || what === 'undo') { first.current.clear(); everything(); ticks = { chosen: {}, only: undefined, tossed: [] }; setDid(what === 'publish' ? (answer.publishing ?? answer.last)?.id : undefined) } take(answer) }, setFailure).finally(() => { setBusy(undefined); setAsking(false); hold(undefined) }) }
+  const lost = code && takesCode ? code.takesOff.filter(({ back }) => !going.some(({ id }) => id === back)) : []
+  const keepable = lost.filter(({ back }) => back && changes.some(({ id }) => id === back))
+  const act = (what: 'publish' | 'undo' | 'toss' | 'choose', work: Promise<Waiting>) => { setBusy(what); setFailure(undefined); work.then((answer) => { if (what === 'publish' || what === 'undo') { first.current.clear(); startOver(); ticks = { picks: { chosen: {} }, tossed: [] }; setDid(what === 'publish' ? (answer.publishing ?? answer.last)?.id : undefined) } take(answer) }, setFailure).finally(() => { setBusy(undefined); setAsking(false); hold(undefined) }) }
   const publish = (withCode = takesCode) => { hold(now); send(withCode); act('publish', call('publish_changes', { ...(withCode && { build: code!.build }), pages: going.map(({ id, revision }) => ({ page: id, revision })), ...(withCode && lost.length > 0 && { takes_off: lost.length }) })) }
   /** Where a row has got to, while it all goes live. The code goes first, because the pages need it. */
   const got = (id: string, on: boolean): ReactNode => {
@@ -130,15 +118,24 @@ function WaitingChanges({ deploys, onServer, seeing, go, site }: { deploys: Depl
   const button = lost.length > 0 && !busy && !publishing && sure === which(lost) ? <div className="sure" role="alertdialog" aria-label={`Take ${count(lost.length, 'page')} off the live website`}><button type="button" className="button stop" autoFocus disabled={cannot} onClick={() => publish()}>Take {lost.length === 1 ? 'it' : `all ${lost.length}`} off and publish</button><button type="button" className="button" onClick={() => setSure(undefined)}>Cancel</button></div>
     : <button type="button" className="button main" disabled={cannot} onClick={() => (lost.length ? setSure(which(lost)) : publish())}>{busy === 'publish' || publishing ? 'Publishing…' : firstTime && takesCode ? 'Put the website live' : all ? `Publish ${count(all, 'change')}` : 'Nothing ticked'}</button>
 
-  const tick = (id: string, on: boolean) => choose({ ...chosen, [id]: on })
+  const tick = (id: string, on: boolean) => choose({ ...picks, chosen: picked.tick(id, on) })
+  const everyOne = (what: 'all' | 'none', onlyPages = false) => { plainAddress(); choose(pickAll(what, onlyPages ? { takesCode } : undefined)) }
+  /** Select all and Deselect all. Each is only there to press while it'd change something. */
+  const both = (onlyPages: boolean) => {
+    const after = (what: 'all' | 'none') => { const next = pick(now, pickAll(what, onlyPages ? { takesCode } : undefined)); return next.going.length !== going.length || next.takesCode !== takesCode }
+    return <div className="pick-all" role="group" aria-label={onlyPages ? 'Every page' : 'Everything'}><button type="button" className="plain" disabled={!!busy || !after('all')} onClick={() => everyOne('all', onlyPages)}>Select all</button><button type="button" className="plain" disabled={!!busy || !after('none')} onClick={() => everyOne('none', onlyPages)}>Deselect all</button></div>
+  }
   const flip = (id: string) => setOpen((was) => { const next = new Set(was); if (!next.delete(id)) next.add(id); return next })
-  const kept = changes.length - going.length - toFix.length
+  const many = changes.length + (code ? 1 : 0)
+  const { needCode } = picked
+  const kept = changes.length - going.length - toFix.length - needCode.length
+  const goesUp = going.filter(({ kind }) => kind === 'back')
 
   if (seeing) {
     const at = changes.findIndex((one) => one.id === seeing)
     const one = changes[at]
     if (!one) return <div className="empty"><strong>That isn’t waiting any more</strong><p>Someone published it or put it back.</p><a className="button main" href="/publish">Back to Publish</a></div>
-    return <Compare one={one} at={at} all={changes} on={goes(one)} why={stuck(one)} busy={!!busy} website={website} tick={(on) => tick(one.id, on)} go={go} many={all} of={changes.length + (code ? 1 : 0)} live={last?.id ?? ''} after={code && !takesCode ? 'With the code in Wiblet, which isn’t ticked' : 'After you publish'} />
+    return <Compare one={one} at={at} all={changes} on={goes(one.id)} why={stuck(one.id)} fixed={blocked(one.id) || !!busy} website={website} tick={(on) => tick(one.id, on)} go={go} many={all} of={many} live={last?.id ?? ''} after={code && !takesCode ? 'With the code in Wiblet, which isn’t ticked' : 'After you publish'} />
   }
 
   const trouble = failure && <Notice tone="stop" title="That didn’t work"><p className="said-by">{failure.message}</p></Notice>
@@ -171,26 +168,27 @@ function WaitingChanges({ deploys, onServer, seeing, go, site }: { deploys: Depl
       {code && <div className="actions">{going.length > 0 && takesCode && going.every((one) => !one.needsCode) && <button type="button" className="button" disabled={!!busy} onClick={() => publish(false)}>Publish the words without the code</button>}<a className="button" href={commitPath(code)}>Open the commit</a></div>}
     </Notice>}
     {!!last?.left.length && !last.undone && busy !== 'publish' && <Notice title={last.left.length === 1 ? 'One stayed as it was' : `${last.left.length} stayed as they were`}>{last.left.map(({ id, title, message }) => <p key={id}><strong>{title}:</strong> {message}</p>)}</Notice>}
-    {only && <p className="note">Only what you ticked in the list is ticked here{takesCode && chosen[CODE] === undefined && ', and the code that it needs'}. <button type="button" className="plain" onClick={everything}>Tick everything</button></p>}
+    {picks.only && !picks.pages && <p className="note">Only what you ticked in the list is ticked here{takesCode && picks.chosen[CODE] === undefined && ', and the code that it needs'}.</p>}
     {tossed.map((one) => <p key={one.id} className="note" role="status">“{one.title}” says what visitors see again. <button type="button" className="plain" autoFocus onClick={() => { if (!busy) untoss(one) }}>Undo</button></p>)}
     {justDid ? <>
-      {liveNow('It’s live', <p role="status">{last.by} published {goneLive(last)}. {nothing ? 'Nothing else is waiting.' : `${count(changes.length + (code ? 1 : 0), 'change')} ${changes.length + (code ? 1 : 0) === 1 ? 'stays' : 'stay'} here, waiting.`}</p>, 'runner', <><a className="button main" href={website.url} target="_blank" rel="noreferrer">Open the website <Icon name="external" /></a>{!nothing && <button type="button" className="button" onClick={() => setDid(undefined)}>See what’s waiting</button>}{undo}</>)}
+      {liveNow('It’s live', <p role="status">{last.by} published {goneLive(last)}. {nothing ? 'Nothing else is waiting.' : `${count(many, 'change')} ${many === 1 ? 'stays' : 'stay'} here, waiting.`}</p>, 'runner', <><a className="button main" href={website.url} target="_blank" rel="noreferrer">Open the website <Icon name="external" /></a>{!nothing && <button type="button" className="button" onClick={() => setDid(undefined)}>See what’s waiting</button>}{undo}</>)}
     </> : nothing ? <>
       {liveNow('Nothing is waiting', <p>{website.notLive ? 'Nothing is live yet, and there’s nothing to publish either.' : 'Visitors see everything that’s in here. When someone edits a page or brings in a commit, it waits here until you publish it.'}</p>, 'pages', website.notLive ? <a className="button main" href="/settings/repository">Connect the repository</a> : <><a className="button" href="/">Edit a page</a>{undo}</>)}
       {asks}
       <InGit deploys={deploys} building={building} />
     </> : <div className="with-sum">
      <div>
+      {many > 1 && <div className="ticked"><span role="status">{all} of {many} ticked</span>{both(false)}</div>}
       {changes.length > 0 && <>
-        <h2 className="first">Words and pictures <small>{count(changes.length, changes.some((one) => one.id.startsWith('_')) ? 'change' : 'page')}</small></h2>
+        <div className="titled first"><h2>Words and pictures <small>{count(changes.length, changes.some((one) => one.id.startsWith('_')) ? 'change' : 'page')}</small></h2>{code && changes.length > 1 && both(true)}</div>
         {goesBack && <p className="help">These aren’t ticked, because the code goes back.</p>}
         <ul className="changes">{changes.map((one) => {
-          const why = stuck(one)
+          const why = stuck(one.id)
           const [problem] = one.problems
           return (
-            <Row key={one.id} id={one.id} on={goes(one)} fixed={!!why || !!busy} tick={(on) => tick(one.id, on)} open={open.has(one.id)} flip={() => flip(one.id)} title={one.title}
-              said={problem ? <span className="trouble">{problem.label}: {problem.message}{one.problems.length > 1 && ` And ${one.problems.length - 1} more.`}</span> : why ? `${why}.` : <>{what(one)}{one.needsCode === 'some' && !takesCode && '. Some of it needs the code, and waits'}</>}
-              who={got(one.id, goes(one)) ?? (one.editedAt && <><span title={exactly(one.editedAt)}>{one.editedBy}, {ago(one.editedAt)}</span>{first.current.get(one.id) !== one.revision && <span>Changed while you were looking</span>}</>)}>
+            <Row key={one.id} id={one.id} on={goes(one.id)} fixed={blocked(one.id) || !!busy} tick={(on) => tick(one.id, on)} open={open.has(one.id)} flip={() => flip(one.id)} title={one.title}
+              said={problem ? <span className="trouble">{problem.label}: {problem.message}{one.problems.length > 1 && ` And ${one.problems.length - 1} more.`}</span> : why ? `${why}.` : <>{what(one)}{one.needsCode === 'some' && !takesCode && '. Some of it needs the code, and stays here'}</>}
+              who={got(one.id, goes(one.id)) ?? (one.editedAt && <><span title={exactly(one.editedAt)}>{one.editedBy}, {ago(one.editedAt)}</span>{first.current.get(one.id) !== one.revision && <span>Changed while you were looking</span>}</>)}>
               {one.fields.length > 0 ? <Fields fields={one.fields} /> : <p>{one.kind === 'back' ? 'Someone took it down before. Publishing it puts it back.' : 'Visitors can’t see this page yet, so all of it is new.'}</p>}
               <div className="actions">
                 <a className="button" href={`/publish/changes/${encodeURIComponent(one.id)}`}>{one.kind === 'changed' ? 'See before and after' : 'See the page'}</a>
@@ -231,6 +229,8 @@ function WaitingChanges({ deploys, onServer, seeing, go, site }: { deploys: Depl
          {code && !codeStuck && <li><Icon name="check" /> Every page draws with this code</li>}
          {codeStuck && <li data-bad><Icon name="warning" /> The code has a page that fails</li>}
          {toFix.length > 0 && <li data-bad><Icon name="warning" /> {toFix.length === 1 ? '1 page needs' : `${toFix.length} pages need`} fixing first</li>}
+         {needCode.length > 0 && <li><Icon name="history" /> {count(needCode.length, 'page')} {needCode.length === 1 ? 'needs the code, and waits' : 'need the code, and wait'} for it</li>}
+         {goesUp.length > 0 && <li><Icon name="history" /> {goesUp.length === 1 ? `“${goesUp[0]!.title}” was taken down, and comes back` : `${goesUp.length} pages were taken down, and come back`}</li>}
          {kept > 0 && <li><Icon name="history" /> {count(kept, 'page')} {kept === 1 ? 'keeps' : 'keep'} waiting</li>}
        </ul>
        {lost.length > 0 && busy !== 'publish' && <div className="takes-off">
@@ -290,7 +290,7 @@ function InGit({ deploys, building }: { deploys: Deploys | undefined; building: 
 }
 
 /** One change by itself: the page that visitors have, beside the one they'd get. */
-function Compare({ one, at, all, on, why, busy, website, tick, go, many, of, live, after }: { one: ChangeWaiting; at: number; all: ChangeWaiting[]; on: boolean; why: string | undefined; busy: boolean; website: Waiting['website']; tick: (on: boolean) => void; go: (path: string) => void; many: number; of: number; /** Which publish visitors have. */ live: string; after: string }) {
+function Compare({ one, at, all, on, why, fixed, website, tick, go, many, of, live, after }: { one: ChangeWaiting; at: number; all: ChangeWaiting[]; on: boolean; why: string | undefined; /** Nobody can tick it now. */ fixed: boolean; website: Waiting['website']; tick: (on: boolean) => void; go: (path: string) => void; many: number; of: number; /** Which publish visitors have. */ live: string; after: string }) {
   const [view, setView] = useState<'both' | 'before' | 'after'>('both')
   const to = (other: ChangeWaiting | undefined) => { if (other) go(`/publish/changes/${encodeURIComponent(other.id)}`) }
   const beside = (other: ChangeWaiting | undefined, name: string, icon: 'up' | 'down') => <button type="button" className="button calm small" aria-label={name} title={name} aria-disabled={!other} onClick={() => to(other)}><Icon name={icon} /></button>
@@ -311,7 +311,7 @@ function Compare({ one, at, all, on, why, busy, website, tick, go, many, of, liv
       {view !== 'before' && <Drawn key={one.id} label={after} id={one.id} stamp={String(one.revision)} fields={fields} website={website} />}
     </div>
     <div className="dock">
-      <label><input type="checkbox" checked={on} disabled={!!why || busy} onChange={({ target }) => tick(target.checked)} /> {why ?? 'Goes live with the rest'}</label>
+      <label><input type="checkbox" checked={on} disabled={fixed} onChange={({ target }) => tick(target.checked)} /> {why ?? 'Goes live with the rest'}</label>
       <span className="help">{many} of {of} ticked</span>
       <a className="button" href={editPath(one.id, problem?.field)}>{problem ? 'Fix it' : 'Edit'}</a>
       {next ? <button type="button" className="button main" onClick={() => to(next)}>Next change</button> : <a className="button main" href="/publish">Back to the list</a>}

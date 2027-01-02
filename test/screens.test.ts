@@ -2019,6 +2019,74 @@ test('someone looks over what’s waiting, leaves one out, publishes the rest an
   await until('the page opens', () => box('Heading'))
 })
 
+test('every page and the code can be ticked and unticked at once, and a page that needs the code waits without it', async (t) => {
+  const it = await install(t)
+  await it.admin.stop()
+  const repo = repository(t)
+  writeFileSync(join(repo.folder, '.gitignore'), 'node_modules\ndist\n')
+  const site = join(repo.folder, 'src/site.tsx')
+  const plain = readFileSync(site, 'utf8')
+  repo.commit('Begin')
+  const key = 'a-key-that-is-long-enough'
+  const live = await startHost({ key, data: join(repo.place, 'live'), port: 0 })
+  t.after(() => live.stop())
+  const [port, testPort] = [await freePort(), await freePort()]
+  it.admin = await it.openAdmin(live.url, undefined, key, undefined, { port, address: `http://localhost:${port}`, deploys: { data: join(repo.place, 'server'), test: { address: `http://localhost:${testPort}`, port: testPort } } })
+  const { cookie } = await it.call('join', { token: it.admin.firstLink!.split('#')[1], name: 'Jo Park', email: 'jo@example.com', password: 'correct horse battery' })
+  const ask = async (name: string, input: object = {}) => { const response = await fetch(`${it.admin.url}/api/${name}`, { method: 'POST', headers: { 'content-type': 'application/json', origin: it.admin.url, cookie }, body: JSON.stringify(input) }); const body = await response.json() as any; assert.equal(response.status, 200, body.message); return body }
+  const everything = async () => { const { code, changes } = await ask('waiting_changes'); return { ...(code && { build: code.build }), pages: changes.map(({ id, revision }: any) => ({ page: id, revision })) } }
+  await ask('connect_repository', { address: repo.folder })
+  await it.admin.deploys!.idle()
+  await ask('publish_changes', await everything())
+  // A new page comes with the code, and someone edits one that's there already.
+  writeFileSync(site, `import { definePage, field } from 'wiblet'\nconst team = definePage({ title: 'Team', path: '/team', fields: { names: field.text({ label: 'Names' }) }, start: { names: 'Us' }, component: ({ content }) => <h1>{content.names}</h1> })\n${plain.replace('pages: { home }', 'pages: { home, team }')}`)
+  repo.commit('Add the team page')
+  await ask('build_now')
+  await it.admin.deploys!.idle()
+  await ask('save_draft', { page: 'home', revision: (await ask('get_page', { page: 'home' })).revision, changes: { heading: 'New words' } })
+
+  const { document, press, sees, until } = await openScreens(t, it.admin.url, '/publish', cookie.split('; '))
+  const box = (name: string) => document.querySelector<HTMLInputElement>(`input[aria-label="Publish ${name}"]`)!
+  const ticks = () => ['Home', 'Team', 'Add the team page'].map((name) => (box(name).checked ? 1 : 0) + (box(name).disabled ? ' off' : ''))
+  const shows = (what: unknown[]) => until(`ticks ${what.join()}`, () => box('Home') && ticks().join() === what.join()).catch((error: Error) => { throw new Error(`${ticks().join()} in place of ${error.message}`) })
+  const press1 = (group: string, name: string) => until(`${name} for ${group}`, () => { const one = [...document.querySelectorAll<HTMLButtonElement>(`[aria-label="${group}"] button`)].find((each) => each.textContent === name); return one && !one.disabled && (one.click(), true) })
+  await shows(['1', '1', '1'])
+  await sees('3 of 3 ticked')
+
+  // Without the code, the page that came with it can't go, and says why. It gets its tick back along with the code.
+  box('Add the team page').click()
+  await shows(['1', '0 off', '0'])
+  await sees('It needs the code “Add the team page”, which isn’t ticked.')
+  await sees('1 page needs the code, and waits for it')
+  box('Add the team page').click()
+  await shows(['1', '1', '1'])
+
+  await press1('Everything', 'Deselect all')
+  await shows(['0', '0 off', '0'])
+  await sees('Nothing ticked')
+  assert.equal([...document.querySelectorAll('button')].find((one) => one.textContent === 'Nothing ticked')!.disabled, true)
+  await press1('Every page', 'Select all')
+  await shows(['1', '0 off', '0'])
+  await press1('Everything', 'Select all')
+  await shows(['1', '1', '1'])
+  await press1('Every page', 'Deselect all')
+  await shows(['0', '0', '1'])
+
+  // Only the code goes, and both pages stay drafts. Then only the pages.
+  await press('Publish 1 change')
+  await sees('Jo Park published the code')
+  let now = await ask('waiting_changes')
+  assert.deepEqual([now.code, now.changes.map(({ id, needsCode }: any) => [id, needsCode])], [undefined, [['home', undefined], ['team', undefined]]])
+  assert.doesNotMatch(await (await fetch(live.url)).text(), /New words/)
+  await press('See what’s waiting')
+  await press('Publish 2 changes')
+  await sees('Nothing else is waiting')
+  assert.match(await (await fetch(live.url)).text(), /New words/)
+  assert.match(await (await fetch(`${live.url}/team`)).text(), /Us/)
+  now = await ask('waiting_changes')
+  assert.deepEqual([now.code, now.changes], [undefined, []])
+})
+
 test('a plugin can be set up as soon as its code is in Wiblet, and starts when that’s live', async (t) => {
   const it = await install(t)
   await it.admin.stop()
