@@ -12,8 +12,10 @@ import { isLevel, openAccess, type AgentRow } from './access.ts'
 import { describeApi, offeredTo } from './api.ts'
 import { CODE_FILES, codePicture } from './code-pictures.ts'
 import { openAdminDatabase, type DatabasePlace } from './database.ts'
+import { openGuests } from './guests.ts'
 import { openKeeping } from './keeping.ts'
 import { openSeo } from './seo.ts'
+import { asAgent, openDraftDoor } from './draft-door.ts'
 import { DRAFT_FILES } from './drawing.ts'
 import { openDeploys } from './deploys.ts'
 import { openLive } from './live.ts'
@@ -79,13 +81,15 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
   const changed = () => { live.changed(); local.changed(); deploys?.drafted() }
   const together = openTogether(store, changed, () => local.changed())
   const local = openLocal(website, media, () => openDrafts({ store, website }), together.people)
-  const people = openPeople(ask, (id) => live.left(id))
-  const deploys = address && deploying ? openDeploys({ store, media, website, data: deploying.data, test: deploying.test && { ...deploying.test, host: listenOn }, here: new URL(address).hostname === 'localhost', changed, drafts: () => openDrafted({ store, website }), follow: () => look(as('Wiblet')), goLive: (build, from) => publishByItself(as('Wiblet'), build, from) }) : undefined
+  const people = openPeople(ask, (id) => { draftDoor.forget(); live.left(id) })
+  const access = await openAccess(ask, address ? undefined : keys.agent, !!address)
+  const guests = openGuests(store)
+  const draftDoor = openDraftDoor({ people, access, guests })
+  const deploys = address && deploying ? openDeploys({ store, media, website, data: deploying.data, test: deploying.test && { ...deploying.test, host: listenOn }, door: { address: `${address}/open-draft`, knows: draftDoor.knows }, here: new URL(address).hostname === 'localhost', changed, drafts: () => openDrafted({ store, website }), follow: () => look(as('Wiblet')), goLive: (build, from) => publishByItself(as('Wiblet'), build, from) }) : undefined
   const seo = openSeo({ store, website, siteKey: keys.site, everything: () => everything(as('Wiblet')), changed, indexNow })
-  const context = { deploys, seo, store, people, together, media, startPictures: new Map<string, string | undefined>(), website, guides, changed, onServer: !!address, onlyHere: !address && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(new URL(websiteUrl).hostname) }
+  const context = { deploys, seo, store, people, guests, together, media, startPictures: new Map<string, string | undefined>(), website, guides, changed, onServer: !!address, onlyHere: !address && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(new URL(websiteUrl).hostname) }
   const addressOf = ({ headers: { host } }: IncomingMessage) => address ?? `http://${host}`
   const as = (by: string, at = '', owner = false, self?: string): Context => ({ ...context, by, owner, self, address: at })
-  const access = await openAccess(ask, address ? undefined : keys.agent, !!address)
   /** What an agent's changes are by. */
   const nameOf = ({ name, person }: AgentRow) => (person ? `${name} for ${person.name}` : name)
   const provider = openProvider(async () => (await people.settings()).provider)
@@ -113,6 +117,7 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
   async function enter(request: IncomingMessage, response: ServerResponse, token: string) {
     const before = await who(request)
     await people.leave(session(request))
+    draftDoor.forget()
     remember(response, cookie, token, 30 * 24 * 60 * 60)
     // Every open screen has to show who it is again.
     live.left(before?.id ?? '')
@@ -147,11 +152,18 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
     }
     const given = await readJson(request, 10_000) ?? {}
     const { token, ...details } = words(given, 'token', 'name', 'email', 'password') satisfies Details & { token: string }
+    // A guest gets no session here, only the way into the draft website.
+    if (action === 'guest') {
+      const { code, to } = words(given, 'code', 'to')
+      const url = deploys?.draftLink(guests.enter(code), to || '/')
+      if (!url) throw new Problem('website_off', 'Your code is right, but there’s no draft website to look at yet. Try again later.')
+      return send(response, 200, { url })
+    }
     if (action === 'link') return send(response, 200, await people.link(token))
     if (action === 'elsewhere') {
       const connecting = (given as { connect?: unknown }).connect === true ? (await who(request))?.id : undefined
-      // Someone may be on their way to approve an agent.
-      const to = /^\/approve\/[\w-]+$/.exec(words(given, 'to').to)?.[0]
+      // Someone may be on their way to approve an agent, or to a page of the draft website.
+      const to = /^\/(approve\/[\w-]+|open-draft(\?to=[\w%.~!*'()-]*)?)$/.exec(words(given, 'to').to)?.[0]
       const { id, url } = await provider.leave(`${addressOf(request)}/signed-in`, { invite: token || undefined, me: connecting, to })
       remember(response, trip, id, 10 * 60)
       return send(response, 200, { url })
@@ -171,6 +183,7 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
     if (action === 'sign_out') {
       const before = await who(request)
       await people.leave(session(request))
+      draftDoor.forget()
       if (before) live.left(before.id)
       remember(response, cookie)
       return send(response, 200, {})
@@ -237,7 +250,7 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
     if (request.method === 'POST') {
       const given = await readJson(request, 10_000)
       const { name, level, remove, change } = words(given, 'name', 'level', 'remove', 'change')
-      if (remove) { await access.remove(remove, me); await oauth.forget(remove) }
+      if (remove) { await access.remove(remove, me); draftDoor.forget(); await oauth.forget(remove) }
       else if (!isLevel(level)) throw new Problem('invalid', 'Choose what it can do.')
       else if (change) { const { before, now } = await access.change(change, name, level, me); renamed(store, nameOf(before), nameOf(now)); await store.saved() }
       else token = await access.makeToken(name, level, me)
@@ -282,7 +295,7 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
       if (!agent) return oauth.refuse(request, response)
       await access.used(agent)
       if (picture && request.method === 'GET') return showPicture(request, response, picture)
-      const context = { ...as(nameOf(agent), addressOf(request)), level: agent.level, worksFor: agent.person?.id }
+      const context = { ...as(nameOf(agent), addressOf(request)), level: agent.level, worksFor: agent.person?.id, comesAs: asAgent(agent.id) }
       if (path === '/api' && request.method === 'GET') return send(response, 200, await describeApi(context, agent.level))
       if (request.method !== 'POST' || path === '/api') return void response.writeHead(405, { allow: path === '/api' ? 'GET' : 'POST', 'content-type': 'application/json' }).end(JSON.stringify({ message: path === '/api' ? 'GET says what there is to do. Send each one to /api/ and its name.' : 'Send JSON with POST.' }))
       const sent = await readBody(request, LARGEST_REQUEST)
@@ -300,13 +313,13 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
       const json = request.method === 'POST' && request.headers['content-type'] === 'application/json'
       const action = path.slice(5)
       if (action === 'front' && request.method === 'GET') return send(response, 200, await frontPage())
-      if ((action === 'me' && request.method === 'GET') || (json && ['sign_in', 'sign_out', 'start', 'link', 'join', 'elsewhere', 'join_up'].includes(action))) return door(request, response, action)
+      if ((action === 'me' && request.method === 'GET') || (json && ['sign_in', 'sign_out', 'start', 'link', 'join', 'elsewhere', 'join_up', 'guest'].includes(action))) return door(request, response, action)
       const me = await who(request)
       if (!me) throw new Problem('signed_out', 'Sign in to carry on.')
       if (action === 'sign_in_settings' && (json || request.method === 'GET')) return settings(request, response, me)
       if (action === 'agents' && (json || request.method === 'GET')) return agents(request, response, me)
       if (!json) return send(response, 405, { message: 'Send JSON with POST.' })
-      return send(response, 200, await run(as(me.name, addressOf(request), me.owner, me.id), action, await readJson(request, LARGEST_REQUEST)))
+      return send(response, 200, await run({ ...as(me.name, addressOf(request), me.owner, me.id), comesAs: people.mark(session(request)) }, action, await readJson(request, LARGEST_REQUEST)))
     }
 
     // Someone who's signed in can look too. It says what the most trusted token could do.
@@ -317,8 +330,8 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
     }
 
     if (path === '/signed-in' && request.method === 'GET') return back(request, response)
-    // The link that lets a browser into the draft website only works for a few minutes, so it's made when someone presses it.
-    if (path === '/open-draft' && request.method === 'GET') return void response.writeHead(303, { location: await who(request) && deploys?.draftLink() || '/publish', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' }).end()
+    // The draft website sends everyone here that it doesn't know. Whoever is signed in goes straight back, with a link that only works for a few minutes, and the rest get the sign-in page first.
+    if (path === '/open-draft' && request.method === 'GET' && await who(request)) return void response.writeHead(303, { location: deploys?.draftLink(people.mark(session(request)) ?? '', new URL(request.url!, 'http://admin').searchParams.get('to') ?? '/') ?? '/publish', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' }).end()
     if (picture && request.method === 'GET') return await who(request) ? showPicture(request, response, picture) : response.writeHead(401).end()
 
     if (path.startsWith(CODE_FILES) && request.method === 'GET') {
@@ -339,7 +352,7 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
     const asset = join(screens, normalize(path))
     const file = extname(path) && existsSync(asset) ? asset : join(screens, 'index.html')
     if (extname(path) && file !== asset) return response.writeHead(404).end()
-    response.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-cache', 'content-security-policy': "frame-ancestors 'none'", 'x-content-type-options': 'nosniff' })
+    response.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-cache', 'content-security-policy': "frame-ancestors 'none'", 'x-content-type-options': 'nosniff', 'x-robots-tag': 'noindex' })
     response.end(readFileSync(file))
   }
 

@@ -72,7 +72,20 @@ export const list = definePage({ title: 'Notes', path: '/notes', fields: {}, sta
   const tester = browser(it)
   // The menu's own link asks for one when it's pressed, and only lets in someone who's signed in.
   const opened = async (from?: typeof me) => { const response = await (from?.go ?? fetch)(`${it.admin.url}/open-draft`, { redirect: 'manual' }); return [response.status, response.headers.get('location')] }
-  assert.deepEqual([(await opened(me))[0], String((await opened(me))[1]).startsWith((await ask('list_pages')).website.draft), await opened()], [303, true, [303, '/publish']])
+  assert.deepEqual([(await opened(me))[0], String((await opened(me))[1]).startsWith((await ask('list_pages')).website.draft), await opened()], [303, true, [200, null]])
+  // Opening a page there goes by the admin and comes back to it. Whoever isn't signed in stops at the sign-in page.
+  const asPage = { headers: { accept: 'text/html' } }
+  const walk = async (who: typeof me, address: string) => { for (let steps = 0; ; steps++) { assert.ok(steps < 5, address); const response = await who.go(address, asPage); const to = response.headers.get('location'); if (!to) return { at: address, status: response.status, html: await response.text() }; address = new URL(to, address).href } }
+  const onDraft = `http://localhost:${testPort}`
+  const stopped = await walk(browser(it), `${onDraft}/notes?q=1`)
+  assert.deepEqual([stopped.at, stopped.status], [`${it.admin.url}/open-draft?to=%2Fnotes%3Fq%3D1`, 200])
+  const visitor = browser(it)
+  assert.equal((await visitor.post('sign_in', { email: 'jo@example.com', password: 'correct horse battery' })).status, 200)
+  const arrived = await walk(visitor, `${onDraft}/notes?q=1`)
+  assert.deepEqual([arrived.at, arrived.status, /Draft website<style/.test(arrived.html)], [`${onDraft}/notes?q=1`, 200, true])
+  // Signing out ends it there too, at once.
+  assert.equal((await visitor.post('sign_out')).status, 200)
+  assert.match((await walk(visitor, `${onDraft}/notes`)).at, /\/open-draft\?to=%2Fnotes$/)
   await tester.go((await ask('deploys')).test.link)
   const onTest = async (path = '/') => (await tester.go(`http://localhost:${testPort}${path}`)).text()
   assert.match(await onTest(), /id="one"/)
@@ -154,12 +167,20 @@ export const list = definePage({ title: 'Notes', path: '/notes', fields: {}, sta
   assert.ok(Date.now() - began < 20_000)
   await new Promise((done) => setTimeout(done, 4000))
   await until('/', /Unpublished words/)
-  // Whoever is removed can't look any more, and nobody else has to do more than open it again.
+  // Whoever is removed can't look any more, and nobody else notices.
   const { link } = await ask('invite_person', { name: 'Kim' })
-  const kim = (await browser(it).post('join', { token: link.split('#')[1], name: 'Kim', email: 'kim@example.com', password: 'correct horse battery' })).body
+  const kim = browser(it)
+  assert.equal((await kim.post('join', { token: link.split('#')[1], name: 'Kim', email: 'kim@example.com', password: 'correct horse battery' })).status, 200)
+  assert.equal((await walk(kim, onDraft)).at, `${onDraft}/`)
   await ask('remove_person', { person: (await ask('list_people')).people.find(({ name }: any) => name === 'Kim').id })
-  assert.equal((await tester.go(`http://localhost:${testPort}`)).status, 403, kim.message)
-  await tester.go((await ask('deploys')).test.link)
+  assert.match((await walk(kim, onDraft)).at, /\/open-draft/)
+  assert.equal((await tester.go(onDraft)).status, 200)
+  // An agent's link lets a browser in until the agent is removed.
+  const shown = browser(it)
+  await shown.go((await agent('deploys')).body.test.link)
+  assert.equal((await shown.go(onDraft)).status, 200)
+  await me.post('agents', { remove: (await me.post('agents', { name: 'Gone soon', level: 'read' })).body.agents.find(({ name }: any) => name === 'Drafter').id })
+  assert.equal((await shown.go(onDraft)).status, 403)
   // They're still there with the next build and after the admin starts again, and gone once they're thrown away.
   await it.admin.stop()
   it.admin = await start()

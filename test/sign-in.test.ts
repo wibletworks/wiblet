@@ -225,6 +225,8 @@ test('people sign in with an account they have elsewhere, whoever that lets in',
   assert.equal((await kim.elsewhere()).me.id, joined.me.id, 'and from then on as the same person')
   as.now = { sub: 'kim', email: 'new-address@example.com', name: 'Kim Park' }
   assert.equal((await browser(it).elsewhere()).me.id, joined.me.id, 'whatever happens to the address')
+  // They go on to where they were headed, if that's an agent to let in or a page of the draft website.
+  for (const [to, ends] of [['/open-draft?to=%2Fabout%3Fa%3D1', '/open-draft?to=%2Fabout%3Fa%3D1'], ['/approve/abc', '/approve/abc'], ['/open-draft?to=/x&y=//evil.example', '/'], ['//evil.example', '/'], ['https://evil.example', '/']]) assert.equal(await browser(it).sentBack({ to }), ends, to)
   as.now = { sub: 'lou', email: 'lou@example.com', name: 'Agent' }
   assert.equal((await browser(it).elsewhere()).me.name, 'lou', 'nobody can pass for the agent')
   as.now = { sub: 'nobody' }

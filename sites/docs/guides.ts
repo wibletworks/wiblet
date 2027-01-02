@@ -31,7 +31,7 @@ const SECTIONS: { slug: string; title: string; drawing: string; summary: string;
     coolify: 'Run the website and the admin on Coolify, from Wiblet’s repository.',
     'two-servers': 'Keep the live website apart from the admin, so neither can take the other down.',
     'on-a-server': 'Put the admin where people and agents anywhere can use it, with accounts.',
-    'signing-in': 'Passwords, invites, and signing in with accounts that people have already.',
+    'signing-in': 'Passwords, invites, guests, and signing in with accounts that people have already.',
     'sign-in-providers': 'Set up Microsoft Entra, Google Workspace, Okta, Authentik, Keycloak and nine more.',
     backups: 'What’s in a backup, where to keep it, and how to put one back.',
   } },

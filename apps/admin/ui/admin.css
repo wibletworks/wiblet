@@ -261,6 +261,9 @@ p a > .icon, dd a > .icon { width: 14px; height: 14px; vertical-align: -2px; }
 .button.stop { border-color: var(--stop); color: var(--stop); }
 .waiting { height: 64px; margin-bottom: 8px; border-radius: var(--radius-panel); background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .command { display: grid; gap: 12px; justify-items: start; margin-top: 12px; padding: 16px; border-radius: var(--radius-panel); background: var(--desk); }
+/* Someone reads it out, or copies it off a screen by hand. */
+.command .to-type { font-size: 20px; letter-spacing: 0.04em; }
+#guest-code { font-family: var(--mono); text-transform: uppercase; }
 dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 24px; margin: 14px 0; }
 dt { color: var(--soft); }
 .tools { columns: 2; margin-top: 8px; }
@@ -1067,6 +1070,7 @@ ul.facts > li { display: flex; flex-wrap: wrap; align-items: center; justify-con
 .over .in :is(.command, .can) { margin-top: 0; }
 .over .in > .notice { margin: 0; }
 .over .in form { display: block; }
+.over .in form > div:first-child { padding: 0; overflow: visible; }
 .over .in form > .actions { margin-top: 12px; padding: 0; border: 0; }
 .over > section > .actions { flex-wrap: wrap; padding: 12px 20px; border-top: 1px solid var(--line); }
 .over code { white-space: pre-wrap; }
@@ -1237,6 +1241,7 @@ ul.facts > li { display: flex; flex-wrap: wrap; align-items: center; justify-con
   .rows td { height: 58px; padding-block: 10px; white-space: normal; }
   .rows td:has(> .names) { width: auto; min-width: 0; max-width: none; }
   .names { --in: 14px; }
+  .list-screen > header .actions { flex-wrap: wrap; }
   .list-screen > header .actions > .calm:first-child { margin-left: -12px; }
   .names small { display: block; }
   .names > div > :is(a, strong) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
