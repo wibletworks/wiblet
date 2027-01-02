@@ -10,7 +10,8 @@ import { join, say } from './live.ts'
 import { Preview, type OnPage, type Spot } from './Preview.tsx'
 import { ago, exactly, Icon, initials, Notice, State, useRepeating, websiteTrouble } from './parts.tsx'
 import { pagePath } from './PagesTable.tsx'
-import { PluginPart } from './Plugin.tsx'
+import { BesidePage } from './Plugin.tsx'
+import type { Plugin } from './versions.ts'
 import { Search } from './Search.tsx'
 import { SharedDraft, type Other } from './shared-draft.ts'
 
@@ -41,7 +42,7 @@ function useNarrow() {
   return now
 }
 
-export function Editor({ id, field, go, me, find, plugins = [] }: { id: string; /** The one they came to fix. */ field?: string | null; go: (path: string) => void; me: Me; /** Opens the list of other pages. */ find: () => void; /** The ones that have something to say about a page. */ plugins?: string[] }) {
+export function Editor({ id, field, go, me, find, plugins }: { id: string; /** The one they came to fix. */ field?: string | null; go: (path: string) => void; me: Me; /** Opens the list of other pages. */ find: () => void; /** The ones that have something to say about a page. */ plugins: Plugin[] | undefined }) {
   const draft = useDraft(id, me)
   const [panel, setPanel] = useState<Panel>()
   /** On a small screen, the page has a tab of its own. */
@@ -200,7 +201,7 @@ export function Editor({ id, field, go, me, find, plugins = [] }: { id: string; 
           <form ref={form} aria-label={`Content of ${page.title}`} hidden={open === 'history'} onSubmit={(event) => event.preventDefault()} {...inForm}>
             {!page.inCode && !page.part && <div className="in" hidden={open !== 'content'}>
               <Form fields={only(page.fields, 'content')} content={content} editing={editing} />
-              {page.state !== 'not_published' && plugins.map((one) => <PluginPart key={one} plugin={one} place="page" params={{ page: id, path: page.path }} quiet />)}
+              <BesidePage plugins={plugins} page={page} />
             </div>}
             <div className="in" hidden={open !== 'settings'}>
               <Form fields={only(page.fields, 'settings')} content={content} editing={editing} />

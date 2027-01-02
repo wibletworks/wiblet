@@ -1,11 +1,12 @@
 // Draws what a plugin says. The plugin runs with the website, so all that gets here is words and numbers.
 import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import type { Act, Block, Cell, ListCell, Out, Params, ScreenPlace, ShownPage, Target } from 'wiblet'
-import { call, type Answer, type ApiError } from './api.ts'
+import { call, type ApiError } from './api.ts'
 import { ago, Art, Copy, exactly, Icon, Notice, useRepeating } from './parts.tsx'
 import { Picture } from './Picture.tsx'
 import { Table } from './Table.tsx'
 import { editPath } from './PagesTable.tsx'
+import { asOn, DRAFT, versionFor, type On, type Plugin as Described } from './versions.ts'
 
 const isTime = (text: string) => /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(text)
 const said = (text: string, short = false) => (isTime(text) ? <time dateTime={text} title={exactly(text)}>{short ? ago(text) : exactly(text)}</time> : text)
@@ -15,22 +16,41 @@ export const WebsiteAt = createContext<string | undefined>(undefined)
 /** The website's plugins, for one that can't work until another has its key. */
 export const PluginsHere = createContext<Described[]>([])
 
-type Described = Answer<'list_pages'>['plugins'][number]
-
+/** Where the draft website is, for what leads there from a plugin that isn't live yet. */
+export const DraftAt = createContext<string | undefined>(undefined)
 /** Where a page is in the admin. What it's asked to show is in its address, so it can be linked to, and Back works. */
 export interface Place { path: string; search: string; go: (to: string) => void }
 
-/** Its code is in Wiblet, and it works with what visitors do. So there's nothing to show yet, and only its settings to do. */
-export function Waits({ plugin }: { plugin: Described }) {
-  const missing = missingOf(plugin)
-  return <div className="empty"><strong>{plugin.title} starts when its code is live</strong><p>{missing.length ? 'You can set it up now, and then it works from the first minute.' : 'It has all that it needs, and this fills in once you publish that code.'}</p><div className="actions">{missing.length > 0 ? <a className="button main" href={`/settings/plugins/${plugin.name}?set=${missing[0]!.name}`}>Set up {plugin.title}</a> : <a className="button main" href="/publish">Review and publish</a>}{!missing.length && plugin.settings.length > 0 && <a className="button" href={`/settings/plugins/${plugin.name}`}>Its settings</a>}</div></div>
+/** Says that this isn't what visitors have, where what it shows is from, and what's left to do. */
+export function NotLive({ plugin, on, toSetUp = true }: { plugin: Described; on: On; /** False where its keys are, because that's where this leads. */ toSetUp?: boolean }) {
+  const { title, notLive, leaves } = plugin
+  const publish = <a className="button" href="/publish">Review and publish</a>
+  if (leaves) return <Notice title={`${title} goes when you publish`}><p>The code in Wiblet doesn’t have it any more. Visitors keep it until that code is live. What it kept stays in the website’s database, in case it comes back.</p>{publish}</Notice>
+  if (on === 'live') return null
+  const missing = notLive && toSetUp ? missingOf(plugin) : []
+  return <Notice title={notLive ? `${title} isn’t live yet` : `This is ${title} in the code that isn’t live yet`}>
+    <p>What you see and do here is on the draft website, with data of its own. Nothing here changes what’s live, and none of it goes along when you publish.{missing.length > 0 && ` Before ${title} goes live, set it up, and then it works from the first minute.`}</p>
+    <div className="actions">{missing.length > 0 && <a className="button" href={`/settings/plugins/${plugin.name}?set=${missing[0]!.name}`}>Set up {title}</a>}<a className="button" href="/open-draft" target="_blank" rel="noreferrer">Open the draft website <Icon name="external" /></a>{publish}</div>
+  </Notice>
 }
+/** Goes from what visitors have to what's in the code that isn't live yet, and back. */
+export function Versions({ path, on }: { /** Without what makes it the draft's. */ path: string; on: On }) {
+  return <nav className="seg" aria-label="Which website">{([['live', 'Live', path], ['draft', 'Draft', DRAFT + path]] as const).map(([name, label, to]) => <a key={name} href={to} aria-current={name === on ? 'page' : undefined}>{label}</a>)}</nav>
+}
+/** What a plugin leads to is on the website that it runs on. */
+export function OnWebsite({ on, children }: { on: On; children: ReactNode }) {
+  const [live, draft] = [useContext(WebsiteAt), useContext(DraftAt)]
+  return <WebsiteAt.Provider value={on === 'draft' ? draft : live}><IsDraft.Provider value={on === 'draft'}>{children}</IsDraft.Provider></WebsiteAt.Provider>
+}
+const IsDraft = createContext(false)
 
-export function PluginScreen({ plugin, page, at }: { plugin: Described; page: string | undefined; at: Place }) {
-  return plugin.notLive ? <div className="list-screen"><header><h1>{plugin.title}</h1></header><div className="inside-tab plugin"><Waits plugin={plugin} /></div></div> : <Running plugin={plugin} page={page} at={at} />
+export function PluginScreen({ plugin, page, at, asked }: { plugin: Described; page: string | undefined; at: Place; asked: On }) {
+  const { on, both } = versionFor(plugin, 'menu', asked)!
+  // The other version's words never stay on the screen, and a press never goes to another website than the one it was for.
+  return <OnWebsite key={on} on={on}><Running plugin={asOn(plugin, on)} whole={plugin} on={on} both={both} page={page} at={at} /></OnWebsite>
 }
-function Running({ plugin, page, at }: { plugin: Described; page: string | undefined; at: Place }) {
-  const part = usePart({ plugin: plugin.name, place: 'menu', page, at })
+function Running({ plugin, whole, on: website, both, page, at }: { plugin: Described; /** As it is in both. */ whole: Described; on: On; both: boolean; page: string | undefined; at: Place }) {
+  const part = usePart({ plugin: plugin.name, website, place: 'menu', page, at })
   const { blocks, failure, back, lead, use, busy } = part
   // Until the next page is here, what shows is still the last one.
   const on = blocks ? part.page : page
@@ -43,10 +63,11 @@ function Running({ plugin, page, at }: { plugin: Described; page: string | undef
   return (
     <div className="list-screen">
       {head?.back && <p className="crumb"><Leading {...lead(head.back)}>{head.back.label}</Leading> <span aria-hidden="true">/</span> <span>{title}</span></p>}
-      <header><h1>{title}</h1>{head && (head.acts || head.out || head.edit) && <div className="actions">{head.edit && <a className="button" href={editPath(head.edit.page)}>{head.edit.label}</a>}{head.out?.map((one) => <Away key={one.label} out={one} />)}{head.acts?.map((one) => <Doing key={one.label} act={one} use={use} busy={busy} />)}</div>}</header>
+      <header><h1>{title}</h1>{both && <Versions path={`/plugins/${plugin.name}`} on={website} />}{head && (head.acts || head.out || head.edit) && <div className="actions">{head.edit && <a className="button" href={editPath(head.edit.page)}>{head.edit.label}</a>}{head.out?.map((one) => <Away key={one.label} out={one} />)}{head.acts?.map((one) => <Doing key={one.label} act={one} use={use} busy={busy} />)}</div>}</header>
       {head?.tabs && <nav className="views" aria-label={title}>{head.tabs.map((one) => <Leading key={one.label} current={!!one.current} {...lead(one)}>{one.label}{one.note && <span className="many">{one.note}</span>}</Leading>)}</nav>}
       <div className={box < 0 ? 'inside-tab plugin' : 'inside-tab plugin above'}>
-        <Setup plugin={plugin} />
+        <NotLive plugin={whole} on={website} />
+        <Setup plugin={plugin} on={website} />
         {failure && <Notice tone="stop" title={blocks ? 'That didn’t work' : 'This didn’t load'}><p>{failure.message}</p>{back}</Notice>}
         {!blocks && !failure && <div aria-busy="true"><div className="waiting" /><div className="waiting" /></div>}
         <Pieces blocks={box < 0 ? rest : rest.slice(0, box)} part={part} />
@@ -59,17 +80,17 @@ function Running({ plugin, page, at }: { plugin: Described; page: string | undef
 
 /** Says which settings a plugin still needs. */
 const missingOf = ({ settings }: Described) => settings.filter((one) => !one.set && !one.optional)
-export function Setup({ plugin }: { plugin: Described }) {
+export function Setup({ plugin, on = 'live' }: { /** As it is on that website. */ plugin: Described; on?: On }) {
   const { name: whose, title } = plugin
   const missing = missingOf(plugin)
-  return missing.length > 0 && <Notice title={`${title} isn’t set up yet`}><p>It needs {missing.map(({ name, label }, index) => <span key={name}>{index > 0 && ', and '}{label}</span>)}.</p><a className="button" href={`/settings/plugins/${whose}?set=${missing[0]!.name}`}>Set up {title}</a></Notice>
+  return missing.length > 0 && <Notice title={on === 'draft' ? `${title} isn’t set up on the draft website` : `${title} isn’t set up yet`}><p>It needs {missing.map(({ name, label }, index) => <span key={name}>{index > 0 && ', and '}{label}</span>)}.{on === 'draft' && ' Give it one for testing.'}</p><a className="button" href={`${on === 'draft' ? DRAFT : ''}/settings/plugins/${whose}?set=${missing[0]!.name}`}>{on === 'draft' ? 'Set it for draft' : `Set up ${title}`}</a></Notice>
 }
 
 const NONE: Params = {}
-interface Asked { plugin: string; place: ScreenPlace; page?: string | undefined; /** Without it, what's open is only known here. */ at?: Place; /** Goes along each time. */ params?: Params }
+interface Asked { plugin: string; /** The website that it's asked on. */ website?: On | undefined; place: ScreenPlace; page?: string | undefined; /** Without it, what's open is only known here. */ at?: Place; /** Goes along each time. */ params?: Params }
 type Part = ReturnType<typeof usePart>
 /** What a plugin says now, and what someone can do with it. */
-function usePart({ plugin, place, page, at, params: always = NONE }: Asked) {
+function usePart({ plugin, website = 'live', place, page, at, params: always = NONE }: Asked) {
   const [inside, setInside] = useState<Params>(NONE)
   const params = at ? Object.fromEntries(new URLSearchParams(at.search)) : inside
   const key = JSON.stringify([page, params])
@@ -83,7 +104,7 @@ function usePart({ plugin, place, page, at, params: always = NONE }: Asked) {
   const box = shown?.key === key ? shown.blocks.find((one) => one.kind === 'mailbox') : undefined
   // Something new in the list doesn't take the place of what someone is reading.
   const kept = box?.open && !box.open.picked ? { ...box.items.find(({ current }) => current)?.open, kept: 'yes' } : NONE
-  const look = () => { const mine = ++asked.current; return call('plugin_screen', { plugin, place, ...(page && { page }), params: { ...always, ...params, ...kept } }).then((answer) => { if (mine === asked.current) { missed.current = 0; setShown({ blocks: answer.blocks, key, path: at?.path, page }); setFailure(undefined) } }, (error) => { if (mine !== asked.current) return; if (latest.current.key !== latest.current.shown) setShown(undefined); if (++missed.current > 1 || latest.current.key !== latest.current.shown) setFailure(error) }) }
+  const look = () => { const mine = ++asked.current; return call('plugin_screen', { plugin, website, place, ...(page && { page }), params: { ...always, ...params, ...kept } }).then((answer) => { if (mine === asked.current) { missed.current = 0; setShown({ blocks: answer.blocks, key, path: at?.path, page }); setFailure(undefined) } }, (error) => { if (mine !== asked.current) return; if (latest.current.key !== latest.current.shown) setShown(undefined); if (++missed.current > 1 || latest.current.key !== latest.current.shown) setFailure(error) }) }
   // What's open may have changed by the time that something is done.
   const latest = useRef({ look, key, shown: shown?.key })
   latest.current = { look, key, shown: shown?.key }
@@ -92,14 +113,14 @@ function usePart({ plugin, place, page, at, params: always = NONE }: Asked) {
   useEffect(() => { if (opened.current !== key) { opened.current = key; void look() } }, [key])
   const lead: Lead = ({ open = NONE, to }) => {
     const search = new URLSearchParams(open).toString()
-    const path = to === undefined ? shown?.path ?? at?.path : `/plugins/${plugin}${to === 'menu' ? '' : `/${to}`}`
+    const path = to === undefined ? shown?.path ?? at?.path : `${website === 'draft' ? DRAFT : ''}/plugins/${plugin}${to === 'menu' ? '' : `/${to}`}`
     return path ? { href: path + (search && `?${search}`) } : { onClick: () => setInside(open) }
   }
   const use = async (tool: string, input: Record<string, unknown> = {}) => {
     setBusy(true)
     setFailure(undefined)
     try {
-      const answer = await call('use_plugin', { plugin, tool, input }) as { file?: { name: string; text: string } }
+      const answer = await call('use_plugin', { plugin, website, tool, input }) as { file?: { name: string; text: string } }
       if (answer.file) save(answer.file)
       // What it was about may be gone now.
       await latest.current.look()
@@ -109,18 +130,24 @@ function usePart({ plugin, place, page, at, params: always = NONE }: Asked) {
   const back = Object.keys(params).length > 0 && <Leading className="button" {...lead({})}>Go back</Leading>
   return { blocks, page: shown?.page, key: shown?.key, failure, busy, lead, use, back, plugin }
 }
-export function PluginPart({ quiet, ...asked }: Asked & { /** Shows nothing until there's something to show. */ quiet?: boolean }) {
+export function PluginPart({ quiet, above, ...asked }: Asked & { /** Shows nothing until there's something to show. */ quiet?: boolean; /** Shows with it, and not without it. */ above?: ReactNode }) {
   const part = usePart(asked)
   const { blocks, failure, back } = part
   if (quiet && !blocks?.length) return null
   if (!blocks) return failure ? <Notice tone="stop" title="This didn’t load"><p>{failure.message}</p>{back}</Notice> : <div className="waiting" />
   return (
     <div className={asked.place === 'page' ? 'plugin of-page' : 'plugin'}>
+      {above}
       {failure && <Notice tone="stop" title="That didn’t work"><p>{failure.message}</p>{back}</Notice>}
       <Pieces blocks={blocks} part={part} />
     </div>
   )
 }
+/** What plugins have to say about a page. One that isn't live yet says it about the page on the draft website. */
+export const BesidePage = ({ plugins = [], page: { id, path, state } }: { plugins: Described[] | undefined; page: { id: string; path: string; state: string } }) => plugins.map((one) => {
+  const on = versionFor(one, 'page')?.on
+  return on && (on === 'draft' || state !== 'not_published') && <OnWebsite key={`${one.name} ${on}`} on={on}><PluginPart plugin={one.name} website={on} place="page" params={{ page: id, path }} quiet above={on === 'draft' && <p className="help">{one.title} isn’t live yet. This is from the draft website.</p>} /></OnWebsite>
+})
 /** Picking another one keeps the list, and where someone was in it. */
 const listOf = ({ label, list, filters }: Block & { kind: 'mailbox' }) => JSON.stringify([label, list ?? filters?.find((one) => one.current)?.open])
 /** Bars that follow each other sit side by side where there's room. */
@@ -152,10 +179,11 @@ function Away({ out: { label, href }, main }: { out: Out; main?: boolean }) {
 
 /** Leads to the page of whichever plugin waits for a key: this one, or another that it uses. */
 function SetUp({ own }: { own: string | undefined }) {
-  const all = useContext(PluginsHere)
+  const on = useContext(IsDraft) ? 'draft' : 'live'
+  const all = useContext(PluginsHere).map((one) => asOn(one, on))
   const mine = all.find(({ name }) => name === own)
   const to = mine?.settings.some((one) => !one.set) ? mine : all.find((one) => missingOf(one).length > 0)
-  return <a className="button" href={to ? `/settings/plugins/${to.name}?set=${(missingOf(to)[0] ?? to.settings.find((one) => !one.set))?.name ?? ''}` : '/settings/plugins'}>{to ? `Set up ${to.title}` : 'See the plugins'}</a>
+  return <a className="button" href={to ? `${on === 'draft' ? DRAFT : ''}/settings/plugins/${to.name}?set=${(missingOf(to)[0] ?? to.settings.find((one) => !one.set))?.name ?? ''}` : '/settings/plugins'}>{to ? `Set up ${to.title}` : 'See the plugins'}</a>
 }
 
 export interface PieceProps { /** The plugin that says it. */ plugin?: string | undefined; lead: Lead; use: (tool: string, input?: Record<string, unknown>) => Promise<boolean>; busy: boolean }
@@ -201,8 +229,8 @@ const Facts = ({ items }: { items: { label: string; value: string; copy?: true }
 
 /** A page of the website, as visitors have it. */
 function Shown({ page: { page, label, at }, named }: { page: ShownPage; /** Says what it is under it too. */ named?: true }) {
-  const website = useContext(WebsiteAt)
-  return website ? <figure className="shown-page"><Picture above={named && <figcaption className="help">{label}</figcaption>} page={page} live stamp="" url={website} to={`/pages/${encodeURIComponent(page)}`} label={label} tall={300} at={at} /></figure> : null
+  const [website, isDraft] = [useContext(WebsiteAt), useContext(IsDraft)]
+  return website ? <figure className="shown-page"><Picture above={named && <figcaption className="help">{label}</figcaption>} page={page} {...(!isDraft && { live: true })} stamp="" url={website} to={`/pages/${encodeURIComponent(page)}`} label={label} tall={300} at={at} /></figure> : null
 }
 
 /** Nothing here yet, and what to do first. */

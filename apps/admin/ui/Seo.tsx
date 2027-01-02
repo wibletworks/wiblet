@@ -5,7 +5,8 @@ import { call, type Answer, type ApiError } from './api.ts'
 import { ago, Copy, count, Icon, Notice, OutOfDate, Panel, State, useLook, Who } from './parts.tsx'
 import { SITE } from 'wiblet/settings'
 import { editPath, pagePath } from './PagesTable.tsx'
-import { PluginPart, Setup, Waits, type Place } from './Plugin.tsx'
+import { NotLive, OnWebsite, PluginPart, Setup, Versions, type Place } from './Plugin.tsx'
+import { asOn, versionFor, withoutDraft, type On } from './versions.ts'
 import { fineIn, NOTHING, Tasks, tasksIn, ToDo, type Fixes } from './SeoTasks.tsx'
 import { Fill, FITS, Titles, wordsOf, type Typed, type Words, type Writing } from './SeoWords.tsx'
 import { Table, type Column, type View } from './Table.tsx'
@@ -14,7 +15,8 @@ type Addresses = Answer<'list_redirects'>
 type Plugins = Answer<'list_pages'>['plugins']
 const ofPlugin = (name: string) => `/seo/plugins/${name}`
 
-export function Seo({ path, search, go, owner, plugins }: Place & { owner: boolean; /** The ones that add to this. */ plugins: Plugins }) {
+export function Seo({ path: whole, search, go, owner, plugins, asked }: Place & { /** Which version of a plugin someone wants to see here. */ asked: On; owner: boolean; /** The ones that add to this. */ plugins: Plugins }) {
+  const path = withoutDraft(whole)
   const [report, setReport] = useState<SeoReport>()
   const [failure, setFailure] = useState<ApiError>()
   /** What was pressed and isn't done yet. */
@@ -48,6 +50,7 @@ export function Seo({ path, search, go, owner, plugins }: Place & { owner: boole
   }
 
   const plugin = plugins.find((one) => path === ofPlugin(one.name))
+  const version = plugin && versionFor(plugin, 'seo', asked)
   const fixes: Fixes = {
     busy, writing,
     ignore: (key, ignored) => act('other', call('ignore_problem', { key, ignored })),
@@ -72,8 +75,7 @@ export function Seo({ path, search, go, owner, plugins }: Place & { owner: boole
 
   const checking = doing === 'check' || !!report?.checking
   const inside = () => {
-    if (plugin?.notLive) return <div className="inside-tab plugin"><Waits plugin={plugin} /></div>
-    if (plugin) return <div className="inside-tab"><Setup plugin={plugin} /><PluginPart key={plugin.name} plugin={plugin.name} place="seo" at={{ path, search, go }} /></div>
+    if (plugin && version) return <div className="inside-tab">{version.both && <Versions path={path} on={version.on} />}<OnWebsite key={`${plugin.name} ${version.on}`} on={version.on}><NotLive plugin={plugin} on={version.on} /><Setup plugin={asOn(plugin, version.on)} on={version.on} /><PluginPart plugin={plugin.name} website={version.on} place="seo" at={{ path: whole, search, go }} /></OnWebsite></div>
     if (path === '/seo/redirects') return !redirects ? lost ? <Broken failure={lost} /> : <Loading /> : <Redirects now={redirects} went={setRedirects} from={from} write={setFrom} changing={new URLSearchParams(search).get('change') ?? undefined} failed={setFailure} go={go} />
     if (!report) return off ? <Broken failure={off} /> : <Loading />
     if (path === '/seo/titles') return <Titles pages={report.pages} writing={writing} publish={publish} publishing={doing === 'publish'} />

@@ -4,6 +4,7 @@ import { agents, call, type Answer, type Session } from './api.ts'
 import { settingsOf } from './Menu.tsx'
 import { Icon } from './parts.tsx'
 import { pagePath } from './PagesTable.tsx'
+import { asOn, DRAFT, versionFor } from './versions.ts'
 
 type Site = Answer<'list_pages'>
 /** What it's called, what kind of thing it is, and where it leads. */
@@ -20,7 +21,7 @@ function knownIn(site: Site | undefined, session: Session & { me: NonNullable<Se
     ['Publish', 'Go to', '/publish'], ['Went live before', 'Publish', '/publish/before'], ...(session.onServer ? [['Commits', 'Publish', '/publish/commits'] as const] : []),
     ...site?.parts.map((one): Found => [one.title, one.plugin ? 'Words' : 'Settings', pagePath(one.id)]) ?? [],
     ['SEO', 'Go to', '/seo'], ['What to do', 'SEO', '/seo/to-do'], ['Titles and descriptions', 'SEO', '/seo/titles'], ['Redirects', 'SEO', '/seo/redirects'],
-    ...site?.plugins.flatMap((one): Found[] => [...(one.screens.includes('menu') ? [[one.title, 'Go to', `/plugins/${one.name}`] as const] : []), ...one.pages.filter(({ inside }) => !inside && !one.notLive).map(({ name, title }) => [title, one.title, `/plugins/${one.name}/${name}`] as const), [`${one.title} plugin`, 'Plugins', `/settings/plugins/${one.name}`]]) ?? [],
+    ...site?.plugins.flatMap((one): Found[] => { const its = versionFor(one, 'menu'); return [...(its ? [[one.title, its.on === 'draft' ? 'On draft' : 'Go to', `/plugins/${one.name}`] as const, ...asOn(one, its.on).pages.filter(({ inside }) => !inside).map(({ name, title }) => [title, one.title, `${its.on === 'draft' ? DRAFT : ''}/plugins/${one.name}/${name}`] as const)] : []), [`${one.title} plugin`, 'Plugins', `/settings/plugins/${one.name}`]] }) ?? [],
     ['Dashboards', 'Go to', '/dashboards'],
     ...settingsOf(session, site).flatMap(([, places]) => places.map(([name, words]): Found => [words, 'Settings', `/settings/${name}`])),
     ...(session.signIn ? [['Your account', 'Settings', '/settings/account'] as const] : []),

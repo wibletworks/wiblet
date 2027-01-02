@@ -5,7 +5,7 @@ import { History } from './Editor.tsx'
 import { ago, Copy, exactly, Fact, Icon, Notice, OutOfDate, State, useLook, websiteTrouble } from './parts.tsx'
 import { editPath, pagePath } from './PagesTable.tsx'
 import { Picture } from './Picture.tsx'
-import { PluginPart } from './Plugin.tsx'
+import { BesidePage } from './Plugin.tsx'
 import { Fields } from './Publish.tsx'
 
 type Page = Answer<'page_overview'>
@@ -38,7 +38,6 @@ export function Details({ id, search, go, site }: { id: string; /** It can say w
   const waits = page.state !== 'live'
   const live = page.state !== 'not_published'
   const problems = page.search?.problems.filter((one) => !one.ignored) ?? []
-  const plugins = live ? site?.plugins.filter((one) => !one.notLive && one.screens.includes('page')) ?? [] : []
   const tabs: [string, string, number?][] = [['overview', 'Overview'], ...(page.search ? [['search', 'Search', problems.length] as [string, string, number]] : []), ...(page.links ? [['links', 'Links', page.links.from.length + page.links.to.length] as [string, string, number]] : []), ...(page.inCode && !page.publishedAt ? [] : [['history', 'History'] as [string, string]])]
   const shown = tabs.some(([name]) => name === tab) ? tab : 'overview'
   const beside = (to: string | undefined, name: string, icon: 'up' | 'down') => <button type="button" className="button calm small" aria-label={name} title={name} aria-disabled={!to} onClick={() => { if (to) go(pagePath(to)) }}><Icon name={icon} /></button>
@@ -61,7 +60,7 @@ export function Details({ id, search, go, site }: { id: string; /** It can say w
       {tabs.length > 1 && <div className="views" role="group" aria-label="About this page">{tabs.map(([name, label, many]) => <button key={name} type="button" aria-pressed={shown === name} onClick={() => setTab(name)}>{label}{!!many && <span className="many" data-bad={name === 'search' || undefined}>{many}</span>}</button>)}</div>}
       <div className="columns">
         <div>
-          {shown === 'overview' ? <><Overview page={page} live={live} />{plugins.map((one) => <PluginPart key={one.name} plugin={one.name} place="page" params={{ page: page.id, path: page.path }} quiet />)}</> : shown === 'search' ? <Search page={page} problems={problems} /> : shown === 'links' ? <Links page={page} go={go} />
+          {shown === 'overview' ? <><Overview page={page} live={live} /><BesidePage plugins={site?.plugins} page={page} /></> : shown === 'search' ? <Search page={page} problems={problems} /> : shown === 'links' ? <Links page={page} go={go} />
             : <History id={id} stamp={page.publishedAt} restore={bringBack} />}
         </div>
         <div className="about">

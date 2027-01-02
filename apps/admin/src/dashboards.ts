@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { periodOf, type DataDescription, type Gives } from 'wiblet'
 import { slugFrom } from 'wiblet/content'
 import { z } from 'zod'
-import { everything, knownSite, runs, toolInput, type Context } from './operations.ts'
+import { everything, knownSite, inWiblet, runs, runsOn, toolInput, type Context } from './operations.ts'
 import { Problem } from './problem.ts'
 
 const SHOWS = { number: ['number'], days: ['chart'], rows: ['table', 'bars'] } as const
@@ -67,12 +67,12 @@ const OWN: Record<string, DataDescription & { /** It has no numbers to draw. */ 
   not_found: { title: 'Pages that visitors didn’t find', description: 'Addresses that visitors asked for and the website doesn’t have, with how often.', gives: 'rows', run: async (context) => ({ columns: ['Address', 'Times'], rows: (await context.website.addresses()).missing.slice(0, 20).map(({ path, count }) => [path, count]) }) },
 }
 
-export async function listData(context: Context): Promise<DataRow[]> {
+export async function listData(context: Context, on: 'draft' | 'live' = 'live'): Promise<DataRow[]> {
   const { site } = await knownSite(context)
   const row = (data: string, from: string, { title, description, input, gives, goesBack, onlyTable }: DataDescription & { onlyTable?: true }): DataRow => ({ data, from, title, description, gives, show: onlyTable ? ['table'] : SHOWS[gives], ...(input && { input }), ...(goesBack && { goesBack }) })
   return [
     ...Object.entries(OWN).map(([name, one]) => row(`wiblet/${name}`, 'Wiblet', one)),
-    ...runs(site.plugins).flatMap((plugin) => Object.entries(plugin.data ?? {}).map(([name, one]) => row(`${plugin.name}/${name}`, plugin.title, one))),
+    ...(on === 'draft' ? inWiblet(site.plugins) : runs(site.plugins)).flatMap((plugin) => Object.entries(plugin.data ?? {}).map(([name, one]) => row(`${plugin.name}/${name}`, plugin.title, one))),
   ]
 }
 
@@ -84,10 +84,10 @@ function checkData(all: DataRow[], wanted: string | undefined, input: Record<str
   if (!parsed.success) throw new Problem('invalid', `${found.data}: ${parsed.error.issues.map((issue) => `${issue.path.join('.') || 'input'}: ${issue.message}`).join('. ')}`)
   return found
 }
-export async function getData(context: Context, wanted: string, input: Record<string, Value> = {}, all?: DataRow[]): Promise<Gives[keyof Gives]> {
-  const { data } = checkData(all ?? await listData(context), wanted, input)
+export async function getData(context: Context, wanted: string, input: Record<string, Value> = {}, all?: DataRow[], on: 'draft' | 'live' = 'live'): Promise<Gives[keyof Gives]> {
+  const { data } = checkData(all ?? await listData(context, on), wanted, input)
   const [from = '', name = ''] = data.split('/')
-  return from === 'wiblet' ? OWN[name]!.run(context) : context.website.pluginData(from, name, input)
+  return from === 'wiblet' ? OWN[name]!.run(context) : runsOn(context, on).pluginData(from, name, input)
 }
 
 /** Each part with a name to change it by. One that was made without gets the same name each time, until someone saves it. */

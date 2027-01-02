@@ -2164,9 +2164,11 @@ export default defineSite({ name: 'Mine', layout: ({ children }) => <html><body>
 
   const page = await openScreens(t, it.admin.url, '/', [cookie])
   await page.sees('Forms')
-  await page.follow('Forms')
-  await page.sees('Forms starts when its code is live')
-  await page.sees('It has all that it needs')
+  await page.follow('FormsDraft')
+  // It works on the draft website already, and says that it isn't live.
+  await page.sees('Forms isn’t live yet')
+  await page.sees('Nothing here changes what’s live')
+  await page.sees('The form')
   // Its key goes to the live website's own server, which has no code yet, and waits there.
   await page.follow('Settings')
   await page.follow('Plugins')
@@ -2176,14 +2178,14 @@ export default defineSite({ name: 'Mine', layout: ({ children }) => <html><body>
   await page.type('Resend API key', 're_nobody_reads_this_again')
   await page.press('Save')
   await page.sees('Resend API key is saved')
-  await page.sees('Set up, not live')
+  await page.sees('On draft, not live')
   const kept = readFileSync(join(repo.place, 'live/secrets.json'), 'utf8')
   assert.ok(kept.includes('RESEND_API_KEY') && !kept.includes('re_nobody_reads_this_again'))
   assert.deepEqual((await plugins())[1], ['email', true, [['RESEND_API_KEY', true]]])
   assert.ok(!JSON.stringify([(await ask('list_plugin_settings')).body, (await ask('deploys')).body]).includes('re_nobody'))
   // Nothing has changed for visitors, and a tool says what it waits for.
   assert.equal((await globalThis.fetch(live.url)).status, 503)
-  assert.match((await ask('use_plugin', { plugin: 'forms', tool: 'list_forms' })).body.message, /starts working once the code in Wiblet is live/)
+  assert.match((await ask('use_plugin', { plugin: 'forms', tool: 'list_forms' })).body.message, /starts working for visitors once the code in Wiblet is live/)
   assert.ok(!(await ask('list_data')).body.data.some(({ data }: any) => data.startsWith('forms/')))
 
   const { code, changes } = (await ask('waiting_changes')).body
@@ -2200,6 +2202,21 @@ export default defineSite({ name: 'Mine', layout: ({ children }) => <html><body>
   assert.deepEqual((await plugins()).map(([name, notLive]: any) => [name, notLive]), [['forms', undefined], ['email', undefined], ['posthog', true]])
   assert.equal((await ask('change_plugin_setting', { plugin: 'posthog', name: 'POSTHOG_PROJECT_KEY', where: 'live', value: 'phc_mine' })).status, 200)
   assert.equal((await plugins())[2][2][0][1], true)
+  // One that's live in an older commit has both, and each says which it is.
+  await page.follow('Settings')
+  await page.until('Forms in the menu', () => [...page.document.querySelectorAll('aside a')].find((one) => one.textContent === ' Forms'))
+  await page.follow('Forms')
+  await page.until('the live one', () => location.pathname === '/plugins/forms' && page.document.querySelector('.seg [aria-current=page]')?.textContent === 'Live')
+  assert.ok(!page.document.body.textContent!.includes('This is Forms in the code'))
+  await page.follow('Draft')
+  await page.sees('This is Forms in the code that isn’t live yet')
+  assert.equal(location.pathname, '/draft/plugins/forms')
+  await page.until('its pages stay on draft', () => [...page.document.querySelectorAll('aside a.under')].every((one) => one.getAttribute('href')!.startsWith('/draft/plugins/forms/')))
+  // Once that code is live, there's only one again, and whoever had draft open is on it.
+  const next = (await ask('waiting_changes')).body
+  assert.deepEqual(next.code.plugins.adds, [{ name: 'posthog', title: 'Visitors' }])
+  await ask('publish_changes', { build: next.code.build, pages: [] })
+  await page.until('the live one again', () => location.pathname === '/plugins/forms' && !page.document.querySelector('.seg'))
   // Before its database and its folder go.
   await live.stop()
 })

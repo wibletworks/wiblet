@@ -24,11 +24,30 @@ export default defineSite({
 
 Wiblet’s own plugins, [Forms](#forms), [Email](#email), [PostHog](#posthog) and [Google Search Console](#google-search-console), come with it, so there’s nothing else to install. If a plugin has a screen, it’s in the admin’s menu. **Settings**, **Plugins** lists what the website has, whether anything is missing, and the ones of Wiblet’s own that it could have. Its tools are there for [agents](connecting-an-agent.md) and in [the API](using-the-api.md) too, with the plugin’s name in front, such as `forms_list_answers`.
 
-On a server, a plugin is in the admin as soon as Wiblet has brought its code in. You can set its keys and settings then, before that code is live. They go straight to the live website’s own server, encrypted, and wait there. The plugin starts when you publish the code, and its screen says so until then. What it keeps itself, such as the address that emails come from, can be changed from then on too.
+On a server, a plugin works on the draft website and in the admin as soon as Wiblet has brought its code in. [Try it there](#try-a-plugin-before-its-live) before visitors get it.
 
 If a plugin needs another one that isn’t there, the build stops and says what to add.
 
 One that somebody else made comes as a package. [Install it from a file in the website’s folder](writing-a-plugin.md#share-it-as-a-package), or from npm at an exact version, and add it to `plugins` in the same way. Its own guide says which settings it needs.
+
+### Try a plugin before it’s live
+
+Once a commit is in Wiblet, its plugins run on [the draft website](deploying.md), which is a website of its own. So a new plugin, or a newer version of one, can be tried out with nothing at stake.
+
+- **A new one** is in the menu right away, marked **Draft**, and its screens say that it isn’t live yet. They show what the draft website’s has. Send the form there, and the answer is on its screen.
+- **One that’s live in an older version** has **Live** and **Draft** at the top of its screens. Live is what visitors use now. Draft is the version in Wiblet.
+- **One that the new code doesn’t have** is gone from the draft website. It carries on for visitors until you publish that code, and its screen says so. What it kept stays in the database.
+
+What you do on draft stays there:
+
+- **It keeps its own things,** in a database of its own. It starts empty, and nothing in it goes along when you publish. The live plugin starts with what it had, or with nothing if it’s new.
+- **A plugin that changes its tables** changes draft’s first. If its new steps don’t fit what’s in there, draft starts again with empty tables. The live ones are only ever added to, once you publish.
+- **It has keys of its own,** and never gets the live ones. You can give the live website its keys before the code is live. They go straight to its own server, encrypted, and wait there.
+- **Email sends nothing from it.** A plugin that somebody else made, or your own, [has to hold back by itself](writing-a-plugin.md#try-it-on-the-draft-website) when it talks to another service.
+
+Dashboards, and a plugin’s own tools for agents, always have the live website’s. An agent tries one on draft with `try_plugin`.
+
+If new code [goes live by itself](deploying.md#have-new-commits-come-in-by-themselves), there’s only a moment to try it. Turn off **Put its code live too** to get longer.
 
 ### Where they keep things
 
@@ -151,7 +170,7 @@ A page’s editor lists the forms that are on it. Agents get the same with `form
 - **A form that’s taken out of the code** stays in the list while it has answers, so you can still read, download and delete them. Nobody can send it any more. If it comes back under the same name, its answers are in place again.
 - **Deleting old ones:** `forms({ forms, keepDays: 180 })` does that by itself. Without it, they stay until someone deletes them.
 - **They’re personal.** Anyone who can sign in to the admin can read them. An agent that was only let in to look can’t.
-- **On the draft website and on your own computer,** answers stay there, apart from the real ones. The admin shows the ones from the live website.
+- **On the draft website and on your own computer,** answers stay there, apart from the real ones. The admin shows the live website’s. While a newer version of the form’s code waits to go live, it [shows draft’s too](#try-a-plugin-before-its-live).
 
 A form can be on several pages, and **Results** says how many came from each. A page can have several forms. For two forms that ask the same, call `defineForm` twice: one form can’t have two names.
 

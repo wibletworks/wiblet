@@ -216,6 +216,8 @@ function Effect({ about, row }: { about: Answer<'get_commit'> | undefined; row: 
     <ul className="does">
       {!!would?.takesAway.length && line('takes', 'warning', <>{names(would.takesAway)} {would.takesAway.length === 1 ? 'leaves' : 'leave'} the admin until you bring in a commit that has {would.takesAway.length === 1 ? 'it' : 'them'}</>)}
       {would?.hides.map(({ id, title, fields }) => line(`hides ${id}`, 'warning', <>“{title}” won’t show {fields.join(', ')}</>))}
+      {!!would?.plugins.adds.length && line('plugins', 'add', <>Adds the plugin{would.plugins.adds.length > 1 && 's'} {names(would.plugins.adds)}, to try on the draft website and in here</>)}
+      {!!would?.plugins.takesAway.length && line('less', 'warning', <>{names(would.plugins.takesAway)} {would.plugins.takesAway.length === 1 ? 'goes' : 'go'} from the draft website, and from the live one once you publish it</>)}
       {!!would?.adds.length && line('adds', 'add', <>Adds {names(would.adds)}</>)}
       {would?.gains.map(({ id, title, fields }) => line(`gains ${id}`, 'add', <>“{title}” gets {fields.join(', ')}</>))}
       {would?.says.map(({ id, title, fields }) => line(`says ${id}`, 'pages', <>“{title}” has new words from the code: {fields.join(', ')}</>))}

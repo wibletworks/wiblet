@@ -16,13 +16,13 @@ export function usePluginSettings(plugin: string, none: boolean) {
   return { list, setList, off, settings: list?.plugins[0]?.settings }
 }
 
-export function PluginSettings({ plugin, title, known: { list, setList, off, settings }, owner, onServer, first }: { plugin: string; title: string; known: ReturnType<typeof usePluginSettings>; owner: boolean; onServer: boolean; /** The one that someone came here to set. */ first?: string | undefined }) {
+export function PluginSettings({ plugin, title, known: { list, setList, off, settings }, owner, onServer, first, on = 'live' }: { plugin: string; title: string; known: ReturnType<typeof usePluginSettings>; owner: boolean; onServer: boolean; /** The one that someone came here to set. */ first?: string | undefined; /** And for which website. */ on?: 'live' | 'draft' }) {
   const [done, setDone] = useState<{ said: string; problems: { path: string; message: string }[] }>()
   if (!settings) return off ? <Notice tone="stop" title="The website isn’t answering"><p>{off.message} Nothing you set before is lost.</p></Notice> : <div aria-busy="true"><div className="waiting" /></div>
   const cannot = cannotSet(list!, onServer)
   const here = !!list!.folder
   const row = (one: SecretRow, where: Where) => (
-    <Setting key={`${one.name} ${where} ${one.says?.[where] ?? ''} ${one[where]?.at ?? ''}`} plugin={plugin} own={list!.plugins[0]!.title} title={title} one={one} where={where} here={here} focus={first === one.name && where === 'live'}
+    <Setting key={`${one.name} ${where} ${one.says?.[where] ?? ''} ${one[where]?.at ?? ''}`} plugin={plugin} own={list!.plugins[0]!.title} title={title} one={one} where={where} here={here} focus={first === one.name && where === (on === 'draft' && list!.hasTest ? 'test' : 'live')}
       may={(owner || !!one.plain) && one[where]?.from !== 'server' && (where === 'test' || !cannot)} done={(now, said) => { setList(now); setDone({ said, problems: now.problems }) }} />
   )
   return (
