@@ -226,7 +226,7 @@ function WaitingChanges({ deploys, onServer, seeing, go, site }: { deploys: Depl
        <h2>{firstTime && takesCode ? 'All of it goes live at once' : all ? `${count(all, 'change')} ${all === 1 ? 'goes' : 'go'} live${all === 1 ? '' : ' together'}` : 'Pick what goes live'}</h2>
        {firstTime && <p>Your website isn’t live yet. This puts all of it up at once: its code and {count(going.length, 'page')}.</p>}
        <ul>
-         {code && !codeStuck && <li><Icon name="check" /> Every page draws with this code</li>}
+         {takesCode && !codeStuck && <li><Icon name="check" /> Every page draws with this code</li>}
          {codeStuck && <li data-bad><Icon name="warning" /> The code has a page that fails</li>}
          {toFix.length > 0 && <li data-bad><Icon name="warning" /> {toFix.length === 1 ? '1 page needs' : `${toFix.length} pages need`} fixing first</li>}
          {needCode.length > 0 && <li><Icon name="history" /> {count(needCode.length, 'page')} {needCode.length === 1 ? 'needs the code, and waits' : 'need the code, and wait'} for it</li>}
