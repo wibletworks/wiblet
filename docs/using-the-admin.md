@@ -2,7 +2,7 @@
 
 The admin is where you change what the website says. The design and layout stay in the website’s code, so you can’t break them from here.
 
-Its menu has the website’s name at the top, which opens the live website in a new tab. **Open the draft website**, at the bottom, opens the one with everything that’s in the admin, published or not.
+Its menu has the website’s name at the top, which opens the live website in a new tab. **Open the draft website**, at the bottom, opens the one with everything that’s in the admin, published or not. To show that to someone without an account, [add them as a guest](signing-in.md#let-a-guest-see-the-draft-website).
 
 On a server, it has an address of its own. On your own computer, `npm run dev` in the website’s folder starts one at `http://localhost:4700`. That one says **On this computer** under its name, and what you do there stays there.
 
