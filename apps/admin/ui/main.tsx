@@ -18,11 +18,12 @@ import { Pages } from './Pages.tsx'
 import { Seo } from './Seo.tsx'
 import { Find } from './Find.tsx'
 import { HowPeopleSignIn } from './HowPeopleSignIn.tsx'
-import { PluginScreen, PluginsHere, WebsiteAt } from './Plugin.tsx'
+import { DraftAt, PluginScreen, PluginsHere, WebsiteAt } from './Plugin.tsx'
 import { Plugins } from './Plugins.tsx'
 import { People } from './People.tsx'
 import { Secrets } from './Secrets.tsx'
 import { Join, SignIn } from './SignIn.tsx'
+import { asOn, isOnDraft, versionFor, withoutDraft } from './versions.ts'
 
 /** Where screens were before. */
 const NO_PLUGINS: Answer<'list_pages'>['plugins'] = []
@@ -88,10 +89,12 @@ export function App() {
 }
 
 function Admin({ session, changed, signOut }: { session: Session & { me: NonNullable<Session['me']> }; changed: (session: Session) => void; signOut: () => void }) {
-  const { path, search, follow, go } = usePath()
+  const { path: whole, search, follow, go } = usePath()
+  /** What's about a plugin on the draft website has the same address, with /draft in front. */
+  const [path, asked] = [withoutDraft(whole), isOnDraft(whole) ? 'draft' as const : 'live' as const]
   const [site, setSite] = useState<Answer<'list_pages'>>()
   const { off: failure, look } = useLook(() => call('list_pages', {}), setSite, 5)
-  useEffect(() => void look(), [path])
+  useEffect(() => void look(), [whole])
   const [finding, setFinding] = useState(false)
   useEffect(() => {
     const press = (event: KeyboardEvent) => { if (!event.defaultPrevented && !document.querySelector('.door') && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'k') { event.preventDefault(); setFinding((on) => !on) } }
@@ -106,24 +109,29 @@ function Admin({ session, changed, signOut }: { session: Session & { me: NonNull
   const dashboard = /^\/dashboards\/([^/]+)$/.exec(path)?.[1]
   const [, pluginName, pluginPage] = /^\/plugins\/([^/]+)(?:\/([^/]+))?$/.exec(path) ?? []
   const [, wordsIn, words] = /^\/plugins\/([^/]+)\/words\/([^/]+)$/.exec(path) ?? []
-  const plugin = site?.plugins.find((one) => wordsIn ? one.name === wordsIn : one.name === pluginName && one.screens.includes('menu') && (!pluginPage || one.pages.some(({ name }) => name === pluginPage)))
+  const found = site?.plugins.find(({ name }) => name === (wordsIn ?? pluginName))
+  const version = found && versionFor(found, 'menu', asked)
+  const plugin = found && (wordsIn || version && (!pluginPage || asOn(found, version.on).pages.some(({ name }) => name === pluginPage))) ? found : undefined
+  // Once that code is live there's nothing on draft to show apart, so what someone had open is the live one's.
+  const isOver = asked === 'draft' && !!site && !site.plugins.some((one) => one.draft && one.name === /plugins\/([^/]+)/.exec(path)?.[1])
+  useEffect(() => { if (isOver) go(path + search, true) }, [isOver])
   /** Settings opens at its first screen. */
   const [, set, inSet] = /^\/settings\/([\w-]+)(?:\/(.+))?$/.exec(path) ?? []
   const setting = path === '/settings' ? settingsOf(session, site)[0]![1][0]![0] : set
   const inside = inSet && decodeURIComponent(inSet)
-  const editor = (id: string) => <Editor key={id} id={id} field={new URLSearchParams(search).get('field')} find={() => setFinding(true)} go={go} me={session.me} plugins={site?.plugins.filter((one) => !one.notLive && one.screens.includes('page')).map((one) => one.name)} />
+  const editor = (id: string) => <Editor key={id} id={id} field={new URLSearchParams(search).get('field')} find={() => setFinding(true)} go={go} me={session.me} plugins={site?.plugins} />
   return (
-    <WebsiteAt.Provider value={site?.website.notLive ? undefined : site?.website.url}><PluginsHere.Provider value={site?.plugins ?? NO_PLUGINS}><div className="app" onClick={follow}>
-      <Menu site={site} session={session} signOut={signOut} find={() => setFinding(true)} at={{ path: setting ? `/settings/${setting}` : path, collection: collectionId, page: editing, plugin, pluginPage }} />
+    <WebsiteAt.Provider value={site?.website.notLive ? undefined : site?.website.url}><DraftAt.Provider value={site?.website.draft}><PluginsHere.Provider value={site?.plugins ?? NO_PLUGINS}><div className="app" onClick={follow}>
+      <Menu site={site} session={session} signOut={signOut} find={() => setFinding(true)} at={{ path: setting ? `/settings/${setting}` : path, collection: collectionId, page: editing, plugin, on: asked, pluginPage }} />
       <main>
         {/* A page that's open says what it means for the draft. */}
         {failure && !(edits && failure.code === 'database_off') && <Notice tone="stop" title="The admin has a problem"><p>{failure.message}</p></Notice>}
-        {/^\/publish(\/before|\/commits(\/[0-9a-f]+)?|\/changes\/[^/]+)?$/.test(path) ? <Publish path={path} waits={site?.waiting} go={go} onServer={!!session.onServer} site={site} /> : setting === 'repository' && session.onServer ? <Repository owner={session.me.owner} site={site} /> : setting === 'plugins' && site ? <Plugins plugins={site.plugins} one={inside} at={{ path, search, go }} onServer={!!session.onServer} owner={session.me.owner} /> : setting === 'plugins' && !failure ? <div className="list-screen"><header><h1>Plugins</h1></header><div className="inside-tab" aria-busy="true"><div className="waiting" /></div></div> : setting === 'plugins' ? <div className="list-screen"><header><h1>Plugins</h1></header></div> : setting === 'secrets' ? <Secrets owner={session.me.owner} onServer={!!session.onServer} name={inside} go={go} /> : setting === 'agents' ? <Agents onServer={session.onServer} onlyHere={session.onlyHere} one={inside} go={go} /> : setting === 'account' ? <Account session={session} signOut={signOut} /> : setting === 'sign-in' && session.me.owner ? <HowPeopleSignIn session={session} site={site?.website.name} /> : /^\/seo(\/to-do|\/pages|\/titles|\/redirects|\/plugins\/[\w-]+)?$/.test(path) ? <Seo path={path} search={search} go={go} owner={session.me.owner} plugins={site?.plugins.filter((one) => one.screens.includes('seo')) ?? []} /> : plugin && !words ? <PluginScreen key={plugin.name} plugin={plugin} page={pluginPage} at={{ path, search, go }} /> : path === '/dashboards' ? <Dashboards go={go} /> : dashboard ? <DashboardScreen key={dashboard} id={dashboard} go={go} plugins={site?.plugins ?? []} onServer={!!session.onServer} search={search} /> : /^\/media(\/[^/]+)?$/.test(path) ? <MediaScreen file={path === '/media/in-code' ? new URLSearchParams(search).get('file') : null} at={path === '/media' ? undefined : decodeURIComponent(path.slice(7))} go={go} /> : setting === 'people' ? <People session={session} changed={changed} one={inside} go={go} /> : editing ? edits ? editor(editing) : <Details id={editing} search={search} go={go} site={site} /> : words ? editor(wordsId(wordsIn!, words)) : setting === 'website' ? editor(SITE) : listedSettings ? editor(partId(listed!)) : collectionId ? <CollectionScreen key={collectionId} id={collectionId} go={go} adds={search === '?new'} /> : path === '/' ? <Pages site={site} retry={() => void look()} onServer={!!session.onServer} go={go} /> : (
+        {/^\/publish(\/before|\/commits(\/[0-9a-f]+)?|\/changes\/[^/]+)?$/.test(path) ? <Publish path={path} waits={site?.waiting} go={go} onServer={!!session.onServer} site={site} /> : setting === 'repository' && session.onServer ? <Repository owner={session.me.owner} site={site} /> : setting === 'plugins' && site ? <Plugins plugins={site.plugins} one={inside} asked={asked} at={{ path: whole, search, go }} onServer={!!session.onServer} owner={session.me.owner} /> : setting === 'plugins' && !failure ? <div className="list-screen"><header><h1>Plugins</h1></header><div className="inside-tab" aria-busy="true"><div className="waiting" /></div></div> : setting === 'plugins' ? <div className="list-screen"><header><h1>Plugins</h1></header></div> : setting === 'secrets' ? <Secrets owner={session.me.owner} onServer={!!session.onServer} name={inside} go={go} /> : setting === 'agents' ? <Agents onServer={session.onServer} onlyHere={session.onlyHere} one={inside} go={go} /> : setting === 'account' ? <Account session={session} signOut={signOut} /> : setting === 'sign-in' && session.me.owner ? <HowPeopleSignIn session={session} site={site?.website.name} /> : /^\/seo(\/to-do|\/pages|\/titles|\/redirects|\/plugins\/[\w-]+)?$/.test(path) ? <Seo path={whole} asked={asked} search={search} go={go} owner={session.me.owner} plugins={site?.plugins.filter((one) => versionFor(one, 'seo')) ?? []} /> : plugin && !words ? <PluginScreen key={plugin.name} plugin={plugin} asked={asked} page={pluginPage} at={{ path: whole, search, go }} /> : path === '/dashboards' ? <Dashboards go={go} /> : dashboard ? <DashboardScreen key={dashboard} id={dashboard} go={go} plugins={site?.plugins ?? []} onServer={!!session.onServer} search={search} /> : /^\/media(\/[^/]+)?$/.test(path) ? <MediaScreen file={path === '/media/in-code' ? new URLSearchParams(search).get('file') : null} at={path === '/media' ? undefined : decodeURIComponent(path.slice(7))} go={go} /> : setting === 'people' ? <People session={session} changed={changed} one={inside} go={go} /> : editing ? edits ? editor(editing) : <Details id={editing} search={search} go={go} site={site} /> : words ? editor(wordsId(wordsIn!, words)) : setting === 'website' ? editor(SITE) : listedSettings ? editor(partId(listed!)) : collectionId ? <CollectionScreen key={collectionId} id={collectionId} go={go} adds={search === '?new'} /> : path === '/' ? <Pages site={site} retry={() => void look()} onServer={!!session.onServer} go={go} /> : (
           <div className="screen"><h1>There’s nothing at this address</h1><p><a href="/">Go to your pages</a></p></div>
         )}
       </main>
       {finding && <Find site={site} session={session} go={go} shut={() => setFinding(false)} />}
-    </div></PluginsHere.Provider></WebsiteAt.Provider>
+    </div></PluginsHere.Provider></DraftAt.Provider></WebsiteAt.Provider>
   )
 }
 

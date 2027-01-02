@@ -210,12 +210,14 @@ function WaitingChanges({ deploys, onServer, seeing, go, site }: { deploys: Depl
             {code.goesBack && <p className="trouble">This is older than what’s live. Visitors lose {count(code.goesBack.length, 'commit')}: {list(code.goesBack.slice(0, 3).map(({ message }) => `“${message}”`))}{code.goesBack.length > 3 && ' and more'}.</p>}
             {lost.length > 0 && <p className="trouble">It takes {count(lost.length, 'page')} off the live website.</p>}
             {!lost.length && code.takesAway.length > 0 && <p className="trouble">It doesn’t have {list(code.takesAway.map(({ title }) => `“${title}”`))}. Visitors get “not found” there. What {code.takesAway.length === 1 ? 'it says' : 'they say'} is kept, and comes back with the code.</p>}
+            {code.plugins.takesAway.length > 0 && <p className="trouble">It takes out the plugin{code.plugins.takesAway.length > 1 && 's'} {list(code.plugins.takesAway.map(({ title }) => title))}. What {code.plugins.takesAway.length === 1 ? 'it' : 'they'} kept stays in the database.</p>}
             {code.hides.map(({ id, title, fields }) => <p key={id} className="trouble">“{title}” no longer shows {list(fields)}. The words are kept.</p>)}
           </>}>
+          {code.plugins.adds.length > 0 && <p>Adds {code.plugins.adds.length === 1 ? 'the plugin' : 'the plugins'} {code.plugins.adds.map(({ name, title }, index) => <span key={name}>{index > 0 && ', '}<a href={`/settings/plugins/${name}`}>{title}</a></span>)}. You can try {code.plugins.adds.length === 1 ? 'it' : 'them'} here and on the draft website now.</p>}
           {code.adds.length > 0 && <p>Adds {list(code.adds.map(({ title }) => `“${title}”`))}.</p>}
           {code.gains.length > 0 && <p>New fields: {code.gains.map(({ title, fields }) => `${list(fields)} on “${title}”`).join(', ')}.</p>}
           {code.says.length > 0 && <p>New words: {code.says.map(({ title, fields }) => `${list(fields)} on “${title}”`).join(', ')}. Nobody changed them in Wiblet, so they come with the code.</p>}
-          {!code.adds.length && !code.gains.length && !code.says.length && <p>The pages and their fields stay the same. It may still change how they look.</p>}
+          {!code.adds.length && !code.gains.length && !code.says.length && !code.plugins.adds.length && <p>The pages and their fields stay the same. It may still change how they look.</p>}
           {code.commits.length > 0 && <ul className="inside">{code.commits.map((one) => <li key={one.commit}><a href={commitPath(one)}>{one.message}</a> <span className="when">{one.author}, {ago(one.committedAt)}</span></li>)}</ul>}
         </Row>
       </ul> : onServer && website.on && <p className="help">Visitors have the same code as this.</p>}

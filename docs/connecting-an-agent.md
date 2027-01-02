@@ -131,15 +131,16 @@ To put several changes live, or newer code with its pages, use `waiting_changes`
 | `list_source` | Lists the files of the website’s own code, in the commit that the draft website or the live one runs | No |
 | `read_source` | Reads one of them | No |
 | `show_work` | Says which component the agent is working on, in a local preview | No |
+| `try_plugin` | Uses a plugin’s tool on the draft website, to try out code that isn’t live yet. Without `tool`, it lists them | No |
 | `list_plugin_settings` | Lists what each plugin needs set, where to find it and whether it’s set. What isn’t a secret says what it is, and a key never does | No |
 | `change_plugin_setting` | Changes a plugin’s setting that isn’t a secret, for the draft website or the live one | Yes |
 | `list_secrets` | Lists the keys and settings that the website’s own code needs, and whether each is set for the draft website and the live one. Never what a key says | No |
 | `list_changes` | Lists what changed lately, or what one person or agent changed | No |
 | `list_people` | Lists who can sign in, and the invites | No |
 
-The website’s [plugins](plugins.md) add their own, with the plugin’s name in front, such as `forms_list_answers`.
+The website’s [plugins](plugins.md) add their own, with the plugin’s name in front, such as `forms_list_answers`. Those work on the live website. `try_plugin` has the ones of the code in Wiblet, on [the draft website](plugins.md#try-a-plugin-before-its-live).
 
-`deploys`, `get_commit`, `bring_in_commit`, `build_now`, `put_live`, `list_source` and `read_source` are only there on a server. On your own computer, an agent has the website’s folder. Some things stay with an owner, in the admin, so an agent has no tool for them: who can sign in, the website’s repository, whether new commits come in and go live by themselves, and telling search engines about changes. Ask the owner to do it on the **People**, **Deploy** or **SEO** screen.
+`deploys`, `get_commit`, `bring_in_commit`, `build_now`, `put_live`, `list_source`, `read_source` and `try_plugin` are only there on a server. On your own computer, an agent has the website’s folder. Some things stay with an owner, in the admin, so an agent has no tool for them: who can sign in, the website’s repository, whether new commits come in and go live by themselves, and telling search engines about changes. Ask the owner to do it on the **People**, **Deploy** or **SEO** screen.
 
 > **An agent never handles a secret.** If one is missing, ask an owner to set it, on the plugin’s page under **Settings**, **Plugins**, or under **Settings**, **Secrets** for the website’s own code. Don’t ask for the value. Code that needs a new one [lists it in the site’s settings](building-a-website.md#ask-for-a-key-or-a-setting).
 

@@ -3,9 +3,10 @@ import { useEffect, useState } from 'react'
 import { SITE } from 'wiblet/settings'
 import type { Answer, Session } from './api.ts'
 import { Icon, Initials, Lockup } from './parts.tsx'
+import { asOn, DRAFT, versionFor, type On } from './versions.ts'
 
 type Site = Answer<'list_pages'>
-export interface At { path: string; /** The collection that the open screen is about. */ collection?: string | undefined; /** The page that's open. */ page?: string | undefined; plugin?: Site['plugins'][number] | undefined; pluginPage?: string | undefined }
+export interface At { path: string; /** The collection that the open screen is about. */ collection?: string | undefined; /** The page that's open. */ page?: string | undefined; plugin?: Site['plugins'][number] | undefined; /** Which version of it. */ on?: On | undefined; pluginPage?: string | undefined }
 
 /** The screens in Settings, in groups. */
 export function settingsOf(session: Session, site: Site | undefined) {
@@ -18,7 +19,7 @@ export function settingsOf(session: Session, site: Site | undefined) {
 }
 
 export function Menu({ site, session, at, find, signOut }: { site: Site | undefined; session: Session & { me: NonNullable<Session['me']> }; at: At; /** Opens the way to everything by name. */ find: () => void; signOut: () => void }) {
-  const { path, collection, page, plugin, pluginPage } = at
+  const { path, collection, page, plugin, on, pluginPage } = at
   const [shown, show] = useState(false)
   /** Collections stay open or shut the way someone left them. */
   const [open, setOpen] = useState(() => { try { return localStorage.getItem('collections') === 'open' } catch { return false } })
@@ -58,10 +59,14 @@ export function Menu({ site, session, at, find, signOut }: { site: Site | undefi
             <h2>The website</h2>
             <a href="/publish" aria-current={here(/^\/publish(\/|$)/.test(path))}><Icon name="publish" /> Publish{!!site?.waiting && <span className="how-many" aria-label={`${site.waiting} waiting`}>{site.waiting}</span>}</a>
             <a href="/seo" aria-current={here(/^\/seo(\/|$)/.test(path))}><Icon name="search" /> SEO</a>
-            {site?.plugins.filter((one) => one.screens.includes('menu')).map((one) => <div key={one.name}>
-              <a href={`/plugins/${one.name}`} aria-current={here(path === `/plugins/${one.name}` || one === plugin && one.pages.some(({ name, inside }) => inside && name === pluginPage))}><Icon name="plugin" /> {one.title}</a>
-              {one === plugin && !one.notLive && one.pages.filter(({ inside }) => !inside).map(({ name, title }) => <a key={name} className="under" href={`/plugins/${one.name}/${name}`} aria-current={here(pluginPage === name)}>{title}</a>)}
-            </div>)}
+            {site?.plugins.map((one) => {
+              const shows = versionFor(one, 'menu', one === plugin ? on : 'live')
+              const its = shows && asOn(one, shows.on)
+              return its && <div key={one.name}>
+                <a href={`/plugins/${one.name}`} aria-current={here(path === `/plugins/${one.name}` || one === plugin && its.pages.some(({ name, inside }) => inside && name === pluginPage))}><Icon name="plugin" /> {its.title}{shows.on === 'draft' && <span className="many" title="It’s on the draft website, and not live yet">Draft</span>}</a>
+                {one === plugin && its.pages.filter(({ inside }) => !inside).map(({ name, title }) => <a key={name} className="under" href={`${shows.on === 'draft' ? DRAFT : ''}/plugins/${one.name}/${name}`} aria-current={here(pluginPage === name)}>{title}</a>)}
+              </div>
+            })}
             <a href="/dashboards" aria-current={here(/^\/dashboards(\/|$)/.test(path))}><Icon name="dashboard" /> Dashboards</a>
           </div>
         </nav>

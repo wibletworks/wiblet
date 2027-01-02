@@ -6,7 +6,7 @@ import { asSaved, changedIn, isOnlyCode, isPart, isSetting, withWords } from 'wi
 import { richOf, wordsOf } from 'wiblet/rich'
 import { whyNot } from './by-itself.ts'
 import type { CodeWaiting } from './deploys.ts'
-import { asVisitorsHave, backTo, describe, hereIs, holdWords, itemsOf, knownSite, look, openAddresses, partsOf, publish, publishEarly, startMarks, takeDown, toFix, type Context, type Item, type WebsiteStatus } from './operations.ts'
+import { asVisitorsHave, backTo, describe, hereIs, holdWords, itemsOf, knownSite, look, openAddresses, partsOf, publish, publishEarly, startMarks, takeDown, toFix, type Context, type Item, type Plugged, type WebsiteStatus } from './operations.ts'
 import { Problem } from './problem.ts'
 import type { Store } from './store.ts'
 
@@ -42,7 +42,10 @@ export interface CodeChanges {
   gains: (Place & { fields: string[] })[]
   /** Fields that say what the code says, where this code says something else, by page. */
   says: (Place & { fields: string[] })[]
+  /** Plugins that this code has and the other doesn't, and the other way round. What one kept stays in the website's database. */
+  plugins: { adds: PluginNamed[]; takesAway: PluginNamed[] }
 }
+interface PluginNamed { name: string; title: string }
 /** Somewhere that Wiblet keeps someone's own words, while the code has new ones since they wrote them. */
 export interface WordsAsked { id: string; title: string; path: string; revision: number; field: string; label: string; kind: Field['kind']; ours: string; code: string }
 /** One time that someone pressed Publish, or that new code went live by itself. */
@@ -110,7 +113,10 @@ export function compareCode(store: Store, before: SiteDescription | undefined, a
   const now = all(to)
   const named = ({ id, fields }: { id: string; fields: Fields }) => Object.keys(fields).filter((name) => isOwn(name) && !(isPart(id) && name.startsWith('site_')))
   const shared = [...all(from), ...from?.parts ?? []].flatMap((one) => { const next = [...now, ...to.parts ?? []].find(({ id }) => id === one.id); return next && !sameContent(next.fields, one.fields) ? [[one, next] as const] : [] })
+  const pluginsIn = (site: SiteDescription | undefined) => (site?.plugins as Plugged[] | undefined)?.filter(({ leaves }) => !leaves).map(({ name, title }) => ({ name, title })) ?? []
+  const without = (those: PluginNamed[], others: PluginNamed[]) => those.filter(({ name }) => !others.some((one) => one.name === name))
   return {
+    plugins: { adds: before ? without(pluginsIn(after), pluginsIn(before)) : [], takesAway: without(pluginsIn(before), pluginsIn(after)) },
     adds: from ? now.filter((one) => !all(from).some(({ id }) => id === one.id)).map(place) : [],
     // A page that's only code is always there, and the others once they're published.
     takesAway: all(from).filter((one) => !now.some(({ id }) => id === one.id) && (here || seen(one.id).length || 'item' in one === false && isOnlyCode(one.fields))).map(place),
@@ -185,7 +191,7 @@ export const wasTakenDown = (store: Store, id: string) => { const [last] = recor
 /** How much is waiting, for the menu. What someone took down on purpose doesn't count. */
 export const pagesWaiting = (context: Context, site: SiteDescription) => itemsWaiting(context, site).filter(({ summary }) => summary.state === 'changed' || !summary.takenDown).length
 /** How much there is to do on the Publish page: changes that aren't live, and words to choose between. */
-export const countWaiting = async (context: Context, site: SiteDescription) => pagesWaiting(context, site) + [...site.pages, ...partsOf(site)].reduce((sum, one) => sum + describe(context, one).asks.length, 0) + (await context.deploys?.waiting() ? 1 : 0)
+export const countWaiting = (context: Context, site: SiteDescription, /** There's code that isn't live. */ code: boolean) => pagesWaiting(context, site) + [...site.pages, ...partsOf(site)].reduce((sum, one) => sum + describe(context, one).asks.length, 0) + (code ? 1 : 0)
 
 export async function waiting(context: Context): Promise<Waiting> {
   const { store, deploys } = context

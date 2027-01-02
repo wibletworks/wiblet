@@ -183,7 +183,7 @@ Your code gets a `context` each time it runs:
 | `addressOf(route)` | Where visitors open one of the plugin’s routes, for a link or a redirect. [The website may have given it an address](plugins.md#give-a-plugins-page-a-tidy-address) of its own, so ask for it each time. In a component, `useVisit('<name>')` gives the same `addressOf` |
 | `later(work)` | Does something once the visitor has their answer, such as sending an email. If it fails, the website’s log says why |
 | `site` | The website’s `name`, its `address` if someone has set it, and `pages()`, with the `id`, `path` and `title` of the pages that visitors can open and search engines may show. `pages({ hidden: true })` has the ones kept out of search too |
-| `mode` | `live`, `test` on [the draft website](deploying.md), or `local` on someone’s own computer |
+| `mode` | `live`, `test` on [the draft website](#try-it-on-the-draft-website), or `local` on someone’s own computer |
 | `emit(name, detail)` | Tells other plugins that something happened |
 
 ### The database
@@ -568,6 +568,18 @@ Then set `SUBSCRIBERS_TO` to `you@example.com` on the plugin’s page, under **S
 For another service, let your plugin take its address as an option, such as `shop({ api: 'http://localhost:9000' })`, and run a small server there that answers like the real one. Do nothing that others can see when `context.mode` is `test`.
 
 **`npm run check` doesn’t run your code.** Run `npm run build` as well, because that’s what finds a plugin that’s missing something, or two that offer the same thing.
+
+## Try it on the draft website
+
+On a server, the commit in Wiblet runs on the draft website before it’s live, with your plugin in it. Its screens are in the admin too, [marked as draft](plugins.md#try-a-plugin-before-its-live). It has its own database and its own keys there.
+
+**Wiblet can’t stop your code from reaching another service.** If it sends, charges or books something, look at `context.mode` first, because people will try it out there:
+
+```tsx
+if (context.mode === 'test') return 'The draft website doesn’t send anything.'
+```
+
+The draft website’s key for it may be missing, or made up. Say so on your screen, and don’t let the page fail.
 
 ## Share it as a package
 

@@ -114,6 +114,14 @@ curl -X POST http://localhost:4700/api/posthog_page_visits -H "Authorization: Be
 
 The website asks PostHog, and its key never leaves the website’s server. A plugin of your own gets the same: whatever you put in its [tools](writing-a-plugin.md#tools) is in the API at once.
 
+That’s the live website’s. To [try a plugin whose code isn’t live yet](plugins.md#try-a-plugin-before-its-live), send `try_plugin` its name, the tool and what the tool takes, and the draft website answers. Without a `tool`, it lists them:
+
+```ts
+const { answer } = await wiblet('try_plugin', { plugin: 'forms', tool: 'list_answers', input: { form: 'contact' } })
+```
+
+`list_data` and `get_data` take `website: 'draft'` for the numbers and lists that a newer plugin brings.
+
 ## When something goes wrong
 
 The answer isn’t a 200, and has a `message` that says what to do. Most also have a `code`, for your own code to look at, and `problems` when some fields are wrong.
