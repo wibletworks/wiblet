@@ -136,7 +136,7 @@ To put several changes live, or newer code with its pages, use `waiting_changes`
 | `change_plugin_setting` | Changes a plugin’s setting that isn’t a secret, for the draft website or the live one | Yes |
 | `list_secrets` | Lists the keys and settings that the website’s own code needs, and whether each is set for the draft website and the live one. Never what a key says | No |
 | `list_changes` | Lists what changed lately, or what one person or agent changed | No |
-| `list_people` | Lists who can sign in, and the invites | No |
+| `list_people` | Lists who can sign in, the invites and the guests | No |
 
 The website’s [plugins](plugins.md) add their own, with the plugin’s name in front, such as `forms_list_answers`. Those work on the live website. `try_plugin` has the ones of the code in Wiblet, on [the draft website](plugins.md#try-a-plugin-before-its-live).
 

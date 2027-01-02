@@ -19,8 +19,13 @@ export interface HostOptions {
   host?: string | undefined
   /** This is a draft website, opened at this address. Only people the admin sends can see it. */
   test?: string | undefined
-  /** What lets people in there is signed with this. Once it's another one, everybody has to come from the admin again. */
-  passes?: () => string
+  /** Who may see it. Without this, a link from testLink is the only way in. */
+  door?: {
+    /** Where people show who they are. They get there with the page they wanted, as ?to=, and come back with a link from testLink. */
+    address: string
+    /** Whether the one that a link was made for may still come in. It's asked with every request. */
+    knows: (who: string) => boolean | Promise<boolean>
+  } | undefined
   /** What the website's code finds in its environment, if that isn't what this was started with. */
   env?: NodeJS.ProcessEnv
 }
@@ -44,11 +49,18 @@ const isBuild = (id: string) => /^[a-z0-9][a-z0-9-]{0,79}$/.test(id)
 const HOP = new Set(['connection', 'keep-alive', 'proxy-connection', 'te', 'trailer', 'upgrade', 'expect'])
 const wait = (time: number) => new Promise<undefined>((done) => setTimeout(done, time, undefined).unref())
 
-const seal = (key: string, what: string, until: number) => `${until}.${createHmac('sha256', key).update(`${what} ${until}`).digest('base64url')}`
-const opens = (key: string, what: string, given = '') => { const until = Number(given.split('.')[0]); return until > Date.now() && sameKey(`Bearer ${given}`, seal(key, what, until)) }
-/** The address that lets someone into a draft website. It works for five minutes, and then their browser stays let in for a week. */
-export const testLink = (address: string, key: string) => `${address}/_wiblet/open?pass=${seal(key, 'open', Date.now() + 5 * MINUTE)}`
+const seal = (key: string, what: string, who: string, until: number) => `${until}.${createHmac('sha256', key).update(`${what} ${until} ${who}`).digest('base64url')}.${who}`
+/** Who it was made for, if it's one of ours and still works. */
+const opens = (key: string, what: string, given = '') => { const [until, , who = ''] = given.split('.'); return Number(until) > Date.now() && sameKey(`Bearer ${given}`, seal(key, what, who, Number(until))) ? who : undefined }
+/** A page of this website, from whatever an address asks for. It never leads anywhere else. */
+const pageIn = (to: string | null) => { const url = URL.parse(to ?? '/', 'http://website'); return url?.origin === 'http://website' ? (url.pathname + url.search).replace(/^\/+/, '/') : '/' }
+/** The address that lets someone into a draft website, at the page they wanted. It works for five minutes, and then their browser stays let in for as long as the door knows them. who is letters, digits and dashes. */
+export const testLink = (address: string, key: string, who = '', to = '/') => `${address}/_wiblet/open?pass=${seal(key, 'open', who, Date.now() + 5 * MINUTE)}${to === '/' ? '' : `&to=${encodeURIComponent(to)}`}`
 const COOKIE = 'wiblet_test'
+/** In days. */
+const LET_IN = 30
+/** Someone who opens a page, and not a picture in one, a form or a program. */
+const opensPage = ({ method, headers: { accept, 'sec-fetch-dest': into } }: IncomingMessage) => (method === 'GET' || method === 'HEAD') && (into ? into === 'document' : !!accept?.includes('text/html'))
 const STOPPED = 'The website is stopping, so nothing new goes live there.'
 
 export interface Running { port: number; child: ChildProcess; /** What it last said, for when it goes wrong. */ said: () => string; stop: () => Promise<void> }
@@ -98,7 +110,7 @@ export async function startBuild({ folder, data, key, env, secrets = {}, test, d
   return { port, child, said: () => said, stop }
 }
 
-export async function startHost({ key, data: place, port, host, test, passes = () => key, env = process.env }: HostOptions) {
+export async function startHost({ key, data: place, port, host, test, door, env = process.env }: HostOptions) {
   mkdirSync(place, { recursive: true })
   // Node's limits on files go by where a folder really is.
   const data = realpathSync(place)
@@ -264,14 +276,18 @@ export async function startHost({ key, data: place, port, host, test, passes = (
 
   const page = (response: ServerResponse, status: number, title: string, words: string) => { response.writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', ...(status === 503 && { 'retry-after': '5' }) }).end(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title}</title><style>:root{color-scheme:light dark}body{max-width:32em;margin:15vh auto;padding:0 24px;font:16px/1.5 system-ui}</style><h1>${title}</h1><p>${words}</p>`) }
   /** Lets in whoever came from the admin. */
-  function admit(request: IncomingMessage, response: ServerResponse, url: URL) {
-    if (url.pathname === '/_wiblet/open') {
-      if (!opens(passes(), 'open', url.searchParams.get('pass') ?? '')) { page(response, 403, 'This link has run out', 'Open the draft website from Wiblet’s admin again.'); return false }
-      response.writeHead(303, { location: '/', 'cache-control': 'no-store', 'set-cookie': `${COOKIE}=${seal(passes(), 'seen', Date.now() + 7 * 24 * 60 * MINUTE)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${7 * 24 * 60 * 60}${test!.startsWith('https:') ? '; Secure' : ''}` }).end()
-      return false
-    }
-    if (opens(passes(), 'seen', request.headers.cookie?.split('; ').find((one) => one.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1))) return true
-    page(response, 403, 'This is a draft website', 'Open it from Wiblet’s admin, on the Publish screen.')
+  async function admit(request: IncomingMessage, response: ServerResponse, url: URL) {
+    const isLink = url.pathname === '/_wiblet/open'
+    const wanted = isLink ? pageIn(url.searchParams.get('to')) : url.pathname + url.search
+    const who = isLink ? opens(key, 'open', url.searchParams.get('pass') ?? '') : opens(key, 'seen', request.headers.cookie?.split('; ').find((one) => one.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1))
+    let known: boolean
+    try { known = who !== undefined && (!door || await door.knows(who)) } catch { page(response, 503, 'One moment', 'Wiblet can’t look up who you are right now. Try again in a few seconds.'); return false }
+    if (known && !isLink) return true
+    if (known) response.writeHead(303, { location: wanted, 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'set-cookie': `${COOKIE}=${seal(key, 'seen', who!, Date.now() + LET_IN * 24 * 60 * MINUTE)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${LET_IN * 24 * 60 * 60}${test!.startsWith('https:') ? '; Secure' : ''}` }).end()
+    // Whoever is signed in there is back in a moment, and sees none of this.
+    else if (door && opensPage(request)) response.writeHead(303, { location: `${door.address}?to=${encodeURIComponent(wanted)}`, 'cache-control': 'no-store', 'x-robots-tag': 'noindex' }).end()
+    else if (isLink) page(response, 403, 'This link has run out', 'Open the draft website from Wiblet’s admin again.')
+    else page(response, 403, 'This is a draft website', 'Sign in to Wiblet to see it.')
     return false
   }
 
@@ -292,7 +308,7 @@ export async function startHost({ key, data: place, port, host, test, passes = (
     if (secret) return answerSecrets(request, response, url, secret[1])
     const bridge = url.pathname.startsWith('/_wiblet/') && url.pathname !== '/_wiblet/open' && !(test && url.pathname === FRESH)
     // The admin reads the pictures that the code starts with.
-    if (test && !bridge && !(url.pathname !== '/_wiblet/open' && sameKey(request.headers.authorization, key)) && !admit(request, response, url)) return
+    if (test && !bridge && !(url.pathname !== '/_wiblet/open' && sameKey(request.headers.authorization, key)) && !await admit(request, response, url)) return
     if (bridge && !sameKey(request.headers.authorization, key)) return send(response, 401, { message: 'The admin’s key doesn’t match this website’s key.' })
     if (bridge) {
       await changing

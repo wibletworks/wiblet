@@ -12,6 +12,7 @@ import * as Y from 'yjs'
 import { startHost } from 'wiblet/host'
 import { connectWebsite } from '../apps/admin/src/website.ts'
 import { startSite } from '../packages/wiblet/src/site.ts'
+import { openDraftSite } from './draft-site.ts'
 import { guides, addPackages, freePort, install, keys, openDatabaseFor, plainWebsite, startAlone } from './install.ts'
 import { packShop, repository } from './repository.ts'
 import { shop } from './shop.ts'
@@ -1389,6 +1390,50 @@ test('people’s names, email addresses and invites are changed where they are',
   await screen.sees('reyes@example.com')
   assert.equal(screen.document.querySelector('h1')!.textContent, 'Kim R')
   assert.equal(kim.status, 200)
+})
+
+test('an owner gives a guest a code, and then another one', async (t) => {
+  const { it, ask, me, draft } = await openDraftSite(t)
+  const cookies = [...me.cookies()].map(([name, value]) => `${name}=${value}`)
+  const screen = await openScreens(t, it.admin.url, '/settings/people', cookies)
+  await screen.follow('Add a guest')
+  await screen.type('Who is it for?', 'Ana Ruiz')
+  await screen.press('Make a code')
+  await screen.sees('Give Ana Ruiz this code yourself')
+  const code = screen.document.querySelector('.command code')!.textContent!
+  assert.match(code, /^\w{4}-\w{4}-\w{4}$/)
+  assert.ok(screen.document.querySelector('.command')!.textContent!.includes(new URL(draft).host))
+  await screen.press('Done')
+  await screen.sees('Guest, sees the draft website')
+  await screen.sees('Added by Jo')
+  await screen.follow('Ana Ruiz')
+  await screen.type('Name', 'Ana R')
+  await screen.press('Save')
+  await screen.until('the new name', async () => (await ask('list_people')).guests[0].name === 'Ana R')
+  await screen.press('Make a new code')
+  await screen.until('another code', () => { const now = screen.document.querySelector('.command code')?.textContent; return now && now !== code })
+  await screen.press('Remove')
+  await screen.press('Remove Ana R')
+  await screen.until('nobody is a guest', async () => !(await ask('list_people')).guests.length)
+})
+
+test('a guest types their code on the way to the draft website', async (t) => {
+  const { it, ask, draft } = await openDraftSite(t)
+  const { code } = await ask('add_guest', { name: 'Ana Ruiz' })
+  const door = await openScreens(t, it.admin.url, '/open-draft?to=%2Fabout')
+  await door.sees('Sign in to see the draft website')
+  // This browser can't go to another address, so what it was told to open is looked at in place of that.
+  let sent: any
+  const through = globalThis.fetch
+  globalThis.fetch = async (path, options) => { const answer = await through(path, options); if (path === '/api/guest') sent = { status: answer.status, given: JSON.parse(String(options!.body)), said: await answer.clone().json() }; return answer }
+  await door.type('Guest code', 'CCCC-CCCC-CCCC')
+  await door.press('Look as a guest')
+  await door.sees('That code doesn’t work')
+  await door.type('Guest code', code)
+  await door.press('Look as a guest')
+  await door.until('a way in', () => sent?.status === 200)
+  assert.equal(sent.given.to, '/about')
+  assert.ok(sent.said.url.startsWith(`${draft}/_wiblet/open?pass=`) && sent.said.url.endsWith('&to=%2Fabout'))
 })
 
 test('someone who isn’t an owner puts their own name right', async (t) => {

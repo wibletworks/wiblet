@@ -69,6 +69,9 @@ function Website({ front: { url, html } }: { front: Front }) {
   </>
 }
 
+/** The draft website sent them here. Once they're known, the server sends them back to the page that they wanted. */
+export const isToDraft = () => location.pathname === '/open-draft'
+
 /** Goes to the other place to sign in. In another tab, what's open here stays as it is. */
 export function Elsewhere({ name, why = {}, apart = false, children, plain = false }: { name: string; why?: { token?: string; connect?: true }; apart?: boolean; children?: ReactNode; plain?: boolean }) {
   const [failure, setFailure] = useState<ApiError>()
@@ -78,12 +81,27 @@ export function Elsewhere({ name, why = {}, apart = false, children, plain = fal
     const tab = apart ? window.open('about:blank') : null
     setBusy(true)
     setFailure(undefined)
-    door('elsewhere', { ...why, to: location.pathname }).then(({ url }) => { if (tab) { tab.location.href = url; setBusy(false) } else location.assign(url) }, (error) => { tab?.close(); setBusy(false); setFailure(error) })
+    door('elsewhere', { ...why, to: location.pathname + (isToDraft() ? location.search : '') }).then(({ url }) => { if (tab) { tab.location.href = url; setBusy(false) } else location.assign(url) }, (error) => { tab?.close(); setBusy(false); setFailure(error) })
   }
   return <>
     <button type="button" className={plain ? 'button' : 'button main'} disabled={busy} onClick={go}>{children ?? `Continue with ${name}`}</button>
     {failure && <p className="trouble" role="alert">{failure.message}</p>}
   </>
+}
+
+/** For someone who was given a code, and has no account. It only opens the draft website. */
+function GuestCode() {
+  const [code, setCode] = useState('')
+  const [failure, setFailure] = useState<ApiError>()
+  const [busy, setBusy] = useState(false)
+  const enter = (event: FormEvent) => { event.preventDefault(); setBusy(true); setFailure(undefined); door('guest', { code, to: new URLSearchParams(location.search).get('to') ?? '/' }).then(({ url }) => location.assign(url), (error) => { setFailure(error); setBusy(false) }) }
+  return (
+    <form className="account" onSubmit={enter}>
+      <div className="field"><label htmlFor="guest-code">Guest code</label><input id="guest-code" required value={code} autoComplete="off" autoCapitalize="characters" autoCorrect="off" spellCheck={false} onChange={({ target }) => setCode(target.value)} /></div>
+      {failure && <p className="trouble" role="alert">{failure.message}</p>}
+      <div className="actions"><button type="submit" className="button" disabled={busy || !code.trim()}>Look as a guest</button></div>
+    </form>
+  )
 }
 
 const Forgot = ({ onServer, off }: { onServer: true | undefined; /** Nobody signs in with a password here now. */ off: boolean }) => <p role="status">Ask an owner. They can {off && 'turn passwords on and '}make you a link, on your page under <strong>Settings</strong>, <strong>People</strong>. If there’s nobody to ask, run <code>{onServer ? 'node apps/admin/src/main.ts password' : 'npx wiblet password'}</code> in {onServer ? 'Wiblet’s folder on the server' : 'the website’s folder'}.</p>
@@ -103,7 +121,7 @@ export function SignIn({ session: { passwords, provider, problem, onServer, nobo
     </Door>
   )
   return (
-    <Door title={over ? 'Sign in again' : `Sign in${front.name ? ` to ${front.name}` : ''}`} beside={!over && front.html && <Website front={front} />}>
+    <Door title={over ? 'Sign in again' : isToDraft() ? 'Sign in to see the draft website' : `Sign in${front.name ? ` to ${front.name}` : ''}`} beside={!over && front.html && <Website front={front} />}>
       {over && <p>You were signed out. What you were doing is still here.</p>}
       {problem && <Notice tone="stop" title="You’re not signed in"><p>{problem}</p></Notice>}
       {provider && <Elsewhere name={provider} apart={over} />}
@@ -115,6 +133,7 @@ export function SignIn({ session: { passwords, provider, problem, onServer, nobo
         </AccountForm>
       )}
       {forgot && <Forgot onServer={onServer} off={!passwords} />}
+      {isToDraft() && <><p className="or">or with a code that someone gave you</p><GuestCode /></>}
     </Door>
   )
 }

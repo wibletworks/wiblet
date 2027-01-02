@@ -141,7 +141,7 @@ test('a draft website is only for people the admin sends, and shows what isn’t
   t.after(() => host.stop())
   assert.equal((await put(host.url, await site.pack())).status, 200)
   const closed = await fetch(host.url)
-  assert.deepEqual([closed.status, closed.headers.get('x-robots-tag'), /Open it from Wiblet/.test(await closed.text())], [403, 'noindex', true])
+  assert.deepEqual([closed.status, closed.headers.get('x-robots-tag'), /Sign in to Wiblet/.test(await closed.text())], [403, 'noindex', true])
   assert.equal((await fetch(`${host.url}/_wiblet/open?pass=9999999999999.nonsense`)).status, 403)
   const entered = await fetch(testLink(host.url, key), { redirect: 'manual' })
   assert.equal(entered.status, 303)
@@ -173,6 +173,41 @@ test('a draft website is only for people the admin sends, and shows what isn’t
   const broken = await put(host.url, await site.pack((code) => code.replace('<h1>{content.heading}', '<h1>{(content.heading as any).nothing.here}')))
   assert.deepEqual([broken.status, broken.body.problems!.map(({ path }) => path)], [200, ['/']])
   assert.notEqual(await hears(), next, 'it hears of new code too')
+})
+
+test('a draft website sends whoever it doesn’t know to sign in, and back to the page they wanted', async (t) => {
+  const site = website(t)
+  const known = new Set(['sam'])
+  let off = false
+  const host = await startHost({ key, data: join(site.place, 'data'), port: 0, test: 'http://localhost', door: { address: 'https://admin.example.com/open-draft', knows: async (who) => { if (off) throw new Error('No database'); return known.has(who) } } })
+  t.after(() => host.stop())
+  assert.equal((await put(host.url, await site.pack())).status, 200)
+  const go = async (path: string, headers: Record<string, string> = {}, method = 'GET') => { const response = await fetch(host.url + path, { redirect: 'manual', method, headers: { accept: 'text/html,*/*', ...headers } }); return { status: response.status, to: response.headers.get('location'), tag: response.headers.get('x-robots-tag'), cookie: response.headers.getSetCookie()[0]?.split(';')[0] } }
+  const door = (path: string) => `https://admin.example.com/open-draft?to=${encodeURIComponent(path)}`
+  assert.deepEqual(await go('/about?a=1&b=2'), { status: 303, to: door('/about?a=1&b=2'), tag: 'noindex', cookie: undefined })
+  assert.equal((await go('/', { 'sec-fetch-dest': 'document' }, 'HEAD')).status, 303)
+  // Only someone who opens a page is sent on. A picture, a form, a program and a frame hear that they can't come in.
+  for (const [headers, method] of [[{ 'sec-fetch-dest': 'image' }, 'GET'], [{ 'sec-fetch-dest': 'iframe' }, 'GET'], [{ accept: '*/*' }, 'GET'], [{ accept: 'application/json' }, 'GET'], [{}, 'POST']] as const) assert.deepEqual([(await go('/', headers, method)).status, method], [403, method], JSON.stringify(headers))
+  // The admin's own way in, for pictures in the code, doesn't change.
+  assert.equal((await go('/', { authorization: `Bearer ${key}` })).status, 200)
+  assert.equal((await go('/_wiblet/site', { authorization: 'Bearer wrong' })).status, 401)
+
+  const linkTo = (who: string, to?: string) => testLink('', key, who, to)
+  const entered = await go(linkTo('sam', '/about?a=1&b=2'))
+  assert.deepEqual([entered.status, entered.to], [303, '/about?a=1&b=2'])
+  const cookie = entered.cookie!
+  assert.equal((await go('/', { cookie })).status, 200)
+  // It only ever leads to a page here.
+  for (const to of ['https://evil.example/x', '//evil.example', '/\\evil.example', '/\t/evil.example', '/.//evil.example', 'javascript:alert(1)']) assert.match((await go(`${linkTo('sam')}&to=${encodeURIComponent(to)}`)).to!, /^\/(?![/\\])/, to)
+  // One that has run out, that was made for someone else or that the door doesn't know goes back to the door, with the page.
+  assert.equal((await go(`${linkTo('kim')}&to=%2Fabout`)).to, door('/about'))
+  assert.equal((await go(linkTo('kim').replace(/kim$/, 'sam'))).to, door('/'))
+  assert.equal((await go('/', { cookie: cookie.replace(/sam$/, 'kim') })).status, 303)
+  known.delete('sam')
+  assert.equal((await go('/about', { cookie })).to, door('/about'))
+  // Nobody is turned away because the admin can't look them up.
+  off = true
+  assert.deepEqual([(await go('/', { cookie })).status, (await go('/')).status], [503, 303])
 })
 
 test('the website goes when its host is killed, and doesn’t carry on unseen', async (t) => {
