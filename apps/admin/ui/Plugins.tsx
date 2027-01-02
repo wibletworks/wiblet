@@ -80,10 +80,10 @@ function PluginPage({ plugin, asked, at, owner, onServer }: { plugin: Plugin; as
       {!!tools?.length && <><h2>Agents can</h2><ul className="can">{tools.map((one) => <li key={one.name}><Icon name="check" /> {one.title}</li>)}</ul></>}
     </>}>
       {settings.length > 0 && <PluginSettings plugin={name} title={title} known={known} owner={owner} onServer={onServer} first={new URLSearchParams(at.search).get('set') ?? undefined} on={asked} />}
-      {(plugin.notLive || plugin.leaves) && <NotLive plugin={plugin} on={plugin.notLive ? 'draft' : 'live'} />}
+      {(plugin.notLive || plugin.leaves) && <NotLive plugin={plugin} on={plugin.notLive ? 'draft' : 'live'} toSetUp={false} />}
       {shown ? <>
         {shown.both && <div className="titled"><h2>On the website</h2><Versions path={`${HOME.path}/${name}`} on={shown.on} /></div>}
-        {shown.on === 'draft' && <p className="help">This is from the draft website. What you change below is only for there, so set it again once {plugin.notLive ? `${title} is` : 'this code is'} live.</p>}
+        {shown.on === 'draft' && <p className="help only-draft">What you change below is only for the draft website. Set it again once {plugin.notLive ? `${title} is` : 'this code is'} live.</p>}
         <OnWebsite key={shown.on} on={shown.on}><PluginPart plugin={name} website={shown.on} place="settings" at={at} /></OnWebsite>
       </> : !settings.length && !plugin.notLive && <p>{title} is working, and there’s nothing to set up here.{opens && ' What it knows is on its own screen.'}</p>}
     </OnePage>

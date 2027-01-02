@@ -135,6 +135,8 @@ a.button { color: inherit; text-decoration: none; }
 .notice > .icon { width: 20px; height: 20px; margin-top: 1px; color: var(--wait); }
 .notice[data-tone=stop] { border-color: color-mix(in srgb, var(--stop) 45%, transparent); background: var(--stop-wash); }
 .notice[data-tone=stop] > .icon { color: var(--stop); }
+.notice > div { min-width: 0; }
+.notice .actions { flex-wrap: wrap; gap: 0; }
 .notice strong { font-weight: 600; }
 .notice p { max-width: 70ch; white-space: pre-line; }
 .notice .button { margin: 10px 8px 0 0; }
@@ -178,6 +180,7 @@ a.button { color: inherit; text-decoration: none; }
 .ticked { padding-bottom: 10px; color: var(--soft); }
 .titled h2:is(h2) { margin: 0; }
 .one-page .titled { margin: 26px 0 10px; }
+.only-draft { margin: 14px 0; }
 .ticked + .titled { padding-top: 12px; border-top: 1px solid var(--line); }
 .pick-all { display: flex; gap: 16px; }
 .pick-all .plain:disabled { color: var(--soft); text-decoration: none; }

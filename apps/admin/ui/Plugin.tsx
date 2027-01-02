@@ -22,12 +22,12 @@ export const DraftAt = createContext<string | undefined>(undefined)
 export interface Place { path: string; search: string; go: (to: string) => void }
 
 /** Says that this isn't what visitors have, where what it shows is from, and what's left to do. */
-export function NotLive({ plugin, on }: { plugin: Described; on: On }) {
+export function NotLive({ plugin, on, toSetUp = true }: { plugin: Described; on: On; /** False where its keys are, because that's where this leads. */ toSetUp?: boolean }) {
   const { title, notLive, leaves } = plugin
   const publish = <a className="button" href="/publish">Review and publish</a>
   if (leaves) return <Notice title={`${title} goes when you publish`}><p>The code in Wiblet doesn’t have it any more. Visitors keep it until that code is live. What it kept stays in the website’s database, in case it comes back.</p>{publish}</Notice>
   if (on === 'live') return null
-  const missing = notLive ? missingOf(plugin) : []
+  const missing = notLive && toSetUp ? missingOf(plugin) : []
   return <Notice title={notLive ? `${title} isn’t live yet` : `This is ${title} in the code that isn’t live yet`}>
     <p>What you see and do here is on the draft website, with data of its own. Nothing here changes what’s live, and none of it goes along when you publish.{missing.length > 0 && ` Before ${title} goes live, set it up, and then it works from the first minute.`}</p>
     <div className="actions">{missing.length > 0 && <a className="button" href={`/settings/plugins/${plugin.name}?set=${missing[0]!.name}`}>Set up {title}</a>}<a className="button" href="/open-draft" target="_blank" rel="noreferrer">Open the draft website <Icon name="external" /></a>{publish}</div>
