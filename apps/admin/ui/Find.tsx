@@ -48,7 +48,7 @@ export function Find({ site, session, go, shut }: { site: Site | undefined; sess
     const quietly = <T,>(work: Promise<T>, then: (answer: T) => Found[]) => void work.then((answer) => add(then(answer)), () => undefined)
     for (const one of site?.collections ?? []) quietly(call('list_entries', { collection: one.id }), ({ entries }) => entries.map(({ id, title }) => [title, one.title, pagePath(id)]))
     quietly(call('list_dashboards', {}), ({ dashboards }) => dashboards.map(({ id, title }) => [title, 'Dashboard', `/dashboards/${id}`]))
-    quietly(call('list_people', {}), ({ signIn, people }) => (signIn ? people.map(({ id, name }) => [name, 'Person', `/settings/people/${id}`]) : []))
+    quietly(call('list_people', {}), ({ signIn, people, guests = [] }) => (signIn ? [...people.map(({ id, name }): Found => [name, 'Person', `/settings/people/${id}`]), ...guests.map(({ id, name }): Found => [name, 'Guest', `/settings/people/guest-${id}`])] : []))
     quietly(agents(), (list) => list.agents.map(({ id, name, person }) => [name, person ? `Agent, for ${person.name}` : 'Agent', `/settings/agents/${id}`]))
     return () => { here = false }
   }, [known])

@@ -696,6 +696,8 @@ export function openDeploys({ store, media, website, data, test, door, here, cha
       return one && JSON.parse(readFileSync(sitePlace(one.id), 'utf8'))
     },
     siteOfBuild(id: string): SiteDescription | undefined { return existsSync(sitePlace(id)) ? JSON.parse(readFileSync(sitePlace(id), 'utf8')) : undefined },
+    /** Where the draft website will be, whether or not there's anything to show. */
+    draftPlace: test?.address,
     /** Where the draft website is, once it has something to show. */
     draftAddress: () => (repository() && test && onDraft() ? test.address : undefined),
     /** The same, at one of its pages, with what lets a browser in as this one. */

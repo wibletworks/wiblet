@@ -89,6 +89,21 @@ export function Elsewhere({ name, why = {}, apart = false, children, plain = fal
   </>
 }
 
+/** For someone who was given a code, and has no account. It only opens the draft website. */
+function GuestCode() {
+  const [code, setCode] = useState('')
+  const [failure, setFailure] = useState<ApiError>()
+  const [busy, setBusy] = useState(false)
+  const enter = (event: FormEvent) => { event.preventDefault(); setBusy(true); setFailure(undefined); door('guest', { code, to: new URLSearchParams(location.search).get('to') ?? '/' }).then(({ url }) => location.assign(url), (error) => { setFailure(error); setBusy(false) }) }
+  return (
+    <form className="account" onSubmit={enter}>
+      <div className="field"><label htmlFor="guest-code">Guest code</label><input id="guest-code" required value={code} autoComplete="off" autoCapitalize="characters" autoCorrect="off" spellCheck={false} onChange={({ target }) => setCode(target.value)} /></div>
+      {failure && <p className="trouble" role="alert">{failure.message}</p>}
+      <div className="actions"><button type="submit" className="button" disabled={busy || !code.trim()}>Look as a guest</button></div>
+    </form>
+  )
+}
+
 const Forgot = ({ onServer, off }: { onServer: true | undefined; /** Nobody signs in with a password here now. */ off: boolean }) => <p role="status">Ask an owner. They can {off && 'turn passwords on and '}make you a link, on your page under <strong>Settings</strong>, <strong>People</strong>. If there’s nobody to ask, run <code>{onServer ? 'node apps/admin/src/main.ts password' : 'npx wiblet password'}</code> in {onServer ? 'Wiblet’s folder on the server' : 'the website’s folder'}.</p>
 
 /** With over, it goes on top of what someone was doing when they were signed out, so nothing they typed is lost. */
@@ -118,6 +133,7 @@ export function SignIn({ session: { passwords, provider, problem, onServer, nobo
         </AccountForm>
       )}
       {forgot && <Forgot onServer={onServer} off={!passwords} />}
+      {isToDraft() && <><p className="or">or with a code that someone gave you</p><GuestCode /></>}
     </Door>
   )
 }

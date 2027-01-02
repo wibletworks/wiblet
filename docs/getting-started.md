@@ -335,7 +335,7 @@ You should see nothing from the first one but npm’s own lines, and `Built dist
 
 Open **Publish**, **Commits** in the admin on the server. Your commit shows up there within a minute or two, by itself, as **New in git**. Press **Bring it in**, or **Bring in all 2** if there are more. If an owner has [new commits come in by themselves](deploying.md#have-new-commits-come-in-by-themselves), it’s in already.
 
-You should see **In Wiblet, not live** once it’s built. Press **Open the draft website** to see all of it, as only people with an account can.
+You should see **In Wiblet, not live** once it’s built. Press **Open the draft website** to see all of it, as only people with an account and [your guests](signing-in.md#let-a-guest-see-the-draft-website) can.
 
 **If the build fails,** the screen has the end of what it said. Everything stays as it was. Fix it, push, and bring that in.
 

@@ -92,7 +92,7 @@ export function Repository({ owner, site }: { owner: boolean; site: Answer<'list
         <h2>Addresses</h2>
         <dl className="facts narrow">
           {live.url && <Fact name="Live"><a className="path" href={live.url} target="_blank" rel="noreferrer">{live.url.replace(/^https?:\/\//, '')}</a><br /><span className="when">Everyone can open it</span></Fact>}
-          {test && <Fact name="Draft"><a className="path" href="/open-draft" target="_blank" rel="noreferrer">{test.url.replace(/^https?:\/\//, '')}</a><br /><span className="when">Only people who are signed in here</span></Fact>}
+          {test && <Fact name="Draft"><a className="path" href="/open-draft" target="_blank" rel="noreferrer">{test.url.replace(/^https?:\/\//, '')}</a><br /><span className="when">Only people who are signed in here, and <a href="/settings/people">guests</a></span></Fact>}
         </dl>
         {owner && <Remove title="Disconnect" about="The draft website goes off, and new commits don’t show up here. The live website carries on as it is." sure="Disconnect it" busy={!!busy} run={disconnect} />}
       </div>

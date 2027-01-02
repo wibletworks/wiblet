@@ -12,6 +12,7 @@ import { isLevel, openAccess, type AgentRow } from './access.ts'
 import { describeApi, offeredTo } from './api.ts'
 import { CODE_FILES, codePicture } from './code-pictures.ts'
 import { openAdminDatabase, type DatabasePlace } from './database.ts'
+import { openGuests } from './guests.ts'
 import { openKeeping } from './keeping.ts'
 import { openSeo } from './seo.ts'
 import { asAgent, openDraftDoor } from './draft-door.ts'
@@ -82,10 +83,11 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
   const local = openLocal(website, media, () => openDrafts({ store, website }), together.people)
   const people = openPeople(ask, (id) => { draftDoor.forget(); live.left(id) })
   const access = await openAccess(ask, address ? undefined : keys.agent, !!address)
-  const draftDoor = openDraftDoor({ people, access })
+  const guests = openGuests(store)
+  const draftDoor = openDraftDoor({ people, access, guests })
   const deploys = address && deploying ? openDeploys({ store, media, website, data: deploying.data, test: deploying.test && { ...deploying.test, host: listenOn }, door: { address: `${address}/open-draft`, knows: draftDoor.knows }, here: new URL(address).hostname === 'localhost', changed, drafts: () => openDrafted({ store, website }), follow: () => look(as('Wiblet')), goLive: (build, from) => publishByItself(as('Wiblet'), build, from) }) : undefined
   const seo = openSeo({ store, website, siteKey: keys.site, everything: () => everything(as('Wiblet')), changed, indexNow })
-  const context = { deploys, seo, store, people, together, media, startPictures: new Map<string, string | undefined>(), website, guides, changed, onServer: !!address, onlyHere: !address && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(new URL(websiteUrl).hostname) }
+  const context = { deploys, seo, store, people, guests, together, media, startPictures: new Map<string, string | undefined>(), website, guides, changed, onServer: !!address, onlyHere: !address && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(new URL(websiteUrl).hostname) }
   const addressOf = ({ headers: { host } }: IncomingMessage) => address ?? `http://${host}`
   const as = (by: string, at = '', owner = false, self?: string): Context => ({ ...context, by, owner, self, address: at })
   /** What an agent's changes are by. */
@@ -150,6 +152,13 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
     }
     const given = await readJson(request, 10_000) ?? {}
     const { token, ...details } = words(given, 'token', 'name', 'email', 'password') satisfies Details & { token: string }
+    // A guest gets no session here, only the way into the draft website.
+    if (action === 'guest') {
+      const { code, to } = words(given, 'code', 'to')
+      const url = deploys?.draftLink(guests.enter(code), to || '/')
+      if (!url) throw new Problem('website_off', 'Your code is right, but there’s no draft website to look at yet. Try again later.')
+      return send(response, 200, { url })
+    }
     if (action === 'link') return send(response, 200, await people.link(token))
     if (action === 'elsewhere') {
       const connecting = (given as { connect?: unknown }).connect === true ? (await who(request))?.id : undefined
@@ -304,7 +313,7 @@ export async function startAdmin({ port, host: listenOn, address, websiteUrl, we
       const json = request.method === 'POST' && request.headers['content-type'] === 'application/json'
       const action = path.slice(5)
       if (action === 'front' && request.method === 'GET') return send(response, 200, await frontPage())
-      if ((action === 'me' && request.method === 'GET') || (json && ['sign_in', 'sign_out', 'start', 'link', 'join', 'elsewhere', 'join_up'].includes(action))) return door(request, response, action)
+      if ((action === 'me' && request.method === 'GET') || (json && ['sign_in', 'sign_out', 'start', 'link', 'join', 'elsewhere', 'join_up', 'guest'].includes(action))) return door(request, response, action)
       const me = await who(request)
       if (!me) throw new Problem('signed_out', 'Sign in to carry on.')
       if (action === 'sign_in_settings' && (json || request.method === 'GET')) return settings(request, response, me)
