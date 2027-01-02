@@ -71,7 +71,7 @@ To change a page, call these in order:
 
 The website’s name, icon, menu, footer and search settings are a page of their own with the id `_site`, and each collection’s are its id with a `_` before it, such as `_posts`. What a form says has the id `_forms.` and the form’s name. `list_pages` has all of them in `parts`. Have it ask you before it turns on `site_hidden`, because that takes the whole website out of search.
 
-To put several changes live, or newer code with its pages, use `waiting_changes` and then `publish_changes`. If the code would take addresses off the live website, it goes live only once the agent says how many with `takes_off`, and `code.takesOff` lists them. Have it ask you first.
+To put several changes live, or newer code with its pages, use `waiting_changes` and then `publish_changes`. A change with `needsCode` as `all` only goes live along with the code’s `build`, and Wiblet says no to it without. If the code would take addresses off the live website, it goes live only once the agent says how many with `takes_off`, and `code.takesOff` lists them. Have it ask you first.
 
 | Tool | What it does | Visitors see it |
 | --- | --- | --- |

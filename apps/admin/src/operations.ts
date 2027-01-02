@@ -368,8 +368,17 @@ function unseen(there: Field, here: Field | undefined, value: unknown) {
   }
   return { whole: whole.sort().join(), inside }
 }
+/** Whether the live website's code would say no to something that the code in Wiblet takes, such as more letters or an empty field. */
+function isRefused(there: Fields, item: Item, name: string, value: unknown, draft: Content) {
+  const wrong = (fields: Fields, says: unknown) => publishProblems({ [name]: fields[name]! }, { [name]: says }, { entry: () => true, media: () => true }).length > 0
+  return wrong(there, value) && !wrong(item.fields, draft[name])
+}
 /** What a field of a draft says to the live website's code, or nothing if that can't show it the way it is, or if it would show something that nobody sees here. */
 function sayToLive(store: Store, item: Item, there: Fields, name: string, draft: Content): { value: unknown } | undefined {
+  const said = asLiveSays(store, item, there, name, draft)
+  return said && !isRefused(there, item, name, said.value, draft) ? said : undefined
+}
+function asLiveSays(store: Store, item: Item, there: Fields, name: string, draft: Content): { value: unknown } | undefined {
   const [field, here] = [there[name], item.fields[name]!]
   if (!field) return
   const only = { [name]: field }
@@ -389,7 +398,9 @@ function waitsForCode(store: Store, item: Item, draft: Content, live: Content | 
   if (there.fields === item.fields || sameContent(there.fields, item.fields)) return
   const changed = Object.keys(item.fields).filter((name) => !live || !sameContent(draft[name], live[name]))
   const waits = changed.filter((name) => !sayToLive(store, item, there.fields, name, draft))
-  return !waits.length ? undefined : live && waits.length === changed.length ? 'all' : 'some'
+  // A new page that uses what only the newer code has would be missing that. What's as it started isn't used yet.
+  if (!live) { const start = tidy(item.fields, {}, item.start); return waits.some((name) => !sameContent(draft[name], start[name])) ? 'all' : undefined }
+  return !waits.length ? undefined : waits.length === changed.length ? 'all' : 'some'
 }
 
 export function describe({ store, website }: Pick<Context, 'store' | 'website'>, item: Item) {
@@ -1221,7 +1232,7 @@ export const operations = {
   }),
   waiting_changes: operation({
     title: 'Show what’s waiting to go live',
-    description: 'Gives everything that visitors don’t see yet, code and content together. changes lists each page and entry with what differs in a few words, what has to be fixed first, and needs, the entries that have to go live with it. code is there on a server when the code in Wiblet isn’t live: its commits, the pages it adds, the ones it takesAway, and hides, the words on live pages that it has no place for. takesOff lists every address that visitors can open now and would get “not found” at: back is the change in changes that has the same address, so publishing it along keeps it there, and now is where the same page would be. goesBack lists commits that visitors would lose, because the code in Wiblet is older. needsCode on a change says that it can only go live with that code. last is the last time that someone published. Redirects, taking a page down and deleting an entry work at once, so they’re never in here.',
+    description: 'Gives everything that visitors don’t see yet, code and content together. changes lists each page and entry with what differs in a few words, what has to be fixed first, and needs, the entries that have to go live with it. code is there on a server when the code in Wiblet isn’t live: its commits, the pages it adds, the ones it takesAway, and hides, the words on live pages that it has no place for. takesOff lists every address that visitors can open now and would get “not found” at: back is the change in changes that has the same address, so publishing it along keeps it there, and now is where the same page would be. goesBack lists commits that visitors would lose, because the code in Wiblet is older. needsCode on a change says that it needs that code: all of it, and then it can’t be published without the code’s build, or some of its fields, which stay behind while the rest goes. last is the last time that someone published. Redirects, taking a page down and deleting an entry work at once, so they’re never in here.',
     input: {},
     reads: true,
     run: (context) => waiting(context),

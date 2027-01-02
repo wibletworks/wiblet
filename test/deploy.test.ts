@@ -711,6 +711,20 @@ export const team = definePage({ title: 'Team', path: '/team', fields: { names: 
   assert.deepEqual((({ state, needsCode }) => [state, needsCode])(await publish()), ['changed', 'all'])
   assert.equal(await seen(), '<h1>Sam</h1><i>A note</i><p>More</p><b>B</b>')
 
+  // The newer code lets a field be empty. The live code says no to that, so it waits for it, and nobody can publish it without.
+  await change({ names: 'Sam', note: 'A note', parts: [{ section: 'words', text: 'More' }] })
+  await publish()
+  await push('Takes less', all.replace("note: field.text({ label: 'Note' })", "note: field.text({ label: 'Note', optional: true })"))
+  await change({ note: '' })
+  assert.equal((await ask('get_page', { page: 'team' })).needsCode, 'all')
+  for (const [name, input] of [['publish_page', (await ask('get_page', { page: 'team' })).revision], ['publish_pages', undefined]] as const) {
+    const { body } = await me.post(name, input === undefined ? { pages: [{ page: 'team', revision: (await ask('get_page', { page: 'team' })).revision }] } : { page: 'team', revision: input })
+    assert.match(JSON.stringify(body), /needs code that isn’t live yet/, name)
+  }
+  const { changes } = await ask('waiting_changes')
+  assert.match((await ask('publish_changes', { pages: changes.map(({ id, revision }: any) => ({ page: id, revision })) })).last.left[0].message, /needs code that isn’t live yet/)
+  assert.equal(await seen(), '<h1>Sam</h1><i>A note</i><p>More</p>')
+
   // A page that the code in Wiblet doesn't have. Its picture is still in use.
   await push('No team', all, plain)
   assert.deepEqual((await ask('list_media')).media[0].usedOn, [{ id: 'team', title: 'Team', live: true }])

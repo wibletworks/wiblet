@@ -137,8 +137,9 @@ Press one to open it in place, with what each field said and says now. From ther
 What goes in:
 
 - **Everything is ticked** unless it still needs fixing, or someone took it down before. Untick what should wait, and press the button beside the list.
-- **On a server, the code is in the list too,** if what’s in Wiblet isn’t live yet, with its commits, the pages it adds, and what visitors would no longer see. A page that needs that code can only go live with it.
-- **A page that shows another one,** such as a featured post, needs that one live too.
+- **Select all** and **Deselect all,** at the top, tick or untick the pages and the code together. Beside **Words and pictures** there are two more, for the pages alone. After **Deselect all**, what comes in while you look has no tick either, so you only publish what you’ve picked.
+- **On a server, the code is in the list too,** if what’s in Wiblet isn’t live yet, with its commits, the pages it adds, and what visitors would no longer see. Untick the code, and every page that needs it loses its tick too, and says which code it waits for. They get it back along with the code. If only some of a page’s changes need the code, the others can still go, and the page says so.
+- **A page that shows another one,** such as a featured post, needs that one live too. Tick it, and both are ticked.
 - **If one can’t go live,** it stays as it was and the list says why. The others still go. If the code can’t, nothing does.
 - **If someone changes a page while you look,** it says so. If they do it just as you press the button, that page stays as it was.
 - **Undo all of it** puts back what visitors saw before, code and pages together. What people wrote stays in the drafts. Only the last time can be undone.
