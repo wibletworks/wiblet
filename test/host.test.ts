@@ -157,9 +157,22 @@ test('a draft website is only for people the admin sends, and shows what isn’t
   const content = await bridge(host.url, 'content', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ bridge: 1, published: { home: release } }) })
   assert.deepEqual([content.status, content.body.problems], [200, []])
   assert.match((await open()).html, /The live words/)
+  // A page that's open hears of each change, and says itself whether it's another one now.
+  const inTag = (html: string) => / data-wiblet-fresh="([^ "]+) ([^"]+)"/.exec(html)!.slice(1)
+  const [was, at] = inTag((await open()).html)
+  assert.deepEqual(inTag((await open()).html), [was, at], 'nothing has changed')
+  assert.equal((await fetch(`${host.url}/_wiblet/fresh`)).status, 403)
+  const heard = (await fetch(`${host.url}/_wiblet/fresh`, { headers: { cookie } })).body!.pipeThrough(new TextDecoderStream()).getReader()
+  const hears = async () => /data: (.+)/.exec((await heard.read()).value!)?.[1]
+  assert.equal(await hears(), at)
+  await bridge(host.url, 'content', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ bridge: 1, published: { home: { ...release, version: 'v2', content: { heading: 'Other words' } } } }) })
+  const next = await hears()
+  const [other, then] = inTag((await open()).html)
+  assert.ok(next !== at && next === then && other !== was)
   // It takes a build that breaks, and says so, because looking into that is what it's for.
   const broken = await put(host.url, await site.pack((code) => code.replace('<h1>{content.heading}', '<h1>{(content.heading as any).nothing.here}')))
   assert.deepEqual([broken.status, broken.body.problems!.map(({ path }) => path)], [200, ['/']])
+  assert.notEqual(await hears(), next, 'it hears of new code too')
 })
 
 test('a draft website sends whoever it doesn’t know to sign in, and back to the page they wanted', async (t) => {

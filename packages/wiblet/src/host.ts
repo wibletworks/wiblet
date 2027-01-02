@@ -1,10 +1,12 @@
-// Runs a website from the builds that it's sent. Each new one starts beside the one that's running, and only takes its place once it has drawn every page. This needs Node, tar, http.ts and secrets.ts, and nothing else, so it hardly ever has to change.
+// Runs a website from the builds that it's sent. Each new one starts beside the one that's running, and only takes its place once it has drawn every page. This needs Node, tar, fresh.ts, http.ts and secrets.ts, and nothing else, so it hardly ever has to change.
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createHmac } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { Agent, createServer, request as ask, type IncomingMessage, type ServerResponse } from 'node:http'
 import { join } from 'node:path'
+import { text } from 'node:stream/consumers'
 import { pipeline } from 'node:stream/promises'
+import { FRESH, openFresh } from './fresh.ts'
 import { listen, readJson, sameKey, send } from './http.ts'
 import { hide, openSecrets, sayLost, takeSecret, type SecretState } from './secrets.ts'
 
@@ -118,6 +120,7 @@ export async function startHost({ key, data: place, port, host, test, door, env 
   mkdirSync(builds, { recursive: true })
   type Named = Running & { id: string }
   let running: Named | undefined
+  const fresh = test ? openFresh() : undefined
   let stopped = false
   /** Ends every build that it has started, the ones that are still being tried too. */
   const ending = new AbortController()
@@ -168,6 +171,7 @@ export async function startHost({ key, data: place, port, host, test, door, env 
     const last = running
     running = next
     watch(next)
+    fresh?.changed()
     // Whoever is still being answered by the last one gets their answer.
     if (last) void last.stop()
     if (last?.id !== id) for (const { id: old } of list().filter((one) => one.id !== id && one.id !== last?.id).slice(KEPT - 2)) rmSync(join(builds, old), { recursive: true, force: true })
@@ -302,7 +306,7 @@ export async function startHost({ key, data: place, port, host, test, door, env 
     if (isBridge) return answerBuild(request, response, id)
     const secret = /^\/_wiblet\/secrets(?:\/([^/]+))?$/.exec(url.pathname)
     if (secret) return answerSecrets(request, response, url, secret[1])
-    const bridge = url.pathname.startsWith('/_wiblet/') && url.pathname !== '/_wiblet/open'
+    const bridge = url.pathname.startsWith('/_wiblet/') && url.pathname !== '/_wiblet/open' && !(test && url.pathname === FRESH)
     // The admin reads the pictures that the code starts with.
     if (test && !bridge && !(url.pathname !== '/_wiblet/open' && sameKey(request.headers.authorization, key)) && !await admit(request, response, url)) return
     if (bridge && !sameKey(request.headers.authorization, key)) return send(response, 401, { message: 'The admin’s key doesn’t match this website’s key.' })
@@ -312,12 +316,20 @@ export async function startHost({ key, data: place, port, host, test, door, env 
       if (response.destroyed) return
       const done = new Promise<void>((heard) => response.once('close', heard)); asked.add(done); void done.then(() => asked.delete(done))
     }
+    if (fresh && url.pathname === FRESH) return fresh.hear(response)
     if (!running) return bridge ? send(response, 503, { message: now() ? 'The website is starting. Try again in a moment.' : 'No code has been put live here yet.' }) : page(response, 503, 'Nothing here yet', 'This website is on its way.')
     const one = running
+    const at = fresh?.now() ?? ''
     const slow = test ? setTimeout(() => void unstick(one), SLOW).unref() : undefined
     response.on('close', () => clearTimeout(slow))
     const inside = ask({ host: '127.0.0.1', port: running.port, agent, method: request.method, path: request.url, headers: Object.fromEntries(Object.entries(request.headers).filter(([name]) => !HOP.has(name))) }, (answer) => {
-      response.writeHead(answer.statusCode!, { ...answer.headers, ...(test && { 'x-robots-tag': 'noindex' }) })
+      if (fresh && bridge && request.method === 'POST' && /^\/_wiblet\/(content|drafts)$/.test(url.pathname)) response.on('finish', fresh.changed)
+      const headers = { ...answer.headers, ...(test && { 'x-robots-tag': 'noindex' }) }
+      if (fresh && !bridge && request.method === 'GET' && headers['content-type']?.startsWith('text/html') && !headers['content-encoding']) {
+        delete headers['content-length']
+        return void text(answer).then((html) => response.writeHead(answer.statusCode!, headers).end(fresh.page(html, at)), () => response.destroy())
+      }
+      response.writeHead(answer.statusCode!, headers)
       answer.pipe(response)
       answer.on('error', () => response.destroy())
     })
@@ -328,7 +340,7 @@ export async function startHost({ key, data: place, port, host, test, door, env 
   const url = await listen(server, port, host)
   for (const name of readdirSync(builds)) if (name.startsWith('.new-')) rmSync(join(builds, name), { recursive: true, force: true })
   await change(() => again(1000))
-  return { url, stop: async () => { stopped = true; ending.abort(); agent.destroy(); server.closeAllConnections(); await new Promise((done) => server.close(done)); await changing; await running?.stop() } }
+  return { url, stop: async () => { stopped = true; ending.abort(); fresh?.stop(); agent.destroy(); server.closeAllConnections(); await new Promise((done) => server.close(done)); await changing; await running?.stop() } }
 }
 
 /** From a terminal, or in a container, everything comes from the environment. */
